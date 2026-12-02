@@ -1,0 +1,26 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "office"
+description = "Professional productivity profile - Base + office and collaboration tools (v3.7.2 - Database Mode)"
+inherits = ["base"]
+
+[[applications]]
+app_id = "office365"
+selected = true
+
+[[applications]]
+app_id = "pdf-xchange-editor"
+selected = true
+
+[[applications]]
+app_id = "signal-desktop"
+selected = true
+
+[[applications]]
+app_id = "whatsapp-desktop"
+selected = true
+
+[[applications]]
+app_id = "obs-studio"
+selected = true

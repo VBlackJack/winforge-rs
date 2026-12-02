@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mpv"
+name = "mpv"
+category = "media"
+description = "Free and open-source media player"
+homepage = "https://mpv.io/"
+priority = 123
+default_required = false
+tags = [
+    "media",
+    "video",
+    "player",
+    "open-source",
+    "lightweight",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "mpv.net"
+
+[[sources]]
+kind = "chocolatey"
+package = "mpv"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'mpv.net\mpvnet.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

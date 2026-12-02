@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "speccy"
+name = "Speccy"
+category = "diagnostic"
+description = "System information tool by Piriform"
+homepage = "https://www.ccleaner.com/speccy"
+priority = 52
+default_required = false
+tags = [
+    "diagnostic",
+    "hardware",
+    "system-info",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Piriform.Speccy"
+
+[[sources]]
+kind = "chocolatey"
+package = "speccy"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Speccy\Speccy64.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"

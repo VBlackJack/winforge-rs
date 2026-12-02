@@ -1,0 +1,185 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The catalog compiled into the binary.
+//!
+//! The repository `catalog/` directory is embedded as it is, so a single executable carries
+//! every shipped application and profile. A file that fails to parse is an error naming that
+//! file: a catalog entry that silently disappears is an application nobody can find.
+
+use std::path::{Path, PathBuf};
+
+use rust_embed::RustEmbed;
+
+use crate::catalog::Catalog;
+use crate::catalog::toml_io::{
+    APPLICATIONS_DIR, FILE_EXTENSION, PROFILES_DIR, parse_application, parse_catalog_profile,
+};
+use crate::error::CoreError;
+
+/// The revision label of the embedded catalog, shown in diagnostics.
+pub const EMBEDDED_REVISION: &str = concat!("embedded-", env!("CARGO_PKG_VERSION"));
+
+#[derive(RustEmbed)]
+#[folder = "../../catalog"]
+struct Shipped;
+
+/// The names of the embedded files under one sub-directory, sorted.
+fn names_under(directory: &str) -> Vec<String> {
+    let prefix = format!("{directory}/");
+    let suffix = format!(".{FILE_EXTENSION}");
+    let mut names: Vec<String> = Shipped::iter()
+        .map(|name| name.to_string())
+        .filter(|name| name.starts_with(&prefix) && name.ends_with(&suffix))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The text of one embedded file.
+///
+/// # Errors
+///
+/// Returns [`CoreError::MissingEmbeddedFile`] when there is no such file, and
+/// [`CoreError::Parse`] when it is not valid UTF-8.
+pub fn embedded_text(name: &str) -> Result<String, CoreError> {
+    let file = Shipped::get(name).ok_or_else(|| CoreError::MissingEmbeddedFile(name.to_owned()))?;
+    String::from_utf8(file.data.into_owned()).map_err(|source| CoreError::Parse {
+        path: PathBuf::from(name),
+        source: Box::new(source),
+    })
+}
+
+/// The catalog shipped inside this build.
+///
+/// # Errors
+///
+/// Returns a [`CoreError`] naming the first embedded file that does not parse, or
+/// [`CoreError::DuplicateApplication`] when two files declare one application.
+pub fn shipped_catalog() -> Result<Catalog, CoreError> {
+    let mut catalog = Catalog::new(EMBEDDED_REVISION);
+    for name in names_under(APPLICATIONS_DIR) {
+        let text = embedded_text(&name)?;
+        catalog.insert_application(parse_application(&text, Path::new(&name))?)?;
+    }
+    for name in names_under(PROFILES_DIR) {
+        let text = embedded_text(&name)?;
+        catalog.insert_profile(parse_catalog_profile(&text, Path::new(&name))?);
+    }
+    Ok(catalog)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{embedded_text, shipped_catalog};
+    use crate::error::CoreError;
+    use crate::ids::{AppId, ProfileName};
+
+    /// The applications the shipped catalog holds. A change here is a decision.
+    const EXPECTED_APPLICATIONS: usize = 195;
+    /// The profiles the shipped catalog holds.
+    const EXPECTED_PROFILES: usize = 5;
+
+    #[test]
+    fn the_shipped_catalog_loads_and_is_not_empty() {
+        let catalog = shipped_catalog().unwrap();
+        assert!(!catalog.is_empty());
+        assert_eq!(catalog.len(), EXPECTED_APPLICATIONS);
+        assert_eq!(catalog.profiles().count(), EXPECTED_PROFILES);
+    }
+
+    #[test]
+    fn a_missing_embedded_file_is_named() {
+        let error = embedded_text("apps/does-not-exist.toml").unwrap_err();
+        assert!(
+            matches!(error, CoreError::MissingEmbeddedFile(name) if name.contains("does-not-exist"))
+        );
+    }
+
+    #[test]
+    fn every_shipped_profile_resolves_to_applications_the_catalog_has() {
+        let catalog = shipped_catalog().unwrap();
+        for profile in catalog.profiles() {
+            let resolved = catalog.resolve_profile(&profile.name).unwrap();
+            assert!(
+                !resolved.applications.is_empty(),
+                "{} is empty",
+                profile.name
+            );
+            for entry in &resolved.applications {
+                assert!(
+                    catalog.application(&entry.app_id).is_some(),
+                    "profile {} names {}, which the catalog does not have",
+                    profile.name,
+                    entry.app_id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_replacement_for_the_dropped_process_viewer_is_in_the_base_profile() {
+        let catalog = shipped_catalog().unwrap();
+        assert!(
+            catalog
+                .application(&AppId::new("process-hacker").unwrap())
+                .is_none()
+        );
+        let system_informer = catalog
+            .application(&AppId::new("system-informer").unwrap())
+            .unwrap();
+        assert!(!system_informer.verified);
+        assert!(system_informer.last_verified.is_none());
+        let base = catalog
+            .resolve_profile(&ProfileName::new("base").unwrap())
+            .unwrap();
+        assert!(
+            base.applications
+                .iter()
+                .any(|entry| entry.app_id.as_str() == "system-informer")
+        );
+    }
+
+    #[test]
+    fn the_shipped_catalog_reports_only_the_gaps_we_expect() {
+        let gaps = shipped_catalog().unwrap().gaps();
+        // Measured on the first import of the legacy data. A change in any of these
+        // numbers means a catalog entry or a rule changed: read the diff, then update the
+        // number on purpose.
+        // battle-net (query endpoint, no package manager), fluent-cleaner (a ZIP archive, no
+        // package manager) and windows-sandbox (a Windows feature, not supported yet).
+        let names: Vec<&str> = gaps.no_supported_source.iter().map(AppId::as_str).collect();
+        assert_eq!(names, ["battle-net", "fluent-cleaner", "windows-sandbox"]);
+        assert_eq!(gaps.no_supported_source.len(), EXPECTED_NO_SUPPORTED_SOURCE);
+        // 16 detections by command, 13 by Store package, 2 by Windows feature.
+        assert_eq!(
+            gaps.detection_unsupported.len(),
+            EXPECTED_UNSUPPORTED_DETECTION
+        );
+        assert_eq!(
+            gaps.cannot_run_unattended.len(),
+            EXPECTED_CANNOT_RUN_UNATTENDED
+        );
+        assert_eq!(gaps.affected_applications(), EXPECTED_AFFECTED);
+    }
+
+    /// 3 applications nothing can install, 31 whose presence cannot be decided and 14
+    /// direct installers with no recorded family, 44 applications in all.
+    const EXPECTED_NO_SUPPORTED_SOURCE: usize = 3;
+    const EXPECTED_UNSUPPORTED_DETECTION: usize = 31;
+    const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 14;
+    const EXPECTED_AFFECTED: usize = 44;
+}

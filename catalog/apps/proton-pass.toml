@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "proton-pass"
+name = "Proton Pass"
+category = "security"
+description = "Encrypted password manager by Proton"
+homepage = "https://proton.me/pass"
+priority = 140
+default_required = false
+tags = [
+    "security",
+    "password",
+    "encrypted",
+    "proton",
+    "privacy",
+]
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation."]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Proton.ProtonPass"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "current_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Proton Pass'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

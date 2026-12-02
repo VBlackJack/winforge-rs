@@ -1,0 +1,52 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "google-chrome"
+name = "Google Chrome"
+category = "browser"
+description = "Fast, secure web browser by Google"
+homepage = "https://www.google.com/chrome/"
+priority = 1
+default_required = true
+tags = [
+    "browser",
+    "popular",
+    "essential",
+]
+maintainer_notes = ["download-sources note: Google Chrome enterprise MSI installer (standalone 64-bit)"]
+last_verified = "2026-02-11"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Google.Chrome"
+
+[[sources]]
+kind = "chocolatey"
+package = "googlechrome"
+
+[[sources]]
+kind = "direct"
+url = "https://dl.google.com/chrome/install/GoogleChromeStandaloneEnterprise64.msi"
+expected_publisher = "Google LLC"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Google\Chrome\BLBeacon'
+view = "both"
+
+[install]
+family = "msi"
+arguments = [
+    "/quiet",
+    "/norestart",
+]
+requires_elevation = true
+per_user = false

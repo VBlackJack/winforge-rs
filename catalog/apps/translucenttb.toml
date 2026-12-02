@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "translucenttb"
+name = "TranslucentTB"
+category = "configuration"
+description = "Make the Windows taskbar translucent"
+homepage = "https://github.com/TranslucentTB/TranslucentTB"
+priority = 59
+default_required = false
+tags = [
+    "configuration",
+    "customization",
+    "taskbar",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "CharlesMilette.TranslucentTB"
+
+[[sources]]
+kind = "chocolatey"
+package = "translucenttb"
+
+[[sources]]
+kind = "store"
+product_id = "9PF4KZ2VN4W9"
+
+[detection]
+kind = "store_app"
+family_name = "28017CharlesMilette.TranslucentTB"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "turnedontimesview"
+name = "TurnedOnTimesView"
+category = "diagnostic"
+description = "Displays computer startup and shutdown history"
+homepage = "https://www.nirsoft.net/"
+priority = 203
+default_required = false
+tags = [
+    "diagnostic",
+    "uptime",
+    "boot",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.TurnedOnTimesView"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.TurnedOnTimesView_Microsoft.Winget.Source_*\TurnedOnTimesView.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

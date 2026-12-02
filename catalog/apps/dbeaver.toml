@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "dbeaver"
+name = "DBeaver"
+category = "development"
+description = "Universal database tool"
+homepage = "https://dbeaver.io/"
+priority = 122
+default_required = false
+tags = [
+    "development",
+    "database",
+    "sql",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "DBeaver.DBeaver.Community"
+
+[[sources]]
+kind = "chocolatey"
+package = "dbeaver"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'DBeaver\dbeaver.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

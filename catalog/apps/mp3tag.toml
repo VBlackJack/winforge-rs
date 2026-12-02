@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mp3tag"
+name = "Mp3tag"
+category = "media"
+description = "Universal tag editor for audio files"
+homepage = "https://www.mp3tag.de/en/"
+priority = 147
+default_required = false
+tags = [
+    "multimedia",
+    "audio",
+    "metadata",
+    "tags",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "FlorianHeidenreich.Mp3tag"
+
+[[sources]]
+kind = "chocolatey"
+package = "mp3tag"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Mp3tag\Mp3tag.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

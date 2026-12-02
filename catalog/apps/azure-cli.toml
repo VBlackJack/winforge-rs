@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "azure-cli"
+name = "Azure CLI"
+category = "development"
+description = "Microsoft Azure command-line interface for managing Azure resources"
+homepage = "https://docs.microsoft.com/cli/azure/"
+priority = 45
+default_required = false
+tags = [
+    "development",
+    "cloud",
+    "azure",
+    "microsoft",
+    "enterprise",
+]
+last_verified = "2026-01-21"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.AzureCLI"
+
+[[sources]]
+kind = "chocolatey"
+package = "azure-cli"
+
+[detection]
+kind = "command"
+program = "az"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

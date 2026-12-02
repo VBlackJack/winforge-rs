@@ -1,0 +1,78 @@
+# winforge-rs
+
+[Francais](README.fr.md)
+
+**Set up a Windows PC in one go: pick the applications, look at the plan, let it run.**
+
+winforge-rs is a single portable executable that installs and updates Windows applications
+from a catalog you own. Put it in a folder with a `profile.toml`, hand the folder to
+somebody, and a double click installs the selection.
+
+Status: **in development, no release yet.** Nothing below is a promise about a published
+build; what works is what the tests cover.
+
+## Why another one of these
+
+| | Ninite | winget / UniGetUI | winforge-rs |
+| --- | --- | --- | --- |
+| Catalog you can add to | no | yes | yes |
+| Works with nothing pre-installed | yes | needs App Installer | bootstraps it |
+| Offline or air-gapped | no | partly | planned, v0.3 |
+| Updates without paying | no | yes | yes |
+| Says what it cannot do | no | partly | yes, by design |
+| Portable, no runtime to install | yes | .NET for UniGetUI | yes |
+| Open source | no | yes | Apache 2.0 |
+
+## What it will not pretend to do
+
+These are deliberate limits, written down so nobody has to discover them.
+
+- **It does not decline bundled extras.** Doing that means shipping the vendor enterprise
+  installer, and most applications do not have one. Where the catalog has one, it is used.
+- **It removes only what it can remove silently.** About a third of installed packages
+  publish a quiet uninstall command. For the rest, the command is shown to you to run,
+  not run behind your back.
+- **It does not restore an older version or a Windows setting.** Removal takes off what
+  was installed. That is all it claims.
+- **Installing is not running.** Detection decides whether an application ended up on the
+  computer; an installer exit code only explains a failure.
+
+## How it works
+
+1. The catalog is one file per application under `catalog/apps`, compiled into the
+   executable, with your own additions read from disk next to it.
+2. A plan is built and shown first: what will be installed, in what order, and
+   everything that will be skipped with the reason.
+3. Downloads run at the same time; installations run one at a time, because a second
+   Windows Installer transaction fails while the first holds the installer mutex.
+4. Each application is checked again afterwards. The run writes one receipt holding what
+   happened and how each application could be taken off again.
+
+Sources are tried in a configured order, winget first and the vendor installer as the
+fallback. The shipped catalog reaches 185 of its 195 applications through winget and 21
+through a vendor URL, so the other way round would mean maintaining a resolver per vendor
+for the whole catalog.
+
+## Building
+
+```powershell
+cargo xtask check
+```
+
+That runs formatting, clippy, the tests, `cargo deny` and the typography guard, which is
+what CI runs. The toolchain is pinned in `rust-toolchain.toml`.
+
+## Layout
+
+| Crate | What is in it |
+| --- | --- |
+| `winforge-core` | Domain types, the catalog, the profiles. No platform code. |
+| `winforge-detect` | What is installed, read from the registry and the file system. |
+| `winforge-engine` | Plan building, download, installation, receipts. |
+| `winforge-i18n` | Localisation shared by the crates that show text. |
+| `winforge-cli` | The `winforge` command. |
+| `xtask` | Developer tooling. |
+
+## License
+
+Apache 2.0. See [LICENSE](LICENSE).

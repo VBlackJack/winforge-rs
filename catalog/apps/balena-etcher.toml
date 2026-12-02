@@ -1,0 +1,51 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "balena-etcher"
+name = "balenaEtcher"
+category = "utility"
+description = "Flash OS images to SD cards and USB drives"
+homepage = "https://www.balena.io/etcher/"
+priority = 148
+default_required = false
+tags = [
+    "utility",
+    "usb",
+    "flash",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Balena.Etcher"
+
+[[sources]]
+kind = "chocolatey"
+package = "etcher"
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/balena-io/etcher/releases/download/v2.1.4/balenaEtcher-2.1.4.Setup.exe"
+expected_publisher = "Balena Ltd"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'balenaEtcher\balenaEtcher.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"

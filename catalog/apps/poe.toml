@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "poe"
+name = "Poe"
+category = "ai"
+description = "Quora AI chat app for multiple assistants"
+homepage = "https://poe.com/"
+priority = 107
+default_required = false
+tags = [
+    "ai",
+    "chatbot",
+    "llm",
+    "productivity",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Quora.Poe"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Poe\Poe.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

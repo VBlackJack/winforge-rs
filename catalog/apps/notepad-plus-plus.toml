@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "notepad-plus-plus"
+name = "Notepad++"
+category = "utility"
+description = "Free source code editor and Notepad replacement"
+homepage = "https://notepad-plus-plus.org/"
+priority = 9
+default_required = true
+tags = [
+    "utility",
+    "editor",
+    "development",
+    "essential",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Notepad++.Notepad++"
+
+[[sources]]
+kind = "chocolatey"
+package = "notepadplusplus"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Notepad++\notepad++.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

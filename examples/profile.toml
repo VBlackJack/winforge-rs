@@ -1,0 +1,62 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+#
+# An example of the file the whole product is sold on.
+#
+# Put winforge.exe and a file named profile.toml in the same folder, hand the folder to
+# somebody, and a double click opens the window on the plan with this selection already
+# ticked. One button installs it. Nothing else to read, nothing to configure.
+#
+# Copy this file next to the executable and rename it to profile.toml.
+#
+# Every app_id below is an identifier from the catalog. To see them all:
+#   winforge list
+# To search:
+#   winforge search browser
+# To check this file without installing anything:
+#   winforge plan --profile profile.toml
+
+name = "new-laptop"
+description = "What I put on a machine before I start working on it"
+
+# A profile may build on the shipped ones instead of listing everything. Uncomment to
+# start from the everyday selection and add to it:
+# inherits = ["base"]
+
+# A browser, a reader, an archiver and a player: what somebody notices missing first.
+[[applications]]
+app_id = "mozilla-firefox"
+selected = true
+
+[[applications]]
+app_id = "7-zip"
+selected = true
+
+[[applications]]
+app_id = "vlc"
+selected = true
+
+[[applications]]
+app_id = "sumatra-pdf"
+selected = true
+
+[[applications]]
+app_id = "everything"
+selected = true
+
+[[applications]]
+app_id = "notepad-plus-plus"
+selected = true
+
+# Listed but not ticked: it shows in the window, ready to be chosen, and the plan leaves
+# it out until somebody ticks it.
+[[applications]]
+app_id = "powertoys"
+selected = false
+
+# An application may be moved to the front of the installation order for this profile
+# only, whatever the catalog says. 1 goes first.
+[[applications]]
+app_id = "bitwarden"
+selected = true
+priority = 1

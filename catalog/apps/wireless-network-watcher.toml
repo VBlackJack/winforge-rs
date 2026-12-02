@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "wireless-network-watcher"
+name = "Wireless Network Watcher"
+category = "network"
+description = "Scans wireless network and displays connected devices"
+homepage = "https://www.nirsoft.net/"
+priority = 205
+default_required = false
+tags = [
+    "network",
+    "wifi",
+    "security",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.WirelessNetworkWatcher"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.WirelessNetworkWatcher_Microsoft.Winget.Source_*\WNetWatcher.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

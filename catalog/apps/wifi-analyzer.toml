@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "wifi-analyzer"
+name = "WiFi Analyzer"
+category = "network"
+description = "Analyze WiFi networks"
+homepage = "https://www.microsoft.com/store/apps/9NBLGGH33N0N"
+priority = 53
+default_required = false
+tags = [
+    "network",
+    "wifi",
+    "diagnostic",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH33N0N"
+
+[detection]
+kind = "store_app"
+family_name = "WiFiAnalyzer"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "v-mware"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "hyper-v"

@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "cutepdf"
+name = "CutePDF Writer"
+category = "productivity"
+description = "Free PDF printer driver"
+homepage = "https://www.cutepdf.com/"
+priority = 159
+default_required = false
+tags = [
+    "productivity",
+    "pdf",
+    "printer",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "AcroSoftware.CutePDFWriter"
+
+[[sources]]
+kind = "chocolatey"
+package = "cutepdf"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CutePDF Writer Installation'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "dotnet-framework48"
+name = ".NET Framework 4.8.1"
+category = "system"
+description = "Microsoft .NET Framework 4.8.1 - required for legacy applications"
+homepage = "https://dotnet.microsoft.com/download/dotnet-framework"
+priority = 38
+default_required = false
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "dotnet",
+    "legacy",
+    "prerequisite",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.DotNet.Framework.DeveloperPack_4"
+
+[[sources]]
+kind = "chocolatey"
+package = "dotnetfx"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

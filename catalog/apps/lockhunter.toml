@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "lockhunter"
+name = "LockHunter"
+category = "utility"
+description = "Delete files blocked by programs or system processes"
+homepage = "https://lockhunter.com/"
+priority = 41
+default_required = false
+tags = [
+    "utility",
+    "file-management",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "CrystalRich.LockHunter"
+
+[[sources]]
+kind = "chocolatey"
+package = "lockhunter"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'LockHunter\LockHunter.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

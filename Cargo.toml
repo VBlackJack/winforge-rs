@@ -1,0 +1,82 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+authors = ["Julien Bombled"]
+repository = "https://github.com/VBlackJack/winforge-rs"
+publish = false
+
+[workspace.dependencies]
+winforge-core = { path = "crates/winforge-core" }
+winforge-detect = { path = "crates/winforge-detect" }
+winforge-engine = { path = "crates/winforge-engine" }
+winforge-i18n = { path = "crates/winforge-i18n" }
+
+# serde, serde_json, toml: the catalog and the profiles read, the receipts written.
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+toml = "1.1.6"
+thiserror = "2.0.21"
+log = { version = "0.4.34", features = ["std"] }
+# chrono: this computer's clock, for the dates a receipt and a plan carry.
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
+# directories: the per-user folders the overlay catalog, the profiles and the receipts live in.
+directories = "6.0.0"
+# rust-embed: the shipped catalog compiled into the binary, so a single file installs apps.
+rust-embed = "8.12.0"
+# sha2: the SHA256 an artifact is pinned to, when the catalog pins one.
+sha2 = { version = "0.11.0", default-features = false }
+# ureq: artifact downloads, blocking (this workspace has no async runtime). The feature
+# set matters and was wrong once: "rustls-no-provider" alone leaves no cryptographic
+# provider and no root store, so every https download fails at run time. "rustls" brings
+# the ring provider and the bundled roots; "platform-verifier" lets the engine trust the
+# Windows certificate store instead, which is what makes a corporate certificate
+# authority work. Corrected 2026-12-02 after the engine found it.
+ureq = { version = "3.4.2", default-features = false, features = [
+    "rustls",
+    "platform-verifier",
+] }
+# windows-registry: the Uninstall keys and the catalog's registry detection, both WOW64
+# views; the only Windows binding family in the graph.
+windows-registry = "0.100.0"
+# winsafe: safe wrappers with no dependency of its own. advapi for the elevation check,
+# shell for relaunching elevated through ShellExecuteEx "runas".
+winsafe = { version = "0.0.29", features = ["advapi", "shell"] }
+# i18n-embed, i18n-embed-fl, fluent-syntax: user-facing text as Fluent messages, resolved by
+# the fl! macro against the calling crate's i18n.toml.
+i18n-embed = { version = "0.16.0", features = ["fluent-system", "desktop-requester"] }
+i18n-embed-fl = "0.10.1"
+fluent-syntax = "0.12.0"
+# clap: the CLI's argument parsing. Added 2026-12-02, pending Julien's approval.
+clap = { version = "4.5.51", features = ["derive"] }
+# env_logger: the diagnostics log on stderr, gated by WINFORGE_LOG. Added 2026-12-02,
+# pending Julien's approval.
+env_logger = { version = "0.11.8", default-features = false, features = ["humantime"] }
+tempfile = "3.27.0"
+
+# iced: the interface, as in the author's other Rust project. Its DEFAULT FEATURES ARE
+# KEPT ON PURPOSE: they carry both the wgpu and the tiny-skia renderers, and iced falls
+# back to the software one when the hardware backends fail. A freshly installed Windows
+# runs the Basic Display Adapter until a vendor driver arrives, which is exactly the
+# computer this product exists for, so passing default-features = false here would mean a
+# window that never opens on the target machine. Approved as part of the plan validated by
+# Julien on 2026-12-02.
+iced = "0.14.0"
+# iced_renderer: the renderer iced picks at run time, which iced keeps private.
+iced_renderer = "0.14.0"
+# iced_test: the interface driven in tests without a window.
+iced_test = "0.14.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }

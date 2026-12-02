@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "capture2text"
+name = "Capture2Text"
+category = "utility"
+description = "Fast offline OCR tool that captures on-screen text to the clipboard via a keyboard shortcut"
+homepage = "https://capture2text.sourceforge.net/"
+priority = 78
+default_required = false
+tags = [
+    "utility",
+    "ocr",
+    "text",
+]
+known_issues = ["Winget and Chocolatey install portable ZIP packages; detection path may differ for portable package-manager installs."]
+last_verified = "2026-06-07"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "cb4960.Capture2Text"
+
+[[sources]]
+kind = "chocolatey"
+package = "capture2text"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Capture2Text\Capture2Text.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

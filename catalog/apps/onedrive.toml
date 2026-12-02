@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "onedrive"
+name = "Microsoft OneDrive"
+category = "cloud-storage"
+description = "Microsoft cloud storage service"
+homepage = "https://www.microsoft.com/microsoft-365/onedrive"
+priority = 121
+default_required = false
+tags = [
+    "cloud",
+    "storage",
+    "microsoft",
+    "sync",
+]
+maintainer_notes = ["Usually preinstalled on Windows 11"]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.OneDrive"
+
+[[sources]]
+kind = "chocolatey"
+package = "onedrive"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\OneDrive\OneDrive.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "google-antigravity-cli"
+name = "Google Antigravity CLI"
+category = "ai"
+description = "Terminal user interface for Google Antigravity agents"
+homepage = "https://antigravity.google/docs"
+priority = 100
+default_required = false
+tags = [
+    "ai",
+    "agent",
+    "cli",
+    "development",
+    "gemini",
+    "google",
+    "llm",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Google.AntigravityCLI"
+
+[detection]
+kind = "command"
+program = "agy"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

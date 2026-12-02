@@ -1,0 +1,43 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "plex"
+name = "Plex"
+category = "media"
+description = "Media server and streaming platform"
+homepage = "https://www.plex.tv/"
+priority = 130
+default_required = false
+tags = [
+    "media",
+    "server",
+    "streaming",
+    "popular",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Plex.Plex"
+
+[[sources]]
+kind = "chocolatey"
+package = "plex"
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH41WLQ"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Plex\Plex\Plex.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

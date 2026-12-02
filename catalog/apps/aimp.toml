@@ -1,0 +1,48 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "aimp"
+name = "AIMP"
+category = "media"
+description = "Feature-rich audio player"
+homepage = "https://www.aimp.ru/"
+priority = 90
+default_required = false
+tags = [
+    "media",
+    "audio",
+    "music",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "AIMP.AIMP"
+
+[[sources]]
+kind = "chocolatey"
+package = "aimp"
+
+[[sources]]
+kind = "direct"
+url = "https://aimp.ru/?do=download.file&id=3"
+expected_publisher = "IP Izmaylov Artem Andreevich"
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "query-endpoint"
+detail = "the URL is a query-style endpoint that redirects to the current installer: the redirect would have to be followed and the final file name checked"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'AIMP\AIMP.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

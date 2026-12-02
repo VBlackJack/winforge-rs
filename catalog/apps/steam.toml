@@ -1,0 +1,49 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "steam"
+name = "Steam"
+category = "gaming"
+description = "Digital game distribution platform"
+homepage = "https://store.steampowered.com/"
+priority = 24
+default_required = true
+tags = [
+    "gaming",
+    "platform",
+    "popular",
+]
+maintainer_notes = ["download-sources note: SHA256 skipped - Steam installer auto-updates frequently. Download is from trusted Valve CDN (akamai.steamstatic.com) over HTTPS."]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Valve.Steam"
+
+[[sources]]
+kind = "chocolatey"
+package = "steam"
+
+[[sources]]
+kind = "direct"
+url = "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"
+expected_publisher = "Valve Corp."
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam'
+view = "both"
+
+[install]
+family = "unknown"
+arguments = ["/S"]
+requires_elevation = true
+per_user = false

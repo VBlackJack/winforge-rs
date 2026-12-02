@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "proton-vpn"
+name = "Proton VPN"
+category = "security"
+description = "Secure and private VPN service by Proton"
+homepage = "https://protonvpn.com/"
+priority = 131
+default_required = false
+tags = [
+    "security",
+    "vpn",
+    "privacy",
+    "proton",
+    "encrypted",
+]
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Winget and Chocolatey available."]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Proton.ProtonVPN"
+
+[[sources]]
+kind = "chocolatey"
+package = "protonvpn"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Proton VPN_is1'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

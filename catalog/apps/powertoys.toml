@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "powertoys"
+name = "Microsoft PowerToys"
+category = "utility"
+description = "Set of utilities for power users"
+homepage = "https://github.com/microsoft/PowerToys"
+priority = 10
+default_required = true
+tags = [
+    "utility",
+    "productivity",
+    "microsoft",
+    "essential",
+]
+maintainer_notes = ["Detection via StoreApp supports both Winget and Store installations."]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.PowerToys"
+
+[[sources]]
+kind = "store"
+product_id = "XP89DCGQ3K6VLD"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'PowerToys\PowerToys.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

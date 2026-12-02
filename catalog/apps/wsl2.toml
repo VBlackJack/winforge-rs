@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "wsl2"
+name = "Windows Subsystem for Linux"
+category = "development"
+description = "Run Linux distributions on Windows"
+homepage = "https://learn.microsoft.com/en-us/windows/wsl/"
+priority = 86
+default_required = false
+tags = [
+    "development",
+    "linux",
+    "virtualization",
+    "microsoft",
+]
+maintainer_notes = ["Requires Windows 10 version 2004+ or Windows 11. May require system restart."]
+last_verified = "2026-01-05"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.WSL"
+
+[[sources]]
+kind = "chocolatey"
+package = "wsl2"
+
+[detection]
+kind = "windows_feature"
+feature = "Microsoft-Windows-Subsystem-Linux"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"

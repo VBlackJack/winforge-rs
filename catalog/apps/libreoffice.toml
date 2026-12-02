@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "libreoffice"
+name = "LibreOffice"
+category = "productivity"
+description = "Free and powerful office suite"
+homepage = "https://www.libreoffice.org/"
+priority = 63
+default_required = false
+tags = [
+    "productivity",
+    "office",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "TheDocumentFoundation.LibreOffice"
+
+[[sources]]
+kind = "chocolatey"
+package = "libreoffice-still"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'LibreOffice\program\soffice.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

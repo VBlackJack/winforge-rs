@@ -1,0 +1,45 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "epic-games-launcher"
+name = "Epic Games Launcher"
+category = "gaming"
+description = "Epic Games digital distribution platform"
+homepage = "https://www.epicgames.com/store"
+priority = 75
+default_required = false
+tags = [
+    "gaming",
+    "platform",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "EpicGames.EpicGamesLauncher"
+
+[[sources]]
+kind = "chocolatey"
+package = "epicgameslauncher"
+
+[[sources]]
+kind = "direct"
+url = "https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncherInstaller.msi"
+expected_publisher = "Epic Games Inc."
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Epic Games\Launcher\Portal\Binaries\Win32\EpicGamesLauncher.exe'
+read_version = true
+
+[install]
+family = "msi"
+requires_elevation = true
+per_user = false

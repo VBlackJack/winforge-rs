@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "cherry-studio"
+name = "Cherry Studio"
+category = "ai"
+description = "Desktop AI assistant client for multiple model providers"
+homepage = "https://cherry-ai.com/"
+priority = 106
+default_required = false
+tags = [
+    "ai",
+    "chatbot",
+    "llm",
+    "productivity",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "kangfenmao.CherryStudio"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Cherry Studio\Cherry Studio.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

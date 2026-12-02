@@ -1,0 +1,32 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "ollama"
+name = "Ollama"
+category = "ai"
+description = "Run large language models locally"
+homepage = "https://ollama.com/"
+priority = 102
+default_required = false
+tags = [
+    "ai",
+    "llm",
+    "local-ai",
+    "open-source",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Ollama.Ollama"
+
+[detection]
+kind = "command"
+program = "ollama"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

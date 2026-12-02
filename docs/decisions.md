@@ -1,0 +1,200 @@
+# Decisions
+
+Each entry says what was decided, what it was measured against, and what it costs. A
+decision with no evidence behind it says so.
+
+Dates are the day the decision was taken.
+
+---
+
+## 2026-12-02 - Sources are tried winget first, vendor installer as the fallback
+
+**Decided.** The engine asks a package manager first and downloads a vendor installer only
+where no package manager has the application.
+
+**Measured** on the 195 entries of the catalog being replaced:
+
+| Source present | Entries |
+| --- | --- |
+| winget | 185 (94.9%) |
+| Chocolatey | 153 |
+| Microsoft Store | 29 |
+| vendor URL | 21 (10.8%) |
+| winget but no vendor URL | 167 (85.6%) |
+| neither winget nor a vendor URL | 7 |
+
+Of the 21 vendor URLs, 11 are pinned to a version that has already moved on. Two are not
+installers at all: one is a ZIP archive and one is an online bootstrapper that downloads
+at run time, so it can be neither hashed nor bundled.
+
+**Why not the other way round.** Vendor first was the original intent, because that is how
+Ninite works on a computer with nothing installed. It would mean writing and then
+re-verifying a resolver for about 174 applications. The catalog being replaced records the
+date each entry was last checked: nothing had been re-verified for six months. A catalog of
+hand-maintained vendor resolvers checked twice a year is worse than winget, which has
+thousands of contributors doing that work.
+
+**What it costs.** The claim "works on a computer with no package manager" becomes
+"installs the package manager if it is missing": one resolver to maintain instead of 174.
+
+---
+
+## 2026-12-02 - Discovering a download URL at run time is not expressible yet
+
+**Decided.** A vendor source either holds the artifact URL or parses into
+`UrlResolver::Unsupported`, which the catalog validator reports by name and the engine
+never attempts.
+
+**Measured.** The data being replaced already needs four unrelated discovery mechanisms: a
+GitHub release asset, a vendor JSON index, an HTML directory listing, and a redirecting
+query endpoint. Expressing all four declaratively means URL templates, JSON path
+extraction, HTML glob matching, a redirect policy and channel selection, which is a
+programming language with no type checker and no debugger.
+
+**What it costs.** Those applications install through a package manager or not at all,
+and the gap is a line in a report rather than a silent failure.
+
+---
+
+## 2026-12-02 - Detection is the authority, the exit code is advisory
+
+**Decided.** An operation succeeds when the application is detected after the installer
+ran. The exit code classifies a failure and decides whether the plan may continue.
+
+**Measured.** The catalog being replaced records an application whose installer dies with
+`STATUS_STACK_BUFFER_OVERRUN` and installs correctly anyway, with a note saying the
+framework learned to ignore it. In the other direction, a Nullsoft script that never calls
+`SetErrorLevel` exits 0 having installed nothing, and an Electron or Squirrel installer
+re-launches itself and lets the process that was started finish immediately, so waiting on
+it proves nothing.
+
+**What it costs.** `winforge-engine` depends on `winforge-detect`, not only on the domain
+types. A bounded re-check after each installation replaces waiting on a process tree,
+which would have needed a job object and therefore `unsafe`.
+
+---
+
+## 2026-12-02 - Downloads run concurrently, installations run one at a time
+
+**Decided.** The concurrency setting applies to the download stage only.
+
+**Why.** Windows Installer holds the `_MSIExecute` mutex for the duration of a
+transaction, so a second concurrent `msiexec` returns 1618. The first entry of the catalog
+being replaced is a Windows Installer package, and so are a large share of registered
+packages on a working computer.
+
+Three exit codes are handled rather than treated as failures: 1618 is retried serially,
+3010 means the work is done and a restart is pending so the plan continues, and 1641 means
+the installer has already started a restart, which stops the plan and writes a resume
+state. Without the last one a plan of forty applications loses thirty-nine to a restart
+nobody asked for.
+
+---
+
+## 2026-12-02 - Uninstall receipts, not rollback
+
+**Decided.** The product records how each installed application could be removed and runs
+only the methods that are provably silent: a Windows Installer product code, a published
+quiet uninstall command, or handing it back to the package manager that installed it.
+Anything else is shown to the user as a command to run.
+
+**Measured** on the uninstall registry of a working computer, 357 entries with a display
+name:
+
+| | Count |
+| --- | --- |
+| with an uninstall command | 355 |
+| with a **quiet** uninstall command | 132 (37%) |
+| removable through Windows Installer | 82 |
+| non-Windows-Installer with no quiet command | 141 |
+
+The product being replaced delegates removal to winget or Chocolatey and fails loudly for
+everything else. Driving an Inno Setup or Nullsoft uninstaller from its registry command
+either opens a window and hangs, or works by luck depending on the version, and the
+registry does not say which.
+
+**What it costs.** The word "rollback" is not used. A removal that cannot be proved silent
+is handed to the user instead of being attempted.
+
+---
+
+## 2026-12-02 - Authenticode is recorded but not enforced in the first version
+
+**Decided.** A vendor source may name the publisher it expects. The first version verifies
+a pinned SHA256 and the host it downloaded from; it does not verify the signature.
+
+**Why.** Verifying an Authenticode signature means `WinVerifyTrust`. The crates that
+parse a signature without it, such as `authenticode`, give the signer certificate but
+build no trust chain and read no Windows root store, so a self-signed binary naming the
+right publisher passes. The one crate that does call `WinVerifyTrust` has very little
+adoption and uses the legacy `winapi` bindings, which would put a second Windows binding
+family in the graph and a single-maintainer crate on the security boundary.
+
+**What it costs.** When the check arrives it goes in a crate of its own with one
+`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 195
+entries name an expected publisher, and matching a certificate subject as a literal string
+fails closed when a vendor rotates or rebrands its certificate, so the check will match an
+organisation with a documented alias list, not one string.
+
+---
+
+## 2026-12-02 - The binary runs as the invoking user and elevates per operation
+
+**Decided.** The manifest asks for `asInvoker`. Each operation says whether it needs
+elevation; the engine checks once and relaunches itself elevated when the plan needs it.
+An installer the catalog marks as per-user runs unelevated on purpose.
+
+**Why.** A manifest asking for administrator means a prompt to run `--help`, makes the
+read-only commands unusable for a standard account with no administrator credentials, and
+rules out a scheduled task or a non-interactive session. It is also wrong for per-user
+installers: elevating with a second account installs them into that account profile, so
+the person using the computer gets nothing and detection then reports a failure. The
+product being replaced has that defect.
+
+---
+
+## 2026-12-02 - The portable artifact is a folder, not a generated stub executable
+
+**Decided.** The shareable artifact is `winforge.exe` plus a `profile.toml` beside it,
+read on launch. A generator that produces a pre-configured single executable is not
+planned.
+
+**Why.** A stub generated on a user computer cannot be signed. Every generated stub is a
+unique binary with a unique hash, so SmartScreen reputation can never accrue and the first
+run always warns. Ninite stubs work because they are signed server-side with one stable
+identity that has years of reputation behind it, which is a certificate and a build
+service, not a feature.
+
+**What it costs.** The artifact is a folder rather than one file. The user gesture is the
+same: receive it, double click. One signed binary accrues reputation instead of none.
+
+---
+
+## 2026-12-02 - Six crates, not eight
+
+**Decided.** `winforge-core` holds the catalog, and `winforge-engine` holds source
+resolution and download. The split that remains is `core`, `detect`, `engine`, `i18n`,
+`cli` and `xtask`.
+
+**Why.** The first version is a catalog loader, a registry scan, a downloader and a process
+runner. A separate catalog crate buys a "no input or output" boundary that embedding the
+catalog breaks anyway, and a separate source crate produces an error type that the engine
+error wraps field for field. `winforge-detect` stays separate because it is the trait
+boundary that lets every test run without a registry.
+
+A crate is split out when it passes a few thousand lines or gains a second consumer.
+
+---
+
+## 2026-12-02 - A graphical interface is part of the product, not a later addition
+
+**Decided.** The interface is `iced`, as in the other Rust project of this author, and it
+is scheduled right after the engine rather than after the command line is finished.
+
+**Why.** The people this is for do not type commands. A command line competing with
+`winget install` on its own ground is not a product.
+
+**Known risk to handle when it is built.** A freshly installed Windows runs the Microsoft
+Basic Display Adapter until a vendor driver arrives, which is exactly the computer this is
+meant for, and the hardware backends of the renderer can fail there. The software fallback
+has to be enabled and tested before the interface is called finished.

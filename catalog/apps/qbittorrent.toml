@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "qbittorrent"
+name = "qBittorrent"
+category = "utility"
+description = "Free and open-source BitTorrent client"
+homepage = "https://www.qbittorrent.org/"
+priority = 124
+default_required = false
+tags = [
+    "utility",
+    "torrent",
+    "download",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "qBittorrent.qBittorrent"
+
+[[sources]]
+kind = "chocolatey"
+package = "qbittorrent"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'qBittorrent\qbittorrent.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

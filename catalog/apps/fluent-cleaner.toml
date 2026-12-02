@@ -1,0 +1,47 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "fluent-cleaner"
+name = "FluentCleaner"
+category = "utility"
+description = "Open source WinUI 3 PC cleaner for Windows 11, a native CCleaner alternative using the winapp2.ini database"
+homepage = "https://github.com/builtbybel/FluentCleaner"
+priority = 76
+default_required = false
+tags = [
+    "utility",
+    "cleaner",
+    "winui",
+    "open-source",
+]
+known_issues = ["Portable ZIP from GitHub (unsigned, no Winget/Chocolatey). DirectUrl is pinned to release 26.06.04 and validated with ExpectedSHA256 because Authenticode does not apply to ZIP archives."]
+last_verified = "2026-06-27"
+verified = true
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/builtbybel/FluentCleaner/releases/download/26.06.04/FluentCleaner-win-x64.zip"
+sha256 = "11b2d1485f1e3b09f16633e9a2c601288265e6a3d8283f547aec83f36f787c28"
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "archive"
+detail = "the artifact is an archive, not an installer: it would have to be extracted and the installer inside found"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'FluentCleaner-win-x64\FCleaner.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false
+
+[[dependencies]]
+app_id = "windows-app-sdk21"
+kind = "required"
+reason = "FluentCleaner is a WinUI 3 application and requires the Windows App SDK 2.1 runtime"

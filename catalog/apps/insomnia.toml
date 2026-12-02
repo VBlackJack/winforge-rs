@@ -1,0 +1,47 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "insomnia"
+name = "Insomnia"
+category = "development"
+description = "API client for REST and GraphQL"
+homepage = "https://insomnia.rest/"
+priority = 129
+default_required = false
+tags = [
+    "development",
+    "api",
+    "rest",
+    "graphql",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Insomnia.Insomnia"
+
+[[sources]]
+kind = "chocolatey"
+package = "insomnia-rest-api-client"
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/Kong/insomnia/releases/download/core@12.3.0/Insomnia.Core-12.3.0.exe"
+expected_publisher = "Kong Inc."
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'insomnia\Insomnia.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

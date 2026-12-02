@@ -1,0 +1,46 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "recuva"
+name = "Recuva"
+category = "recovery"
+description = "File recovery tool"
+homepage = "https://www.ccleaner.com/recuva"
+priority = 57
+default_required = false
+tags = [
+    "recovery",
+    "utility",
+]
+known_issues = ["Installer crashes with exit code -1073740791 (0xC0000409) but files install correctly. Framework now ignores error if files are present."]
+last_verified = "2025-10-04"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Piriform.Recuva"
+
+[[sources]]
+kind = "chocolatey"
+package = "recuva"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Recuva\Recuva64.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+extra_success_exit_codes = [
+    -1073741819,
+    -1073740791,
+]
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"

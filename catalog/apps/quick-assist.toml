@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "quick-assist"
+name = "Microsoft Quick Assist"
+category = "support"
+description = "Remote assistance tool"
+homepage = "https://support.microsoft.com/windows/quick-assist"
+priority = 42
+default_required = false
+tags = [
+    "support",
+    "remote",
+    "microsoft",
+]
+maintainer_notes = ["Preinstalled on Windows 11, Store App detection required"]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "9P7BP5VNWKX5"
+
+[[sources]]
+kind = "store"
+product_id = "9P7BP5VNWKX5"
+
+[detection]
+kind = "store_app"
+family_name = "MicrosoftCorporationII.QuickAssist"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

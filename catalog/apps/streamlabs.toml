@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "streamlabs"
+name = "Streamlabs"
+category = "recording"
+description = "Streaming and recording software"
+homepage = "https://streamlabs.com/"
+priority = 71
+default_required = false
+tags = [
+    "recording",
+    "streaming",
+    "obs",
+    "popular",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Streamlabs.Streamlabs"
+
+[[sources]]
+kind = "chocolatey"
+package = "streamlabs-obs"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Streamlabs OBS\Streamlabs OBS.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

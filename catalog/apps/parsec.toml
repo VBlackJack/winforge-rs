@@ -1,0 +1,47 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "parsec"
+name = "Parsec"
+category = "support"
+description = "Low-latency remote desktop for gaming"
+homepage = "https://parsec.app/"
+priority = 46
+default_required = false
+tags = [
+    "support",
+    "remote",
+    "gaming",
+    "streaming",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Parsec.Parsec"
+
+[[sources]]
+kind = "chocolatey"
+package = "parsec"
+
+[[sources]]
+kind = "direct"
+url = "https://builds.parsec.app/package/parsec-windows.exe"
+expected_publisher = "Unity Technologies SF"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Parsec\parsecd.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

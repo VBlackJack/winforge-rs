@@ -1,0 +1,48 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "battle-net"
+name = "Battle.net"
+category = "gaming"
+description = "Blizzard Entertainment's gaming platform"
+homepage = "https://www.blizzard.com/apps/battle.net/desktop"
+priority = 78
+default_required = false
+tags = [
+    "gaming",
+    "platform",
+    "blizzard",
+]
+maintainer_notes = [
+    "Uses --headless for silent installation. May still show brief UI during download phase.",
+    "download-sources note: Blizzard Battle.net launcher - uses %ProgramFiles(x86)% for portability",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "direct"
+url = "https://downloader.battle.net/download/getInstaller?os=win&installer=Battle.net-Setup.exe"
+expected_publisher = "Blizzard Entertainment, Inc."
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "query-endpoint"
+detail = "the URL is a query-style endpoint that redirects to the current installer: the redirect would have to be followed and the final file name checked"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Battle.net\Battle.net.exe'
+read_version = true
+
+[install]
+family = "unknown"
+arguments = [
+    "--headless",
+    "--locale=frFR",
+]
+requires_elevation = true
+per_user = false

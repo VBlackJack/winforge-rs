@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "putty"
+name = "PuTTY"
+category = "network"
+description = "SSH and telnet client"
+homepage = "https://www.putty.org/"
+priority = 89
+default_required = false
+tags = [
+    "network",
+    "ssh",
+    "terminal",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "PuTTY.PuTTY"
+
+[[sources]]
+kind = "chocolatey"
+package = "putty"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'PuTTY\putty.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

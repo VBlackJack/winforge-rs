@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "double-commander"
+name = "Double Commander"
+category = "utility"
+description = "Dual-pane file manager"
+homepage = "https://doublecmd.sourceforge.io/"
+priority = 152
+default_required = false
+tags = [
+    "utility",
+    "file-manager",
+    "dual-pane",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "alexx2000.DoubleCommander"
+
+[[sources]]
+kind = "chocolatey"
+package = "doublecmd"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Double Commander\doublecmd.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

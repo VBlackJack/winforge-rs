@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "brave-browser"
+name = "Brave Browser"
+category = "browser"
+description = "Privacy-focused browser with ad blocking"
+homepage = "https://brave.com/"
+priority = 32
+default_required = false
+tags = [
+    "browser",
+    "privacy",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Brave.Brave"
+
+[[sources]]
+kind = "chocolatey"
+package = "brave"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'BraveSoftware\Brave-Browser\Application\brave.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

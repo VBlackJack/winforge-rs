@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "windows-firewall-control"
+name = "Windows Firewall Control"
+category = "security"
+description = "Extended interface for Windows Firewall"
+homepage = "https://www.binisoft.org/wfc.php"
+priority = 49
+default_required = false
+tags = [
+    "security",
+    "firewall",
+    "network",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "BiniSoft.WindowsFirewallControl"
+
+[[sources]]
+kind = "chocolatey"
+package = "windowsfirewallcontrol"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Windows Firewall Control\wfc.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

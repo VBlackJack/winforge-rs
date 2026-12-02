@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "lm-studio"
+name = "LM Studio"
+category = "ai"
+description = "Desktop app for discovering, running, and chatting with local LLMs"
+homepage = "https://lmstudio.ai/"
+priority = 103
+default_required = false
+tags = [
+    "ai",
+    "chatbot",
+    "llm",
+    "local-ai",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "ElementLabs.LMStudio"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\LM Studio\LM Studio.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

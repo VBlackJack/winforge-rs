@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "glary-utilities"
+name = "Glary Utilities"
+category = "utility"
+description = "System utilities collection"
+homepage = "https://www.glarysoft.com/"
+priority = 163
+default_required = false
+tags = [
+    "utility",
+    "optimization",
+    "cleanup",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Glarysoft.GlaryUtilities"
+
+[[sources]]
+kind = "chocolatey"
+package = "glaryutilities-free"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Glary Utilities 5\Integrator.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

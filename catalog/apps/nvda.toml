@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "nvda"
+name = "NVDA Screen Reader"
+category = "utility"
+description = "Free screen reader for visually impaired users"
+homepage = "https://www.nvaccess.org/"
+priority = 166
+default_required = false
+tags = [
+    "utility",
+    "accessibility",
+    "screen-reader",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NVAccess.NVDA"
+
+[[sources]]
+kind = "chocolatey"
+package = "nvda"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'NVDA\nvda.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

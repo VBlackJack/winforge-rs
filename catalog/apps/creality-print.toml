@@ -1,0 +1,33 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "creality-print"
+name = "Creality Print"
+category = "3d-print"
+description = "Creality 3D printing slicer software"
+priority = 167
+default_required = false
+tags = ["user-added"]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Creality.CrealityPrint"
+
+[[sources]]
+kind = "chocolatey"
+package = "creality-print"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Creality\Creality Print*\CrealityPrint.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

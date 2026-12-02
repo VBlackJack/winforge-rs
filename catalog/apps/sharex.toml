@@ -1,0 +1,43 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "sharex"
+name = "ShareX"
+category = "utility"
+description = "Screen capture, file sharing and productivity tool"
+homepage = "https://getsharex.com/"
+priority = 7
+default_required = true
+tags = [
+    "utility",
+    "screenshot",
+    "productivity",
+    "essential",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "ShareX.ShareX"
+
+[[sources]]
+kind = "chocolatey"
+package = "sharex"
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH4Z1SP"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'ShareX\ShareX.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

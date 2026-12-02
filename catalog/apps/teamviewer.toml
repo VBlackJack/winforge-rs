@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "teamviewer"
+name = "TeamViewer"
+category = "support"
+description = "Remote desktop and online collaboration"
+homepage = "https://www.teamviewer.com/"
+priority = 44
+default_required = false
+tags = [
+    "support",
+    "remote",
+    "collaboration",
+    "popular",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "TeamViewer.TeamViewer"
+
+[[sources]]
+kind = "chocolatey"
+package = "teamviewer"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'TeamViewer\TeamViewer.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "keepass"
+name = "KeePass"
+category = "security"
+description = "Free and open source password manager"
+homepage = "https://keepass.info/"
+priority = 54
+default_required = false
+tags = [
+    "security",
+    "password",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "DominikReichl.KeePass"
+
+[[sources]]
+kind = "chocolatey"
+package = "keepass"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'KeePass Password Safe 2\KeePass.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

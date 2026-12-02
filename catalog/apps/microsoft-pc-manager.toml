@@ -1,0 +1,31 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "microsoft-pc-manager"
+name = "Microsoft PC Manager"
+category = "utility"
+description = "Microsoft's official one-click PC optimization, storage cleanup and health tool"
+homepage = "https://pcmanager.microsoft.com/"
+priority = 74
+default_required = false
+tags = [
+    "utility",
+    "cleaner",
+    "microsoft",
+    "optimization",
+]
+last_verified = "2026-06-07"
+verified = true
+
+[[sources]]
+kind = "store"
+product_id = "9PM860492SZD"
+
+[detection]
+kind = "store_app"
+family_name = "Microsoft.MicrosoftPCManager"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

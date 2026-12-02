@@ -1,0 +1,219 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Deciding whether downloaded bytes are an installer, and what their digest is.
+//!
+//! A vendor URL that has moved commonly answers 200 with an HTML error page. Handed to
+//! `CreateProcess` that fails with "not a valid Win32 application", which tells the user
+//! nothing. The check here looks at the `Content-Type` the server sent and at the first
+//! bytes of the body, and names what was really served.
+
+use sha2::{Digest, Sha256};
+use winforge_core::source::Sha256Digest;
+
+/// How many leading bytes the signature check needs.
+pub const SNIFF_LENGTH: usize = 512;
+
+/// What the first bytes of a download say it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContentKind {
+    /// A Windows executable: the `MZ` header.
+    PortableExecutable,
+    /// A Windows Installer package: an OLE compound document.
+    WindowsInstallerPackage,
+    /// A web page.
+    Html,
+    /// A ZIP archive, which an MSIX package also is. Neither is run as a process.
+    Archive,
+    /// Something else, or nothing.
+    Unrecognised,
+}
+
+impl ContentKind {
+    /// Whether this is something a process can be started from, or `msiexec` given.
+    #[must_use]
+    pub const fn is_installer(self) -> bool {
+        matches!(
+            self,
+            Self::PortableExecutable | Self::WindowsInstallerPackage
+        )
+    }
+}
+
+const PE_SIGNATURE: &[u8] = b"MZ";
+const OLE_SIGNATURE: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+const ZIP_SIGNATURE: &[u8] = b"PK\x03\x04";
+const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
+
+/// Looks at the first bytes of a download.
+#[must_use]
+pub fn sniff(head: &[u8]) -> ContentKind {
+    if head.starts_with(PE_SIGNATURE) {
+        return ContentKind::PortableExecutable;
+    }
+    if head.starts_with(OLE_SIGNATURE) {
+        return ContentKind::WindowsInstallerPackage;
+    }
+    if head.starts_with(ZIP_SIGNATURE) {
+        return ContentKind::Archive;
+    }
+    if looks_like_html(head) {
+        return ContentKind::Html;
+    }
+    ContentKind::Unrecognised
+}
+
+fn looks_like_html(head: &[u8]) -> bool {
+    let head = head.strip_prefix(UTF8_BOM).unwrap_or(head);
+    let start = head
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .unwrap_or(head.len());
+    let text: Vec<u8> = head[start..]
+        .iter()
+        .take(64)
+        .map(u8::to_ascii_lowercase)
+        .collect();
+    [
+        b"<!doctype".as_slice(),
+        b"<html",
+        b"<head",
+        b"<body",
+        b"<?xml",
+        b"<script",
+    ]
+    .iter()
+    .any(|tag| text.starts_with(tag))
+}
+
+/// What the `Content-Type` header, when there is one, rules out.
+///
+/// Returns a description of what the server claims to have served when that cannot be
+/// an installer, and nothing when the header is absent or compatible. An
+/// `application/octet-stream` or an `application/x-msdownload` is compatible: servers
+/// are loose about installers, so only types that are certainly not one are refused.
+#[must_use]
+pub fn refused_content_type(content_type: Option<&str>) -> Option<String> {
+    let media = content_type?.split(';').next()?.trim().to_ascii_lowercase();
+    let is_page = media == "text/html" || media == "application/xhtml+xml";
+    if is_page {
+        return Some("it answered with a web page (Content-Type: ".to_owned() + &media + ")");
+    }
+    let is_text =
+        media.starts_with("text/") || media == "application/json" || media == "application/xml";
+    is_text.then(|| format!("it answered with text (Content-Type: {media})"))
+}
+
+/// The message for bytes that are not an installer, naming what they look like.
+#[must_use]
+pub fn describe_refusal(kind: ContentKind, content_type: Option<&str>) -> String {
+    match kind {
+        ContentKind::Html => {
+            "the URL served a web page instead of an installer; the vendor link has probably \
+             moved"
+                .to_owned()
+        }
+        ContentKind::Archive => {
+            "the URL served a ZIP archive, which is not an installer that can be run".to_owned()
+        }
+        ContentKind::Unrecognised => format!(
+            "the first bytes are neither a Windows executable nor a Windows Installer package{}",
+            content_type.map_or_else(String::new, |value| format!(" (Content-Type: {value})"))
+        ),
+        ContentKind::PortableExecutable | ContentKind::WindowsInstallerPackage => {
+            "the download looks like an installer".to_owned()
+        }
+    }
+}
+
+/// A SHA256 computed while bytes are written.
+#[derive(Debug, Default)]
+pub struct StreamHasher {
+    inner: Sha256,
+}
+
+impl StreamHasher {
+    /// A hasher that has seen nothing.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Feeds more bytes.
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.inner.update(bytes);
+    }
+
+    /// The digest of everything fed so far.
+    #[must_use]
+    pub fn finish(self) -> Sha256Digest {
+        let bytes: [u8; 32] = self.inner.finalize().into();
+        Sha256Digest::from_bytes(bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ContentKind, StreamHasher, describe_refusal, refused_content_type, sniff};
+
+    #[test]
+    fn executables_and_installer_packages_are_recognised_by_signature() {
+        assert_eq!(sniff(b"MZ\x90\x00\x03"), ContentKind::PortableExecutable);
+        let ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0];
+        assert_eq!(sniff(&ole), ContentKind::WindowsInstallerPackage);
+        assert!(sniff(b"MZ").is_installer());
+    }
+
+    #[test]
+    fn a_web_page_is_recognised_whatever_its_case_or_leading_space() {
+        assert_eq!(sniff(b"<!DOCTYPE html><html>"), ContentKind::Html);
+        assert_eq!(sniff(b"\n  <HTML lang=en>"), ContentKind::Html);
+        assert_eq!(sniff(b"\xEF\xBB\xBF<html>"), ContentKind::Html);
+        assert!(!sniff(b"<html>").is_installer());
+    }
+
+    #[test]
+    fn an_archive_and_an_empty_body_are_not_installers() {
+        assert_eq!(sniff(b"PK\x03\x04rest"), ContentKind::Archive);
+        assert_eq!(sniff(b""), ContentKind::Unrecognised);
+        assert_eq!(sniff(b"hello"), ContentKind::Unrecognised);
+    }
+
+    #[test]
+    fn only_content_types_that_cannot_be_an_installer_are_refused() {
+        assert!(refused_content_type(Some("text/html; charset=utf-8")).is_some());
+        assert!(refused_content_type(Some("TEXT/HTML")).is_some());
+        assert!(refused_content_type(Some("application/json")).is_some());
+        assert!(refused_content_type(Some("application/octet-stream")).is_none());
+        assert!(refused_content_type(Some("application/x-msdownload")).is_none());
+        assert!(refused_content_type(None).is_none());
+    }
+
+    #[test]
+    fn the_refusal_for_a_web_page_says_so() {
+        let message = describe_refusal(ContentKind::Html, Some("text/html"));
+        assert!(message.contains("web page"));
+    }
+
+    #[test]
+    fn the_digest_of_nothing_is_the_well_known_one() {
+        let digest = StreamHasher::new().finish();
+        assert_eq!(
+            digest.to_string(),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+}

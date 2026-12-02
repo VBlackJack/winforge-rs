@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mobaxterm"
+name = "MobaXterm"
+category = "development"
+description = "Enhanced terminal for Windows with X11 server"
+homepage = "https://mobaxterm.mobatek.net/"
+priority = 27
+default_required = true
+tags = [
+    "development",
+    "terminal",
+    "ssh",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Mobatek.MobaXterm"
+
+[[sources]]
+kind = "chocolatey"
+package = "mobaxterm"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Mobatek\MobaXterm\MobaXterm.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

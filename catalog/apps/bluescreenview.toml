@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "bluescreenview"
+name = "BlueScreenView"
+category = "diagnostic"
+description = "View information about blue screen crashes"
+homepage = "https://www.nirsoft.net/utils/blue_screen_view.html"
+priority = 19
+default_required = true
+tags = [
+    "diagnostic",
+    "bsod",
+    "crash",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.BlueScreenView"
+
+[[sources]]
+kind = "chocolatey"
+package = "bluescreenview"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.BlueScreenView_Microsoft.Winget.Source_*\BlueScreenView.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

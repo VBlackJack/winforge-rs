@@ -1,0 +1,36 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+[package]
+name = "winforge-cli"
+description = "The winforge command line: list, plan, install, receipts and catalog maintenance."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "winforge"
+path = "src/main.rs"
+
+[dependencies]
+winforge-core.workspace = true
+winforge-detect.workspace = true
+winforge-engine.workspace = true
+winforge-i18n.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+i18n-embed.workspace = true
+i18n-embed-fl.workspace = true
+log.workspace = true
+rust-embed.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

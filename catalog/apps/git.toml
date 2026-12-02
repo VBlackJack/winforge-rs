@@ -1,0 +1,44 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "git"
+name = "Git"
+category = "development"
+description = "Distributed version control system"
+homepage = "https://git-scm.com/"
+priority = 28
+default_required = true
+tags = [
+    "development",
+    "vcs",
+    "essential",
+    "open-source",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Git.Git"
+
+[[sources]]
+kind = "chocolatey"
+package = "git"
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/git-for-windows/git/releases/download/v2.43.0.windows.1/Git-2.43.0-64-bit.exe"
+expected_publisher = "Johannes Schindelin"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "command"
+program = "git"
+arguments = ["--version"]
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

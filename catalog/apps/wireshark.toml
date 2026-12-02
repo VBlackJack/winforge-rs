@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "wireshark"
+name = "Wireshark"
+category = "network"
+description = "Network protocol analyzer"
+homepage = "https://www.wireshark.org/"
+priority = 93
+default_required = false
+tags = [
+    "network",
+    "diagnostic",
+    "packet-analysis",
+    "open-source",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "WiresharkFoundation.Wireshark"
+
+[[sources]]
+kind = "chocolatey"
+package = "wireshark"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Wireshark\Wireshark.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

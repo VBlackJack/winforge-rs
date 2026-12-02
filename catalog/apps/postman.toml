@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "postman"
+name = "Postman"
+category = "development"
+description = "API development and testing platform"
+homepage = "https://www.postman.com/"
+priority = 118
+default_required = false
+tags = [
+    "development",
+    "api",
+    "testing",
+    "popular",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Postman.Postman"
+
+[[sources]]
+kind = "chocolatey"
+package = "postman"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Postman\Postman.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

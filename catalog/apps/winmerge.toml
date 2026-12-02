@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "winmerge"
+name = "WinMerge"
+category = "development"
+description = "Open source differencing and merging tool"
+homepage = "https://winmerge.org/"
+priority = 95
+default_required = false
+tags = [
+    "development",
+    "diff",
+    "merge",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "WinMerge.WinMerge"
+
+[[sources]]
+kind = "chocolatey"
+package = "winmerge"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinMerge\WinMergeU.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "adobe-acrobat-reader"
+name = "Adobe Acrobat Reader DC"
+category = "productivity"
+description = "PDF viewer and annotation tool from Adobe"
+homepage = "https://acrobat.adobe.com/us/en/acrobat/pdf-reader.html"
+priority = 20
+default_required = false
+tags = [
+    "productivity",
+    "pdf",
+    "adobe",
+    "office",
+]
+last_verified = "2026-01-21"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Adobe.Acrobat.Reader.64-bit"
+
+[[sources]]
+kind = "chocolatey"
+package = "adobereader"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{AC76BA86-7AD7-1033-7B44-AC0F074E4100}'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

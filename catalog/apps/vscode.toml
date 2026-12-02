@@ -1,0 +1,46 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "vscode"
+name = "Visual Studio Code"
+category = "development"
+description = "Source code editor"
+homepage = "https://code.visualstudio.com/"
+priority = 26
+default_required = true
+tags = [
+    "development",
+    "editor",
+    "microsoft",
+    "popular",
+    "essential",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.VisualStudioCode"
+
+[[sources]]
+kind = "chocolatey"
+package = "vscode"
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH4XCZ6"
+
+[detection]
+kind = "command"
+program = "code"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[dependencies]]
+app_id = "git"
+kind = "recommended"
+reason = "Required for source control integration"

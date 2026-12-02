@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "faststone-viewer"
+name = "FastStone Image Viewer"
+category = "media"
+description = "Fast and stable image viewer and editor"
+homepage = "https://www.faststone.org/FSViewerDetail.htm"
+priority = 37
+default_required = false
+tags = [
+    "media",
+    "image",
+    "viewer",
+]
+maintainer_notes = ["Fixed: Chocolatey package ID is 'fsviewer' not 'faststone'"]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "FastStone.Viewer"
+
+[[sources]]
+kind = "chocolatey"
+package = "fsviewer"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'FastStone Image Viewer\FSViewer.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

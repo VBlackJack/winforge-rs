@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "hyper"
+name = "Hyper"
+category = "development"
+description = "Electron-based terminal"
+homepage = "https://hyper.is/"
+priority = 137
+default_required = false
+tags = [
+    "development",
+    "terminal",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Vercel.Hyper"
+
+[[sources]]
+kind = "chocolatey"
+package = "hyper"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\hyper\Hyper.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

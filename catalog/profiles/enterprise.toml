@@ -1,0 +1,66 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "enterprise"
+description = "Enterprise security profile with compliance tools, hardened configuration, and IT management utilities (v3.7.2)"
+inherits = ["base"]
+
+[[applications]]
+app_id = "microsoft-teams"
+selected = true
+
+[[applications]]
+app_id = "slack"
+selected = true
+
+[[applications]]
+app_id = "zoom"
+selected = true
+
+[[applications]]
+app_id = "azure-cli"
+selected = true
+
+[[applications]]
+app_id = "azure-data-studio"
+selected = true
+
+[[applications]]
+app_id = "remote-desktop-manager"
+selected = true
+
+[[applications]]
+app_id = "mremoteng"
+selected = true
+
+[[applications]]
+app_id = "wireshark"
+selected = true
+
+[[applications]]
+app_id = "putty"
+selected = true
+
+[[applications]]
+app_id = "winscp"
+selected = true
+
+[[applications]]
+app_id = "sysinternals"
+selected = true
+
+[[applications]]
+app_id = "treesize-free"
+selected = true
+
+[[applications]]
+app_id = "greenshot"
+selected = true
+
+[[applications]]
+app_id = "adobe-acrobat-reader"
+selected = true
+
+[[applications]]
+app_id = "libreoffice"
+selected = true

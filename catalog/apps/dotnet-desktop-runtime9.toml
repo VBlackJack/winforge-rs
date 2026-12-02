@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "dotnet-desktop-runtime9"
+name = ".NET Desktop Runtime 9"
+category = "system"
+description = "Microsoft .NET 9 Desktop Runtime - latest .NET runtime"
+homepage = "https://dotnet.microsoft.com/download/dotnet/9.0"
+priority = 36
+default_required = false
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "dotnet",
+    "prerequisite",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.DotNet.DesktopRuntime.9"
+
+[[sources]]
+kind = "chocolatey"
+package = "dotnet-9.0-desktopruntime"
+
+[detection]
+kind = "command"
+program = "dotnet"
+arguments = ["--list-runtimes"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

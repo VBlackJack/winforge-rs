@@ -1,0 +1,49 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "dotnet-sdk"
+name = ".NET SDK"
+category = "development"
+description = "Microsoft .NET development kit (latest LTS version)"
+homepage = "https://dotnet.microsoft.com/"
+priority = 100
+default_required = false
+tags = [
+    "development",
+    "dotnet",
+    "microsoft",
+]
+maintainer_notes = ["Detection checks if any SDK is installed. Multiple SDK versions can coexist. Winget may fail if any SDK is already present."]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.DotNet.SDK.9"
+
+[[sources]]
+kind = "chocolatey"
+package = "dotnet-sdk"
+
+[[sources]]
+kind = "direct"
+url = "https://aka.ms/dotnet/9.0/dotnet-sdk-win-x64.exe"
+expected_publisher = "Microsoft Corporation"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "command"
+program = "dotnet"
+arguments = ["--version"]
+
+[install]
+family = "unknown"
+arguments = [
+    "/install",
+    "/quiet",
+    "/norestart",
+]
+requires_elevation = true
+per_user = false

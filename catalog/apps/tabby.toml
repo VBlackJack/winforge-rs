@@ -1,0 +1,47 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "tabby"
+name = "Tabby"
+category = "development"
+description = "Modern terminal for the modern age"
+homepage = "https://tabby.sh/"
+priority = 133
+default_required = false
+tags = [
+    "development",
+    "terminal",
+    "ssh",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Eugeny.Tabby"
+
+[[sources]]
+kind = "chocolatey"
+package = "tabby"
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/Eugeny/tabby/releases/download/v1.0.230/tabby-1.0.230-setup-x64.exe"
+expected_publisher = "Eugen Pankov Softwareentwicklung"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Tabby\Tabby.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

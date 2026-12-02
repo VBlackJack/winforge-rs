@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "thunderbird"
+name = "Mozilla Thunderbird"
+category = "communication"
+description = "Free email client by Mozilla"
+homepage = "https://www.thunderbird.net/"
+priority = 72
+default_required = false
+tags = [
+    "communication",
+    "email",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Mozilla.Thunderbird"
+
+[[sources]]
+kind = "chocolatey"
+package = "thunderbird"
+
+[detection]
+kind = "registry"
+version_key = "CurrentVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Mozilla\Mozilla Thunderbird'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

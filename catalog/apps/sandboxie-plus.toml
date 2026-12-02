@@ -1,0 +1,50 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "sandboxie-plus"
+name = "Sandboxie Plus"
+category = "virtualization"
+description = "Sandbox-based isolation software"
+homepage = "https://sandboxie-plus.com/"
+priority = 106
+default_required = false
+tags = [
+    "virtualization",
+    "security",
+    "sandbox",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Sandboxie.Plus"
+
+[[sources]]
+kind = "chocolatey"
+package = "sandboxie-plus"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Sandboxie-Plus\SandMan.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "v-mware"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "hyper-v"

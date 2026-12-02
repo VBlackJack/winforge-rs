@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "revo-uninstaller"
+name = "Revo Uninstaller"
+category = "utility"
+description = "Advanced program uninstaller"
+homepage = "https://www.revouninstaller.com/"
+priority = 132
+default_required = false
+tags = [
+    "utility",
+    "uninstaller",
+    "cleanup",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "RevoUninstaller.RevoUninstaller"
+
+[[sources]]
+kind = "chocolatey"
+package = "revo-uninstaller"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'VS Revo Group\Revo Uninstaller\Revouninstaller.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

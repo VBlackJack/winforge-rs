@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "winrar"
+name = "WinRAR"
+category = "compression"
+description = "RAR and ZIP archiving tool"
+homepage = "https://www.win-rar.com/"
+priority = 144
+default_required = false
+tags = [
+    "compression",
+    "archiver",
+    "rar",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "RARLab.WinRAR"
+
+[[sources]]
+kind = "chocolatey"
+package = "winrar"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinRAR\WinRAR.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

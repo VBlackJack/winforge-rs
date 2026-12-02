@@ -1,0 +1,36 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "windows-terminal"
+name = "Windows Terminal"
+category = "support"
+description = "Modern terminal application for command-line users"
+homepage = "https://github.com/microsoft/terminal"
+priority = 14
+default_required = true
+tags = [
+    "support",
+    "terminal",
+    "microsoft",
+    "essential",
+]
+maintainer_notes = ["Winget/Store preferred - Chocolatey has known issues on Windows 11 24H2"]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.WindowsTerminal"
+
+[[sources]]
+kind = "store"
+product_id = "9N0DX20HK701"
+
+[detection]
+kind = "store_app"
+family_name = "Microsoft.WindowsTerminal"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

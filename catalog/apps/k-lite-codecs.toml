@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "k-lite-codecs"
+name = "K-Lite Codec Pack"
+category = "media"
+description = "Collection of audio and video codecs"
+homepage = "https://codecguide.com/"
+priority = 97
+default_required = false
+tags = [
+    "media",
+    "codecs",
+    "video",
+    "audio",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "CodecGuide.K-LiteCodecPack.Full"
+
+[[sources]]
+kind = "chocolatey"
+package = "k-litecodecpackfull"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\WOW6432Node\KLCodecPack'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

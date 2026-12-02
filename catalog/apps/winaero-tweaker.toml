@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "winaero-tweaker"
+name = "WinAero Tweaker"
+category = "configuration"
+description = "Windows customization tool"
+homepage = "https://winaero.com/winaero-tweaker/"
+priority = 58
+default_required = false
+tags = [
+    "configuration",
+    "customization",
+    "utility",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "winaero.tweaker"
+
+[[sources]]
+kind = "chocolatey"
+package = "winaero-tweaker"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinAero Tweaker\WinAero Tweaker.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

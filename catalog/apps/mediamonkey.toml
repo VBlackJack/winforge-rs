@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mediamonkey"
+name = "MediaMonkey"
+category = "media"
+description = "Music manager and media jukebox"
+homepage = "https://www.mediamonkey.com/"
+priority = 151
+default_required = false
+tags = [
+    "multimedia",
+    "music",
+    "manager",
+]
+maintainer_notes = [
+    'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:42Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=mediamonkey; PackageFoundAt=2026-09-07T12:26:42Z; Reason=found',
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:40Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=VentisMedia.MediaMonkey.2024; PackageFoundAt=2026-09-07T12:26:40Z; Reason=found',
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "VentisMedia.MediaMonkey.2024"
+
+[[sources]]
+kind = "chocolatey"
+package = "mediamonkey"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'MediaMonkey\MediaMonkey.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

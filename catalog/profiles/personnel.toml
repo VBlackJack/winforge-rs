@@ -1,0 +1,110 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "personnel"
+description = "Advanced personal profile - Gaming + development and power user tools (v3.7.2 - Database Mode)"
+inherits = ["gaming"]
+
+[[applications]]
+app_id = "vscode"
+selected = true
+
+[[applications]]
+app_id = "mobaxterm"
+selected = true
+
+[[applications]]
+app_id = "git"
+selected = true
+
+[[applications]]
+app_id = "wsl2"
+selected = true
+
+[[applications]]
+app_id = "putty"
+selected = true
+
+[[applications]]
+app_id = "winscp"
+selected = true
+
+[[applications]]
+app_id = "wireshark"
+selected = true
+
+[[applications]]
+app_id = "sysinternals"
+selected = true
+
+[[applications]]
+app_id = "python3"
+selected = true
+
+[[applications]]
+app_id = "nodejs"
+selected = true
+
+[[applications]]
+app_id = "dotnet-sdk"
+selected = true
+
+[[applications]]
+app_id = "yubikey-manager"
+selected = true
+
+[[applications]]
+app_id = "sandboxie-plus"
+selected = true
+
+[[applications]]
+app_id = "ldplayer"
+selected = true
+
+[[applications]]
+app_id = "pcloud-drive"
+selected = true
+
+[[applications]]
+app_id = "google-drive"
+selected = true
+
+[[applications]]
+app_id = "idm"
+selected = true
+
+[[applications]]
+app_id = "proton-vpn"
+selected = true
+
+[[applications]]
+app_id = "proton-drive"
+selected = true
+
+[[applications]]
+app_id = "proton-mail-bridge"
+selected = true
+
+[[applications]]
+app_id = "proton-pass"
+selected = true
+
+[[applications]]
+app_id = "roboform"
+selected = true
+
+[[applications]]
+app_id = "winrar"
+selected = true
+
+[[applications]]
+app_id = "mp3tag"
+selected = true
+
+[[applications]]
+app_id = "mediamonkey"
+selected = true
+
+[[applications]]
+app_id = "tvrename"
+selected = true

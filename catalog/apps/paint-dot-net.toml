@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "paint-dot-net"
+name = "Paint.NET"
+category = "media"
+description = "Free image and photo editing software"
+homepage = "https://www.getpaint.net/"
+priority = 39
+default_required = false
+tags = [
+    "media",
+    "image",
+    "editor",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "dotPDN.PaintDotNet"
+
+[[sources]]
+kind = "chocolatey"
+package = "paint.net"
+
+[[sources]]
+kind = "store"
+product_id = "9NBHCS1LX4R0"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'paint.net\paintdotnet.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

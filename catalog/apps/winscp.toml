@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "winscp"
+name = "WinSCP"
+category = "network"
+description = "SFTP and FTP client for Windows"
+homepage = "https://winscp.net/"
+priority = 91
+default_required = false
+tags = [
+    "network",
+    "ftp",
+    "sftp",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "WinSCP.WinSCP"
+
+[[sources]]
+kind = "chocolatey"
+package = "winscp"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'WinSCP\WinSCP.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

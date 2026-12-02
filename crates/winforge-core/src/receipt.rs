@@ -1,0 +1,305 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! What a run left behind.
+//!
+//! A receipt is the same lineage as the plan it came from: same identifier, same order,
+//! one entry per operation. The product being replaced grew two separate formats, one for
+//! the interface and one for the scripted deployments, and could not show one history;
+//! there is one format here.
+//!
+//! The receipt is also what removal is built from. Each entry records how the application
+//! could be taken off again, read from the uninstall registry straight after installing,
+//! which is the only moment the answer is certainly about the thing just installed. An
+//! entry whose [`crate::detection::UninstallMethod`] cannot run unattended is kept all
+//! the same: the command is shown to the user rather than run behind their back.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::detection::UninstallMethod;
+use crate::ids::AppId;
+use crate::plan::{OperationOutcome, PlanId};
+use crate::source::SourceKind;
+use crate::version::Version;
+
+/// The format version written into every receipt, so a later reader knows what it has.
+pub const RECEIPT_FORMAT: u32 = 1;
+
+/// Everything one run did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    /// The format of this file.
+    #[serde(default = "default_format")]
+    pub format: u32,
+    /// The plan this receipt belongs to.
+    pub plan_id: PlanId,
+    /// When the run started.
+    pub started_at: DateTime<Utc>,
+    /// When it finished, or nothing if it has not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<DateTime<Utc>>,
+    /// One entry per operation, in the order they were carried out.
+    pub entries: Vec<ReceiptEntry>,
+}
+
+const fn default_format() -> u32 {
+    RECEIPT_FORMAT
+}
+
+impl Receipt {
+    /// How many operations ended with the user having the application.
+    #[must_use]
+    pub fn succeeded(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| entry.outcome.is_success())
+            .count()
+    }
+
+    /// How many ended as a problem.
+    #[must_use]
+    pub fn failed(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| entry.outcome.is_failure())
+            .count()
+    }
+
+    /// Whether the computer has to restart for the run to be finished.
+    #[must_use]
+    pub fn restart_pending(&self) -> bool {
+        self.entries.iter().any(|entry| {
+            matches!(
+                entry.outcome,
+                OperationOutcome::InstalledPendingRestart { .. }
+            )
+        })
+    }
+
+    /// The entries that can be taken off again without anybody watching.
+    pub fn removable(&self) -> impl Iterator<Item = &ReceiptEntry> {
+        self.entries.iter().filter(|entry| entry.is_removable())
+    }
+
+    /// The entries that were installed and whose removal needs the user to run a command.
+    pub fn removable_by_hand(&self) -> impl Iterator<Item = &ReceiptEntry> {
+        self.entries.iter().filter(|entry| {
+            entry.outcome.is_success() && !entry.is_removable() && entry.uninstall.is_some()
+        })
+    }
+
+    /// The entry for one application, if the run touched it.
+    #[must_use]
+    pub fn entry(&self, app_id: &AppId) -> Option<&ReceiptEntry> {
+        self.entries.iter().find(|entry| entry.app_id == *app_id)
+    }
+}
+
+/// What happened to one application.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptEntry {
+    /// The application.
+    pub app_id: AppId,
+    /// Its name, so the receipt reads on its own.
+    pub app_name: String,
+    /// The source that was used.
+    pub source: SourceKind,
+    /// What that source knew it by.
+    pub source_identifier: String,
+    /// When this operation started.
+    pub started_at: DateTime<Utc>,
+    /// How long it took, in milliseconds.
+    pub duration_ms: u64,
+    /// What detection found before anything was run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_before: Option<Version>,
+    /// What detection found afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_after: Option<Version>,
+    /// What the installer returned, when one was run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// What became of it.
+    pub outcome: OperationOutcome,
+    /// How it could be removed, read from the uninstall registry straight afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uninstall: Option<UninstallRecord>,
+    /// The log file this operation wrote, relative to the receipt folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
+    /// The SHA256 of the downloaded installer, in lower case hexadecimal, computed while
+    /// it was saved. Only present when a vendor installer was downloaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_sha256: Option<String>,
+    /// Whether the catalog pinned a digest and the download matched it. `false` with an
+    /// `artifact_sha256` present means the digest was computed but there was nothing to
+    /// check it against, so the installer is unverified. An older receipt reads as
+    /// `false`.
+    #[serde(default)]
+    pub digest_verified: bool,
+}
+
+impl ReceiptEntry {
+    /// Whether this entry can be taken off again without anybody watching.
+    #[must_use]
+    pub fn is_removable(&self) -> bool {
+        self.outcome.is_success()
+            && self
+                .uninstall
+                .as_ref()
+                .is_some_and(|record| record.method.is_unattended())
+    }
+}
+
+/// How an application that was just installed could be taken off again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UninstallRecord {
+    /// The way found, which may be one that cannot run unattended.
+    pub method: UninstallMethod,
+    /// The name it is registered under, for the user to recognise it in Installed apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registered_as: Option<String>,
+    /// What was written in the uninstall registry, kept verbatim so that a method this
+    /// version cannot run can still be shown to the user, or run by a later version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uninstall_string: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+    use crate::detection::UninstallMethod;
+    use crate::ids::AppId;
+    use crate::plan::{OperationOutcome, PlanId};
+    use crate::source::SourceKind;
+    use crate::version::Version;
+
+    fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -> ReceiptEntry {
+        ReceiptEntry {
+            app_id: AppId::new(id).unwrap(),
+            app_name: id.to_owned(),
+            source: SourceKind::Winget,
+            source_identifier: "Example.Example".to_owned(),
+            started_at: chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+            duration_ms: 1_200,
+            version_before: None,
+            version_after: Some(Version::parse("1.2.3")),
+            exit_code: Some(0),
+            outcome,
+            uninstall: method.map(|method| UninstallRecord {
+                method,
+                registered_as: Some(id.to_owned()),
+                uninstall_string: None,
+            }),
+            log: None,
+            artifact_sha256: None,
+            digest_verified: false,
+        }
+    }
+
+    fn receipt(entries: Vec<ReceiptEntry>) -> Receipt {
+        Receipt {
+            format: RECEIPT_FORMAT,
+            plan_id: PlanId::from_text("20261202T210000Z"),
+            started_at: chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+            finished_at: None,
+            entries,
+        }
+    }
+
+    #[test]
+    fn a_receipt_counts_what_the_user_ended_up_with() {
+        let receipt = receipt(vec![
+            entry(
+                "firefox",
+                OperationOutcome::Installed { version: None },
+                Some(UninstallMethod::WindowsInstaller {
+                    product_code: "{1}".to_owned(),
+                }),
+            ),
+            entry(
+                "vlc",
+                OperationOutcome::ReportedButNotDetected { exit_code: 0 },
+                None,
+            ),
+        ]);
+        assert_eq!(receipt.succeeded(), 1);
+        assert_eq!(receipt.failed(), 1);
+        assert!(!receipt.restart_pending());
+    }
+
+    #[test]
+    fn only_a_successful_entry_with_a_silent_method_is_removable() {
+        let silent = entry(
+            "firefox",
+            OperationOutcome::Installed { version: None },
+            Some(UninstallMethod::QuietCommand {
+                command: "unins000.exe /SILENT".to_owned(),
+            }),
+        );
+        let windowed = entry(
+            "tabby",
+            OperationOutcome::Installed { version: None },
+            Some(UninstallMethod::Manual {
+                command: "unins000.exe".to_owned(),
+            }),
+        );
+        let failed = entry(
+            "vlc",
+            OperationOutcome::Failed {
+                class: crate::install::ExitClass::Failed,
+                exit_code: Some(1),
+                detail: "no".to_owned(),
+            },
+            Some(UninstallMethod::WindowsInstaller {
+                product_code: "{2}".to_owned(),
+            }),
+        );
+
+        assert!(silent.is_removable());
+        assert!(!windowed.is_removable());
+        assert!(!failed.is_removable());
+
+        let receipt = receipt(vec![silent, windowed, failed]);
+        assert_eq!(receipt.removable().count(), 1);
+        assert_eq!(receipt.removable_by_hand().count(), 1);
+    }
+
+    #[test]
+    fn a_pending_restart_is_visible_on_the_receipt() {
+        let receipt = receipt(vec![entry(
+            "dotnet-sdk",
+            OperationOutcome::InstalledPendingRestart { version: None },
+            None,
+        )]);
+        assert!(receipt.restart_pending());
+        assert_eq!(receipt.succeeded(), 1);
+    }
+
+    #[test]
+    fn an_entry_can_be_found_by_application() {
+        let receipt = receipt(vec![entry(
+            "firefox",
+            OperationOutcome::Installed { version: None },
+            None,
+        )]);
+        assert!(receipt.entry(&AppId::new("firefox").unwrap()).is_some());
+        assert!(receipt.entry(&AppId::new("vlc").unwrap()).is_none());
+    }
+}

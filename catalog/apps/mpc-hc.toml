@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mpc-hc"
+name = "Media Player Classic"
+category = "media"
+description = "Lightweight media player"
+homepage = "https://mpc-hc.org/"
+priority = 35
+default_required = false
+tags = [
+    "media",
+    "video",
+    "lightweight",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "clsid2.mpc-hc"
+
+[[sources]]
+kind = "chocolatey"
+package = "mpc-hc"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'MPC-HC\mpc-hc64.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

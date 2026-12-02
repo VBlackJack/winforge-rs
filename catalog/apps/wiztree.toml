@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "wiztree"
+name = "WizTree"
+category = "utility"
+description = "Fast disk space analyzer"
+homepage = "https://www.diskanalyzer.com/"
+priority = 12
+default_required = true
+tags = [
+    "utility",
+    "disk",
+    "storage",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "AntibodySoftware.WizTree"
+
+[[sources]]
+kind = "chocolatey"
+package = "wiztree"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WizTree\WizTree64.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

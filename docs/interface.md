@@ -1,0 +1,116 @@
+# The graphical interface
+
+The people this is for do not type commands. They have a new computer, or one they have
+just reinstalled, and they want their applications back. Everything below follows from
+that.
+
+The interface is built with `iced`, as in the other Rust project of this author, so the
+conventions are shared. It is one window, not a wizard.
+
+## The one gesture that has to work
+
+Somebody is handed a folder holding `winforge.exe` and `profile.toml`. They double click
+the executable. They see what is about to be installed, press one button, and watch it
+happen.
+
+So: when a `profile.toml` sits next to the executable, the window opens **on the plan**,
+with that selection already loaded and one primary button. Choosing applications is a
+different entry point, not a step on the way.
+
+## Four places, in a left-hand list
+
+### 1. Applications
+
+- A search field that is focused when the window opens.
+- Categories down the side, from the catalog, never a fixed list in code.
+- One row per application: name, one-line description, the version installed when it is
+  there, a tick box. An application already on the computer is shown as such rather than
+  hidden, because hiding it makes the list change under somebody who reinstalls.
+- A profile chooser at the top: the shipped profiles, the user ones, and "nothing". It
+  fills the tick boxes; it does not lock them.
+- An application that cannot be installed on this computer is shown greyed with the
+  reason on hover and in its accessible name. It is never silently absent.
+- The count of what is ticked is always visible, next to the button that leaves for the
+  plan.
+
+### 2. Plan
+
+The screen that makes this product trustworthy. It shows, before anything runs:
+
+- what will be installed, in the order it will happen, with the source chosen for each;
+- what was added because something else needs it, and what needs it;
+- **what will be skipped and why**, in the same list, not in a footnote: already present,
+  no source, cannot be installed silently, cannot be detected on this computer.
+- whether the run will ask for administrator permission, once, before it starts.
+
+One primary button. One way back.
+
+### 3. Progress
+
+- A row per application with its own state: waiting, downloading with bytes and a bar,
+  installing, checking, done, failed.
+- Downloads and installations are different stages and look different: several rows
+  download at once, exactly one installs at a time. The interface must not suggest
+  otherwise, because somebody watching one installation at a time will otherwise think it
+  has frozen.
+- An overall bar and a plain sentence: "4 of 17 done".
+- A log pane, collapsed, that can be opened without stopping anything.
+- Cancel stops after the current installation rather than killing an installer mid-write.
+- When an installer starts a restart, the run stops and says so plainly, with what is
+  left and that it will carry on after the restart.
+
+### 4. Afterwards
+
+- Installed, already present, failed, each with its reason, read from the receipt.
+- A banner when a restart is pending.
+- "Save this selection as a profile", which writes a `profile.toml` the user can hand on.
+- The receipt file, openable.
+
+Plus a fifth place once updates exist: what is installed, what has a newer version, and
+the same plan and progress screens reused.
+
+## Administrator permission
+
+One prompt, at the start of the run, when the plan needs it. Never one per application.
+The executable itself runs as the invoking user, so the read-only screens work for
+somebody with no administrator rights at all.
+
+An installer the catalog marks as per-user runs **unelevated on purpose**, even during an
+elevated run, or it lands in the administrator profile and the person using the computer
+gets nothing.
+
+## Accessibility
+
+The product being replaced was tested with screen readers and the result was published.
+That bar does not drop because the toolkit changed.
+
+- Every control reachable and operable from the keyboard, in a sensible order, with a
+  visible focus ring.
+- Every row and every state has an accessible name that says what a sighted user sees,
+  including the reason an application is unavailable.
+- Nothing conveyed by colour alone; a failure is a word, not a red dot.
+- Text scales with the system setting.
+
+**Known limit to measure, not to assume.** Accessibility support in `iced` goes through
+AccessKit and is not as complete as a native toolkit. Before the interface is called
+finished, it is driven with a screen reader and the result written down, including what
+does not work. If something essential cannot be made accessible, that is a finding to
+report, not a detail to ship around.
+
+## Rendering on a computer with no graphics driver
+
+A freshly installed Windows runs the Microsoft Basic Display Adapter until a vendor driver
+arrives. That is exactly the computer this product is for, and the hardware backends of
+the renderer can fail there.
+
+The software renderer has to be enabled in the feature set and the window has to be shown
+to open on such a machine before this is called done. A disposable virtual machine with no
+guest additions is a fair approximation and the project already has the tooling for one.
+
+## Things deliberately not in the interface
+
+- No account, no sign-in, no telemetry.
+- No modal that blocks a run in progress.
+- No progress that lies: a bar only moves on a measured quantity. Where nothing can be
+  measured, the interface says what it is doing in words instead.
+- No claim that something was installed before detection has confirmed it.

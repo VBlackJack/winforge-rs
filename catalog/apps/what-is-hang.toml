@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "what-is-hang"
+name = "WhatIsHang"
+category = "diagnostic"
+description = "Detects software that stopped responding and displays hang information"
+homepage = "https://www.nirsoft.net/"
+priority = 204
+default_required = false
+tags = [
+    "diagnostic",
+    "hang",
+    "freeze",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.WhatIsHang"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.WhatIsHang_Microsoft.Winget.Source_*\WhatIsHang.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

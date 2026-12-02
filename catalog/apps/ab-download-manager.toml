@@ -1,0 +1,48 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "ab-download-manager"
+name = "AB Download Manager"
+category = "utility"
+description = "Modern open-source download manager with browser integration"
+homepage = "https://abdownloadmanager.com/"
+priority = 156
+default_required = false
+tags = [
+    "utility",
+    "download",
+    "manager",
+    "open-source",
+    "privacy",
+]
+last_verified = "2026-06-27"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "amir1376.ABDownloadManager"
+
+[[sources]]
+kind = "chocolatey"
+package = "ab-download-manager"
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/amir1376/ab-download-manager/releases/download/v1.8.4/ABDownloadManager_1.8.4_windows_x64.exe"
+sha256 = "013b929fb3787078c7b9c686eff3ee49b555446b3c490fa1b4da4199d4b0a3f7"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'ABDownloadManager\ABDownloadManager.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

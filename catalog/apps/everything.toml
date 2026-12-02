@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "everything"
+name = "Everything"
+category = "utility"
+description = "Lightning fast file search utility"
+homepage = "https://www.voidtools.com/"
+priority = 11
+default_required = true
+tags = [
+    "utility",
+    "search",
+    "essential",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "voidtools.Everything"
+
+[[sources]]
+kind = "chocolatey"
+package = "everything"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Everything\Everything.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

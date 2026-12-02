@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "hashmyfiles"
+name = "HashMyFiles"
+category = "utility"
+description = "Calculates MD5, SHA1, SHA256 hashes of files"
+homepage = "https://www.nirsoft.net/"
+priority = 208
+default_required = false
+tags = [
+    "utility",
+    "hash",
+    "checksum",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.HashMyFiles"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.HashMyFiles_Microsoft.Winget.Source_*\HashMyFiles.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

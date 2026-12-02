@@ -1,0 +1,368 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! How an installer is run unattended, and what its exit code means.
+//!
+//! Silent installation is a property of the installer family, not of the application: a
+//! Windows Installer package takes /qn, an Inno Setup installer takes /VERYSILENT, an
+//! `InstallShield` one takes neither and needs a recorded response file. The family
+//! therefore belongs in the catalog, and an application whose family is unknown is
+//! reported rather than probed. The PowerShell product tried five switches in turn when it
+//! had no arguments, which launches an installer that treats an unknown switch as "show
+//! the window" up to five times; this crate refuses instead.
+//!
+//! Three exit codes decide the shape of a run and are not failures:
+//!
+//! - 1618 means another Windows Installer transaction holds the `_MSIExecute` mutex. It
+//!   why installations are serialised and only downloads run concurrently.
+//! - 3010 means the work is done and a restart is pending. The plan carries on.
+//! - 1641 means the installer has already started a restart. The plan must stop and save
+//!   its resume state, or the remaining applications are lost with the session.
+
+use serde::{Deserialize, Serialize};
+
+/// Windows Installer: the transaction succeeded.
+pub const EXIT_SUCCESS: i32 = 0;
+/// Windows Installer: the user cancelled.
+pub const EXIT_USER_CANCELLED: i32 = 1602;
+/// Windows Installer: a fatal error during installation.
+pub const EXIT_FATAL_ERROR: i32 = 1603;
+/// Windows Installer: another transaction is in progress.
+pub const EXIT_ALREADY_RUNNING: i32 = 1618;
+/// Windows Installer: another version of this product is already installed.
+pub const EXIT_ANOTHER_VERSION: i32 = 1638;
+/// Windows Installer: success, and the installer has started a restart.
+pub const EXIT_REBOOT_INITIATED: i32 = 1641;
+/// Windows Installer: success, and a restart is required to finish.
+pub const EXIT_REBOOT_REQUIRED: i32 = 3010;
+
+/// The family of installer an artifact belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallerFamily {
+    /// A Windows Installer package, or a bootstrapper wrapping one.
+    Msi,
+    /// Inno Setup.
+    InnoSetup,
+    /// Nullsoft Scriptable Install System.
+    Nsis,
+    /// `InstallShield`. Needs a recorded response file, so it cannot be run unattended
+    /// from the catalog alone.
+    InstallShield,
+    /// Squirrel, as used by Electron applications.
+    Squirrel,
+    /// An MSIX or `AppX` package, which is deployed rather than executed.
+    Msix,
+    /// A self-extracting archive that runs an inner installer.
+    SelfExtracting,
+    /// Handed to a package manager, which owns the silent arguments.
+    PackageManaged,
+    /// Not recorded in the catalog.
+    #[default]
+    Unknown,
+}
+
+impl InstallerFamily {
+    /// The arguments this family takes to install without showing a window.
+    ///
+    /// Empty when the family has no such arguments, which is not the same as needing
+    /// none: check [`InstallerFamily::can_run_unattended`] first.
+    #[must_use]
+    pub const fn default_silent_arguments(self) -> &'static [&'static str] {
+        match self {
+            // /qn no interface, /norestart so a package cannot restart the computer in
+            // the middle of a plan.
+            Self::Msi => &["/qn", "/norestart"],
+            Self::InnoSetup => &["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+            Self::Nsis | Self::SelfExtracting => &["/S"],
+            Self::Squirrel => &["--silent"],
+            Self::InstallShield | Self::Msix | Self::PackageManaged | Self::Unknown => &[],
+        }
+    }
+
+    /// Whether an artifact of this family can be installed without a window.
+    #[must_use]
+    pub const fn can_run_unattended(self) -> bool {
+        match self {
+            Self::Msi
+            | Self::InnoSetup
+            | Self::Nsis
+            | Self::Squirrel
+            | Self::SelfExtracting
+            | Self::PackageManaged => true,
+            // InstallShield needs a response file recorded with /r and replayed with
+            // /s /f1; MSIX is deployed through the package manager API, not a process.
+            Self::InstallShield | Self::Msix | Self::Unknown => false,
+        }
+    }
+
+    /// Why this family cannot be installed without a window, in English, for a report.
+    #[must_use]
+    pub const fn unattended_obstacle(self) -> Option<&'static str> {
+        match self {
+            Self::InstallShield => Some(
+                "InstallShield needs a response file recorded with /r and replayed with /s /f1",
+            ),
+            Self::Msix => Some("an MSIX package is deployed through the package manager, not run"),
+            Self::Unknown => Some("the catalog does not record which installer family this is"),
+            _ => None,
+        }
+    }
+
+    /// Whether this family commonly re-launches itself and lets the process that was
+    /// started finish immediately, so waiting on it proves nothing.
+    #[must_use]
+    pub const fn detaches(self) -> bool {
+        matches!(self, Self::Squirrel | Self::Nsis | Self::SelfExtracting)
+    }
+}
+
+/// How the catalog says an application is installed from a downloaded artifact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallSpec {
+    /// The installer family, which decides the arguments and whether it can be silent.
+    #[serde(default)]
+    pub family: InstallerFamily,
+    /// Arguments used instead of the family defaults, when the vendor needs its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arguments: Vec<String>,
+    /// Whether the installer writes outside the user profile and so needs elevation.
+    #[serde(default = "default_true")]
+    pub requires_elevation: bool,
+    /// Whether the installer writes into the profile of whoever runs it. Such an
+    /// installer must run unelevated, or it lands in the administrator profile instead
+    /// of the one the person is using.
+    #[serde(default)]
+    pub per_user: bool,
+    /// Exit codes this application treats as success although they are not 0, for an
+    /// installer known to report one. Kept per application because it is a defect of
+    /// that installer, not of its family.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_success_exit_codes: Vec<i32>,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+impl Default for InstallSpec {
+    fn default() -> Self {
+        Self {
+            family: InstallerFamily::Unknown,
+            arguments: Vec::new(),
+            requires_elevation: true,
+            per_user: false,
+            extra_success_exit_codes: Vec::new(),
+        }
+    }
+}
+
+impl InstallSpec {
+    /// The arguments to run the installer with: the catalog ones when it states any,
+    /// otherwise the family defaults.
+    #[must_use]
+    pub fn effective_arguments(&self) -> Vec<String> {
+        if self.arguments.is_empty() {
+            self.family
+                .default_silent_arguments()
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect()
+        } else {
+            self.arguments.clone()
+        }
+    }
+
+    /// Whether this application can be installed without a window.
+    #[must_use]
+    pub fn can_run_unattended(&self) -> bool {
+        // Arguments written in the catalog are the author saying they verified them, so
+        // they answer for a family that has no defaults, Unknown included.
+        !self.arguments.is_empty() || self.family.can_run_unattended()
+    }
+}
+
+/// What an installer exit code says about the run.
+///
+/// It never says the application is installed: only detection answers that. This
+/// classification exists to explain a failure and to decide whether the plan can
+/// continue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExitClass {
+    /// The installer reported that it did its work.
+    Reported,
+    /// The work is done and a restart is pending. The plan continues.
+    RebootRequired,
+    /// The installer has started a restart. The plan must stop and save its state.
+    RebootInitiated,
+    /// Another Windows Installer transaction is in progress. Worth retrying, serially.
+    AlreadyRunning,
+    /// Somebody dismissed a window, so the run was not silent after all.
+    UserCancelled,
+    /// A different version of the product is already present.
+    AnotherVersionPresent,
+    /// Anything else.
+    Failed,
+}
+
+impl ExitClass {
+    /// Whether the plan may carry on to the next application.
+    #[must_use]
+    pub const fn plan_may_continue(self) -> bool {
+        !matches!(self, Self::RebootInitiated)
+    }
+
+    /// Whether running the same operation again could reasonably succeed.
+    #[must_use]
+    pub const fn is_retryable(self) -> bool {
+        matches!(self, Self::AlreadyRunning)
+    }
+}
+
+/// Classifies the exit code of an installer that was run from a downloaded artifact.
+#[must_use]
+pub fn classify_exit_code(code: i32, spec: &InstallSpec) -> ExitClass {
+    if code == EXIT_SUCCESS || spec.extra_success_exit_codes.contains(&code) {
+        return ExitClass::Reported;
+    }
+    match code {
+        EXIT_REBOOT_REQUIRED => ExitClass::RebootRequired,
+        EXIT_REBOOT_INITIATED => ExitClass::RebootInitiated,
+        EXIT_ALREADY_RUNNING => ExitClass::AlreadyRunning,
+        EXIT_USER_CANCELLED => ExitClass::UserCancelled,
+        EXIT_ANOTHER_VERSION => ExitClass::AnotherVersionPresent,
+        _ => ExitClass::Failed,
+    }
+}
+
+/// winget: the package is already installed and no newer version applies.
+pub const WINGET_NO_APPLICABLE_UPGRADE: i32 = -1_978_335_189;
+/// winget: no installer applies to this computer.
+pub const WINGET_NO_APPLICABLE_INSTALLER: i32 = -1_978_335_215;
+/// winget: the installer asked for a restart.
+pub const WINGET_REBOOT_REQUIRED_TO_FINISH: i32 = -1_978_334_956;
+
+/// Classifies the exit code of the winget command.
+///
+/// winget returns HRESULT values, which arrive as negative 32-bit integers. The three
+/// named here are the ones a plan has to act on; everything else is a failure whose
+/// detail belongs in the receipt.
+#[must_use]
+pub const fn classify_winget_exit_code(code: i32) -> ExitClass {
+    match code {
+        // Already at the newest version means nothing was installed and nothing is wrong.
+        EXIT_SUCCESS | WINGET_NO_APPLICABLE_UPGRADE => ExitClass::Reported,
+        WINGET_REBOOT_REQUIRED_TO_FINISH | EXIT_REBOOT_REQUIRED => ExitClass::RebootRequired,
+        EXIT_REBOOT_INITIATED => ExitClass::RebootInitiated,
+        EXIT_ALREADY_RUNNING => ExitClass::AlreadyRunning,
+        _ => ExitClass::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        EXIT_ALREADY_RUNNING, EXIT_REBOOT_INITIATED, EXIT_REBOOT_REQUIRED, ExitClass, InstallSpec,
+        InstallerFamily, classify_exit_code, classify_winget_exit_code,
+    };
+
+    fn spec(family: InstallerFamily) -> InstallSpec {
+        InstallSpec {
+            family,
+            ..InstallSpec::default()
+        }
+    }
+
+    #[test]
+    fn a_started_restart_stops_the_plan_and_a_pending_one_does_not() {
+        let spec = spec(InstallerFamily::Msi);
+        let initiated = classify_exit_code(EXIT_REBOOT_INITIATED, &spec);
+        let required = classify_exit_code(EXIT_REBOOT_REQUIRED, &spec);
+        assert_eq!(initiated, ExitClass::RebootInitiated);
+        assert!(!initiated.plan_may_continue());
+        assert_eq!(required, ExitClass::RebootRequired);
+        assert!(required.plan_may_continue());
+    }
+
+    #[test]
+    fn a_held_installer_mutex_is_retryable() {
+        let class = classify_exit_code(EXIT_ALREADY_RUNNING, &spec(InstallerFamily::Msi));
+        assert_eq!(class, ExitClass::AlreadyRunning);
+        assert!(class.is_retryable());
+        assert!(class.plan_may_continue());
+    }
+
+    #[test]
+    fn an_installer_known_to_lie_can_declare_its_own_success_code() {
+        // The shipped catalog records Recuva returning STATUS_STACK_BUFFER_OVERRUN on an
+        // installation that completed.
+        let recuva = InstallSpec {
+            family: InstallerFamily::Nsis,
+            extra_success_exit_codes: vec![-1_073_740_791],
+            ..InstallSpec::default()
+        };
+        assert_eq!(
+            classify_exit_code(-1_073_740_791, &recuva),
+            ExitClass::Reported
+        );
+        assert_eq!(
+            classify_exit_code(-1_073_740_791, &spec(InstallerFamily::Nsis)),
+            ExitClass::Failed
+        );
+    }
+
+    #[test]
+    fn winget_being_already_up_to_date_is_not_a_failure() {
+        assert_eq!(
+            classify_winget_exit_code(-1_978_335_189),
+            ExitClass::Reported
+        );
+        assert_eq!(classify_winget_exit_code(-1), ExitClass::Failed);
+    }
+
+    #[test]
+    fn families_without_silent_arguments_are_refused_rather_than_probed() {
+        assert!(!spec(InstallerFamily::InstallShield).can_run_unattended());
+        assert!(!spec(InstallerFamily::Unknown).can_run_unattended());
+        assert!(
+            spec(InstallerFamily::InstallShield)
+                .family
+                .unattended_obstacle()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn verified_catalog_arguments_answer_for_an_unknown_family() {
+        let spec = InstallSpec {
+            family: InstallerFamily::Unknown,
+            arguments: vec!["--headless".to_owned()],
+            ..InstallSpec::default()
+        };
+        assert!(spec.can_run_unattended());
+        assert_eq!(spec.effective_arguments(), ["--headless"]);
+    }
+
+    #[test]
+    fn an_msi_never_restarts_the_computer_by_itself() {
+        assert!(
+            InstallerFamily::Msi
+                .default_silent_arguments()
+                .contains(&"/norestart")
+        );
+    }
+}

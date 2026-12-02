@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "msty"
+name = "Msty"
+category = "ai"
+description = "Desktop AI chat client for local and cloud models"
+homepage = "https://msty.app/"
+priority = 105
+default_required = false
+tags = [
+    "ai",
+    "chatbot",
+    "llm",
+    "local-ai",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "CloudStack.Msty"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Msty\Msty.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

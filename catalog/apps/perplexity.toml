@@ -1,0 +1,36 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "perplexity"
+name = "Perplexity"
+category = "ai"
+description = "AI answer engine desktop app"
+homepage = "https://www.perplexity.ai/"
+priority = 108
+default_required = false
+tags = [
+    "ai",
+    "chatbot",
+    "llm",
+    "productivity",
+    "search",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Perplexity.Perplexity"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Perplexity\Perplexity.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

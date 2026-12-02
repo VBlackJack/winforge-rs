@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "shellexview"
+name = "ShellExView"
+category = "utility"
+description = "Displays and manages shell extensions installed on the computer"
+homepage = "https://www.nirsoft.net/"
+priority = 212
+default_required = false
+tags = [
+    "utility",
+    "shell",
+    "extensions",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.ShellExView"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.ShellExView_Microsoft.Winget.Source_*\shexview.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

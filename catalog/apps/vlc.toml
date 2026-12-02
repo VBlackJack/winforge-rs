@@ -1,0 +1,45 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "vlc"
+name = "VLC Media Player"
+category = "media"
+description = "Free and open source cross-platform multimedia player"
+homepage = "https://www.videolan.org/vlc/"
+priority = 5
+default_required = true
+tags = [
+    "media",
+    "video",
+    "audio",
+    "open-source",
+    "essential",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "VideoLAN.VLC"
+
+[[sources]]
+kind = "chocolatey"
+package = "vlc"
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH4VVNH"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\VideoLAN\VLC'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

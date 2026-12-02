@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "pdf-xchange-editor"
+name = "PDF-XChange Editor"
+category = "productivity"
+description = "PDF viewer and editor"
+homepage = "https://www.tracker-software.com/product/pdf-xchange-editor"
+priority = 23
+default_required = true
+tags = [
+    "productivity",
+    "pdf",
+    "editor",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "TrackerSoftware.PDF-XChangeEditor"
+
+[[sources]]
+kind = "chocolatey"
+package = "pdfxchangeeditor"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Tracker Software\PDF Editor\PDFXEdit.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

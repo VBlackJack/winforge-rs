@@ -1,0 +1,283 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Receipts on disk, and removal that runs only what is provably silent.
+
+mod support;
+
+use std::time::Duration;
+
+use chrono::{TimeZone, Utc};
+use winforge_core::detection::UninstallMethod;
+use winforge_core::install::ExitClass;
+use winforge_core::plan::{OperationOutcome, PlanId};
+use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
+use winforge_engine::drivers::DriverSet;
+use winforge_engine::receipts::{
+    RemovalOutcome, read_receipt, receipt_path, remove_entry, write_receipt,
+};
+
+use support::{FakeDriver, app_id, boxed};
+
+const TIMEOUT: Duration = Duration::from_secs(1);
+
+fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -> ReceiptEntry {
+    ReceiptEntry {
+        app_id: app_id(id),
+        app_name: id.to_owned(),
+        source: SourceKind::Direct,
+        source_identifier: "https://example.com/setup.exe".to_owned(),
+        started_at: Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+        duration_ms: 1500,
+        version_before: None,
+        version_after: Some(Version::parse("1.2.3")),
+        exit_code: Some(0),
+        outcome,
+        uninstall: method.map(|method| UninstallRecord {
+            method,
+            registered_as: Some(id.to_owned()),
+            uninstall_string: Some("unins000.exe".to_owned()),
+        }),
+        log: Some(format!("logs/20261202T210000Z/{id}.log")),
+        artifact_sha256: None,
+        digest_verified: false,
+    }
+}
+
+fn installed() -> OperationOutcome {
+    OperationOutcome::Installed { version: None }
+}
+
+fn receipt_of(entries: Vec<ReceiptEntry>) -> Receipt {
+    Receipt {
+        format: RECEIPT_FORMAT,
+        plan_id: PlanId::from_text("20261202T210000Z"),
+        started_at: Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+        finished_at: Some(Utc.with_ymd_and_hms(2026, 12, 2, 21, 5, 0).unwrap()),
+        entries,
+    }
+}
+
+#[test]
+fn a_receipt_survives_a_round_trip_through_json_on_disk() {
+    let receipt = receipt_of(vec![
+        entry(
+            "firefox",
+            installed(),
+            Some(UninstallMethod::WindowsInstaller {
+                product_code: "{AAAAAAAA-0000-0000-0000-000000000001}".to_owned(),
+            }),
+        ),
+        entry(
+            "vlc",
+            OperationOutcome::ReportedButNotDetected { exit_code: 0 },
+            None,
+        ),
+    ]);
+    let folder = tempfile::tempdir().unwrap();
+
+    let path = write_receipt(&folder.path().join("receipts"), &receipt).unwrap();
+
+    assert_eq!(
+        path,
+        receipt_path(&folder.path().join("receipts"), &receipt.plan_id)
+    );
+    assert_eq!(path.file_name().unwrap(), "20261202T210000Z.json");
+    assert_eq!(read_receipt(&path).unwrap(), receipt);
+}
+
+#[test]
+fn writing_a_receipt_again_replaces_it_and_leaves_no_temporary_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut receipt = receipt_of(vec![entry("firefox", installed(), None)]);
+    write_receipt(folder.path(), &receipt).unwrap();
+    receipt.entries.push(entry("vlc", installed(), None));
+
+    let path = write_receipt(folder.path(), &receipt).unwrap();
+
+    assert_eq!(read_receipt(&path).unwrap().entries.len(), 2);
+    let files: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
+    assert_eq!(files.len(), 1);
+}
+
+#[test]
+fn a_file_that_is_not_a_receipt_is_an_error_not_a_panic() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("bad.json");
+    std::fs::write(&path, "{ not json").unwrap();
+
+    assert!(read_receipt(&path).is_err());
+}
+
+#[test]
+fn only_entries_with_an_unattended_method_come_back_as_removable() {
+    let quiet = entry(
+        "quiet",
+        installed(),
+        Some(UninstallMethod::QuietCommand {
+            command: "unins000.exe /VERYSILENT".to_owned(),
+        }),
+    );
+    let windowed = entry(
+        "windowed",
+        installed(),
+        Some(UninstallMethod::Manual {
+            command: "unins000.exe".to_owned(),
+        }),
+    );
+    let nothing = entry("nothing", installed(), Some(UninstallMethod::None));
+    let manager = entry(
+        "manager",
+        installed(),
+        Some(UninstallMethod::PackageManager {
+            manager: "winget".to_owned(),
+            identifier: "Example.manager".to_owned(),
+        }),
+    );
+    let folder = tempfile::tempdir().unwrap();
+    let written = write_receipt(
+        folder.path(),
+        &receipt_of(vec![quiet, windowed, nothing, manager]),
+    )
+    .unwrap();
+
+    let receipt = read_receipt(&written).unwrap();
+
+    let removable: Vec<&str> = receipt.removable().map(|e| e.app_id.as_str()).collect();
+    assert_eq!(removable, ["quiet", "manager"]);
+    let by_hand: Vec<&str> = receipt
+        .removable_by_hand()
+        .map(|e| e.app_id.as_str())
+        .collect();
+    assert_eq!(by_hand, ["windowed", "nothing"]);
+}
+
+#[test]
+fn a_windowed_uninstaller_is_handed_to_the_user_and_never_run() {
+    let windowed = entry(
+        "windowed",
+        installed(),
+        Some(UninstallMethod::Manual {
+            command: "\"C:\\Tool\\unins000.exe\"".to_owned(),
+        }),
+    );
+
+    let outcome = remove_entry(&windowed, &DriverSet::new(), TIMEOUT);
+
+    match outcome {
+        RemovalOutcome::ShowToUser { command, reason } => {
+            assert_eq!(command.as_deref(), Some("\"C:\\Tool\\unins000.exe\""));
+            assert!(reason.contains("window"));
+        }
+        other => panic!("unexpected outcome {other:?}"),
+    }
+}
+
+#[test]
+fn an_application_with_no_recorded_method_is_not_removed() {
+    let none = entry("none", installed(), Some(UninstallMethod::None));
+    let unknown = entry("unknown", installed(), None);
+
+    assert!(matches!(
+        remove_entry(&none, &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::ShowToUser { command: None, .. }
+    ));
+    assert!(matches!(
+        remove_entry(&unknown, &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::ShowToUser { command: None, .. }
+    ));
+}
+
+#[test]
+fn an_entry_that_was_not_installed_is_never_removed() {
+    let failed = entry(
+        "failed",
+        OperationOutcome::Failed {
+            class: ExitClass::Failed,
+            exit_code: Some(1),
+            detail: "no".to_owned(),
+        },
+        Some(UninstallMethod::QuietCommand {
+            command: "unins000.exe /VERYSILENT".to_owned(),
+        }),
+    );
+
+    assert!(matches!(
+        remove_entry(&failed, &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::ShowToUser { .. }
+    ));
+}
+
+#[test]
+fn a_package_manager_removal_goes_back_to_the_manager_that_installed_it() {
+    let manager = entry(
+        "firefox",
+        installed(),
+        Some(UninstallMethod::PackageManager {
+            manager: "winget".to_owned(),
+            identifier: "Mozilla.Firefox".to_owned(),
+        }),
+    );
+    let (driver, log) = FakeDriver::new(&[SourceKind::Winget]);
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+
+    let outcome = remove_entry(&manager, &drivers, TIMEOUT);
+
+    assert_eq!(
+        outcome,
+        RemovalOutcome::Removed {
+            exit_code: 0,
+            restart_pending: false
+        }
+    );
+    assert_eq!(log.uninstalls.borrow().as_slice(), ["Mozilla.Firefox"]);
+}
+
+#[test]
+fn a_product_code_that_is_not_one_is_refused_before_msiexec_is_started() {
+    let bogus = entry(
+        "bogus",
+        installed(),
+        Some(UninstallMethod::WindowsInstaller {
+            product_code: "/q & calc".to_owned(),
+        }),
+    );
+
+    assert!(matches!(
+        remove_entry(&bogus, &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::Failed {
+            exit_code: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_receipt_written_before_the_digest_fields_still_reads() {
+    let receipt = receipt_of(vec![entry("firefox", installed(), None)]);
+    let mut json = serde_json::to_value(&receipt).unwrap();
+    let object = json["entries"][0].as_object_mut().unwrap();
+    object.remove("artifact_sha256");
+    object.remove("digest_verified");
+
+    let read: Receipt = serde_json::from_value(json).unwrap();
+
+    assert_eq!(read.entries[0].artifact_sha256, None);
+    assert!(!read.entries[0].digest_verified);
+}

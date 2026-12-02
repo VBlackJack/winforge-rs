@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "yubikey-manager"
+name = "YubiKey Manager"
+category = "security"
+description = "Configure YubiKey hardware tokens"
+homepage = "https://www.yubico.com/support/download/yubikey-manager/"
+priority = 103
+default_required = false
+tags = [
+    "security",
+    "2fa",
+    "hardware",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Yubico.YubikeyManager"
+
+[[sources]]
+kind = "chocolatey"
+package = "yubikey-manager"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Yubico\YubiKey Manager\ykman-gui.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"

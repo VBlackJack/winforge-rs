@@ -1,0 +1,44 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "blender"
+name = "Blender"
+category = "media"
+description = "Free 3D creation suite"
+homepage = "https://www.blender.org/"
+priority = 105
+default_required = false
+tags = [
+    "media",
+    "3d",
+    "modeling",
+    "animation",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "BlenderFoundation.Blender"
+
+[[sources]]
+kind = "chocolatey"
+package = "blender"
+
+[[sources]]
+kind = "store"
+product_id = "9PP3C07GTVRH"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Blender Foundation\Blender*\blender.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

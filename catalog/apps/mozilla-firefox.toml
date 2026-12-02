@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mozilla-firefox"
+name = "Mozilla Firefox"
+category = "browser"
+description = "Open source web browser"
+homepage = "https://www.mozilla.org/firefox/"
+priority = 30
+default_required = false
+tags = [
+    "browser",
+    "open-source",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Mozilla.Firefox"
+
+[[sources]]
+kind = "chocolatey"
+package = "firefox"
+
+[detection]
+kind = "registry"
+version_key = "CurrentVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Mozilla\Mozilla Firefox'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

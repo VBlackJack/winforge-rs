@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "advanced-ip-scanner"
+name = "Advanced IP Scanner"
+category = "network"
+description = "Fast and free network scanner"
+homepage = "https://www.advanced-ip-scanner.com/"
+priority = 55
+default_required = false
+tags = [
+    "network",
+    "scanner",
+    "diagnostic",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Famatech.AdvancedIPScanner"
+
+[[sources]]
+kind = "chocolatey"
+package = "advanced-ip-scanner"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Advanced IP Scanner\advanced_ip_scanner.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

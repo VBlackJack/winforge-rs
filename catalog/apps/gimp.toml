@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "gimp"
+name = "GIMP"
+category = "media"
+description = "GNU Image Manipulation Program - free image editor"
+homepage = "https://www.gimp.org/"
+priority = 101
+default_required = false
+tags = [
+    "media",
+    "image",
+    "editor",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "GIMP.GIMP.3"
+
+[[sources]]
+kind = "chocolatey"
+package = "gimp"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'GIMP 2\bin\gimp-2.10.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "imgburn"
+name = "ImgBurn"
+category = "utility"
+description = "Lightweight CD/DVD/Blu-ray burning application"
+homepage = "https://www.imgburn.com/"
+priority = 160
+default_required = false
+tags = [
+    "utility",
+    "burning",
+    "disc",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "LIGHTNINGUK.ImgBurn"
+
+[[sources]]
+kind = "chocolatey"
+package = "imgburn"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'ImgBurn\ImgBurn.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

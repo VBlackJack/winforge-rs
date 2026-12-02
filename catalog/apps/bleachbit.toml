@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "bleachbit"
+name = "BleachBit"
+category = "utility"
+description = "Open source disk cleaner and privacy tool that frees space and shreds files"
+homepage = "https://www.bleachbit.org/"
+priority = 75
+default_required = false
+tags = [
+    "utility",
+    "cleaner",
+    "privacy",
+    "open-source",
+]
+last_verified = "2026-06-07"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "BleachBit.BleachBit"
+
+[[sources]]
+kind = "chocolatey"
+package = "bleachbit"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'BleachBit\bleachbit.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

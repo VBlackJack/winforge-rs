@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+[package]
+name = "winforge-gui"
+description = "The WinForge window: choose applications, read the plan, watch it run."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "winforge-gui"
+path = "src/main.rs"
+
+[dependencies]
+winforge-core.workspace = true
+winforge-detect.workspace = true
+winforge-engine.workspace = true
+winforge-i18n.workspace = true
+# Default features kept on purpose: they carry the tiny-skia software renderer that a
+# freshly installed Windows needs. See the workspace manifest.
+iced = { workspace = true, features = ["advanced", "fira-sans"] }
+iced_renderer = { workspace = true, features = ["wgpu"] }
+i18n-embed.workspace = true
+i18n-embed-fl.workspace = true
+log.workspace = true
+rust-embed.workspace = true
+
+[dev-dependencies]
+iced_test.workspace = true
+winforge-i18n.workspace = true
+
+[lints]
+workspace = true

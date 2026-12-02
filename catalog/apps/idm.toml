@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "idm"
+name = "Internet Download Manager"
+category = "utility"
+description = "Download manager with resume and schedule downloads"
+homepage = "https://www.internetdownloadmanager.com/"
+priority = 127
+default_required = false
+tags = [
+    "utility",
+    "download",
+    "manager",
+]
+maintainer_notes = [
+    'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:39Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=internet-download-manager; PackageFoundAt=2026-09-07T12:26:39Z; Reason=found',
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:37Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=Tonec.InternetDownloadManager; PackageFoundAt=2026-09-07T12:26:37Z; Reason=found',
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Tonec.InternetDownloadManager"
+
+[[sources]]
+kind = "chocolatey"
+package = "internet-download-manager"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Internet Download Manager\IDMan.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

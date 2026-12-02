@@ -1,0 +1,11 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+# One line ending in the repository, whatever the machine: the typography guard, the
+# catalog diffs and rustfmt all read these files.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.msi binary
+*.exe binary

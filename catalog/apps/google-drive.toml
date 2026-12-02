@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "google-drive"
+name = "Google Drive for Desktop"
+category = "cloud-storage"
+description = "Google cloud storage client"
+homepage = "https://www.google.com/drive/download/"
+priority = 114
+default_required = false
+tags = [
+    "cloud",
+    "storage",
+    "google",
+    "sync",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Google.GoogleDrive"
+
+[[sources]]
+kind = "chocolatey"
+package = "googledrive"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Google\Drive File Stream\GoogleDriveFS.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "autoruns"
+name = "Autoruns"
+category = "diagnostic"
+description = "Sysinternals utility for startup programs"
+homepage = "https://learn.microsoft.com/sysinternals/downloads/autoruns"
+priority = 18
+default_required = true
+tags = [
+    "diagnostic",
+    "startup",
+    "sysinternals",
+    "microsoft",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.Sysinternals.Autoruns"
+
+[[sources]]
+kind = "chocolatey"
+package = "autoruns"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Sysinternals\Autoruns64.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

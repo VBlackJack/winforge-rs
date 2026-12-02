@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "ccleaner"
+name = "CCleaner"
+category = "utility"
+description = "System optimization and privacy tool"
+homepage = "https://www.ccleaner.com/"
+priority = 135
+default_required = false
+tags = [
+    "utility",
+    "cleanup",
+    "privacy",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Piriform.CCleaner"
+
+[[sources]]
+kind = "chocolatey"
+package = "ccleaner"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'CCleaner\CCleaner64.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

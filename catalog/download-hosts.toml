@@ -1,0 +1,14 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+#
+# Hosts allowed for a download in addition to those the catalog's own URLs already name.
+#
+# The download stage refuses any host that is not allowed, redirect targets included, so
+# that a vendor link which has moved cannot quietly fetch something else. A content
+# delivery network a vendor redirects to is therefore needed here, by name, with the
+# reason. This is data rather than a constant in the engine because it changes when a
+# vendor changes host, not when the program changes.
+
+[[host]]
+name = "objects.githubusercontent.com"
+reason = "GitHub release assets redirect here from github.com, which 7 catalog entries use"

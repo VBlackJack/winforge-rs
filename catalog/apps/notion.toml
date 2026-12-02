@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "notion"
+name = "Notion"
+category = "productivity"
+description = "All-in-one workspace for notes and collaboration"
+homepage = "https://www.notion.so/"
+priority = 70
+default_required = false
+tags = [
+    "productivity",
+    "notes",
+    "collaboration",
+    "popular",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Notion.Notion"
+
+[[sources]]
+kind = "chocolatey"
+package = "notion"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Notion\Notion.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "audacity"
+name = "Audacity"
+category = "media"
+description = "Free and open source audio editor and recorder"
+homepage = "https://www.audacityteam.org/"
+priority = 85
+default_required = false
+tags = [
+    "media",
+    "audio",
+    "editor",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Audacity.Audacity"
+
+[[sources]]
+kind = "chocolatey"
+package = "audacity"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Audacity\Audacity.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

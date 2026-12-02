@@ -1,0 +1,51 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "ldplayer"
+name = "LDPlayer"
+category = "virtualization"
+description = "Android emulator for PC"
+homepage = "https://www.ldplayer.net/"
+priority = 109
+default_required = false
+tags = [
+    "virtualization",
+    "android",
+    "emulator",
+    "gaming",
+]
+maintainer_notes = [
+    "The XUANZHI.LDPlayer winget identifier was not found on 2026-09-07. No replacement source has been verified; automated installation is currently unavailable.",
+    'source evidence for Winget: Availability=Unavailable; CheckedAt=2026-09-07T12:26:35Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=XUANZHI.LDPlayer; Reason=not-found',
+]
+last_verified = "2025-10-03"
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "XUANZHI.LDPlayer"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "system_drive"
+path = 'LDPlayer\LDPlayer9\dnplayer.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "v-mware"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "hyper-v"

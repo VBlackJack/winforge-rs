@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "obsidian"
+name = "Obsidian"
+category = "productivity"
+description = "Knowledge base and note-taking app"
+homepage = "https://obsidian.md/"
+priority = 73
+default_required = false
+tags = [
+    "productivity",
+    "notes",
+    "knowledge-base",
+    "markdown",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Obsidian.Obsidian"
+
+[[sources]]
+kind = "chocolatey"
+package = "obsidian"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Obsidian\Obsidian.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

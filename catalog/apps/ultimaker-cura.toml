@@ -1,0 +1,47 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "ultimaker-cura"
+name = "Ultimaker Cura"
+category = "3d-print"
+description = "Professional 3D printing slicer software"
+homepage = "https://ultimaker.com/software/ultimaker-cura/"
+priority = 157
+default_required = false
+tags = [
+    "3d-printing",
+    "slicer",
+    "ultimaker",
+    "open-source",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Ultimaker.Cura"
+
+[[sources]]
+kind = "chocolatey"
+package = "cura-new"
+
+[[sources]]
+kind = "direct"
+url = "https://github.com/Ultimaker/Cura/releases/download/5.11.0/UltiMaker-Cura-5.11.0-win64-X64.exe"
+expected_publisher = "Ultimaker B.V."
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'UltiMaker Cura*\UltiMaker-Cura.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

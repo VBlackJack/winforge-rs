@@ -1,0 +1,43 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "kodi"
+name = "Kodi"
+category = "media"
+description = "Open source home theater software"
+homepage = "https://kodi.tv/"
+priority = 126
+default_required = false
+tags = [
+    "media",
+    "htpc",
+    "streaming",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "XBMCFoundation.Kodi"
+
+[[sources]]
+kind = "chocolatey"
+package = "kodi"
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH4T892"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Kodi\kodi.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

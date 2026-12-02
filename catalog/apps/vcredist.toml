@@ -1,0 +1,41 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "vcredist"
+name = "Visual C++ Redistributable 2015-2022"
+category = "system"
+description = "Microsoft Visual C++ runtime libraries - required by many applications"
+homepage = "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist"
+priority = 4
+default_required = true
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "essential",
+    "prerequisite",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.VCRedist.2015+.x64"
+
+[[sources]]
+kind = "chocolatey"
+package = "vcredist140"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

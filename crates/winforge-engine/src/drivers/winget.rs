@@ -1,0 +1,180 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Installation through the Windows Package Manager.
+//!
+//! winget owns the silent arguments of every package it knows, so the catalog gives only
+//! an identifier. Bootstrapping winget on a computer that lacks it is a later lot: when it
+//! is missing, an operation fails with a message that says so.
+
+use std::time::Duration;
+
+use winforge_core::install::{ExitClass, classify_winget_exit_code};
+use winforge_core::source::SourceKind;
+
+use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
+use crate::error::Result;
+use crate::runner::{ProcessSpec, run_process, run_tool};
+
+const PROGRAM: &str = "winget.exe";
+const TOOL: &str = "winget";
+const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+const STORE_SOURCE: &str = "msstore";
+
+/// Runs `winget.exe`, for the winget source or for the Store source through it.
+#[derive(Debug, Clone, Copy)]
+pub struct WingetDriver {
+    kind: SourceKind,
+}
+
+impl WingetDriver {
+    /// A driver for [`SourceKind::Winget`] or [`SourceKind::Store`]. Any other kind gives
+    /// a driver that handles nothing.
+    #[must_use]
+    pub const fn new(kind: SourceKind) -> Self {
+        Self { kind }
+    }
+
+    /// The arguments of `winget install` for one package.
+    ///
+    /// A per-user package is installed with `--scope user` and the others with
+    /// `--scope machine`. The Store source takes no scope, because a Store package is
+    /// always per user.
+    #[must_use]
+    pub fn install_arguments(&self, identifier: &str, per_user: bool) -> Vec<String> {
+        let mut arguments = to_strings(&[
+            "install",
+            "--id",
+            identifier,
+            "--exact",
+            "--silent",
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+            "--disable-interactivity",
+        ]);
+        if self.kind == SourceKind::Store {
+            arguments.extend(to_strings(&["--source", STORE_SOURCE]));
+        } else {
+            arguments.extend(to_strings(&[
+                "--scope",
+                if per_user { "user" } else { "machine" },
+            ]));
+        }
+        arguments
+    }
+
+    /// The arguments of `winget uninstall` for one package.
+    #[must_use]
+    pub fn uninstall_arguments(&self, identifier: &str) -> Vec<String> {
+        to_strings(&[
+            "uninstall",
+            "--id",
+            identifier,
+            "--exact",
+            "--silent",
+            "--disable-interactivity",
+        ])
+    }
+}
+
+fn to_strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_owned()).collect()
+}
+
+/// Whether `winget.exe` can be run on this computer.
+///
+/// It asks for the version, which is the cheapest call that proves the program starts. A
+/// missing command, a broken App Installer, and a timeout all answer `false`.
+#[must_use]
+pub fn is_winget_available() -> bool {
+    let spec = ProcessSpec::new(PROGRAM, vec!["--version".to_owned()], PROBE_TIMEOUT);
+    run_process(&spec).is_ok_and(|result| result.exit_code == 0)
+}
+
+impl InstallDriver for WingetDriver {
+    fn handles(&self, source: SourceKind) -> bool {
+        source == self.kind
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
+        let arguments = self.install_arguments(
+            &request.operation.source_identifier,
+            request.operation.per_user,
+        );
+        let mut spec = ProcessSpec::new(PROGRAM, arguments, request.timeout);
+        spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
+        let result = run_tool(TOOL, &spec)?;
+        Ok(report(result.exit_code))
+    }
+
+    fn uninstall(&self, request: &UninstallRequest<'_>) -> Result<DriverReport> {
+        let mut spec = ProcessSpec::new(
+            PROGRAM,
+            self.uninstall_arguments(request.identifier),
+            request.timeout,
+        );
+        spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
+        let result = run_tool(TOOL, &spec)?;
+        Ok(report(result.exit_code))
+    }
+}
+
+fn report(exit_code: i32) -> DriverReport {
+    let class: ExitClass = classify_winget_exit_code(exit_code);
+    DriverReport::from_exit(TOOL, exit_code, class)
+}
+
+#[cfg(test)]
+mod tests {
+    use winforge_core::source::SourceKind;
+
+    use super::WingetDriver;
+
+    #[test]
+    fn a_machine_package_is_installed_silently_and_exactly() {
+        let driver = WingetDriver::new(SourceKind::Winget);
+        let arguments = driver.install_arguments("Mozilla.Firefox", false);
+        assert_eq!(
+            arguments,
+            [
+                "install",
+                "--id",
+                "Mozilla.Firefox",
+                "--exact",
+                "--silent",
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+                "--disable-interactivity",
+                "--scope",
+                "machine",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_per_user_package_asks_for_the_user_scope() {
+        let arguments = WingetDriver::new(SourceKind::Winget).install_arguments("A.B", true);
+        assert!(arguments.ends_with(&["--scope".to_owned(), "user".to_owned()]));
+    }
+
+    #[test]
+    fn a_store_package_names_its_source_and_takes_no_scope() {
+        let arguments =
+            WingetDriver::new(SourceKind::Store).install_arguments("9NBLGGH4NNS1", false);
+        assert!(arguments.contains(&"msstore".to_owned()));
+        assert!(!arguments.contains(&"--scope".to_owned()));
+    }
+}

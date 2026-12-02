@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "textify"
+name = "Textify"
+category = "utility"
+description = "Copies text from dialogs and UI controls that normally do not allow text selection"
+homepage = "https://ramensoftware.com/textify"
+priority = 77
+default_required = false
+tags = [
+    "utility",
+    "text",
+    "accessibility",
+]
+known_issues = ["Per-user Nullsoft install; detection uses the AppData Roaming install location used by the official and Chocolatey installers."]
+last_verified = "2026-06-07"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "rammichael.Textify"
+
+[[sources]]
+kind = "chocolatey"
+package = "textify"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_roaming"
+path = 'Textify\Textify.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

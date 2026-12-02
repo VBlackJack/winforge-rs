@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "evernote"
+name = "Evernote"
+category = "productivity"
+description = "Note-taking and organization app"
+homepage = "https://evernote.com/"
+priority = 164
+default_required = false
+tags = [
+    "productivity",
+    "notes",
+    "organization",
+]
+maintainer_notes = [
+    'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:46Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=evernote; PackageFoundAt=2026-09-07T12:26:46Z; Reason=found',
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:44Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=Evernote.Evernote; PackageFoundAt=2026-09-07T12:26:44Z; Reason=found',
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Evernote.Evernote"
+
+[[sources]]
+kind = "chocolatey"
+package = "evernote"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Evernote\Evernote.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

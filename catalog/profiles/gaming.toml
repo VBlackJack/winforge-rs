@@ -1,0 +1,22 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "gaming"
+description = "Gaming optimized profile - Office + gaming platforms (v3.7.2 - Database Mode)"
+inherits = ["office"]
+
+[[applications]]
+app_id = "steam"
+selected = true
+
+[[applications]]
+app_id = "discord"
+selected = true
+
+[[applications]]
+app_id = "epic-games-launcher"
+selected = true
+
+[[applications]]
+app_id = "battle-net"
+selected = true

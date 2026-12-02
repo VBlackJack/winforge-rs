@@ -1,0 +1,41 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "office365"
+name = "Microsoft Office 365"
+category = "productivity"
+description = "Microsoft Office suite"
+homepage = "https://www.microsoft.com/microsoft-365"
+priority = 22
+default_required = true
+tags = [
+    "productivity",
+    "office",
+    "microsoft",
+    "subscription",
+]
+maintainer_notes = ["Requires Microsoft 365 subscription"]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.Office"
+
+[[sources]]
+kind = "chocolatey"
+package = "microsoft-office-deployment"
+
+[detection]
+kind = "registry"
+version_key = "VersionToReport"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Office'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

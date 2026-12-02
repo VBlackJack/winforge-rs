@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "pcloud-drive"
+name = "pCloud Drive"
+category = "cloud-storage"
+description = "Cloud storage drive client"
+homepage = "https://www.pcloud.com/"
+priority = 110
+default_required = false
+tags = [
+    "cloud",
+    "storage",
+    "sync",
+]
+maintainer_notes = [
+    'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:37Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=pcloud; PackageFoundAt=2026-09-07T12:26:37Z; Reason=found',
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:35Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=pCloudAG.pCloudDrive; PackageFoundAt=2026-09-07T12:26:35Z; Reason=found',
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "pCloudAG.pCloudDrive"
+
+[[sources]]
+kind = "chocolatey"
+package = "pcloud"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'pCloud Drive\pCloud.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

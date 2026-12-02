@@ -1,0 +1,45 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "azure-data-studio"
+name = "Azure Data Studio"
+category = "development"
+description = "Cross-platform database tool for SQL Server, Azure SQL and PostgreSQL"
+homepage = "https://docs.microsoft.com/sql/azure-data-studio/"
+priority = 46
+default_required = false
+tags = [
+    "development",
+    "database",
+    "azure",
+    "sql",
+    "microsoft",
+    "enterprise",
+]
+maintainer_notes = [
+    'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:49Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=azure-data-studio; PackageFoundAt=2026-09-07T12:26:49Z; Reason=found',
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:47Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=Microsoft.Azure.DataStudio; PackageFoundAt=2026-09-07T12:26:47Z; Reason=found',
+]
+last_verified = "2026-01-21"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.Azure.DataStudio"
+
+[[sources]]
+kind = "chocolatey"
+package = "azure-data-studio"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Azure Data Studio\azuredatastudio.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

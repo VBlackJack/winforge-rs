@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "open-shell"
+name = "Open-Shell"
+category = "utility"
+description = "Classic Start Menu for Windows"
+homepage = "https://open-shell.github.io/Open-Shell-Menu/"
+priority = 139
+default_required = false
+tags = [
+    "utility",
+    "customization",
+    "start-menu",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Open-Shell.Open-Shell-Menu"
+
+[[sources]]
+kind = "chocolatey"
+package = "open-shell"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Open-Shell\StartMenu.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

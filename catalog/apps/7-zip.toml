@@ -1,0 +1,41 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "7-zip"
+name = "7-Zip"
+category = "compression"
+description = "Free and open-source file archiver"
+homepage = "https://www.7-zip.org/"
+priority = 8
+default_required = true
+tags = [
+    "utility",
+    "compression",
+    "essential",
+    "open-source",
+]
+maintainer_notes = ['source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T18:31:21Z; Environment={"OS":"Windows 11 Pro 25H2","Scope":"Install 24.09, update to 26.02.00.0, uninstall","Virtualization":"VMware Workstation"}; Identifier=7zip.7zip; InstallationTestedAt=2026-09-07T18:31:21Z; PackageFoundAt=2026-09-07T18:31:21Z']
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "7zip.7zip"
+
+[[sources]]
+kind = "chocolatey"
+package = "7zip"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\7-Zip'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

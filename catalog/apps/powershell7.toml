@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "powershell7"
+name = "PowerShell 7"
+category = "system"
+description = "Cross-platform PowerShell - required for WinForge"
+homepage = "https://github.com/PowerShell/PowerShell"
+priority = 3
+default_required = true
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "essential",
+    "prerequisite",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.PowerShell"
+
+[[sources]]
+kind = "chocolatey"
+package = "powershell-core"
+
+[detection]
+kind = "command"
+program = "pwsh"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

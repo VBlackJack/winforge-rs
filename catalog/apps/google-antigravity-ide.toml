@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "google-antigravity-ide"
+name = "Google Antigravity IDE"
+category = "ai"
+description = "Agentic AI development environment by Google"
+homepage = "https://antigravity.google/"
+priority = 99
+default_required = false
+tags = [
+    "ai",
+    "agent",
+    "development",
+    "editor",
+    "gemini",
+    "google",
+    "ide",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Google.AntigravityIDE"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Antigravity IDE\Antigravity IDE.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

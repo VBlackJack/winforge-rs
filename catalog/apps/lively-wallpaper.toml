@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "lively-wallpaper"
+name = "Lively Wallpaper"
+category = "configuration"
+description = "Free and open-source animated wallpaper app"
+homepage = "https://www.rocksdanister.com/lively/"
+priority = 60
+default_required = false
+tags = [
+    "configuration",
+    "customization",
+    "wallpaper",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "rocksdanister.LivelyWallpaper"
+
+[[sources]]
+kind = "chocolatey"
+package = "lively"
+
+[[sources]]
+kind = "store"
+product_id = "9NTM2QC6QWS7"
+
+[detection]
+kind = "store_app"
+family_name = "12030rocksdanister.LivelyWallpaper"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

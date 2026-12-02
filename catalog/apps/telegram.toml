@@ -1,0 +1,43 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "telegram"
+name = "Telegram Desktop"
+category = "communication"
+description = "Cloud-based messaging app"
+homepage = "https://telegram.org/"
+priority = 77
+default_required = false
+tags = [
+    "communication",
+    "messaging",
+    "privacy",
+    "popular",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Telegram.TelegramDesktop"
+
+[[sources]]
+kind = "chocolatey"
+package = "telegram"
+
+[[sources]]
+kind = "store"
+product_id = "9NZTWSQNTD0S"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_roaming"
+path = 'Telegram Desktop\Telegram.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

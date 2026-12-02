@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "dotnet-desktop-runtime8"
+name = ".NET Desktop Runtime 8"
+category = "system"
+description = "Microsoft .NET 8 Desktop Runtime - required for modern .NET applications"
+homepage = "https://dotnet.microsoft.com/download/dotnet/8.0"
+priority = 6
+default_required = true
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "dotnet",
+    "essential",
+    "prerequisite",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.DotNet.DesktopRuntime.8"
+
+[[sources]]
+kind = "chocolatey"
+package = "dotnet-8.0-desktopruntime"
+
+[detection]
+kind = "command"
+program = "dotnet"
+arguments = ["--list-runtimes"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

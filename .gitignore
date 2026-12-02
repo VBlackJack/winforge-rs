@@ -1,0 +1,13 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# Agent and working notes: never versioned, the repository may become public.
+/CLAUDE.md
+/.claude/
+/local/
+
+# Tooling output
+/dist/
+*.log

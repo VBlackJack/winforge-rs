@@ -1,0 +1,48 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "windows-sandbox"
+name = "Windows Sandbox"
+category = "support"
+description = "Isolated desktop environment for safe application testing"
+homepage = "https://learn.microsoft.com/windows/security/threat-protection/windows-sandbox/windows-sandbox-overview"
+priority = 13
+default_required = true
+tags = [
+    "support",
+    "virtualization",
+    "security",
+    "microsoft",
+]
+maintainer_notes = ["Requires nested virtualization in VMware/Hyper-V environments"]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "windows_feature"
+feature = "Containers-DisposableClientVM"
+
+[detection]
+kind = "windows_feature"
+feature = "Containers-DisposableClientVM"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "v-mware"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "hyper-v"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "virtual-box"

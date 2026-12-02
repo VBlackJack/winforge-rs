@@ -1,0 +1,57 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Building a plan, downloading what it needs, installing it, and recording how to take it
+//! off again.
+//!
+//! A run goes through the same stages whoever drives it:
+//!
+//! 1. [`planner::build_plan`] turns a selection into a [`winforge_core::plan::Plan`],
+//!    with everything it will not do and the reason.
+//! 2. [`download::download_plan`] fetches the direct installers concurrently, behind a
+//!    host allowlist, a content check and an optional SHA256.
+//! 3. [`executor::Executor::run`] installs one operation at a time through a
+//!    [`drivers::DriverSet`], decides each outcome by re-evaluating detection, and writes
+//!    a receipt.
+//! 4. [`receipts::remove_entry`] takes an application off again, but only by a method
+//!    that can run without a window.
+//!
+//! There is no async runtime and no PowerShell: downloads are `std::thread` workers over
+//! a blocking HTTP client, and installers are started with [`std::process::Command`].
+
+pub mod download;
+pub mod drivers;
+pub mod elevation;
+pub mod error;
+pub mod executor;
+pub mod planner;
+pub mod receipts;
+pub mod runner;
+pub mod verify;
+
+pub use download::{
+    DownloadEvent, DownloadOptions, DownloadSet, DownloadedArtifact, download_artifact,
+    download_plan,
+};
+pub use drivers::{
+    ArtifactDriver, ChocolateyDriver, DriverReport, DriverSet, InstallDriver, InstallRequest,
+    UninstallRequest, WingetDriver,
+};
+pub use elevation::is_elevated;
+pub use error::{EngineError, Result};
+pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
+pub use planner::{PlanOptions, build_plan};
+pub use receipts::{RemovalOutcome, remove_entry};

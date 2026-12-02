@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "chocolatey"
+name = "Chocolatey"
+category = "system"
+description = "Package manager for Windows - alternative installation source"
+homepage = "https://chocolatey.org/"
+priority = 31
+default_required = false
+tags = [
+    "system",
+    "package-manager",
+    "essential",
+    "prerequisite",
+]
+preferred_update_source = "chocolatey"
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Chocolatey.Chocolatey"
+
+[[sources]]
+kind = "chocolatey"
+package = "chocolatey"
+
+[detection]
+kind = "command"
+program = "choco"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

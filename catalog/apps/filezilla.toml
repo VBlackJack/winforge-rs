@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "filezilla"
+name = "FileZilla"
+category = "network"
+description = "Free FTP solution"
+homepage = "https://filezilla-project.org/"
+priority = 95
+default_required = false
+tags = [
+    "network",
+    "ftp",
+    "sftp",
+    "open-source",
+]
+last_verified = "2026-06-02"
+verified = true
+
+[[sources]]
+kind = "chocolatey"
+package = "filezilla"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'FileZilla FTP Client\filezilla.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

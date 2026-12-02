@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "teracopy"
+name = "TeraCopy"
+category = "utility"
+description = "Copy files faster and more securely"
+homepage = "https://www.codesector.com/teracopy"
+priority = 128
+default_required = false
+tags = [
+    "utility",
+    "file-management",
+    "copy",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "CodeSector.TeraCopy"
+
+[[sources]]
+kind = "chocolatey"
+package = "teracopy"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'TeraCopy\TeraCopy.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

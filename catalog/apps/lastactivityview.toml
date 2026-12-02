@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "lastactivityview"
+name = "LastActivityView"
+category = "diagnostic"
+description = "Shows system activity history from various sources"
+homepage = "https://www.nirsoft.net/"
+priority = 202
+default_required = false
+tags = [
+    "diagnostic",
+    "activity",
+    "history",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.LastActivityView"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.LastActivityView_Microsoft.Winget.Source_*\LastActivityView.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

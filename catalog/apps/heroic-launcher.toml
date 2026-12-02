@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "heroic-launcher"
+name = "Heroic Games Launcher"
+category = "gaming"
+description = "Open source Epic Games and GOG launcher"
+homepage = "https://heroicgameslauncher.com/"
+priority = 87
+default_required = false
+tags = [
+    "gaming",
+    "launcher",
+    "epic",
+    "gog",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "HeroicGamesLauncher.HeroicGamesLauncher"
+
+[[sources]]
+kind = "chocolatey"
+package = "heroic-games-launcher"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\heroic\Heroic.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

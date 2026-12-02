@@ -1,0 +1,41 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "mremoteng"
+name = "mRemoteNG"
+category = "network"
+description = "Multi-protocol remote connection manager (RDP, VNC, SSH)"
+homepage = "https://mremoteng.org/"
+priority = 49
+default_required = false
+tags = [
+    "network",
+    "remote",
+    "rdp",
+    "ssh",
+    "vnc",
+    "open-source",
+]
+last_verified = "2026-01-21"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "mRemoteNG.mRemoteNG"
+
+[[sources]]
+kind = "chocolatey"
+package = "mremoteng"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'mRemoteNG\mRemoteNG.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "nodejs"
+name = "Node.js"
+category = "development"
+description = "JavaScript runtime built on Chrome's V8 engine"
+homepage = "https://nodejs.org/"
+priority = 98
+default_required = false
+tags = [
+    "development",
+    "javascript",
+    "runtime",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "OpenJS.NodeJS.LTS"
+
+[[sources]]
+kind = "chocolatey"
+package = "nodejs-lts"
+
+[detection]
+kind = "command"
+program = "node"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

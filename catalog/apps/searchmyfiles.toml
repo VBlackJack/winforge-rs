@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "searchmyfiles"
+name = "SearchMyFiles"
+category = "utility"
+description = "Advanced file search utility with many options"
+homepage = "https://www.nirsoft.net/"
+priority = 210
+default_required = false
+tags = [
+    "utility",
+    "search",
+    "files",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.SearchMyFiles"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.SearchMyFiles_Microsoft.Winget.Source_*\SearchMyFiles.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "keepassxc"
+name = "KeePassXC"
+category = "security"
+description = "Cross-platform password manager"
+homepage = "https://keepassxc.org/"
+priority = 20
+default_required = true
+tags = [
+    "security",
+    "password",
+    "open-source",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "KeePassXCTeam.KeePassXC"
+
+[[sources]]
+kind = "chocolatey"
+package = "keepassxc"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\KeePassXC'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

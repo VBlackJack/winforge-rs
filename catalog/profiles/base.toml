@@ -1,0 +1,125 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "base"
+description = "Universal foundation profile with essential tools and professional diagnostic suite (v3.7.2 - Database Mode)"
+
+[[applications]]
+app_id = "google-chrome"
+selected = true
+
+[[applications]]
+app_id = "mozilla-firefox"
+selected = true
+
+[[applications]]
+app_id = "brave-browser"
+selected = true
+
+[[applications]]
+app_id = "vlc"
+selected = true
+
+[[applications]]
+app_id = "mpc-hc"
+selected = true
+
+[[applications]]
+app_id = "faststone-viewer"
+selected = true
+
+[[applications]]
+app_id = "paint-dot-net"
+selected = true
+
+[[applications]]
+app_id = "sharex"
+selected = true
+
+[[applications]]
+app_id = "7-zip"
+selected = true
+
+[[applications]]
+app_id = "notepad-plus-plus"
+selected = true
+
+[[applications]]
+app_id = "powertoys"
+selected = true
+
+[[applications]]
+app_id = "everything"
+selected = true
+
+[[applications]]
+app_id = "wiztree"
+selected = true
+
+[[applications]]
+app_id = "lockhunter"
+selected = true
+
+[[applications]]
+app_id = "quick-assist"
+selected = true
+
+[[applications]]
+app_id = "windows-sandbox"
+selected = true
+
+[[applications]]
+app_id = "windows-terminal"
+selected = true
+
+[[applications]]
+app_id = "windows-terminal-preview"
+selected = true
+
+[[applications]]
+app_id = "hwinfo64"
+selected = true
+
+[[applications]]
+app_id = "crystal-disk-info"
+selected = true
+
+[[applications]]
+app_id = "system-informer"
+selected = true
+
+[[applications]]
+app_id = "autoruns"
+selected = true
+
+[[applications]]
+app_id = "bluescreenview"
+selected = true
+
+[[applications]]
+app_id = "windows-firewall-control"
+selected = true
+
+[[applications]]
+app_id = "keepassxc"
+selected = true
+
+[[applications]]
+app_id = "malwarebytes"
+selected = true
+
+[[applications]]
+app_id = "wifi-analyzer"
+selected = true
+
+[[applications]]
+app_id = "advanced-ip-scanner"
+selected = true
+
+[[applications]]
+app_id = "recuva"
+selected = true
+
+[[applications]]
+app_id = "winaero-tweaker"
+selected = true

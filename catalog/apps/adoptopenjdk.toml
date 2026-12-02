@@ -1,0 +1,36 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "adoptopenjdk"
+name = "Eclipse Temurin JDK"
+category = "development"
+description = "Open source Java Development Kit"
+homepage = "https://adoptium.net/"
+priority = 111
+default_required = false
+tags = [
+    "development",
+    "java",
+    "runtime",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "EclipseAdoptium.Temurin.21.JDK"
+
+[[sources]]
+kind = "chocolatey"
+package = "temurin"
+
+[detection]
+kind = "command"
+program = "java"
+arguments = ["-version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

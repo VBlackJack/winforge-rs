@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "google-earth"
+name = "Google Earth Pro"
+category = "utility"
+description = "3D representation of Earth based on satellite imagery"
+homepage = "https://www.google.com/earth/"
+priority = 165
+default_required = false
+tags = [
+    "utility",
+    "maps",
+    "google",
+    "geography",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Google.EarthPro"
+
+[[sources]]
+kind = "chocolatey"
+package = "googleearthpro"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Google\Google Earth Pro\client\googleearth.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

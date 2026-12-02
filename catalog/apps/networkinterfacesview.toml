@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "networkinterfacesview"
+name = "NetworkInterfacesView"
+category = "network"
+description = "Displays detailed information about all network adapters"
+homepage = "https://www.nirsoft.net/"
+priority = 207
+default_required = false
+tags = [
+    "network",
+    "adapters",
+    "info",
+    "nirsoft",
+]
+last_verified = "2026-01-17"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "NirSoft.NetworkInterfacesView"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\NirSoft.NetworkInterfacesView_Microsoft.Winget.Source_*\NetworkInterfacesView.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

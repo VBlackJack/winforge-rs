@@ -1,0 +1,49 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "free-download-manager"
+name = "Free Download Manager"
+category = "utility"
+description = "Powerful download accelerator and manager with torrent support"
+homepage = "https://www.freedownloadmanager.org/"
+priority = 155
+default_required = false
+tags = [
+    "utility",
+    "download",
+    "manager",
+    "torrent",
+    "accelerator",
+]
+maintainer_notes = ["DirectUrl intentionally uses the vendor's latest installer endpoint; installer freshness is dynamic, so Authenticode ExpectedPublisher is enforced instead of a pinned SHA256."]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "SoftDeluxe.FreeDownloadManager"
+
+[[sources]]
+kind = "chocolatey"
+package = "freedownloadmanager"
+
+[[sources]]
+kind = "direct"
+url = "https://dn3.freedownloadmanager.org/6/latest/fdm_x64_setup.exe"
+expected_publisher = "Softdeluxe LLC"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'FreeDownloadManager.ORG\Free Download Manager\fdm.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

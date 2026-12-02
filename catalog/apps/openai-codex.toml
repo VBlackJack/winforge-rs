@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "openai-codex"
+name = "Codex CLI"
+category = "ai"
+description = "OpenAI local coding agent for the terminal"
+homepage = "https://developers.openai.com/codex/cli"
+priority = 95
+default_required = false
+tags = [
+    "ai",
+    "agent",
+    "coding",
+    "cli",
+    "development",
+    "llm",
+    "openai",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "OpenAI.Codex"
+
+[[sources]]
+kind = "store"
+product_id = "9PLM9XGG6VKS"
+
+[detection]
+kind = "command"
+program = "codex"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

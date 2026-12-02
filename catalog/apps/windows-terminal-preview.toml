@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "windows-terminal-preview"
+name = "Windows Terminal Preview"
+category = "support"
+description = "Preview version of Windows Terminal with latest features"
+homepage = "https://github.com/microsoft/terminal"
+priority = 43
+default_required = false
+tags = [
+    "support",
+    "terminal",
+    "microsoft",
+    "preview",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.WindowsTerminal.Preview"
+
+[[sources]]
+kind = "store"
+product_id = "9N8G5RFZ9XK3"
+
+[detection]
+kind = "store_app"
+family_name = "Microsoft.WindowsTerminal.Preview"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

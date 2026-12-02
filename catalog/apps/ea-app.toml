@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "ea-app"
+name = "EA App"
+category = "gaming"
+description = "Electronic Arts gaming platform"
+homepage = "https://www.ea.com/ea-app"
+priority = 82
+default_required = false
+tags = [
+    "gaming",
+    "platform",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "ElectronicArts.EADesktop"
+
+[[sources]]
+kind = "chocolatey"
+package = "ea-app"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

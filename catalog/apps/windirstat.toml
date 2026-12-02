@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "windirstat"
+name = "WinDirStat"
+category = "utility"
+description = "Disk usage statistics viewer and cleanup tool"
+homepage = "https://windirstat.net/"
+priority = 141
+default_required = false
+tags = [
+    "utility",
+    "disk",
+    "storage",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "WinDirStat.WinDirStat"
+
+[[sources]]
+kind = "chocolatey"
+package = "windirstat"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'WinDirStat\windirstat.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

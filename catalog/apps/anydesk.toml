@@ -1,0 +1,37 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "anydesk"
+name = "AnyDesk"
+category = "support"
+description = "Fast remote desktop application"
+homepage = "https://anydesk.com/"
+priority = 45
+default_required = false
+tags = [
+    "support",
+    "remote",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "AnyDesk.AnyDesk"
+
+[[sources]]
+kind = "chocolatey"
+package = "anydesk"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_data"
+path = 'chocolatey\bin\AnyDesk.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

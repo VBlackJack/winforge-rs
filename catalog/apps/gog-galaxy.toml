@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "gog-galaxy"
+name = "GOG Galaxy"
+category = "gaming"
+description = "Gaming client for GOG.com with library integration"
+homepage = "https://www.gog.com/galaxy"
+priority = 80
+default_required = false
+tags = [
+    "gaming",
+    "platform",
+    "drm-free",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "GOG.Galaxy"
+
+[[sources]]
+kind = "chocolatey"
+package = "goggalaxy"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'GOG Galaxy\GalaxyClient.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

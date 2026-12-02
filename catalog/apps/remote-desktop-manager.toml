@@ -1,0 +1,41 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "remote-desktop-manager"
+name = "Remote Desktop Manager"
+category = "network"
+description = "Remote connection and password management for IT professionals"
+homepage = "https://devolutions.net/remote-desktop-manager/"
+priority = 48
+default_required = false
+tags = [
+    "network",
+    "remote",
+    "rdp",
+    "enterprise",
+    "it-admin",
+]
+last_verified = "2026-01-21"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Devolutions.RemoteDesktopManager"
+
+[[sources]]
+kind = "chocolatey"
+package = "rdm"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Remote Desktop Manager'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

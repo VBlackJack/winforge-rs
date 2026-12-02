@@ -1,0 +1,42 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "proton-mail-bridge"
+name = "Proton Mail Bridge"
+category = "communication"
+description = "Bridge to use Proton Mail with desktop email clients"
+homepage = "https://proton.me/mail/bridge"
+priority = 136
+default_required = false
+tags = [
+    "security",
+    "email",
+    "encrypted",
+    "proton",
+    "privacy",
+]
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Chocolatey fallback added for hash mismatch resilience."]
+last_verified = "2026-02-11"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Proton.ProtonMailBridge"
+
+[[sources]]
+kind = "chocolatey"
+package = "protonmailbridge"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "current_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Proton Mail Bridge'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

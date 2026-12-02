@@ -1,0 +1,51 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "directx"
+name = "DirectX End-User Runtime"
+category = "system"
+description = "DirectX runtime libraries for legacy games"
+homepage = "https://www.microsoft.com/download/details.aspx?id=35"
+priority = 2
+default_required = true
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "essential",
+    "gaming",
+]
+last_verified = "2026-01-16"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.DirectX"
+
+[[sources]]
+kind = "chocolatey"
+package = "directx"
+
+[[sources]]
+kind = "direct"
+url = "https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe"
+expected_publisher = "Microsoft Corporation"
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "online-bootstrapper"
+detail = "the file is a web bootstrapper that downloads its payload at run time, so it can be neither hashed nor bundled"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\DirectX'
+view = "both"
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

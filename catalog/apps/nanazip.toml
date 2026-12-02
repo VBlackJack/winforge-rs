@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "nanazip"
+name = "NanaZip"
+category = "compression"
+description = "Modern 7-Zip derivative with Windows 11 integration"
+homepage = "https://github.com/M2Team/NanaZip"
+priority = 40
+default_required = false
+tags = [
+    "compression",
+    "archiver",
+    "open-source",
+    "modern",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "M2Team.NanaZip"
+
+[[sources]]
+kind = "chocolatey"
+package = "nanazip"
+
+[[sources]]
+kind = "store"
+product_id = "9N8G7TSCL18R"
+
+[detection]
+kind = "store_app"
+family_name = "40174MouriNarworleworworworworwo.NanaZip"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

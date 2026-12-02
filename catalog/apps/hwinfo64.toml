@@ -1,0 +1,52 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "hwinfo64"
+name = "HWiNFO64"
+category = "diagnostic"
+description = "Professional hardware information and diagnostic tool"
+homepage = "https://www.hwinfo.com/"
+priority = 15
+default_required = true
+tags = [
+    "diagnostic",
+    "hardware",
+    "monitoring",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "REALiX.HWiNFO"
+
+[[sources]]
+kind = "chocolatey"
+package = "hwinfo"
+
+[[sources]]
+kind = "direct"
+url = "https://sourceforge.net/projects/hwinfo/files/Windows_Installer/hwi64_834.exe/download"
+expected_publisher = "REALiX, s.r.o."
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "sourceforge-redirect"
+detail = "the URL serves an HTML redirect page, not the file: the redirect would have to be followed to the mirror"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'HWiNFO64\HWiNFO64.exe'
+read_version = true
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "windows-sandbox"

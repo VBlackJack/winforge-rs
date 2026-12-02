@@ -1,0 +1,40 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "treesize-free"
+name = "TreeSize Free"
+category = "utility"
+description = "Disk space analyzer for quickly finding large files and folders"
+homepage = "https://www.jam-software.com/treesize_free"
+priority = 50
+default_required = false
+tags = [
+    "utility",
+    "disk",
+    "storage",
+    "analysis",
+]
+last_verified = "2026-01-21"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "JAMSoftware.TreeSize.Free"
+
+[[sources]]
+kind = "chocolatey"
+package = "treesizefree"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TreeSize Free_is1'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

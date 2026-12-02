@@ -1,0 +1,35 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "musicbee"
+name = "MusicBee"
+category = "media"
+description = "Music manager and player"
+homepage = "https://getmusicbee.com/"
+priority = 92
+default_required = false
+tags = [
+    "media",
+    "music",
+    "manager",
+]
+maintainer_notes = ['source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:44Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=musicbee; PackageFoundAt=2026-09-07T12:26:44Z; Reason=found']
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "chocolatey"
+package = "musicbee"
+
+[[sources]]
+kind = "store"
+product_id = "9P4CLT2RJ1RS"
+
+[detection]
+kind = "store_app"
+family_name = "MusicBee"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

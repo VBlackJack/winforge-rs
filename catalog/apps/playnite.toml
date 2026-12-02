@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "playnite"
+name = "Playnite"
+category = "gaming"
+description = "Open source video game library manager"
+homepage = "https://playnite.link/"
+priority = 84
+default_required = false
+tags = [
+    "gaming",
+    "library",
+    "manager",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Playnite.Playnite"
+
+[[sources]]
+kind = "chocolatey"
+package = "playnite"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Playnite\Playnite.DesktopApp.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

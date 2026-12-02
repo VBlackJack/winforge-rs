@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "tightvnc"
+name = "TightVNC"
+category = "support"
+description = "Free remote desktop software"
+homepage = "https://www.tightvnc.com/"
+priority = 162
+default_required = false
+tags = [
+    "support",
+    "remote",
+    "vnc",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "GlavSoft.TightVNC"
+
+[[sources]]
+kind = "chocolatey"
+package = "tightvnc"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'TightVNC\tvnviewer.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

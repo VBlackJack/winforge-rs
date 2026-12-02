@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "hand-brake"
+name = "HandBrake"
+category = "media"
+description = "Open source video transcoder"
+homepage = "https://handbrake.fr/"
+priority = 94
+default_required = false
+tags = [
+    "media",
+    "video",
+    "converter",
+    "open-source",
+]
+last_verified = "2026-01-15"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "HandBrake.HandBrake"
+
+[[sources]]
+kind = "chocolatey"
+package = "handbrake"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'HandBrake\HandBrake.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,54 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "discord"
+name = "Discord"
+category = "communication"
+description = "Voice, video and text communication platform"
+homepage = "https://discord.com/"
+priority = 25
+default_required = true
+tags = [
+    "communication",
+    "gaming",
+    "voip",
+    "popular",
+]
+maintainer_notes = [
+    "DirectUrl intentionally uses Discord's stable latest endpoint; installer freshness is dynamic, so Authenticode ExpectedPublisher is enforced instead of a pinned SHA256.",
+    "download-sources note: Always downloads latest stable version",
+]
+last_verified = "2025-10-03"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Discord.Discord"
+
+[[sources]]
+kind = "chocolatey"
+package = "discord"
+
+[[sources]]
+kind = "direct"
+url = "https://discord.com/api/downloads/distributions/app/installers/latest?channel=stable&platform=win&arch=x64"
+expected_publisher = "Discord Inc."
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "query-endpoint"
+detail = "the URL is a query-style endpoint that redirects to the current installer: the redirect would have to be followed and the final file name checked"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Discord\app-*\Discord.exe'
+read_version = true
+
+[install]
+family = "unknown"
+arguments = ["-s"]
+requires_elevation = true
+per_user = false

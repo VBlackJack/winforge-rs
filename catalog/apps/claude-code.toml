@@ -1,0 +1,36 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "claude-code"
+name = "Claude Code"
+category = "ai"
+description = "Anthropic agentic coding tool for the terminal"
+homepage = "https://docs.anthropic.com/claude-code"
+priority = 97
+default_required = false
+tags = [
+    "ai",
+    "agent",
+    "anthropic",
+    "claude",
+    "cli",
+    "coding",
+    "development",
+    "llm",
+]
+last_verified = "2026-05-29"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Anthropic.ClaudeCode"
+
+[detection]
+kind = "command"
+program = "claude"
+arguments = ["--version"]
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

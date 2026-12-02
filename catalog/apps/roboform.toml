@@ -1,0 +1,51 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "roboform"
+name = "Roboform"
+category = "security"
+description = "Password manager and form filler"
+homepage = "https://www.roboform.com/"
+priority = 142
+default_required = false
+tags = [
+    "security",
+    "password",
+    "form-filler",
+]
+maintainer_notes = ["download-sources note: Roboform password manager installer"]
+last_verified = "2026-02-11"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "SiberSystems.RoboForm"
+
+[[sources]]
+kind = "chocolatey"
+package = "roboform"
+
+[[sources]]
+kind = "direct"
+url = "https://www.roboform.com/dist/RoboForm-Setup.exe"
+expected_publisher = "Siber Systems"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Siber Systems\AI RoboForm\RoboForm.exe'
+read_version = true
+
+[install]
+family = "unknown"
+arguments = [
+    "/VERYSILENT",
+    "/NORESTART",
+]
+requires_elevation = true
+per_user = false
