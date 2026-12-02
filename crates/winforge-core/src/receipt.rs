@@ -27,7 +27,7 @@
 //! entry whose [`crate::detection::UninstallMethod`] cannot run unattended is kept all
 //! the same: the command is shown to the user rather than run behind their back.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::detection::UninstallMethod;
@@ -48,10 +48,10 @@ pub struct Receipt {
     /// The plan this receipt belongs to.
     pub plan_id: PlanId,
     /// When the run started.
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     /// When it finished, or nothing if it has not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub finished_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<Timestamp>,
     /// One entry per operation, in the order they were carried out.
     pub entries: Vec<ReceiptEntry>,
 }
@@ -121,7 +121,7 @@ pub struct ReceiptEntry {
     /// What that source knew it by.
     pub source_identifier: String,
     /// When this operation started.
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     /// How long it took, in milliseconds.
     pub duration_ms: u64,
     /// What detection found before anything was run.
@@ -181,14 +181,17 @@ pub struct UninstallRecord {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-
     use super::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
     use crate::detection::UninstallMethod;
     use crate::ids::AppId;
     use crate::plan::{OperationOutcome, PlanId};
     use crate::source::SourceKind;
     use crate::version::Version;
+    use jiff::Timestamp;
+
+    fn ts(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
 
     fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -> ReceiptEntry {
         ReceiptEntry {
@@ -196,7 +199,7 @@ mod tests {
             app_name: id.to_owned(),
             source: SourceKind::Winget,
             source_identifier: "Example.Example".to_owned(),
-            started_at: chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+            started_at: ts("2026-12-02T21:00:00Z"),
             duration_ms: 1_200,
             version_before: None,
             version_after: Some(Version::parse("1.2.3")),
@@ -217,7 +220,7 @@ mod tests {
         Receipt {
             format: RECEIPT_FORMAT,
             plan_id: PlanId::from_text("20261202T210000Z"),
-            started_at: chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+            started_at: ts("2026-12-02T21:00:00Z"),
             finished_at: None,
             entries,
         }

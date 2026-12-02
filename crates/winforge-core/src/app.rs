@@ -16,7 +16,7 @@
 
 //! One application, as the catalog describes it.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::detection::DetectionRule;
@@ -73,7 +73,7 @@ pub struct Application {
     pub preferred_update_source: Option<SourceKind>,
     /// When somebody last checked that this entry still works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_verified: Option<NaiveDate>,
+    pub last_verified: Option<Date>,
     /// Whether that check succeeded.
     #[serde(default)]
     pub verified: bool,

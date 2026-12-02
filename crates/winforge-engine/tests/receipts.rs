@@ -20,7 +20,6 @@ mod support;
 
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
 use winforge_core::detection::UninstallMethod;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{OperationOutcome, PlanId};
@@ -36,13 +35,17 @@ use support::{FakeDriver, app_id, boxed};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
 
+fn ts(text: &str) -> jiff::Timestamp {
+    text.parse().unwrap()
+}
+
 fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -> ReceiptEntry {
     ReceiptEntry {
         app_id: app_id(id),
         app_name: id.to_owned(),
         source: SourceKind::Direct,
         source_identifier: "https://example.com/setup.exe".to_owned(),
-        started_at: Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+        started_at: ts("2026-12-02T21:00:00Z"),
         duration_ms: 1500,
         version_before: None,
         version_after: Some(Version::parse("1.2.3")),
@@ -67,8 +70,8 @@ fn receipt_of(entries: Vec<ReceiptEntry>) -> Receipt {
     Receipt {
         format: RECEIPT_FORMAT,
         plan_id: PlanId::from_text("20261202T210000Z"),
-        started_at: Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
-        finished_at: Some(Utc.with_ymd_and_hms(2026, 12, 2, 21, 5, 0).unwrap()),
+        started_at: ts("2026-12-02T21:00:00Z"),
+        finished_at: Some(ts("2026-12-02T21:05:00Z")),
         entries,
     }
 }

@@ -26,8 +26,11 @@ serde_json = "1.0.151"
 toml = "1.1.6"
 thiserror = "2.0.21"
 log = { version = "0.4.34", features = ["std"] }
-# chrono: this computer's clock, for the dates a receipt and a plan carry.
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
+# jiff: the dates the catalog carries and the moments a plan and a receipt are stamped
+# with. It replaces chrono, which was declared unmaintained with no safe upgrade
+# (RUSTSEC-2026-0543). jiff was already in the build through env_logger, so this takes a
+# crate out of the dependency graph rather than putting one in. Decided 2026-12-03.
+jiff = { version = "1.1.0", features = ["serde"] }
 # directories: the per-user folders the overlay catalog, the profiles and the receipts live in.
 directories = "6.0.0"
 # rust-embed: the shipped catalog compiled into the binary, so a single file installs apps.

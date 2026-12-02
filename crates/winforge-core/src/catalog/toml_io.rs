@@ -349,7 +349,7 @@ pub fn write_profile(root: &Path, profile: &Profile) -> Result<PathBuf, CatalogW
 mod tests {
     use std::path::Path;
 
-    use chrono::NaiveDate;
+    use jiff::civil::Date;
 
     use super::{
         apply_overlay, parse_application, read_application, read_catalog, read_directory,
@@ -442,7 +442,7 @@ mod tests {
             known_issues: vec!["Crashes on exit.".to_owned()],
             maintainer_notes: vec!["Checked by hand.".to_owned()],
             preferred_update_source: Some(SourceKind::Chocolatey),
-            last_verified: NaiveDate::from_ymd_opt(2026, 9, 7),
+            last_verified: Some(Date::constant(2026, 9, 7)),
             verified: true,
         }
     }

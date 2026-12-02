@@ -4,17 +4,8 @@
 [advisories]
 version = 2
 yanked = "deny"
-# Each ignore names one advisory, the path that brings it in, and why it cannot be
-# removed from here.
-ignore = [
-    # Held open on purpose, not accepted. chrono was declared unmaintained with no safe
-    # upgrade, and this project reads a date from the catalog and stamps plans and
-    # receipts with a time: nothing cryptographic and nothing that parses untrusted
-    # input. Migrating to a maintained crate (jiff) is cheap while the tree is this
-    # small and is waiting on Julien, who approves new dependencies. Recorded
-    # 2026-12-02; re-check it when that decision is taken.
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; it stamps plans and receipts and reads catalog dates, and the move to a maintained crate is an open decision" },
-]
+# No ignore: every advisory the gate raises has been dealt with rather than accepted.
+ignore = []
 
 [licenses]
 version = 2

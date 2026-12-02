@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde_json::{Map, Value};
 
 use crate::app::{Application, Dependency, DependencyKind, Environment, EnvironmentRestriction};
@@ -288,7 +288,7 @@ pub struct PinnedUrl {
     /// The URL.
     pub url: String,
     /// When the entry was last verified, as the legacy data recorded it.
-    pub last_verified: Option<NaiveDate>,
+    pub last_verified: Option<Date>,
 }
 
 /// A legacy field that has no home in the target types.
@@ -1236,13 +1236,10 @@ impl Converter<'_> {
         Ok(Priority::new(value)?)
     }
 
-    fn last_verified(
-        key: &str,
-        object: &Map<String, Value>,
-    ) -> Result<Option<NaiveDate>, ImportError> {
+    fn last_verified(key: &str, object: &Map<String, Value>) -> Result<Option<Date>, ImportError> {
         text(object, "LastVerified")
             .map(|date| {
-                NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| {
+                Date::strptime("%Y-%m-%d", date).map_err(|_| {
                     shape(
                         format!("legacy entry {key}"),
                         format!("LastVerified {date:?} is not a date"),

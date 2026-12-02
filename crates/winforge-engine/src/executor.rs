@@ -39,7 +39,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionOutcome, Inventory};
@@ -290,7 +289,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let mut receipt = Receipt {
             format: RECEIPT_FORMAT,
             plan_id: plan.id.clone(),
-            started_at: Utc::now(),
+            started_at: jiff::Timestamp::now(),
             finished_at: None,
             entries: Vec::new(),
         };
@@ -338,7 +337,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
             }
         }
 
-        receipt.finished_at = Some(Utc::now());
+        receipt.finished_at = Some(jiff::Timestamp::now());
         let receipt_path = crate::receipts::receipt_path(&self.receipts_dir, &plan.id);
         match write_receipt(&self.receipts_dir, &receipt) {
             Ok(_) => {}
@@ -372,7 +371,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         downloads: &mut DownloadSet,
         observer: &mut dyn FnMut(&ProgressEvent),
     ) -> Executed {
-        let started_at = Utc::now();
+        let started_at = jiff::Timestamp::now();
         let clock = Instant::now();
         let log_relative = log_relative_path(&plan.id, operation.app_id.as_str());
         let log_path = self.receipts_dir.join(&log_relative);
@@ -689,7 +688,7 @@ fn resume_state(
         .split_at(finished_through.min(plan.operations.len()));
     ResumeState {
         plan_id: plan.id.clone(),
-        stopped_at: Utc::now(),
+        stopped_at: jiff::Timestamp::now(),
         reason,
         completed: ids(done),
         remaining: ids(left),

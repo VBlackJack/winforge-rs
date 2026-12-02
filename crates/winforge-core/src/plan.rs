@@ -25,7 +25,7 @@
 //! choice: a second Windows Installer transaction fails with 1618 while the first holds
 //! the `_MSIExecute` mutex, so the concurrency setting applies to the download stage only.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::app::Environment;
@@ -41,8 +41,8 @@ pub struct PlanId(String);
 impl PlanId {
     /// Builds the identifier of a plan created at `moment`.
     #[must_use]
-    pub fn from_time(moment: DateTime<Utc>) -> Self {
-        Self(moment.format("%Y%m%dT%H%M%SZ").to_string())
+    pub fn from_time(moment: Timestamp) -> Self {
+        Self(moment.strftime("%Y%m%dT%H%M%SZ").to_string())
     }
 
     /// Keeps an identifier read back from a file.
@@ -70,7 +70,7 @@ pub struct Plan {
     /// The identifier this plan and its receipt share.
     pub id: PlanId,
     /// When it was built.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// The computer it was built for.
     pub environment: Environment,
     /// What will be installed, in order.
@@ -253,7 +253,7 @@ pub struct ResumeState {
     /// The plan being carried out.
     pub plan_id: PlanId,
     /// When it stopped.
-    pub stopped_at: DateTime<Utc>,
+    pub stopped_at: Timestamp,
     /// Why it stopped.
     pub reason: ResumeReason,
     /// What had already been done, so it is not done twice.
@@ -285,8 +285,6 @@ pub enum ResumeReason {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-
     use super::{
         OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason, SkippedOperation,
     };
@@ -294,11 +292,16 @@ mod tests {
     use crate::ids::AppId;
     use crate::install::ExitClass;
     use crate::version::Version;
+    use jiff::Timestamp;
+
+    fn ts(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
 
     fn empty_plan() -> Plan {
         Plan {
-            id: PlanId::from_time(chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap()),
-            created_at: chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 0, 0).unwrap(),
+            id: PlanId::from_time(ts("2026-12-02T21:00:00Z")),
+            created_at: ts("2026-12-02T21:00:00Z"),
             environment: Environment::PhysicalMachine,
             operations: Vec::new(),
             skipped: Vec::new(),
@@ -354,7 +357,7 @@ mod tests {
     fn a_started_restart_leaves_resumable_work() {
         let state = ResumeState {
             plan_id: PlanId::from_text("20261202T210000Z"),
-            stopped_at: chrono::Utc.with_ymd_and_hms(2026, 12, 2, 21, 5, 0).unwrap(),
+            stopped_at: ts("2026-12-02T21:05:00Z"),
             reason: ResumeReason::RestartStarted {
                 app_id: AppId::new("dotnet-sdk").unwrap(),
             },

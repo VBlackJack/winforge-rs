@@ -27,7 +27,6 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-use chrono::Utc;
 use winforge_core::app::{Application, Dependency, DependencyKind, Environment};
 use winforge_core::detection::{
     DetectionOutcome, DetectionRule, FileCandidate, InstallScope, InstalledPackage, Inventory,
@@ -210,7 +209,7 @@ pub fn operation(application: &Application, source: SourceKind) -> Operation {
 }
 
 pub fn plan_of(operations: Vec<Operation>) -> Plan {
-    let created_at = Utc::now();
+    let created_at = jiff::Timestamp::now();
     Plan {
         id: PlanId::from_text("20261202T210000Z"),
         created_at,

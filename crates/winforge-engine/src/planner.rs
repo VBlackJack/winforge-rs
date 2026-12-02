@@ -24,7 +24,6 @@
 //! whose evaluation failed, both become [`SkipReason::DetectionUnsupported`]: installing
 //! something that is already there is the failure this avoids.
 
-use chrono::Utc;
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionOutcome, Inventory};
@@ -67,7 +66,7 @@ pub fn build_plan<I: Inventory>(
     environment: Environment,
     options: &PlanOptions,
 ) -> Result<Plan> {
-    let created_at = Utc::now();
+    let created_at = jiff::Timestamp::now();
     let mut skipped = Vec::new();
 
     let mut known: Vec<AppId> = Vec::new();
