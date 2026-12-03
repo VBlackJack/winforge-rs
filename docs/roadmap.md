@@ -68,10 +68,10 @@ disconnected.
 ## v0.4 - updates and what Windows ships with
 
 - What is installed, what has a newer version, and updating a selection. The installed
-  version is read, since 2026-12-03, out of the file's own `VS_VERSIONINFO` resource. Two
-  things are still missing and neither is the reader: an `Application` carries no version,
-  so there is nothing to compare the installed one against, and comparing two versions is
-  wrong today for the common case (see the gaps below).
+  version is read, since 2026-12-03, out of the file's own `VS_VERSIONINFO` resource, and
+  `Version::is_newer_than` is what answers whether one version is a newer release. What is
+  still missing is the other side of that comparison: an `Application` carries no version,
+  so there is nothing to compare the installed one against.
 - Windows settings and the startup list, carried over from the product being replaced,
   which already has the data for both.
 
@@ -119,16 +119,19 @@ Each of these is real, reachable by a user, and written down rather than discove
   or a package manager said and is open-ended, the detail of `DetectionFailure::Other`,
   and the operating system messages inside the other detection failures. Catalog content
   (descriptions, dependency reasons) is authored English and is a separate decision.
-- **Comparing two versions gives the wrong answer for the commonest case, and a test
-  demands it.** `Version` pads the shorter side with zeros, so `3.0.20.0` and `3.0.20` are
-  equal on every numeric part, and the comparison then falls back to the raw text, where
-  the longer string wins. So `3.0.20.0 > 3.0.20`, which an update check would read as "a
-  newer version is available" for every application whose only difference is a trailing
-  zero. The reader now produces four-part strings (`9.11.0.0` for Calibre), so the first
-  caller would arm it. Harmless today: `Ord` has no production caller, only its own tests,
-  and one of them requires the current behaviour. Recorded as an open decision because
-  changing it means rewriting that test, which is not a decision this project makes on its
-  own.
+- **`>` is not an update test, and nothing enforces that but a doc comment.** `Version`
+  orders two versions whose numbers are equal by their raw text, so `3.0.20.0 > 3.0.20`
+  while both name the same build. That is deliberate, so that a sort is stable, and it is
+  why `Version::is_newer_than` exists and is the only honest way to decide an update.
+  Decided 2026-12-03. The gap that remains is that a future caller can still write `>` and
+  get a wrong answer: the type cannot refuse it, and there is no lint for it.
+- **A dependency's `min_version` is read and never enforced.** The catalog can declare the
+  lowest version of a dependency that satisfies it, the legacy importer fills it from
+  `MinVersion`, and no code in the workspace ever looks at it afterwards. No shipped entry
+  declares one today, so nothing is wrong yet; the first one to declare one would be
+  silently ignored, and plan building would treat the dependency as satisfied by any
+  installed version. Found 2026-12-03 while separating the two comparisons. It needs the
+  numeric comparison `is_newer_than` is built on, never `>=`.
 - **A version read from a file is the version of a file, not of a product.** Two of the
   three sources inside one resource routinely disagree: `explorer.exe` carries the fixed
   number `6.2.26100.9974` and the string `10.0.26100.9949`. The rule that picks between

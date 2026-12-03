@@ -291,3 +291,28 @@ version, so there is nothing to compare the installed one against, and comparing
 versions is wrong today for the commonest case. Both are written down in the gaps of
 `docs/roadmap.md`, and the comparison is an open decision because fixing it means rewriting
 a test that demands the current behaviour.
+
+## 2026-12-03 - Sorting versions and deciding an update are two operations, not one
+
+**Decided.** `Version`'s `Ord` keeps its behaviour, including the text tie-break that makes
+`3.0.20.0 > 3.0.20`, and a separate `Version::is_newer_than` answers the question an update
+check asks. Nothing in the type stops a caller from writing `>`; the doc comments on both
+say which is which, and that is the whole enforcement.
+
+**The defect this avoids.** `Ord` pads the shorter side with zeros, so two versions whose
+numbers are equal fall through to comparing the raw text, where the longer string wins. Read
+straight, that says a trailing zero is a new release. Harmless while nothing compared
+versions, and not harmless once a version is read out of a file resource, which carries four
+parts where a vendor's own string often carries three: `9.11.0.0` against `9.11`, or `26.01`
+against `26.1` for one product written two ways.
+
+**Why the tie-break was kept rather than fixed.** The text tie-break is what keeps a sort
+stable and stops two different strings from comparing equal, and one existing test requires
+it. Rewriting a test to make new code pass is not something this project does on its own, so
+the choice went to the owner with the cost of each option measured. He chose to separate the
+two operations.
+
+**What `is_newer_than` refuses to do.** It answers `false` when either side holds no digits,
+rather than treating a missing number as zero. `beta` is not older than `1.0`; it is a
+version this program cannot compare, and `Version::is_comparable` is how a caller tells
+"not newer" from "cannot tell" before showing either to somebody.
