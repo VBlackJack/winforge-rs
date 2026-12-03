@@ -1,0 +1,714 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Whole runs of the command line: arguments in, exit code and text out.
+//!
+//! Every run gets a fake computer. The inventory answers from a list, the driver set is
+//! empty so that nothing can be installed even by mistake, the registry is never opened,
+//! and the per-user folders are inside a temporary directory. Nothing here reaches the
+//! network.
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+use winforge_cli::data::Locations;
+use winforge_cli::exit::Exit;
+use winforge_cli::install::{plan_for, select};
+use winforge_cli::query::StatusEntry;
+use winforge_cli::session::Services;
+use winforge_core::catalog::embedded::shipped_catalog;
+use winforge_core::detection::UninstallMethod;
+use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
+use winforge_core::ids::AppId;
+use winforge_core::install::ExitClass;
+use winforge_core::plan::{OperationOutcome, Plan, PlanId, SkipReason};
+use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
+use winforge_engine::DriverSet;
+use winforge_engine::receipts::write_receipt;
+
+/// The command a person would have to run to remove the application of the receipt the
+/// tests write by hand.
+const MANUAL_COMMAND: &str = r#""C:\Program Files\Example\unins000.exe""#;
+
+/// A computer that reports registry and file detections as absent unless listed, and every
+/// other kind as not evaluable, as the real inventory does.
+#[derive(Default)]
+struct FakeInventory {
+    present: BTreeSet<&'static str>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("the fake inventory never fails")]
+struct Never;
+
+impl Inventory for FakeInventory {
+    type Error = Never;
+
+    fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Never> {
+        Ok(match rule {
+            DetectionRule::Registry { path, .. } => {
+                if self.present.iter().any(|needle| path.path.contains(needle)) {
+                    DetectionOutcome::Present {
+                        version: Some(Version::parse("24.8")),
+                    }
+                } else {
+                    DetectionOutcome::Absent
+                }
+            }
+            DetectionRule::File { .. } => DetectionOutcome::Absent,
+            _ => DetectionOutcome::Unsupported {
+                reason: "not evaluated by the fake".to_owned(),
+            },
+        })
+    }
+
+    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Never> {
+        Ok(Vec::new())
+    }
+}
+
+struct Outcome {
+    exit: Exit,
+    out: String,
+    err: String,
+}
+
+struct Harness {
+    root: TempDir,
+    executable_dir: Option<PathBuf>,
+    elevated: bool,
+    present: BTreeSet<&'static str>,
+}
+
+impl Harness {
+    fn new() -> Self {
+        Self {
+            root: tempfile::tempdir().unwrap(),
+            executable_dir: None,
+            elevated: true,
+            present: BTreeSet::new(),
+        }
+    }
+
+    fn locations(&self) -> Locations {
+        Locations::under(&self.root.path().join("state"))
+    }
+
+    fn run(&self, arguments: &[&str], input: &str) -> Outcome {
+        let mut args: Vec<OsString> = vec!["winforge".into(), "--language".into(), "en".into()];
+        args.extend(arguments.iter().map(OsString::from));
+        let services = Services {
+            inventory: FakeInventory {
+                present: self.present.clone(),
+            },
+            drivers: DriverSet::new(),
+            elevated: self.elevated,
+            executable_dir: self.executable_dir.clone(),
+            locations: self.locations(),
+        };
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut stdin = Cursor::new(input.as_bytes().to_vec());
+        let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut stdin);
+        Outcome {
+            exit,
+            out: String::from_utf8(out).unwrap(),
+            err: String::from_utf8(err).unwrap(),
+        }
+    }
+
+    fn receipts_dir(&self) -> PathBuf {
+        self.locations().receipts
+    }
+}
+
+/// A profile whose declared name is not its file name, with an application the catalog
+/// installs, one nothing can install, one it does not have, one that is not ticked, and one
+/// moved to the front.
+const PROFILE: &str = r#"
+name = "weekend-box"
+description = "The declared name differs from the file name on purpose"
+
+[[applications]]
+app_id = "7-zip"
+
+[[applications]]
+app_id = "windows-sandbox"
+
+[[applications]]
+app_id = "not-in-the-catalog"
+
+[[applications]]
+app_id = "vlc"
+selected = false
+
+[[applications]]
+app_id = "mozilla-firefox"
+priority = 1
+"#;
+
+fn write_profile(directory: &Path) -> PathBuf {
+    let path = directory.join("profile.toml");
+    fs::write(&path, PROFILE).unwrap();
+    path
+}
+
+fn id(text: &str) -> AppId {
+    AppId::new(text).unwrap()
+}
+
+/// A receipt as an earlier run would have left it, for an application that can only be
+/// removed by running a command that opens a window.
+fn manual_receipt() -> Receipt {
+    let moment = jiff::Timestamp::now();
+    Receipt {
+        format: RECEIPT_FORMAT,
+        plan_id: PlanId::from_text("20261203T101500Z"),
+        started_at: moment,
+        finished_at: Some(moment),
+        entries: vec![ReceiptEntry {
+            app_id: id("7-zip"),
+            app_name: "7-Zip".to_owned(),
+            source: SourceKind::Direct,
+            source_identifier: "https://example.test/7z.exe".to_owned(),
+            started_at: moment,
+            duration_ms: 1500,
+            version_before: None,
+            version_after: Some(Version::parse("24.8")),
+            exit_code: Some(0),
+            outcome: OperationOutcome::Installed {
+                version: Some(Version::parse("24.8")),
+            },
+            uninstall: Some(UninstallRecord {
+                method: UninstallMethod::Manual {
+                    command: MANUAL_COMMAND.to_owned(),
+                },
+                registered_as: Some("7-Zip 24.8".to_owned()),
+                uninstall_string: Some(MANUAL_COMMAND.to_owned()),
+            }),
+            log: None,
+            artifact_sha256: None,
+            digest_verified: false,
+        }],
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Portable mode
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn the_profile_beside_the_executable_is_read_although_its_name_differs_from_its_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = write_profile(directory.path());
+    let catalog = shipped_catalog().unwrap();
+
+    let selection = select(&catalog, Some(&path), &[]).unwrap();
+    let ids: Vec<&str> = selection.ids.iter().map(AppId::as_str).collect();
+    assert!(ids.contains(&"7-zip") && ids.contains(&"mozilla-firefox"));
+    assert!(
+        !ids.contains(&"vlc"),
+        "an entry that is not ticked is left out"
+    );
+
+    let plan = plan_for(&selection, &FakeInventory::default()).unwrap();
+    let order: Vec<&str> = plan
+        .operations
+        .iter()
+        .map(|operation| operation.app_id.as_str())
+        .collect();
+    assert_eq!(
+        order.first().copied(),
+        Some("mozilla-firefox"),
+        "the profile moved it to the front: {order:?}"
+    );
+    assert!(order.contains(&"7-zip"));
+    let skipped: Vec<(&str, &SkipReason)> = plan
+        .skipped
+        .iter()
+        .map(|entry| (entry.app_id.as_str(), &entry.reason))
+        .collect();
+    assert!(
+        skipped
+            .iter()
+            .any(|(id, reason)| *id == "not-in-the-catalog"
+                && matches!(reason, SkipReason::NotInCatalog))
+    );
+    assert!(skipped.iter().any(|(id, _)| *id == "windows-sandbox"));
+}
+
+#[test]
+fn a_double_click_offers_the_profile_beside_the_executable_and_asks_first() {
+    let mut harness = Harness::new();
+    let folder = tempfile::tempdir().unwrap();
+    write_profile(folder.path());
+    harness.executable_dir = Some(folder.path().to_path_buf());
+
+    let outcome = harness.run(&[], "n\n\n");
+
+    assert_eq!(outcome.exit, Exit::Declined);
+    assert!(outcome.out.contains("Found"), "{}", outcome.out);
+    assert!(outcome.out.contains("7-Zip"), "{}", outcome.out);
+    assert!(
+        outcome.out.contains("Install 2 applications now?"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("Nothing was installed"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !harness.receipts_dir().exists(),
+        "declining must install nothing"
+    );
+}
+
+#[test]
+fn without_a_command_and_without_a_profile_the_help_is_shown() {
+    let mut harness = Harness::new();
+    let empty = tempfile::tempdir().unwrap();
+    harness.executable_dir = Some(empty.path().to_path_buf());
+
+    let outcome = harness.run(&[], "");
+
+    assert_eq!(outcome.exit, Exit::Usage);
+    assert!(outcome.err.contains("profile.toml"), "{}", outcome.err);
+    assert!(outcome.out.contains("Usage:"), "{}", outcome.out);
+}
+
+// ---------------------------------------------------------------------------------------
+// The plan
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn the_plan_lists_what_it_will_not_do_with_the_reason_beside_what_it_will() {
+    let harness = Harness::new();
+    let folder = tempfile::tempdir().unwrap();
+    let profile = write_profile(folder.path());
+
+    let outcome = harness.run(&["plan", "--profile", profile.to_str().unwrap()], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let text = &outcome.out;
+    assert!(text.contains("To install, in this order"), "{text}");
+    assert!(text.contains("1. Mozilla Firefox"), "{text}");
+    assert!(text.contains("winget"), "{text}");
+    assert!(text.contains("Left out"), "{text}");
+    assert!(
+        text.contains("Windows Sandbox (windows-sandbox)")
+            && text.contains("cannot tell whether it is installed"),
+        "{text}"
+    );
+    assert!(
+        text.contains("not-in-the-catalog (not-in-the-catalog): not in the catalog"),
+        "{text}"
+    );
+    assert!(text.contains("needs administrator rights"), "{text}");
+}
+
+#[test]
+fn an_application_already_there_is_left_out_with_its_version() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    let outcome = harness.run(&["plan", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip (7-zip): already installed (version 24.8)"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("Nothing to install."),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_json_plan_parses_back_into_the_plan_type() {
+    let harness = Harness::new();
+    let folder = tempfile::tempdir().unwrap();
+    let profile = write_profile(folder.path());
+
+    let outcome = harness.run(
+        &["--json", "plan", "--profile", profile.to_str().unwrap()],
+        "",
+    );
+
+    assert_eq!(outcome.exit, Exit::Success);
+    let plan: Plan = serde_json::from_str(&outcome.out).unwrap();
+    assert!(
+        plan.operations
+            .iter()
+            .any(|op| op.app_id.as_str() == "7-zip")
+    );
+    assert!(
+        plan.skipped
+            .iter()
+            .any(|entry| matches!(entry.reason, SkipReason::NotInCatalog))
+    );
+}
+
+#[test]
+fn a_plan_with_nothing_selected_says_so() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["plan"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(
+        outcome.err.contains("Nothing is selected"),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn the_plan_speaks_french_when_asked() {
+    let harness = Harness::new();
+    let args: Vec<OsString> = ["winforge", "--language", "fr", "plan", "7-zip"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    let services = Services {
+        inventory: FakeInventory::default(),
+        drivers: DriverSet::new(),
+        elevated: true,
+        executable_dir: None,
+        locations: harness.locations(),
+    };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut input = Cursor::new(Vec::new());
+    let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut input);
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(exit, Exit::Success);
+    assert!(text.contains("À installer, dans cet ordre"), "{text}");
+    assert!(
+        text.contains("demande les droits d'administrateur"),
+        "{text}"
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// Installing, without installing anything
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn a_plan_that_needs_administrator_rights_stops_before_installing_and_says_why() {
+    let mut harness = Harness::new();
+    harness.elevated = false;
+
+    let outcome = harness.run(&["install", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::NeedsElevation);
+    assert!(
+        outcome
+            .err
+            .contains("Nothing was installed: 7-Zip needs administrator rights"),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("Run as administrator"),
+        "{}",
+        outcome.err
+    );
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn a_dry_run_shows_the_plan_and_stops_without_asking() {
+    let mut harness = Harness::new();
+    harness.elevated = false;
+    let outcome = harness.run(&["install", "7-zip", "--dry-run"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(outcome.out.contains("7-Zip"), "{}", outcome.out);
+    assert!(!outcome.out.contains("now?"), "{}", outcome.out);
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn no_answer_is_a_refusal() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["install", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Declined);
+    assert!(!harness.receipts_dir().exists());
+}
+
+// ---------------------------------------------------------------------------------------
+// Receipts and removal
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn a_receipt_shows_the_command_for_what_cannot_be_removed_silently_and_never_runs_it() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+
+    let list = harness.run(&["receipts"], "");
+    assert_eq!(list.exit, Exit::Success);
+    assert!(list.out.contains("20261203T101500Z"), "{}", list.out);
+
+    let show = harness.run(&["receipts", "show", "20261203T101500Z"], "");
+    assert_eq!(show.exit, Exit::Success, "{}", show.err);
+    assert!(
+        show.out.contains("7-Zip (7-zip): installed (version 24.8)"),
+        "{}",
+        show.out
+    );
+    assert!(
+        show.out.contains("run this command yourself"),
+        "{}",
+        show.out
+    );
+    assert!(show.out.contains(MANUAL_COMMAND), "{}", show.out);
+
+    let json = harness.run(&["--json", "receipts", "show", "20261203T101500Z"], "");
+    let receipt: Receipt = serde_json::from_str(&json.out).unwrap();
+    assert_eq!(receipt, manual_receipt_with_times(&receipt));
+}
+
+/// The receipt the test wrote, with the moments the file holds, so that the comparison is
+/// about everything else.
+fn manual_receipt_with_times(read: &Receipt) -> Receipt {
+    let mut expected = manual_receipt();
+    expected.started_at = read.started_at;
+    expected.finished_at = read.finished_at;
+    for (entry, read_entry) in expected.entries.iter_mut().zip(&read.entries) {
+        entry.started_at = read_entry.started_at;
+    }
+    expected
+}
+
+#[test]
+fn an_unknown_receipt_is_an_error_and_a_path_is_not_an_identifier() {
+    let harness = Harness::new();
+    let missing = harness.run(&["receipts", "show", "20990101T000000Z"], "");
+    assert_eq!(missing.exit, Exit::Failure);
+    assert!(
+        missing.err.contains("There is no receipt"),
+        "{}",
+        missing.err
+    );
+    let escaping = harness.run(&["receipts", "show", "..\\..\\secret"], "");
+    assert_eq!(escaping.exit, Exit::Failure);
+}
+
+#[test]
+fn uninstalling_what_needs_a_window_prints_the_command_and_runs_nothing() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::ManualStep,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.out.contains("was not removed"), "{}", outcome.out);
+    assert!(outcome.out.contains(MANUAL_COMMAND), "{}", outcome.out);
+}
+
+#[test]
+fn uninstalling_what_was_never_installed_here_is_refused_by_name() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["uninstall", "vlc", "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(outcome.err.contains("vlc"), "{}", outcome.err);
+}
+
+#[test]
+fn a_failed_entry_is_not_something_to_remove() {
+    let harness = Harness::new();
+    let mut receipt = manual_receipt();
+    receipt.entries[0].outcome = OperationOutcome::Failed {
+        class: ExitClass::Failed,
+        exit_code: Some(1),
+        detail: "boom".to_owned(),
+    };
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+}
+
+// ---------------------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn status_in_json_parses_back_and_names_an_unknown_application() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    let outcome = harness.run(&["--json", "status", "7-zip", "vlc", "nothing-like-it"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    let entries: Vec<StatusEntry> = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(entries.len(), 3);
+    assert!(
+        entries[0]
+            .detection
+            .as_ref()
+            .is_some_and(DetectionOutcome::is_present)
+    );
+    assert_eq!(entries[1].detection, Some(DetectionOutcome::Absent));
+    assert_eq!(entries[2].detection, None);
+    assert_eq!(entries[2].name, None);
+}
+
+#[test]
+fn list_filters_by_category_and_by_whether_it_is_installed() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+
+    let all = harness.run(&["list"], "");
+    assert!(all.out.contains("195 applications."), "{}", all.out);
+
+    let installed = harness.run(&["list", "--installed"], "");
+    assert!(installed.out.contains("7-zip"), "{}", installed.out);
+    assert!(
+        installed.out.contains("1 application."),
+        "{}",
+        installed.out
+    );
+
+    let available = harness.run(&["list", "--available"], "");
+    assert!(!available.out.contains("\n7-zip "), "{}", available.out);
+
+    let none = harness.run(&["list", "--category", "no-such-category"], "");
+    assert_eq!(none.exit, Exit::Failure);
+    assert!(none.err.contains("Categories:"), "{}", none.err);
+}
+
+#[test]
+fn search_finds_by_name_and_says_when_nothing_matches() {
+    let harness = Harness::new();
+    let found = harness.run(&["search", "VLC"], "");
+    assert!(found.out.contains("vlc"), "{}", found.out);
+    let none = harness.run(&["search", "zzzzqqqq"], "");
+    assert_eq!(none.exit, Exit::Success);
+    assert!(none.out.contains("No application matches"), "{}", none.out);
+}
+
+// ---------------------------------------------------------------------------------------
+// The catalog
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["catalog", "validate"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let text = &outcome.out;
+    assert!(text.contains("195 applications"), "{text}");
+    assert!(
+        text.contains("No source this program can install from (3)"),
+        "{text}"
+    );
+    for name in ["battle-net", "fluent-cleaner", "windows-sandbox"] {
+        assert!(text.contains(name), "{name} missing: {text}");
+    }
+    assert!(text.contains("cannot be checked (31)"), "{text}");
+    assert!(text.contains("cannot run without a window (14)"), "{text}");
+    assert!(text.contains("44 of 195 applications"), "{text}");
+}
+
+#[test]
+fn validate_in_json_carries_the_same_numbers() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["--json", "catalog", "validate"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(value["applications"], 195);
+    assert_eq!(value["gaps"]["affected_applications"], 44);
+    assert_eq!(
+        value["gaps"]["no_supported_source"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(value["problems"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn a_catalog_that_does_not_load_is_the_failure() {
+    let harness = Harness::new();
+    let overlay = harness.root.path().join("overlay");
+    fs::create_dir_all(overlay.join("apps")).unwrap();
+    fs::write(
+        overlay.join("apps").join("broken.toml"),
+        "this is = not [valid",
+    )
+    .unwrap();
+
+    let outcome = harness.run(
+        &[
+            "--catalog",
+            overlay.to_str().unwrap(),
+            "catalog",
+            "validate",
+        ],
+        "",
+    );
+
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(
+        outcome.err.contains("could not be loaded"),
+        "{}",
+        outcome.err
+    );
+    assert!(outcome.err.contains("broken.toml"), "{}", outcome.err);
+}
+
+#[test]
+fn a_catalog_folder_that_is_not_there_is_named() {
+    let harness = Harness::new();
+    let missing = harness.root.path().join("nowhere");
+    let outcome = harness.run(&["--catalog", missing.to_str().unwrap(), "list"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(outcome.err.contains("does not exist"), "{}", outcome.err);
+}
+
+// ---------------------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn every_message_exists_in_every_language_with_the_same_variables() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
+    let report = winforge_i18n::find_gaps(&directory).unwrap();
+    assert!(report.defects().is_empty(), "{report}");
+    let untranslated: Vec<String> = report
+        .untranslated()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        untranslated.is_empty(),
+        "messages without a translation: {untranslated:#?}"
+    );
+}

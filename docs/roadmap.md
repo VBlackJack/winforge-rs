@@ -74,6 +74,30 @@ machines and the receipts collected, not patch management. The products that do 
 management employ people to repackage and test every application, which is the work this
 project has already decided it cannot sustain at 195 entries.
 
+## Known gaps, found by building the thing
+
+Each of these is real, reachable by a user, and written down rather than discovered.
+
+- **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
+  machine or Windows Sandbox yet, so the 24 environment restrictions in the catalog never
+  trigger. On a physical machine the answer happens to be right; inside Sandbox or a guest
+  it is wrong, and 17 applications that should be kept out would be offered.
+- **A restart leaves work that nothing picks up.** The engine writes a resume state when an
+  installer starts a restart, and no command reads it back. The run says what is left and
+  where the state was saved, which is honest but not finished.
+- **A receipt is not marked when an application is removed**, so a second removal of the
+  same application tries again.
+- **French output mixes languages.** Every string the interface and the command line own is
+  a Fluent message, but the prose that comes from the core and the engine, such as why a
+  detection cannot be evaluated or why an installer cannot run silently, is English by the
+  house rule that code and its messages are English. It is then inserted verbatim into a
+  French report. The fix is for the core to return a typed reason and for the presentation
+  layer to translate it, rather than passing a sentence through; it is a refactor of the
+  reason types, not a translation job.
+- **45 of the 57 applications detected on a test machine show no version**, because reading
+  a version out of a file needs a PE version reader that has not been chosen yet. The
+  seam for it exists.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary

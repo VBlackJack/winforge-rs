@@ -1,0 +1,259 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+#
+# Chaque phrase affichée par la ligne de commande winforge. Les clés suivent la forme
+# <zone>-<objet>-<détail> : un identifiant Fluent ne peut pas contenir de point, le tiret
+# remplace donc celui de la convention du workspace.
+#
+# Une expression venue d'une autre crate, en anglais (un obstacle, une raison, ce qu'un
+# installeur a affiché), est insérée telle quelle, dans une variable à part.
+
+## Ligne de commande : ce que dit --help
+
+cli-about = Installer, vérifier et retirer des applications Windows à partir d'un catalogue. Sans commande, un fichier profile.toml placé à côté de ce programme est proposé à l'installation.
+# clap écrit lui-même les deux-points après ces trois titres, sans espace avant.
+cli-heading-usage = Utilisation :
+cli-heading-commands = Commandes
+cli-heading-options = Options
+cli-heading-arguments = Arguments
+
+cli-arg-help = Affiche cette aide.
+cli-arg-version = Affiche la version.
+cli-arg-language = La langue des messages : en ou fr. Par défaut : la langue de Windows.
+cli-arg-json = Affiche les résultats en JSON, pour les scripts.
+cli-arg-quiet = Affiche moins de texte pendant le travail.
+cli-arg-catalog = Un dossier d'entrées de catalogue qui complète et remplace celles qui sont livrées.
+
+cli-command-list = Liste les applications du catalogue.
+cli-command-search = Cherche des applications par nom, description ou étiquette.
+cli-command-status = Indique si des applications sont installées.
+cli-command-plan = Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
+cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
+cli-command-receipts = Montre ce que les installations passées ont fait.
+cli-command-receipts-list = Liste les reçus.
+cli-command-receipts-show = Montre un reçu.
+cli-command-uninstall = Retire des applications installées par winforge.
+cli-command-catalog = Vérifie ou convertit le catalogue.
+cli-command-catalog-validate = Charge le catalogue et indique ce que ce programme ne sait pas en faire.
+cli-command-catalog-import-legacy = Convertit le catalogue du produit remplacé.
+
+cli-arg-list-category = Seulement cette catégorie.
+cli-arg-list-installed = Seulement ce qui est installé.
+cli-arg-list-available = Seulement ce qui n'est pas installé et pourrait l'être.
+cli-arg-search-text = Les mots à chercher.
+cli-arg-status-apps = Les applications à vérifier. Par défaut : toutes.
+cli-arg-profile = Un fichier de profil dont prendre la sélection.
+cli-arg-selection-apps = Des applications à ajouter à celles du profil.
+cli-arg-install-yes = Ne demande pas de confirmation.
+cli-arg-install-dry-run = Montre le plan puis s'arrête.
+cli-arg-receipts-plan-id = L'identifiant du plan, tel que "receipts list" l'affiche.
+cli-arg-uninstall-apps = Les applications à retirer.
+cli-arg-uninstall-yes = Ne demande pas de confirmation.
+cli-arg-import-root = Le dossier de l'ancien produit.
+
+cli-value-app = APPLICATION
+cli-value-category = CATÉGORIE
+cli-value-file = FICHIER
+cli-value-folder = DOSSIER
+cli-value-language = LANGUE
+cli-value-plan-id = ID_PLAN
+cli-value-text = TEXTE
+
+## Questions
+
+prompt-hint = [o/N]
+prompt-answers-yes = o, oui, y, yes
+
+## Tailles
+
+size-bytes = { $value } o
+size-kib = { NUMBER($value, maximumFractionDigits: 1) } Kio
+size-mib = { NUMBER($value, maximumFractionDigits: 1) } Mio
+size-gib = { NUMBER($value, maximumFractionDigits: 1) } Gio
+
+## Tableaux et listes
+
+table-header-id = ID
+table-header-name = Nom
+table-header-category = Catégorie
+table-header-status = État
+table-header-plan = Plan
+table-header-started = Début
+table-header-result = Résultat
+
+list-none = Aucune application à afficher.
+list-count =
+    { $count ->
+        [one] { $count } application.
+       *[other] { $count } applications.
+    }
+search-none = Aucune application ne correspond à "{ $text }".
+
+status-installed = installée
+status-installed-version = installée (version { $version })
+status-absent = non installée
+status-unsupported = impossible de le savoir ({ $reason })
+status-failed = vérification impossible ({ $reason })
+status-not-in-catalog = absente du catalogue
+
+## Le plan
+
+environment-physical-machine = un ordinateur physique
+environment-windows-sandbox = Windows Sandbox
+environment-hyper-v = une machine virtuelle Hyper-V
+environment-vmware = une machine virtuelle VMware
+environment-virtualbox = une machine virtuelle VirtualBox
+
+plan-title = Plan { $id }
+plan-operations-none = Rien à installer.
+plan-operations-heading =
+    { $count ->
+        [one] À installer, dans cet ordre ({ $count } application) :
+       *[other] À installer, dans cet ordre ({ $count } applications) :
+    }
+plan-operation = { $index }. { $name } ({ $id }) - { $source } { $identifier }
+plan-operation-required-by = nécessaire à { $app } : { $reason }
+plan-operation-elevation = demande les droits d'administrateur
+plan-operation-per-user = s'installe pour l'utilisateur courant seulement, et n'est jamais lancée avec élévation
+
+plan-skipped-none = Rien n'est laissé de côté.
+plan-skipped-heading =
+    { $count ->
+        [one] Laissée de côté ({ $count } application), avec la raison :
+       *[other] Laissées de côté ({ $count } applications), avec la raison :
+    }
+plan-skipped = - { $name } ({ $id }) : { $reason }
+plan-skipped-already-present = déjà installée
+plan-skipped-already-present-version = déjà installée (version { $version })
+plan-skipped-no-source = aucune source depuis laquelle ce programme sache l'installer
+plan-skipped-cannot-run-unattended = son installeur ne peut pas s'exécuter sans fenêtre : { $obstacle }
+plan-skipped-detection-unsupported = impossible de savoir si elle est installée, donc elle est laissée telle quelle : { $reason }
+plan-skipped-excluded = ne s'installe pas sur ce type d'ordinateur : { $environment }
+plan-skipped-not-in-catalog = absente du catalogue
+
+plan-summary = { $install } à installer, { $skipped } laissée(s) de côté.
+plan-needs-elevation = Les droits d'administrateur sont nécessaires pour : { $apps }.
+
+## Résultats, sous forme de proposition après le nom de l'application
+
+outcome-installed = installée
+outcome-installed-version = installée (version { $version })
+outcome-already-present = déjà installée
+outcome-already-present-version = déjà installée (version { $version })
+outcome-pending-restart = installée, redémarrez l'ordinateur pour terminer
+outcome-not-detected = l'installeur a annoncé un succès (code { $code }) mais l'application est introuvable ensuite, donc elle compte comme un échec
+outcome-failed = échec : { $detail }
+outcome-failed-code = échec avec le code { $code } : { $detail }
+outcome-skipped = ignorée : { $reason }
+
+## Installation
+
+install-confirm =
+    { $count ->
+        [one] Installer { $count } application maintenant ? { $hint }
+       *[other] Installer { $count } applications maintenant ? { $hint }
+    }
+install-declined = Annulé. Rien n'a été installé.
+install-nothing-to-do = Il n'y a rien à installer.
+install-needs-elevation =
+    { $count ->
+        [one] Rien n'a été installé : { $apps } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+       *[other] Rien n'a été installé : { $apps } demandent les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+    }
+
+install-progress-started = [{ $index }/{ $total }] Installation de { $name }...
+install-progress-retrying = Une autre installation est en cours, nouvel essai pour { $name } ({ $attempt } sur { $of })...
+install-progress-waiting = Attente de la fin de l'installation de { $name } (vérification { $attempt })...
+install-progress-notice = { $name } : { $message }
+install-progress-finished = { $name } : { $outcome }
+install-stopped-restart = Arrêt : l'installeur de { $name } a redémarré l'ordinateur. Le reste du plan n'a pas été installé.
+install-stopped-interrupted = Arrêt avant la fin du plan.
+install-resume-saved = Ce qui reste a été enregistré dans { $path }.
+install-warning = Avertissement : { $detail }
+install-summary = { $succeeded } réussie(s), { $failed } en échec.
+install-receipt-saved = Le reçu a été enregistré dans { $path }.
+install-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
+
+download-started = Téléchargement de { $name }...
+download-progress-percent = { $name } : { $percent } % ({ $done } sur { $total })
+download-progress-bytes = { $name } : { $done } reçus
+download-finished = { $name } : téléchargée ({ $size }), non vérifiée par rapport à une empreinte publiée
+download-finished-verified = { $name } : téléchargée ({ $size }) et vérifiée par rapport à son empreinte publiée
+download-failed = { $name } : le téléchargement a échoué : { $message }
+
+## Reçus
+
+receipts-none = Aucun reçu pour l'instant.
+receipts-row-counts = { $succeeded } réussie(s), { $failed } en échec
+receipts-unreadable = Impossible de lire le reçu { $path } : { $detail }
+
+receipt-moment = { $moment } UTC
+receipt-title = Plan { $id }, commencé le { $started }
+receipt-finished = Terminé le { $finished }
+receipt-entry = { $name } ({ $id }) : { $outcome }
+receipt-entry-source = source { $source } { $identifier }, { NUMBER($seconds, maximumFractionDigits: 1) } s
+receipt-entry-log = journal : { $path }
+receipt-entry-unverified = l'installeur n'a pas été vérifié par rapport à une empreinte publiée
+receipt-summary = { $succeeded } réussie(s), { $failed } en échec.
+receipt-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
+receipt-by-hand-heading = Ces applications ne se retirent pas sans fenêtre, donc winforge ne lancera pas la commande à votre place :
+receipt-by-hand-command = Pour retirer { $name }, lancez vous-même cette commande :
+receipt-by-hand-none = { $name } ne publie aucun moyen de la retirer : utilisez Paramètres Windows, Applications installées.
+
+## Désinstallation
+
+uninstall-confirm =
+    { $count ->
+        [one] Retirer { $count } application ? { $hint }
+       *[other] Retirer { $count } applications ? { $hint }
+    }
+uninstall-declined = Annulé. Rien n'a été retiré.
+uninstall-removed = { $name } a été retirée.
+uninstall-restart-pending = Redémarrez l'ordinateur pour terminer le retrait.
+uninstall-failed = Impossible de retirer { $name } : { $detail }
+uninstall-by-hand = { $name } n'a pas été retirée : { $reason }
+uninstall-by-hand-command = Lancez vous-même cette commande pour la retirer :
+uninstall-by-hand-none = { $name } ne publie aucune commande à lancer : utilisez Paramètres Windows, Applications installées.
+
+## Catalogue
+
+validate-title = Catalogue { $revision } : { $apps } applications, { $profiles } profils.
+validate-no-source-heading = Aucune source depuis laquelle ce programme sache installer ({ $count }) :
+validate-detection-heading = Impossible de vérifier si elles sont installées ({ $count }) :
+validate-unattended-heading = Installeur qui ne peut pas s'exécuter sans fenêtre ({ $count }) :
+validate-entry = { $id } ({ $name })
+validate-entry-reason = { $id } ({ $name }) : { $reason }
+validate-summary = { $affected } applications sur { $total } ont au moins l'une de ces lacunes. Elles sont attendues et documentées, elles n'invalident donc pas le catalogue.
+validate-overlay = Catalogue de l'utilisateur { $path } : { $added } ajoutée(s), { $replaced } remplacée(s), { $profiles } profil(s).
+validate-consistent = Aucune incohérence : chaque profil se résout et chaque dépendance peut être ordonnée.
+validate-problems-heading = Incohérences dans le catalogue ({ $count }) :
+validate-problem-profile = le profil { $profile } ne peut pas être résolu : { $detail }
+validate-problem-unknown-application = le profil { $profile } cite { $id }, que le catalogue ne contient pas
+validate-problem-ordering = les dépendances ne peuvent pas être mises en ordre : { $detail }
+
+import-written = { $applications } applications et { $profiles } profils écrits dans { $path }.
+import-not-written = Rien n'a été écrit. Passez --catalog avec un dossier pour y écrire le catalogue converti.
+
+## Mode portable
+
+portable-found = { $file } trouvé à côté de winforge : il sert de profil.
+portable-nothing-found = Rien à faire : donnez une commande, ou placez un fichier nommé { $file } à côté de winforge.
+portable-press-enter = Appuyez sur Entrée pour fermer cette fenêtre.
+
+## Erreurs
+
+error-catalog = Le catalogue n'a pas pu être chargé : { $detail }
+error-engine = Un problème est survenu : { $detail }
+error-profile = Le profil { $path } n'a pas pu être lu : { $detail }
+error-catalog-directory-missing = Le dossier de catalogue { $path } n'existe pas.
+error-invalid-application = "{ $value }" n'est pas un nom d'application : { $detail }
+error-invalid-category = "{ $value }" n'est pas un nom de catégorie : { $detail }
+error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un fichier.
+error-no-such-category = Aucune application n'est dans la catégorie "{ $category }". Catégories : { $known }.
+error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.
+error-no-receipt-for = Aucun reçu n'indique que winforge a installé { $id }, donc il ne le retirera pas.
+error-io = Impossible d'accéder à { $path } : { $detail }
+error-output = Impossible d'écrire la sortie : { $detail }
+error-json = Impossible de produire du JSON : { $detail }
+error-no-home-directory = Impossible de trouver vos dossiers d'utilisateur.
+error-import = Le catalogue de l'ancien produit n'a pas pu être importé : { $detail }

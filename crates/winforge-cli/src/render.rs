@@ -1,0 +1,726 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Turning plans, statuses, receipts and errors into text.
+//!
+//! Every function here is pure: it takes the data and the loader and returns a string, so
+//! a test can read what a person would read. Nothing is written from this module.
+//!
+//! A few phrases inside the output come from the other crates in English: the obstacle
+//! that keeps an installer from running unattended, the reason detection cannot be
+//! evaluated, what an installer printed. They are carried into the sentence as they are,
+//! in a field of their own, rather than translated by guesswork.
+
+use std::collections::BTreeMap;
+
+use i18n_embed::fluent::FluentLanguageLoader;
+use i18n_embed_fl::fl;
+use winforge_core::app::Environment;
+use winforge_core::catalog::Catalog;
+use winforge_core::catalog::CatalogGaps;
+use winforge_core::detection::{DetectionOutcome, UninstallMethod};
+use winforge_core::ids::AppId;
+use winforge_core::plan::{
+    Operation, OperationOutcome, OperationReason, Plan, ResumeReason, SkipReason,
+};
+use winforge_core::receipt::{Receipt, ReceiptEntry};
+use winforge_engine::{DownloadEvent, ProgressEvent};
+
+use crate::error::{CliError, chain};
+
+const KIB: u64 = 1024;
+const MIB: u64 = KIB * 1024;
+const GIB: u64 = MIB * 1024;
+/// How far a column is padded past its longest cell.
+const COLUMN_GAP: usize = 2;
+/// The indent of the detail lines under an operation or a receipt entry.
+const DETAIL_INDENT: &str = "     ";
+/// The time format of a receipt: the moment, in UTC, to the second.
+const MOMENT_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
+
+/// The name an application is shown under: its catalog name, or its identifier when the
+/// catalog does not have it.
+#[must_use]
+pub fn display_name(catalog: &Catalog, id: &AppId) -> String {
+    catalog
+        .application(id)
+        .map_or_else(|| id.to_string(), |application| application.name.clone())
+}
+
+/// A size in bytes as a short phrase, in the unit that keeps it readable.
+#[must_use]
+pub fn size_text(loader: &FluentLanguageLoader, bytes: u64) -> String {
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a size shown to one decimal does not need the last bits"
+    )]
+    let scaled = |unit: u64| bytes as f64 / unit as f64;
+    if bytes >= GIB {
+        fl!(loader, "size-gib", value = scaled(GIB))
+    } else if bytes >= MIB {
+        fl!(loader, "size-mib", value = scaled(MIB))
+    } else if bytes >= KIB {
+        fl!(loader, "size-kib", value = scaled(KIB))
+    } else {
+        fl!(loader, "size-bytes", value = bytes)
+    }
+}
+
+/// Lays rows out in columns, each as wide as its longest cell. The last column is not
+/// padded, so a line never ends in spaces.
+#[must_use]
+pub fn table(rows: &[Vec<String>]) -> Vec<String> {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let mut widths = vec![0_usize; columns];
+    for row in rows {
+        for (index, cell) in row.iter().enumerate() {
+            widths[index] = widths[index].max(cell.chars().count());
+        }
+    }
+    rows.iter()
+        .map(|row| {
+            let mut line = String::new();
+            for (index, cell) in row.iter().enumerate() {
+                line.push_str(cell);
+                if index + 1 < row.len() {
+                    let padding = widths[index] - cell.chars().count() + COLUMN_GAP;
+                    line.push_str(&" ".repeat(padding));
+                }
+            }
+            line
+        })
+        .collect()
+}
+
+fn environment_text(loader: &FluentLanguageLoader, environment: Environment) -> String {
+    match environment {
+        Environment::PhysicalMachine => fl!(loader, "environment-physical-machine"),
+        Environment::WindowsSandbox => fl!(loader, "environment-windows-sandbox"),
+        Environment::HyperV => fl!(loader, "environment-hyper-v"),
+        Environment::VMware => fl!(loader, "environment-vmware"),
+        Environment::VirtualBox => fl!(loader, "environment-virtualbox"),
+    }
+}
+
+/// Why an application is left out of a plan, as a clause that follows its name.
+#[must_use]
+pub fn skip_text(loader: &FluentLanguageLoader, reason: &SkipReason) -> String {
+    match reason {
+        SkipReason::AlreadyPresent {
+            version: Some(version),
+        } => fl!(
+            loader,
+            "plan-skipped-already-present-version",
+            version = version.to_string()
+        ),
+        SkipReason::AlreadyPresent { version: None } => fl!(loader, "plan-skipped-already-present"),
+        SkipReason::NoSupportedSource => fl!(loader, "plan-skipped-no-source"),
+        SkipReason::CannotRunUnattended { obstacle } => fl!(
+            loader,
+            "plan-skipped-cannot-run-unattended",
+            obstacle = obstacle.clone()
+        ),
+        SkipReason::DetectionUnsupported { reason } => fl!(
+            loader,
+            "plan-skipped-detection-unsupported",
+            reason = reason.clone()
+        ),
+        SkipReason::ExcludedInEnvironment { environment } => fl!(
+            loader,
+            "plan-skipped-excluded",
+            environment = environment_text(loader, *environment)
+        ),
+        SkipReason::NotInCatalog => fl!(loader, "plan-skipped-not-in-catalog"),
+    }
+}
+
+/// The names of the operations that need administrator rights, joined for a sentence.
+#[must_use]
+pub fn elevation_names(plan: &Plan) -> Vec<String> {
+    plan.operations
+        .iter()
+        .filter(|operation| operation.requires_elevation)
+        .map(|operation| operation.app_name.clone())
+        .collect()
+}
+
+fn operation_lines(
+    loader: &FluentLanguageLoader,
+    catalog: &Catalog,
+    index: usize,
+    operation: &Operation,
+) -> Vec<String> {
+    let mut lines = vec![fl!(
+        loader,
+        "plan-operation",
+        index = index,
+        name = operation.app_name.clone(),
+        id = operation.app_id.to_string(),
+        source = operation.source.to_string(),
+        identifier = operation.source_identifier.clone()
+    )];
+    if let OperationReason::RequiredBy { app_id, reason } = &operation.reason {
+        lines.push(format!(
+            "{DETAIL_INDENT}{}",
+            fl!(
+                loader,
+                "plan-operation-required-by",
+                app = display_name(catalog, app_id),
+                reason = reason.clone()
+            )
+        ));
+    }
+    if operation.requires_elevation {
+        lines.push(format!(
+            "{DETAIL_INDENT}{}",
+            fl!(loader, "plan-operation-elevation")
+        ));
+    }
+    if operation.per_user {
+        lines.push(format!(
+            "{DETAIL_INDENT}{}",
+            fl!(loader, "plan-operation-per-user")
+        ));
+    }
+    lines
+}
+
+/// The whole plan as a person reads it: what will happen, in order and with the source
+/// chosen, what a dependency pulled in and why, and every application that will not be
+/// installed with its reason, in the same report.
+#[must_use]
+pub fn plan_report(loader: &FluentLanguageLoader, plan: &Plan, catalog: &Catalog) -> String {
+    let mut lines = vec![
+        fl!(loader, "plan-title", id = plan.id.to_string()),
+        String::new(),
+    ];
+
+    if plan.operations.is_empty() {
+        lines.push(fl!(loader, "plan-operations-none"));
+    } else {
+        lines.push(fl!(
+            loader,
+            "plan-operations-heading",
+            count = plan.operations.len()
+        ));
+        for (position, operation) in plan.operations.iter().enumerate() {
+            lines.extend(operation_lines(loader, catalog, position + 1, operation));
+        }
+    }
+
+    lines.push(String::new());
+    if plan.skipped.is_empty() {
+        lines.push(fl!(loader, "plan-skipped-none"));
+    } else {
+        lines.push(fl!(
+            loader,
+            "plan-skipped-heading",
+            count = plan.skipped.len()
+        ));
+        for skipped in &plan.skipped {
+            lines.push(fl!(
+                loader,
+                "plan-skipped",
+                name = display_name(catalog, &skipped.app_id),
+                id = skipped.app_id.to_string(),
+                reason = skip_text(loader, &skipped.reason)
+            ));
+        }
+    }
+
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "plan-summary",
+        install = plan.operations.len(),
+        skipped = plan.skipped.len()
+    ));
+    let elevated = elevation_names(plan);
+    if !elevated.is_empty() {
+        lines.push(fl!(
+            loader,
+            "plan-needs-elevation",
+            apps = elevated.join(", ")
+        ));
+    }
+    lines.join("\n")
+}
+
+/// What an operation ended as, as a clause that follows the application's name.
+#[must_use]
+pub fn outcome_text(loader: &FluentLanguageLoader, outcome: &OperationOutcome) -> String {
+    match outcome {
+        OperationOutcome::Installed {
+            version: Some(version),
+        } => {
+            fl!(
+                loader,
+                "outcome-installed-version",
+                version = version.to_string()
+            )
+        }
+        OperationOutcome::Installed { version: None } => fl!(loader, "outcome-installed"),
+        OperationOutcome::AlreadyPresent {
+            version: Some(version),
+        } => {
+            fl!(
+                loader,
+                "outcome-already-present-version",
+                version = version.to_string()
+            )
+        }
+        OperationOutcome::AlreadyPresent { version: None } => {
+            fl!(loader, "outcome-already-present")
+        }
+        OperationOutcome::InstalledPendingRestart { .. } => fl!(loader, "outcome-pending-restart"),
+        OperationOutcome::ReportedButNotDetected { exit_code } => {
+            fl!(loader, "outcome-not-detected", code = (*exit_code))
+        }
+        OperationOutcome::Failed {
+            exit_code: Some(code),
+            detail,
+            ..
+        } => fl!(
+            loader,
+            "outcome-failed-code",
+            code = (*code),
+            detail = detail.clone()
+        ),
+        OperationOutcome::Failed {
+            exit_code: None,
+            detail,
+            ..
+        } => fl!(loader, "outcome-failed", detail = detail.clone()),
+        OperationOutcome::Skipped { reason } => {
+            fl!(
+                loader,
+                "outcome-skipped",
+                reason = skip_text(loader, reason)
+            )
+        }
+    }
+}
+
+/// The line for one event of an installation, or nothing for an event that is not worth a
+/// line.
+#[must_use]
+pub fn progress_text(
+    loader: &FluentLanguageLoader,
+    event: &ProgressEvent,
+    names: &BTreeMap<AppId, String>,
+) -> Option<String> {
+    let name = |id: &AppId| names.get(id).cloned().unwrap_or_else(|| id.to_string());
+    match event {
+        ProgressEvent::OperationStarted {
+            index,
+            total,
+            app_name,
+            ..
+        } => Some(fl!(
+            loader,
+            "install-progress-started",
+            index = (index + 1),
+            total = (*total),
+            name = app_name.clone()
+        )),
+        ProgressEvent::Retrying {
+            app_id,
+            attempt,
+            of,
+        } => Some(fl!(
+            loader,
+            "install-progress-retrying",
+            name = name(app_id),
+            attempt = (*attempt),
+            of = (*of)
+        )),
+        ProgressEvent::WaitingForDetection { app_id, attempt } => Some(fl!(
+            loader,
+            "install-progress-waiting",
+            name = name(app_id),
+            attempt = (*attempt)
+        )),
+        ProgressEvent::Notice { app_id, message } => Some(fl!(
+            loader,
+            "install-progress-notice",
+            name = name(app_id),
+            message = message.clone()
+        )),
+        ProgressEvent::OperationFinished {
+            app_id, outcome, ..
+        } => Some(fl!(
+            loader,
+            "install-progress-finished",
+            name = name(app_id),
+            outcome = outcome_text(loader, outcome)
+        )),
+        ProgressEvent::Stopped { reason, .. } => Some(match reason {
+            ResumeReason::RestartStarted { app_id } => {
+                fl!(loader, "install-stopped-restart", name = name(app_id))
+            }
+            ResumeReason::Interrupted => fl!(loader, "install-stopped-interrupted"),
+        }),
+        ProgressEvent::RunStarted { .. } | ProgressEvent::Finished { .. } => None,
+    }
+}
+
+/// The line for a download that started or ended, or nothing for a step of its progress,
+/// which [`crate::progress::DownloadProgress`] decides about.
+#[must_use]
+pub fn download_text(
+    loader: &FluentLanguageLoader,
+    event: &DownloadEvent,
+    names: &BTreeMap<AppId, String>,
+) -> Option<String> {
+    let name = |id: &AppId| names.get(id).cloned().unwrap_or_else(|| id.to_string());
+    match event {
+        DownloadEvent::Started { app_id, .. } => {
+            Some(fl!(loader, "download-started", name = name(app_id)))
+        }
+        DownloadEvent::Finished {
+            app_id,
+            bytes,
+            digest_verified,
+        } => {
+            let size = size_text(loader, *bytes);
+            Some(if *digest_verified {
+                fl!(
+                    loader,
+                    "download-finished-verified",
+                    name = name(app_id),
+                    size = size
+                )
+            } else {
+                fl!(
+                    loader,
+                    "download-finished",
+                    name = name(app_id),
+                    size = size
+                )
+            })
+        }
+        DownloadEvent::Failed { app_id, message } => Some(fl!(
+            loader,
+            "download-failed",
+            name = name(app_id),
+            message = message.clone()
+        )),
+        DownloadEvent::Progress { .. } => None,
+    }
+}
+
+/// How one application stands, as a clause for a table cell.
+#[must_use]
+pub fn detection_text(loader: &FluentLanguageLoader, outcome: &DetectionOutcome) -> String {
+    match outcome {
+        DetectionOutcome::Present {
+            version: Some(version),
+        } => {
+            fl!(
+                loader,
+                "status-installed-version",
+                version = version.to_string()
+            )
+        }
+        DetectionOutcome::Present { version: None } => fl!(loader, "status-installed"),
+        DetectionOutcome::Absent => fl!(loader, "status-absent"),
+        DetectionOutcome::Unsupported { reason } => {
+            fl!(loader, "status-unsupported", reason = reason.clone())
+        }
+        DetectionOutcome::Failed { reason } => {
+            fl!(loader, "status-failed", reason = reason.clone())
+        }
+    }
+}
+
+fn moment_text(loader: &FluentLanguageLoader, moment: &jiff::Timestamp) -> String {
+    fl!(
+        loader,
+        "receipt-moment",
+        moment = moment.strftime(MOMENT_FORMAT).to_string()
+    )
+}
+
+/// The command a person can run to remove an entry that could not be removed silently.
+#[must_use]
+pub fn manual_removal_command(entry: &ReceiptEntry) -> Option<String> {
+    let record = entry.uninstall.as_ref()?;
+    match &record.method {
+        UninstallMethod::Manual { command } => Some(command.clone()),
+        _ => record.uninstall_string.clone(),
+    }
+}
+
+/// What happened per application in one receipt, and, for what cannot be removed silently,
+/// the command to run by hand. The command is only ever printed.
+#[must_use]
+pub fn receipt_report(loader: &FluentLanguageLoader, receipt: &Receipt) -> String {
+    let mut lines = vec![fl!(
+        loader,
+        "receipt-title",
+        id = receipt.plan_id.to_string(),
+        started = moment_text(loader, &receipt.started_at)
+    )];
+    if let Some(finished) = &receipt.finished_at {
+        lines.push(fl!(
+            loader,
+            "receipt-finished",
+            finished = moment_text(loader, finished)
+        ));
+    }
+    lines.push(String::new());
+
+    for entry in &receipt.entries {
+        lines.push(fl!(
+            loader,
+            "receipt-entry",
+            name = entry.app_name.clone(),
+            id = entry.app_id.to_string(),
+            outcome = outcome_text(loader, &entry.outcome)
+        ));
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "a duration shown to one decimal does not need the last bits"
+        )]
+        let seconds = entry.duration_ms as f64 / 1000.0;
+        lines.push(format!(
+            "{DETAIL_INDENT}{}",
+            fl!(
+                loader,
+                "receipt-entry-source",
+                source = entry.source.to_string(),
+                identifier = entry.source_identifier.clone(),
+                seconds = seconds
+            )
+        ));
+        if let Some(log) = &entry.log {
+            lines.push(format!(
+                "{DETAIL_INDENT}{}",
+                fl!(loader, "receipt-entry-log", path = log.clone())
+            ));
+        }
+        if entry.outcome.is_success() && !entry.digest_verified && entry.artifact_sha256.is_some() {
+            lines.push(format!(
+                "{DETAIL_INDENT}{}",
+                fl!(loader, "receipt-entry-unverified")
+            ));
+        }
+    }
+
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "receipt-summary",
+        succeeded = receipt.succeeded(),
+        failed = receipt.failed()
+    ));
+    if receipt.restart_pending() {
+        lines.push(fl!(loader, "receipt-restart-pending"));
+    }
+
+    let by_hand: Vec<&ReceiptEntry> = receipt.removable_by_hand().collect();
+    if !by_hand.is_empty() {
+        lines.push(String::new());
+        lines.push(fl!(loader, "receipt-by-hand-heading"));
+        for entry in by_hand {
+            match manual_removal_command(entry) {
+                Some(command) => {
+                    lines.push(fl!(
+                        loader,
+                        "receipt-by-hand-command",
+                        name = entry.app_name.clone()
+                    ));
+                    lines.push(format!("{DETAIL_INDENT}{command}"));
+                }
+                None => lines.push(fl!(
+                    loader,
+                    "receipt-by-hand-none",
+                    name = entry.app_name.clone()
+                )),
+            }
+        }
+    }
+    lines.join("\n")
+}
+
+/// One row per receipt, for `receipts list`.
+#[must_use]
+pub fn receipt_row(loader: &FluentLanguageLoader, receipt: &Receipt) -> Vec<String> {
+    vec![
+        receipt.plan_id.to_string(),
+        moment_text(loader, &receipt.started_at),
+        fl!(
+            loader,
+            "receipts-row-counts",
+            succeeded = receipt.succeeded(),
+            failed = receipt.failed()
+        ),
+    ]
+}
+
+/// The report of `catalog validate`: what this build cannot do with the catalog, listed by
+/// name.
+#[must_use]
+pub fn gaps_report(loader: &FluentLanguageLoader, catalog: &Catalog, gaps: &CatalogGaps) -> String {
+    let mut lines = vec![fl!(
+        loader,
+        "validate-title",
+        revision = catalog.revision().to_owned(),
+        apps = catalog.len(),
+        profiles = catalog.profiles().count()
+    )];
+    lines.push(String::new());
+
+    lines.push(fl!(
+        loader,
+        "validate-no-source-heading",
+        count = gaps.no_supported_source.len()
+    ));
+    for id in &gaps.no_supported_source {
+        lines.push(format!(
+            "  {}",
+            fl!(
+                loader,
+                "validate-entry",
+                id = id.to_string(),
+                name = display_name(catalog, id)
+            )
+        ));
+    }
+
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "validate-detection-heading",
+        count = gaps.detection_unsupported.len()
+    ));
+    for (id, reason) in &gaps.detection_unsupported {
+        lines.push(format!(
+            "  {}",
+            fl!(
+                loader,
+                "validate-entry-reason",
+                id = id.to_string(),
+                name = display_name(catalog, id),
+                reason = reason.clone()
+            )
+        ));
+    }
+
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "validate-unattended-heading",
+        count = gaps.cannot_run_unattended.len()
+    ));
+    for (id, reason) in &gaps.cannot_run_unattended {
+        lines.push(format!(
+            "  {}",
+            fl!(
+                loader,
+                "validate-entry-reason",
+                id = id.to_string(),
+                name = display_name(catalog, id),
+                reason = reason.clone()
+            )
+        ));
+    }
+
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "validate-summary",
+        affected = gaps.affected_applications(),
+        total = catalog.len()
+    ));
+    lines.join("\n")
+}
+
+/// What a user is told when a command fails.
+#[must_use]
+pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
+    match error {
+        CliError::Catalog(source) => fl!(loader, "error-catalog", detail = chain(source)),
+        CliError::Engine(source) => fl!(loader, "error-engine", detail = chain(source)),
+        CliError::Profile { path, source } => fl!(
+            loader,
+            "error-profile",
+            path = path.display().to_string(),
+            detail = chain(source)
+        ),
+        CliError::CatalogDirectoryMissing(path) => fl!(
+            loader,
+            "error-catalog-directory-missing",
+            path = path.display().to_string()
+        ),
+        CliError::InvalidApplication { value, source } => fl!(
+            loader,
+            "error-invalid-application",
+            value = value.clone(),
+            detail = chain(source)
+        ),
+        CliError::NothingSelected => fl!(loader, "error-nothing-selected"),
+        CliError::NoSuchCategory { category, known } => fl!(
+            loader,
+            "error-no-such-category",
+            category = category.clone(),
+            known = known.join(", ")
+        ),
+        CliError::InvalidCategory { value, source } => fl!(
+            loader,
+            "error-invalid-category",
+            value = value.clone(),
+            detail = chain(source)
+        ),
+        CliError::ReceiptNotFound(id) => fl!(loader, "error-receipt-not-found", id = id.clone()),
+        CliError::NoReceiptFor(id) => fl!(loader, "error-no-receipt-for", id = id.clone()),
+        CliError::Io { path, source } => fl!(
+            loader,
+            "error-io",
+            path = path.display().to_string(),
+            detail = chain(source)
+        ),
+        CliError::Output(source) => fl!(loader, "error-output", detail = chain(source)),
+        CliError::Json(source) => fl!(loader, "error-json", detail = chain(source)),
+        CliError::NoHomeDirectory => fl!(loader, "error-no-home-directory"),
+        CliError::Import(source) => fl!(loader, "error-import", detail = chain(source)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::table;
+
+    #[test]
+    fn a_table_pads_every_column_but_the_last() {
+        let rows = vec![
+            vec!["id".to_owned(), "name".to_owned(), "state".to_owned()],
+            vec![
+                "vlc".to_owned(),
+                "VLC media player".to_owned(),
+                "ok".to_owned(),
+            ],
+        ];
+        let lines = table(&rows);
+        assert_eq!(lines[0], "id   name              state");
+        assert_eq!(lines[1], "vlc  VLC media player  ok");
+    }
+
+    #[test]
+    fn an_empty_table_is_empty() {
+        assert!(table(&[]).is_empty());
+    }
+}

@@ -21,13 +21,18 @@ winforge-core.workspace = true
 winforge-detect.workspace = true
 winforge-engine.workspace = true
 winforge-i18n.workspace = true
-clap.workspace = true
+# "string" lets the help text and the headings be Fluent messages built at run time.
+clap = { workspace = true, features = ["string"] }
+directories.workspace = true
 env_logger.workspace = true
 i18n-embed.workspace = true
 i18n-embed-fl.workspace = true
+jiff.workspace = true
 log.workspace = true
 rust-embed.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -26,6 +26,7 @@
 //! disappears from the interface.
 
 pub mod embedded;
+pub mod hosts;
 pub mod legacy;
 pub mod toml_io;
 

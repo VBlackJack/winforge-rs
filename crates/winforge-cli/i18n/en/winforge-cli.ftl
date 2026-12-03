@@ -1,0 +1,259 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+#
+# Every sentence the winforge command line prints. Keys are <area>-<thing>-<detail>: a
+# Fluent identifier cannot contain a dot, so the hyphen takes the place of the dot of the
+# workspace convention (plan.skipped.already-present is plan-skipped-already-present).
+#
+# A phrase that comes from another crate in English (an obstacle, a reason, what an
+# installer printed) is inserted as it is, in a variable of its own.
+
+## Command line: what --help says
+
+cli-about = Install, check and remove Windows applications from a catalog. With no command, a profile.toml beside this program is offered for installation.
+# clap writes the colon after these three headings itself.
+cli-heading-usage = Usage:
+cli-heading-commands = Commands
+cli-heading-options = Options
+cli-heading-arguments = Arguments
+
+cli-arg-help = Show this help.
+cli-arg-version = Show the version.
+cli-arg-language = The language of the messages: en or fr. Default: the language of Windows.
+cli-arg-json = Print results as JSON, for scripts.
+cli-arg-quiet = Print less while working.
+cli-arg-catalog = A folder of catalog entries that adds to and overrides the shipped ones.
+
+cli-command-list = List the applications in the catalog.
+cli-command-search = Search the applications by name, description or tag.
+cli-command-status = Show whether applications are installed.
+cli-command-plan = Show what an installation would do, and what it would not, without doing it.
+cli-command-install = Install applications, after showing the plan and asking.
+cli-command-receipts = Show what past installations did.
+cli-command-receipts-list = List the receipts.
+cli-command-receipts-show = Show one receipt.
+cli-command-uninstall = Remove applications that winforge installed.
+cli-command-catalog = Check or convert the catalog.
+cli-command-catalog-validate = Load the catalog and report what this program cannot do with it.
+cli-command-catalog-import-legacy = Convert the catalog of the product being replaced.
+
+cli-arg-list-category = Only this category.
+cli-arg-list-installed = Only what is installed.
+cli-arg-list-available = Only what is not installed and could be.
+cli-arg-search-text = The words to look for.
+cli-arg-status-apps = The applications to check. Default: all of them.
+cli-arg-profile = A profile file to take the selection from.
+cli-arg-selection-apps = Applications to add to the profile's.
+cli-arg-install-yes = Do not ask for confirmation.
+cli-arg-install-dry-run = Show the plan and stop.
+cli-arg-receipts-plan-id = The plan identifier, as "receipts list" shows it.
+cli-arg-uninstall-apps = The applications to remove.
+cli-arg-uninstall-yes = Do not ask for confirmation.
+cli-arg-import-root = The folder of the old product.
+
+cli-value-app = APP
+cli-value-category = CATEGORY
+cli-value-file = FILE
+cli-value-folder = FOLDER
+cli-value-language = LANGUAGE
+cli-value-plan-id = PLAN_ID
+cli-value-text = TEXT
+
+## Prompts
+
+prompt-hint = [y/N]
+prompt-answers-yes = y, yes
+
+## Sizes
+
+size-bytes = { $value } B
+size-kib = { NUMBER($value, maximumFractionDigits: 1) } KiB
+size-mib = { NUMBER($value, maximumFractionDigits: 1) } MiB
+size-gib = { NUMBER($value, maximumFractionDigits: 1) } GiB
+
+## Tables and listings
+
+table-header-id = ID
+table-header-name = Name
+table-header-category = Category
+table-header-status = Status
+table-header-plan = Plan
+table-header-started = Started
+table-header-result = Result
+
+list-none = No application to show.
+list-count =
+    { $count ->
+        [one] { $count } application.
+       *[other] { $count } applications.
+    }
+search-none = No application matches "{ $text }".
+
+status-installed = installed
+status-installed-version = installed (version { $version })
+status-absent = not installed
+status-unsupported = cannot tell ({ $reason })
+status-failed = could not check ({ $reason })
+status-not-in-catalog = not in the catalog
+
+## The plan
+
+environment-physical-machine = a physical computer
+environment-windows-sandbox = Windows Sandbox
+environment-hyper-v = a Hyper-V virtual machine
+environment-vmware = a VMware virtual machine
+environment-virtualbox = a VirtualBox virtual machine
+
+plan-title = Plan { $id }
+plan-operations-none = Nothing to install.
+plan-operations-heading =
+    { $count ->
+        [one] To install, in this order ({ $count } application):
+       *[other] To install, in this order ({ $count } applications):
+    }
+plan-operation = { $index }. { $name } ({ $id }) - { $source } { $identifier }
+plan-operation-required-by = needed by { $app }: { $reason }
+plan-operation-elevation = needs administrator rights
+plan-operation-per-user = installs for the current user only, and is never run elevated
+
+plan-skipped-none = Nothing is left out.
+plan-skipped-heading =
+    { $count ->
+        [one] Left out ({ $count } application), with the reason:
+       *[other] Left out ({ $count } applications), with the reason:
+    }
+plan-skipped = - { $name } ({ $id }): { $reason }
+plan-skipped-already-present = already installed
+plan-skipped-already-present-version = already installed (version { $version })
+plan-skipped-no-source = no source this program can install from
+plan-skipped-cannot-run-unattended = its installer cannot run without a window: { $obstacle }
+plan-skipped-detection-unsupported = cannot tell whether it is installed, so it is left alone: { $reason }
+plan-skipped-excluded = not installed on this kind of computer: { $environment }
+plan-skipped-not-in-catalog = not in the catalog
+
+plan-summary = { $install } to install, { $skipped } left out.
+plan-needs-elevation = Administrator rights are needed for: { $apps }.
+
+## Outcomes, as a clause after the application name
+
+outcome-installed = installed
+outcome-installed-version = installed (version { $version })
+outcome-already-present = already installed
+outcome-already-present-version = already installed (version { $version })
+outcome-pending-restart = installed, restart the computer to finish
+outcome-not-detected = the installer reported success (code { $code }) but the application was not found afterwards, so it counts as failed
+outcome-failed = failed: { $detail }
+outcome-failed-code = failed with code { $code }: { $detail }
+outcome-skipped = skipped: { $reason }
+
+## Installing
+
+install-confirm =
+    { $count ->
+        [one] Install { $count } application now? { $hint }
+       *[other] Install { $count } applications now? { $hint }
+    }
+install-declined = Cancelled. Nothing was installed.
+install-nothing-to-do = There is nothing to install.
+install-needs-elevation =
+    { $count ->
+        [one] Nothing was installed: { $apps } needs administrator rights, so close winforge and open it again with "Run as administrator".
+       *[other] Nothing was installed: { $apps } need administrator rights, so close winforge and open it again with "Run as administrator".
+    }
+
+install-progress-started = [{ $index }/{ $total }] Installing { $name }...
+install-progress-retrying = Another installation is running, trying { $name } again ({ $attempt } of { $of })...
+install-progress-waiting = Waiting for { $name } to finish installing (check { $attempt })...
+install-progress-notice = { $name }: { $message }
+install-progress-finished = { $name }: { $outcome }
+install-stopped-restart = Stopped: the installer of { $name } restarted the computer. The rest of the plan was not installed.
+install-stopped-interrupted = Stopped before the end of the plan.
+install-resume-saved = What is left was saved in { $path }.
+install-warning = Warning: { $detail }
+install-summary = { $succeeded } succeeded, { $failed } failed.
+install-receipt-saved = The receipt was saved in { $path }.
+install-restart-pending = Restart the computer to finish installing.
+
+download-started = Downloading { $name }...
+download-progress-percent = { $name }: { $percent }% ({ $done } of { $total })
+download-progress-bytes = { $name }: { $done } received
+download-finished = { $name }: downloaded ({ $size }), not checked against a published digest
+download-finished-verified = { $name }: downloaded ({ $size }) and checked against its published digest
+download-failed = { $name }: the download failed: { $message }
+
+## Receipts
+
+receipts-none = No receipt yet.
+receipts-row-counts = { $succeeded } succeeded, { $failed } failed
+receipts-unreadable = Cannot read the receipt { $path }: { $detail }
+
+receipt-moment = { $moment } UTC
+receipt-title = Plan { $id }, started { $started }
+receipt-finished = Finished { $finished }
+receipt-entry = { $name } ({ $id }): { $outcome }
+receipt-entry-source = source { $source } { $identifier }, took { NUMBER($seconds, maximumFractionDigits: 1) } s
+receipt-entry-log = log: { $path }
+receipt-entry-unverified = the installer was not checked against a published digest
+receipt-summary = { $succeeded } succeeded, { $failed } failed.
+receipt-restart-pending = Restart the computer to finish installing.
+receipt-by-hand-heading = These cannot be removed silently, so winforge will not run them for you:
+receipt-by-hand-command = To remove { $name }, run this command yourself:
+receipt-by-hand-none = { $name } publishes no way of removing it: use Windows Settings, Installed apps.
+
+## Uninstalling
+
+uninstall-confirm =
+    { $count ->
+        [one] Remove { $count } application? { $hint }
+       *[other] Remove { $count } applications? { $hint }
+    }
+uninstall-declined = Cancelled. Nothing was removed.
+uninstall-removed = { $name } was removed.
+uninstall-restart-pending = Restart the computer to finish removing it.
+uninstall-failed = Could not remove { $name }: { $detail }
+uninstall-by-hand = { $name } was not removed: { $reason }
+uninstall-by-hand-command = Run this command yourself to remove it:
+uninstall-by-hand-none = { $name } publishes no command to run: use Windows Settings, Installed apps.
+
+## Catalog
+
+validate-title = Catalog { $revision }: { $apps } applications, { $profiles } profiles.
+validate-no-source-heading = No source this program can install from ({ $count }):
+validate-detection-heading = Whether they are installed cannot be checked ({ $count }):
+validate-unattended-heading = Installer cannot run without a window ({ $count }):
+validate-entry = { $id } ({ $name })
+validate-entry-reason = { $id } ({ $name }): { $reason }
+validate-summary = { $affected } of { $total } applications have at least one of these gaps. They are expected and documented, so they do not make the catalog invalid.
+validate-overlay = User catalog { $path }: { $added } added, { $replaced } replaced, { $profiles } profiles.
+validate-consistent = No inconsistency found: every profile resolves and every dependency can be ordered.
+validate-problems-heading = Inconsistencies in the catalog ({ $count }):
+validate-problem-profile = profile { $profile } cannot be resolved: { $detail }
+validate-problem-unknown-application = profile { $profile } names { $id }, which the catalog does not have
+validate-problem-ordering = the dependencies cannot be put in order: { $detail }
+
+import-written = Wrote { $applications } applications and { $profiles } profiles to { $path }.
+import-not-written = Nothing was written. Pass --catalog with a folder to write the converted catalog there.
+
+## Portable mode
+
+portable-found = Found { $file } next to winforge: using it as the profile.
+portable-nothing-found = Nothing to do: give a command, or put a file named { $file } next to winforge.
+portable-press-enter = Press Enter to close this window.
+
+## Errors
+
+error-catalog = The catalog could not be loaded: { $detail }
+error-engine = Something went wrong: { $detail }
+error-profile = The profile { $path } could not be read: { $detail }
+error-catalog-directory-missing = The catalog folder { $path } does not exist.
+error-invalid-application = "{ $value }" is not an application name: { $detail }
+error-invalid-category = "{ $value }" is not a category name: { $detail }
+error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a file.
+error-no-such-category = No application is in the category "{ $category }". Categories: { $known }.
+error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.
+error-no-receipt-for = No receipt shows that winforge installed { $id }, so it will not remove it.
+error-io = Cannot access { $path }: { $detail }
+error-output = Cannot write the output: { $detail }
+error-json = Cannot produce JSON: { $detail }
+error-no-home-directory = Cannot find your user folders.
+error-import = The legacy catalog could not be imported: { $detail }

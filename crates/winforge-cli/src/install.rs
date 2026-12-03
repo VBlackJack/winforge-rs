@@ -1,0 +1,405 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! `plan` and `install`: from a selection to a plan, and from a plan to a receipt.
+//!
+//! The order of an installation is fixed and each step stops the ones after it:
+//! the plan is built and shown, then elevation is checked, then the user is asked, then
+//! installers are downloaded, then they run one at a time.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Mutex;
+
+use i18n_embed::fluent::FluentLanguageLoader;
+use i18n_embed_fl::fl;
+use winforge_core::app::Environment;
+use winforge_core::catalog::Catalog;
+use winforge_core::catalog::toml_io::read_profile;
+use winforge_core::detection::Inventory;
+use winforge_core::ids::AppId;
+use winforge_core::plan::Plan;
+use winforge_engine::{
+    DownloadEvent, DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan,
+    download_plan,
+};
+
+use crate::cli::{InstallArgs, PlanArgs};
+use crate::error::CliError;
+use crate::exit::Exit;
+use crate::progress::{ProgressTracker, Report};
+use crate::query::parse_app_id;
+use crate::render::{download_text, elevation_names, plan_report, progress_text, size_text};
+use crate::session::Session;
+
+/// The computer the plan is built for. Nothing in the workspace detects a virtual machine
+/// or a sandbox yet, so every run assumes a physical one, which restricts nothing.
+const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine;
+
+/// What was asked to be installed, and the catalog to install it from.
+#[derive(Debug)]
+pub struct Selection {
+    /// The catalog, with the priorities a profile asked for applied to its copy.
+    pub catalog: Catalog,
+    /// The applications asked for, each once, in the order they were named.
+    pub ids: Vec<AppId>,
+}
+
+/// Turns a profile file and application names into a selection.
+///
+/// A profile is read without requiring its file name to match the name it declares: the
+/// file beside a portable executable is called `profile.toml` whatever it is named inside.
+/// It may inherit from the shipped profiles, so it is added to a copy of the catalog and
+/// resolved there. An entry that is not ticked is left out.
+///
+/// A priority a profile gives an application moves it in the installation order for this
+/// run only, by changing it on the copy the plan is built from. The planner takes no
+/// priorities of its own, so this is the one way to honor them.
+///
+/// # Errors
+///
+/// Returns [`CliError::Profile`] when the file cannot be read or parsed,
+/// [`CliError::Catalog`] when the profile inherits one that does not exist or loops,
+/// [`CliError::InvalidApplication`] for a name that is not an identifier, and
+/// [`CliError::NothingSelected`] when there is nothing at all.
+pub fn select(
+    base: &Catalog,
+    profile: Option<&Path>,
+    applications: &[String],
+) -> Result<Selection, CliError> {
+    let mut catalog = base.clone();
+    let mut ids: Vec<AppId> = Vec::new();
+    let mut push = |id: AppId| {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    };
+
+    if let Some(path) = profile {
+        let declared = read_profile(path).map_err(|source| CliError::Profile {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let name = declared.name.clone();
+        catalog.insert_profile(declared);
+        let resolved = catalog.resolve_profile(&name)?;
+        let ticked: Vec<_> = resolved.selected().cloned().collect();
+        for entry in ticked {
+            if let Some(priority) = entry.priority
+                && let Some(application) = catalog.application(&entry.app_id)
+            {
+                let mut moved = application.clone();
+                moved.priority = priority;
+                catalog.overlay_application(moved);
+            }
+            push(entry.app_id);
+        }
+    }
+    for text in applications {
+        push(parse_app_id(text)?);
+    }
+    if ids.is_empty() {
+        return Err(CliError::NothingSelected);
+    }
+    Ok(Selection { catalog, ids })
+}
+
+/// Builds the plan for a selection.
+///
+/// # Errors
+///
+/// Returns [`CliError::Engine`] when a required dependency is unknown or the dependencies
+/// loop.
+pub fn plan_for<I: Inventory>(selection: &Selection, inventory: &I) -> Result<Plan, CliError> {
+    Ok(build_plan(
+        &selection.catalog,
+        &selection.ids,
+        inventory,
+        ASSUMED_ENVIRONMENT,
+        &PlanOptions::default(),
+    )?)
+}
+
+/// Says what the download stage is doing, from the threads that do it.
+struct DownloadReporter<'a> {
+    loader: &'a FluentLanguageLoader,
+    names: &'a BTreeMap<AppId, String>,
+    quiet: bool,
+    tracker: Mutex<ProgressTracker>,
+    sink: Mutex<&'a mut (dyn std::io::Write + Send)>,
+}
+
+impl DownloadReporter<'_> {
+    fn report(&self, event: &DownloadEvent) {
+        if self.quiet {
+            return;
+        }
+        let text = match event {
+            DownloadEvent::Progress {
+                app_id,
+                done,
+                total,
+            } => {
+                let report = self
+                    .tracker
+                    .lock()
+                    .ok()
+                    .and_then(|mut tracker| tracker.observe(app_id, *done, *total));
+                report.map(|report| self.progress_line(app_id, report))
+            }
+            other => download_text(self.loader, other, self.names),
+        };
+        if let Some(text) = text
+            && let Ok(mut sink) = self.sink.lock()
+        {
+            // A progress line is best effort: a closed pipe must not stop a download.
+            let _ = writeln!(sink, "{text}");
+        }
+    }
+
+    fn progress_line(&self, app_id: &AppId, report: Report) -> String {
+        let name = self
+            .names
+            .get(app_id)
+            .cloned()
+            .unwrap_or_else(|| app_id.to_string());
+        match report {
+            Report::Percent {
+                done,
+                total,
+                percent,
+            } => fl!(
+                self.loader,
+                "download-progress-percent",
+                name = name,
+                percent = percent,
+                done = size_text(self.loader, done),
+                total = size_text(self.loader, total)
+            ),
+            Report::Bytes { done } => fl!(
+                self.loader,
+                "download-progress-bytes",
+                name = name,
+                done = size_text(self.loader, done)
+            ),
+        }
+    }
+}
+
+impl<I: Inventory> Session<'_, I> {
+    pub(crate) fn plan(&mut self, args: &PlanArgs) -> Result<Exit, CliError> {
+        let loaded = self.load_catalog()?;
+        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let plan = plan_for(&selection, &self.services.inventory)?;
+        if self.options.json {
+            self.json(&plan)?;
+        } else {
+            let report = plan_report(&self.loader, &plan, &selection.catalog);
+            self.term.data(&report)?;
+        }
+        Ok(Exit::Success)
+    }
+
+    pub(crate) fn install(&mut self, args: &InstallArgs) -> Result<Exit, CliError> {
+        let loaded = self.load_catalog()?;
+        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let plan = plan_for(&selection, &self.services.inventory)?;
+
+        if args.dry_run {
+            if self.options.json {
+                self.json(&plan)?;
+            } else {
+                let report = plan_report(&self.loader, &plan, &selection.catalog);
+                self.term.data(&report)?;
+            }
+            return Ok(Exit::Success);
+        }
+
+        let report = plan_report(&self.loader, &plan, &selection.catalog);
+        self.term.say(&report)?;
+        self.term.say("")?;
+
+        if plan.is_empty() {
+            let text = fl!(self.loader, "install-nothing-to-do");
+            self.term.say(&text)?;
+            return Ok(Exit::Success);
+        }
+
+        // Elevation is checked before anything is downloaded or installed, so that a plan
+        // never stops half way for lack of rights.
+        //
+        // This program does not relaunch itself elevated. When that is built, it must
+        // elevate only the operations that are not `per_user` (`Plan::per_user_operations`
+        // names the others) and leave those to the original, unelevated process: a
+        // per-user installer run through another account writes into that account's
+        // profile, so the person at the keyboard would get nothing and detection would then
+        // report a failure.
+        if plan.needs_elevation() && !self.services.elevated {
+            let names = elevation_names(&plan);
+            let text = fl!(
+                self.loader,
+                "install-needs-elevation",
+                count = names.len(),
+                apps = names.join(", ")
+            );
+            self.term.problem(&text)?;
+            return Ok(Exit::NeedsElevation);
+        }
+
+        if !args.yes && !self.confirm(plan.operations.len())? {
+            let text = fl!(self.loader, "install-declined");
+            self.term.say(&text)?;
+            return Ok(Exit::Declined);
+        }
+
+        self.carry_out(&plan, &selection.catalog, &loaded.extra_hosts)
+    }
+
+    /// Installs the selection of the profile at `path`, as `install --profile` does, asking
+    /// first. This is what a portable run does.
+    pub(crate) fn install_profile(&mut self, path: &Path) -> Result<Exit, CliError> {
+        let args = InstallArgs {
+            profile: Some(path.to_path_buf()),
+            apps: Vec::new(),
+            yes: false,
+            dry_run: false,
+        };
+        self.install(&args)
+    }
+
+    /// Asks whether to go ahead. Anything that is not a clear yes, including no input at
+    /// all, is a no.
+    pub(crate) fn confirm(&mut self, count: usize) -> Result<bool, CliError> {
+        let prompt = fl!(
+            self.loader,
+            "install-confirm",
+            count = count,
+            hint = fl!(self.loader, "prompt-hint")
+        );
+        self.ask_yes(&prompt)
+    }
+
+    /// Writes `prompt` and reads a yes or a no, in the words of the current language.
+    pub(crate) fn ask_yes(&mut self, prompt: &str) -> Result<bool, CliError> {
+        let accepted = fl!(self.loader, "prompt-answers-yes");
+        let answer = self.term.ask(prompt)?;
+        Ok(answer.is_some_and(|answer| {
+            accepted
+                .split(',')
+                .any(|word| word.trim().eq_ignore_ascii_case(answer.trim()))
+        }))
+    }
+
+    fn carry_out(
+        &mut self,
+        plan: &Plan,
+        catalog: &Catalog,
+        extra_hosts: &[winforge_core::catalog::hosts::DownloadHost],
+    ) -> Result<Exit, CliError> {
+        let names: BTreeMap<AppId, String> = plan
+            .operations
+            .iter()
+            .map(|operation| (operation.app_id.clone(), operation.app_name.clone()))
+            .collect();
+
+        // The catalog's own URLs are allowed by the download stage itself. The hosts
+        // vendors redirect to are named in the shipped data file and added here, or a
+        // GitHub release download is refused at its redirect.
+        let mut options = DownloadOptions::default();
+        options
+            .allowed_hosts
+            .extend(extra_hosts.iter().map(|host| host.name.clone()));
+
+        let quiet = self.options.quiet;
+        let downloads = {
+            let reporter = DownloadReporter {
+                loader: &self.loader,
+                names: &names,
+                quiet,
+                tracker: Mutex::new(ProgressTracker::new()),
+                sink: Mutex::new(self.term.narration()),
+            };
+            download_plan(plan, catalog, &options, &|event| reporter.report(event))
+        };
+
+        let executor_options = ExecutorOptions {
+            elevated: self.services.elevated,
+            ..ExecutorOptions::default()
+        };
+        let executor = Executor::new(
+            catalog,
+            &self.services.inventory,
+            &self.services.drivers,
+            &self.services.locations.receipts,
+            executor_options,
+        );
+        let loader = &self.loader;
+        let term = &mut self.term;
+        let report = executor.run(plan, downloads, &mut |event| {
+            if let Some(text) = progress_text(loader, event, &names) {
+                let important = matches!(event, winforge_engine::ProgressEvent::Stopped { .. })
+                    || matches!(
+                        event,
+                        winforge_engine::ProgressEvent::OperationFinished { outcome, .. }
+                            if outcome.is_failure()
+                    );
+                if !quiet || important {
+                    // Progress is best effort: a closed pipe must not stop an installation.
+                    let _ = term.say(&text);
+                }
+            }
+        })?;
+
+        for warning in &report.warnings {
+            let text = fl!(self.loader, "install-warning", detail = warning.clone());
+            self.term.problem(&text)?;
+        }
+        self.term.say("")?;
+        let summary = fl!(
+            self.loader,
+            "install-summary",
+            succeeded = report.receipt.succeeded(),
+            failed = report.receipt.failed()
+        );
+        self.term.say(&summary)?;
+        let saved = fl!(
+            self.loader,
+            "install-receipt-saved",
+            path = report.receipt_path.display().to_string()
+        );
+        self.term.say(&saved)?;
+        if report.receipt.restart_pending() {
+            let text = fl!(self.loader, "install-restart-pending");
+            self.term.say(&text)?;
+        }
+        if let Some(resume) = &report.resume_path {
+            let text = fl!(
+                self.loader,
+                "install-resume-saved",
+                path = resume.display().to_string()
+            );
+            self.term.say(&text)?;
+        }
+        if self.options.json {
+            self.json(&report.receipt)?;
+        }
+        Ok(if report.receipt.failed() > 0 {
+            Exit::Failure
+        } else {
+            Exit::Success
+        })
+    }
+}

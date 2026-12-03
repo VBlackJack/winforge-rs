@@ -1,0 +1,138 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! What can stop a command.
+//!
+//! The `Display` text of these errors is a diagnostic for the log and for a developer. What
+//! the user reads is built from the variant by [`crate::render::error_text`], which
+//! resolves a Fluent message, so no sentence in this file reaches a person.
+
+use std::path::PathBuf;
+
+use winforge_core::CoreError;
+use winforge_core::catalog::legacy::ImportError;
+use winforge_engine::EngineError;
+
+/// Anything that ends a command without it having done its work.
+#[derive(Debug, thiserror::Error)]
+pub enum CliError {
+    /// The catalog could not be loaded or refused a request.
+    #[error("catalog error")]
+    Catalog(#[source] CoreError),
+    /// The engine refused the request.
+    #[error("engine error")]
+    Engine(#[source] EngineError),
+    /// A profile file could not be read or parsed.
+    #[error("profile error: {path:?}")]
+    Profile {
+        /// The file.
+        path: PathBuf,
+        /// What was wrong with it.
+        #[source]
+        source: CoreError,
+    },
+    /// The directory given with `--catalog` does not exist.
+    #[error("catalog directory missing: {0:?}")]
+    CatalogDirectoryMissing(PathBuf),
+    /// An application name is not a valid identifier.
+    #[error("invalid application name: {value:?}")]
+    InvalidApplication {
+        /// What was typed.
+        value: String,
+        /// Why it is not an identifier.
+        #[source]
+        source: CoreError,
+    },
+    /// Neither a profile nor an application was named.
+    #[error("nothing selected")]
+    NothingSelected,
+    /// No application has the category that was asked for.
+    #[error("no application in category {category:?}")]
+    NoSuchCategory {
+        /// What was asked for.
+        category: String,
+        /// The categories the catalog has.
+        known: Vec<String>,
+    },
+    /// A category name is not a valid identifier.
+    #[error("invalid category: {value:?}")]
+    InvalidCategory {
+        /// What was typed.
+        value: String,
+        /// Why it is not an identifier.
+        #[source]
+        source: CoreError,
+    },
+    /// No receipt has that plan identifier.
+    #[error("no receipt for plan {0:?}")]
+    ReceiptNotFound(String),
+    /// No receipt records that application as installed.
+    #[error("no receipt records {0:?}")]
+    NoReceiptFor(String),
+    /// A folder or a file could not be read or written.
+    #[error("input or output error: {path:?}")]
+    Io {
+        /// The file or folder.
+        path: PathBuf,
+        /// The underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The output could not be written, for instance because the reader went away.
+    #[error("cannot write the output")]
+    Output(#[source] std::io::Error),
+    /// A result could not be turned into JSON.
+    #[error("cannot produce JSON")]
+    Json(#[source] serde_json::Error),
+    /// The per-user folders could not be determined.
+    #[error("no home directory")]
+    NoHomeDirectory,
+    /// The legacy catalog could not be imported.
+    #[error("legacy import failed")]
+    Import(#[source] ImportError),
+}
+
+impl From<CoreError> for CliError {
+    fn from(error: CoreError) -> Self {
+        Self::Catalog(error)
+    }
+}
+
+impl From<EngineError> for CliError {
+    fn from(error: EngineError) -> Self {
+        Self::Engine(error)
+    }
+}
+
+impl From<serde_json::Error> for CliError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
+
+/// The error and everything beneath it, joined, for the part of a message that is a
+/// technical detail rather than a sentence.
+#[must_use]
+pub fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(next) = source {
+        text.push_str(": ");
+        text.push_str(&next.to_string());
+        source = next.source();
+    }
+    text
+}

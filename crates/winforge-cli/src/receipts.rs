@@ -1,0 +1,276 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! `receipts` and `uninstall`: what past installations did, and taking it off again.
+//!
+//! Removal runs only what the engine can prove silent. For everything else the engine
+//! hands back a command, and this module prints it. It never runs it: an uninstaller that
+//! opens a window and waits would hang, and running a published command on somebody's
+//! behalf is not this program's call.
+
+use i18n_embed_fl::fl;
+use serde::{Deserialize, Serialize};
+use winforge_core::detection::Inventory;
+use winforge_core::ids::AppId;
+use winforge_core::plan::PlanId;
+use winforge_core::receipt::ReceiptEntry;
+use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
+use winforge_engine::receipts::{read_receipt, receipt_path};
+use winforge_engine::{RemovalOutcome, remove_entry};
+
+use crate::cli::UninstallArgs;
+use crate::data::read_receipts;
+use crate::error::{CliError, chain};
+use crate::exit::Exit;
+use crate::query::parse_app_id;
+use crate::render::{receipt_report, receipt_row, table};
+use crate::session::Session;
+
+/// How a removal ended, as `--json` prints it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemovalStatus {
+    /// The removal ran and succeeded.
+    Removed,
+    /// The removal ran and failed, or could not start.
+    Failed,
+    /// Nothing was run: the person has to do it.
+    ByHand,
+}
+
+/// One application's removal, as `--json` prints it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovalReport {
+    /// The application.
+    pub app_id: AppId,
+    /// How it ended.
+    pub status: RemovalStatus,
+    /// The command to run by hand, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// What the engine said, in English, for a failure or a removal left to the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// Whether the computer has to restart for the removal to finish.
+    #[serde(default)]
+    pub restart_pending: bool,
+}
+
+/// Whether a plan identifier is safe to turn into a file name. Plan identifiers are
+/// timestamps, so anything that could climb out of the receipts folder is not one.
+fn is_plain_identifier(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+impl<I: Inventory> Session<'_, I> {
+    pub(crate) fn receipts_list(&mut self) -> Result<Exit, CliError> {
+        let stored = read_receipts(&self.services.locations.receipts)?;
+        let mut readable = Vec::new();
+        for item in &stored {
+            match &item.receipt {
+                Ok(receipt) => readable.push(receipt),
+                Err(error) => {
+                    let text = fl!(
+                        self.loader,
+                        "receipts-unreadable",
+                        path = item.path.display().to_string(),
+                        detail = chain(error)
+                    );
+                    self.term.problem(&text)?;
+                }
+            }
+        }
+        if self.options.json {
+            self.json(&readable)?;
+            return Ok(Exit::Success);
+        }
+        if readable.is_empty() {
+            let text = fl!(self.loader, "receipts-none");
+            self.term.say(&text)?;
+            return Ok(Exit::Success);
+        }
+        let mut rows = vec![vec![
+            fl!(self.loader, "table-header-plan"),
+            fl!(self.loader, "table-header-started"),
+            fl!(self.loader, "table-header-result"),
+        ]];
+        rows.extend(
+            readable
+                .iter()
+                .rev()
+                .map(|receipt| receipt_row(&self.loader, receipt)),
+        );
+        for line in table(&rows) {
+            self.term.data(&line)?;
+        }
+        Ok(Exit::Success)
+    }
+
+    pub(crate) fn receipts_show(&mut self, plan_id: &str) -> Result<Exit, CliError> {
+        if !is_plain_identifier(plan_id) {
+            return Err(CliError::ReceiptNotFound(plan_id.to_owned()));
+        }
+        let path = receipt_path(
+            &self.services.locations.receipts,
+            &PlanId::from_text(plan_id),
+        );
+        if !path.is_file() {
+            return Err(CliError::ReceiptNotFound(plan_id.to_owned()));
+        }
+        let receipt = read_receipt(&path)?;
+        if self.options.json {
+            self.json(&receipt)?;
+        } else {
+            let report = receipt_report(&self.loader, &receipt);
+            self.term.data(&report)?;
+        }
+        Ok(Exit::Success)
+    }
+
+    pub(crate) fn uninstall(&mut self, args: &UninstallArgs) -> Result<Exit, CliError> {
+        let ids: Vec<AppId> = args
+            .apps
+            .iter()
+            .map(|text| parse_app_id(text))
+            .collect::<Result<_, _>>()?;
+        let stored = read_receipts(&self.services.locations.receipts)?;
+
+        // The most recent receipt that records the application as installed is the one
+        // that says how to remove it. Every name is resolved before anything is removed,
+        // so one unknown name stops the run instead of half of it.
+        let mut entries: Vec<ReceiptEntry> = Vec::new();
+        for id in &ids {
+            let found = stored
+                .iter()
+                .rev()
+                .filter_map(|item| item.receipt.as_ref().ok())
+                .find_map(|receipt| receipt.entry(id).filter(|entry| entry.outcome.is_success()));
+            match found {
+                Some(entry) => entries.push(entry.clone()),
+                None => return Err(CliError::NoReceiptFor(id.to_string())),
+            }
+        }
+
+        if !args.yes {
+            let prompt = fl!(
+                self.loader,
+                "uninstall-confirm",
+                count = entries.len(),
+                hint = fl!(self.loader, "prompt-hint")
+            );
+            if !self.ask_yes(&prompt)? {
+                let text = fl!(self.loader, "uninstall-declined");
+                self.term.say(&text)?;
+                return Ok(Exit::Declined);
+            }
+        }
+
+        let mut reports = Vec::with_capacity(entries.len());
+        for entry in &entries {
+            let outcome = remove_entry(entry, &self.services.drivers, DEFAULT_INSTALL_TIMEOUT);
+            reports.push(self.describe_removal(entry, outcome)?);
+        }
+        if self.options.json {
+            self.json(&reports)?;
+        }
+        let failed = reports
+            .iter()
+            .any(|report| report.status == RemovalStatus::Failed);
+        let by_hand = reports
+            .iter()
+            .any(|report| report.status == RemovalStatus::ByHand);
+        Ok(if failed {
+            Exit::Failure
+        } else if by_hand {
+            Exit::ManualStep
+        } else {
+            Exit::Success
+        })
+    }
+
+    /// Says what a removal did. When the engine returns a command instead of running one,
+    /// it is printed plainly on a line of its own, ready to copy, and nothing more is done
+    /// with it.
+    fn describe_removal(
+        &mut self,
+        entry: &ReceiptEntry,
+        outcome: RemovalOutcome,
+    ) -> Result<RemovalReport, CliError> {
+        let name = entry.app_name.clone();
+        match outcome {
+            RemovalOutcome::Removed {
+                restart_pending, ..
+            } => {
+                let text = fl!(self.loader, "uninstall-removed", name = name);
+                self.term.say(&text)?;
+                if restart_pending {
+                    let text = fl!(self.loader, "uninstall-restart-pending");
+                    self.term.say(&text)?;
+                }
+                Ok(RemovalReport {
+                    app_id: entry.app_id.clone(),
+                    status: RemovalStatus::Removed,
+                    command: None,
+                    message: None,
+                    restart_pending,
+                })
+            }
+            RemovalOutcome::Failed { message, .. } => {
+                let text = fl!(
+                    self.loader,
+                    "uninstall-failed",
+                    name = name,
+                    detail = message.clone()
+                );
+                self.term.problem(&text)?;
+                Ok(RemovalReport {
+                    app_id: entry.app_id.clone(),
+                    status: RemovalStatus::Failed,
+                    command: None,
+                    message: Some(message),
+                    restart_pending: false,
+                })
+            }
+            RemovalOutcome::ShowToUser { command, reason } => {
+                let text = fl!(
+                    self.loader,
+                    "uninstall-by-hand",
+                    name = name.clone(),
+                    reason = reason.clone()
+                );
+                self.term.say(&text)?;
+                if let Some(command) = &command {
+                    let text = fl!(self.loader, "uninstall-by-hand-command");
+                    self.term.say(&text)?;
+                    self.term.say(&format!("    {command}"))?;
+                } else {
+                    let text = fl!(self.loader, "uninstall-by-hand-none", name = name);
+                    self.term.say(&text)?;
+                }
+                Ok(RemovalReport {
+                    app_id: entry.app_id.clone(),
+                    status: RemovalStatus::ByHand,
+                    command,
+                    message: Some(reason),
+                    restart_pending: false,
+                })
+            }
+        }
+    }
+}

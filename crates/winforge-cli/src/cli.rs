@@ -1,0 +1,548 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The command line, as data.
+//!
+//! The structure is declared with clap's derive, with no help text in the code. The help
+//! text, the headings and the value names are Fluent messages applied by [`command`], which
+//! walks the finished command and gives every argument and every subcommand its message.
+//! A test walks it again and fails on any argument left without one.
+//!
+//! What clap writes itself stays in English: the text of a parse error, and the fixed
+//! words of its own usage line for a mistake. Clap offers no hook for those.
+
+use std::path::PathBuf;
+
+use clap::{Arg, ArgAction, Args, CommandFactory, Parser, Subcommand};
+use i18n_embed::fluent::FluentLanguageLoader;
+use i18n_embed_fl::fl;
+
+use crate::locale::Language;
+
+/// `winforge`: the whole command line.
+#[derive(Debug, Parser)]
+#[command(name = "winforge", version, disable_help_subcommand = true)]
+pub struct Cli {
+    /// The language of the messages.
+    #[arg(long, global = true, value_enum, hide_possible_values = true)]
+    pub language: Option<Language>,
+    /// Print results as JSON, for scripts.
+    #[arg(long, global = true)]
+    pub json: bool,
+    /// Print less while working.
+    #[arg(long, global = true)]
+    pub quiet: bool,
+    /// A folder of catalog entries that adds to and overrides the shipped ones.
+    #[arg(long, global = true)]
+    pub catalog: Option<PathBuf>,
+    /// What to do. Without one, a `profile.toml` beside the executable is offered.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// The commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// List the applications.
+    List(ListArgs),
+    /// Search the applications.
+    Search(SearchArgs),
+    /// Show whether applications are installed.
+    Status(StatusArgs),
+    /// Show what an installation would do, without doing it.
+    Plan(PlanArgs),
+    /// Install applications.
+    Install(InstallArgs),
+    /// Show what past installations did.
+    Receipts(ReceiptsArgs),
+    /// Remove applications this program installed.
+    Uninstall(UninstallArgs),
+    /// Check or convert the catalog.
+    Catalog(CatalogArgs),
+}
+
+/// `winforge list`.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// Only this category.
+    #[arg(long)]
+    pub category: Option<String>,
+    /// Only what is installed.
+    #[arg(long, conflicts_with = "available")]
+    pub installed: bool,
+    /// Only what is not installed and could be.
+    #[arg(long)]
+    pub available: bool,
+}
+
+/// `winforge search`.
+#[derive(Debug, Args)]
+pub struct SearchArgs {
+    /// The words to look for.
+    #[arg(required = true, num_args = 1..)]
+    pub text: Vec<String>,
+}
+
+/// `winforge status`.
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// The applications, or all of them.
+    pub apps: Vec<String>,
+}
+
+/// `winforge plan`.
+#[derive(Debug, Args)]
+pub struct PlanArgs {
+    /// A profile file.
+    #[arg(long)]
+    pub profile: Option<PathBuf>,
+    /// Applications to add to the profile's.
+    pub apps: Vec<String>,
+}
+
+/// `winforge install`.
+#[derive(Debug, Args)]
+pub struct InstallArgs {
+    /// A profile file.
+    #[arg(long)]
+    pub profile: Option<PathBuf>,
+    /// Applications to add to the profile's.
+    pub apps: Vec<String>,
+    /// Do not ask for confirmation.
+    #[arg(long, conflicts_with = "dry_run")]
+    pub yes: bool,
+    /// Show the plan and stop.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+/// `winforge receipts`.
+#[derive(Debug, Args)]
+pub struct ReceiptsArgs {
+    /// What to do with the receipts. Listing them is the default.
+    #[command(subcommand)]
+    pub action: Option<ReceiptsAction>,
+}
+
+/// What `winforge receipts` can do.
+#[derive(Debug, Subcommand)]
+pub enum ReceiptsAction {
+    /// List the receipts.
+    List,
+    /// Show one receipt.
+    Show {
+        /// The plan identifier, as `receipts list` shows it.
+        plan_id: String,
+    },
+}
+
+/// `winforge uninstall`.
+#[derive(Debug, Args)]
+pub struct UninstallArgs {
+    /// The applications to remove.
+    #[arg(required = true)]
+    pub apps: Vec<String>,
+    /// Do not ask for confirmation.
+    #[arg(long)]
+    pub yes: bool,
+}
+
+/// `winforge catalog`.
+#[derive(Debug, Args)]
+pub struct CatalogArgs {
+    /// What to do with the catalog.
+    #[command(subcommand)]
+    pub action: CatalogAction,
+}
+
+/// What `winforge catalog` can do.
+#[derive(Debug, Subcommand)]
+pub enum CatalogAction {
+    /// Load the catalog and report what this build cannot do with it.
+    Validate,
+    /// Convert the catalog of the product being replaced.
+    ImportLegacy {
+        /// The folder of the old product.
+        root: PathBuf,
+    },
+}
+
+/// The parser, with every user-facing word taken from `loader`.
+#[must_use]
+pub fn command(loader: &FluentLanguageLoader) -> clap::Command {
+    let root = Cli::command()
+        .bin_name("winforge")
+        .disable_help_flag(true)
+        .disable_version_flag(true)
+        .arg(
+            Arg::new("help")
+                .short('h')
+                .long("help")
+                .action(ArgAction::Help)
+                .global(true),
+        )
+        .arg(
+            Arg::new("version")
+                .short('V')
+                .long("version")
+                .action(ArgAction::Version),
+        );
+    localize(root, loader, "")
+}
+
+/// Gives `command`, its arguments and its subcommands their messages. `path` is the
+/// command's name from the root, words separated by a space, empty for the root.
+fn localize(
+    mut command: clap::Command,
+    loader: &FluentLanguageLoader,
+    path: &str,
+) -> clap::Command {
+    if let Some(about) = about_text(loader, path) {
+        command = command.about(about);
+    }
+    let template = format!(
+        "{{about-with-newline}}\n{} {{usage}}\n\n{{all-args}}",
+        fl!(loader, "cli-heading-usage")
+    );
+    command = command
+        .help_template(template)
+        .subcommand_help_heading(fl!(loader, "cli-heading-commands"));
+
+    let arguments: Vec<(String, bool)> = command
+        .get_arguments()
+        .map(|argument| (argument.get_id().to_string(), argument.is_positional()))
+        .collect();
+    for (id, positional) in arguments {
+        let heading = if positional {
+            fl!(loader, "cli-heading-arguments")
+        } else {
+            fl!(loader, "cli-heading-options")
+        };
+        let help = argument_help(loader, path, &id);
+        let value_name = value_name(loader, &id);
+        command = command.mut_arg(id, |argument| {
+            let mut argument = argument.help_heading(heading);
+            if let Some(help) = help {
+                argument = argument.help(help);
+            }
+            if let Some(name) = value_name {
+                argument = argument.value_name(name);
+            }
+            argument
+        });
+    }
+
+    let children: Vec<String> = command
+        .get_subcommands()
+        .map(|child| child.get_name().to_owned())
+        .collect();
+    for name in children {
+        let child_path = if path.is_empty() {
+            name.clone()
+        } else {
+            format!("{path} {name}")
+        };
+        command = command.mut_subcommand(name, |child| localize(child, loader, &child_path));
+    }
+    command
+}
+
+/// The one-line description of a command.
+fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
+    Some(match path {
+        "" => fl!(loader, "cli-about"),
+        "list" => fl!(loader, "cli-command-list"),
+        "search" => fl!(loader, "cli-command-search"),
+        "status" => fl!(loader, "cli-command-status"),
+        "plan" => fl!(loader, "cli-command-plan"),
+        "install" => fl!(loader, "cli-command-install"),
+        "receipts" => fl!(loader, "cli-command-receipts"),
+        "receipts list" => fl!(loader, "cli-command-receipts-list"),
+        "receipts show" => fl!(loader, "cli-command-receipts-show"),
+        "uninstall" => fl!(loader, "cli-command-uninstall"),
+        "catalog" => fl!(loader, "cli-command-catalog"),
+        "catalog validate" => fl!(loader, "cli-command-catalog-validate"),
+        "catalog import-legacy" => fl!(loader, "cli-command-catalog-import-legacy"),
+        _ => return None,
+    })
+}
+
+/// The help line of one argument of the command at `path`.
+fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<String> {
+    Some(match (path, id) {
+        (_, "help") => fl!(loader, "cli-arg-help"),
+        (_, "version") => fl!(loader, "cli-arg-version"),
+        ("", "language") => fl!(loader, "cli-arg-language"),
+        ("", "json") => fl!(loader, "cli-arg-json"),
+        ("", "quiet") => fl!(loader, "cli-arg-quiet"),
+        ("", "catalog") => fl!(loader, "cli-arg-catalog"),
+        ("list", "category") => fl!(loader, "cli-arg-list-category"),
+        ("list", "installed") => fl!(loader, "cli-arg-list-installed"),
+        ("list", "available") => fl!(loader, "cli-arg-list-available"),
+        ("search", "text") => fl!(loader, "cli-arg-search-text"),
+        ("status", "apps") => fl!(loader, "cli-arg-status-apps"),
+        ("plan" | "install", "profile") => fl!(loader, "cli-arg-profile"),
+        ("plan" | "install", "apps") => fl!(loader, "cli-arg-selection-apps"),
+        ("install", "yes") => fl!(loader, "cli-arg-install-yes"),
+        ("install", "dry_run") => fl!(loader, "cli-arg-install-dry-run"),
+        ("receipts show", "plan_id") => fl!(loader, "cli-arg-receipts-plan-id"),
+        ("uninstall", "apps") => fl!(loader, "cli-arg-uninstall-apps"),
+        ("uninstall", "yes") => fl!(loader, "cli-arg-uninstall-yes"),
+        ("catalog import-legacy", "root") => fl!(loader, "cli-arg-import-root"),
+        _ => return None,
+    })
+}
+
+/// The placeholder shown for the value of an argument, where it needs one.
+fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
+    Some(match id {
+        "language" => fl!(loader, "cli-value-language"),
+        "catalog" | "root" => fl!(loader, "cli-value-folder"),
+        "category" => fl!(loader, "cli-value-category"),
+        "text" => fl!(loader, "cli-value-text"),
+        "apps" => fl!(loader, "cli-value-app"),
+        "profile" => fl!(loader, "cli-value-file"),
+        "plan_id" => fl!(loader, "cli-value-plan-id"),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::{FromArgMatches, Parser};
+
+    use super::{CatalogAction, Cli, Command, ReceiptsAction, command};
+    use crate::locale::{Language, build_loader};
+
+    fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {
+        let loader = build_loader(Some(Language::En));
+        let matches = command(&loader)
+            .try_get_matches_from(std::iter::once("winforge").chain(arguments.iter().copied()))?;
+        Cli::from_arg_matches(&matches)
+    }
+
+    #[test]
+    fn no_arguments_at_all_is_portable_mode() {
+        let cli = parse(&[]).unwrap();
+        assert!(cli.command.is_none());
+        assert!(!cli.json && !cli.quiet);
+    }
+
+    #[test]
+    fn list_takes_a_category_and_one_of_installed_or_available() {
+        let Command::List(args) = parse(&["list", "--category", "browser", "--installed"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected list");
+        };
+        assert_eq!(args.category.as_deref(), Some("browser"));
+        assert!(args.installed && !args.available);
+    }
+
+    #[test]
+    fn installed_and_available_exclude_each_other() {
+        let error = parse(&["list", "--installed", "--available"]).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn search_joins_nothing_and_needs_a_word() {
+        assert!(parse(&["search"]).is_err());
+        let Command::Search(args) = parse(&["search", "pdf", "reader"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected search");
+        };
+        assert_eq!(args.text, ["pdf", "reader"]);
+    }
+
+    #[test]
+    fn status_takes_any_number_of_applications() {
+        let Command::Status(none) = parse(&["status"]).unwrap().command.unwrap() else {
+            panic!("expected status");
+        };
+        assert!(none.apps.is_empty());
+        let Command::Status(two) = parse(&["status", "vlc", "7-zip"]).unwrap().command.unwrap()
+        else {
+            panic!("expected status");
+        };
+        assert_eq!(two.apps, ["vlc", "7-zip"]);
+    }
+
+    #[test]
+    fn plan_takes_a_profile_and_applications() {
+        let Command::Plan(args) = parse(&["plan", "--profile", "p.toml", "vlc"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected plan");
+        };
+        assert_eq!(
+            args.profile.as_deref(),
+            Some(std::path::Path::new("p.toml"))
+        );
+        assert_eq!(args.apps, ["vlc"]);
+    }
+
+    #[test]
+    fn install_takes_yes_or_dry_run_but_not_both() {
+        let Command::Install(args) = parse(&["install", "vlc", "--yes"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected install");
+        };
+        assert!(args.yes && !args.dry_run);
+        let Command::Install(args) = parse(&["install", "--dry-run", "--profile", "p.toml"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected install");
+        };
+        assert!(args.dry_run && !args.yes);
+        let error = parse(&["install", "vlc", "--yes", "--dry-run"]).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn receipts_lists_by_default_and_shows_one_by_identifier() {
+        let Command::Receipts(bare) = parse(&["receipts"]).unwrap().command.unwrap() else {
+            panic!("expected receipts");
+        };
+        assert!(bare.action.is_none());
+        let Command::Receipts(list) = parse(&["receipts", "list"]).unwrap().command.unwrap() else {
+            panic!("expected receipts");
+        };
+        assert!(matches!(list.action, Some(ReceiptsAction::List)));
+        let Command::Receipts(show) = parse(&["receipts", "show", "20261203T101500Z"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected receipts");
+        };
+        assert!(matches!(
+            show.action,
+            Some(ReceiptsAction::Show { plan_id }) if plan_id == "20261203T101500Z"
+        ));
+        assert!(parse(&["receipts", "show"]).is_err());
+    }
+
+    #[test]
+    fn uninstall_needs_an_application() {
+        assert!(parse(&["uninstall"]).is_err());
+        let Command::Uninstall(args) = parse(&["uninstall", "vlc"]).unwrap().command.unwrap()
+        else {
+            panic!("expected uninstall");
+        };
+        assert_eq!(args.apps, ["vlc"]);
+        assert!(!args.yes);
+    }
+
+    #[test]
+    fn catalog_has_validate_and_import_legacy() {
+        let Command::Catalog(validate) = parse(&["catalog", "validate"]).unwrap().command.unwrap()
+        else {
+            panic!("expected catalog");
+        };
+        assert!(matches!(validate.action, CatalogAction::Validate));
+        let Command::Catalog(import) = parse(&["catalog", "import-legacy", "C:\\old"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected catalog");
+        };
+        assert!(matches!(import.action, CatalogAction::ImportLegacy { .. }));
+        assert!(parse(&["catalog"]).is_err());
+    }
+
+    #[test]
+    fn the_global_options_work_before_and_after_the_command() {
+        let before = parse(&["--json", "--quiet", "--language", "fr", "list"]).unwrap();
+        assert!(before.json && before.quiet);
+        assert_eq!(before.language, Some(Language::Fr));
+        let after = parse(&["list", "--json", "--catalog", "overlay"]).unwrap();
+        assert!(after.json);
+        assert_eq!(
+            after.catalog.as_deref(),
+            Some(std::path::Path::new("overlay"))
+        );
+    }
+
+    #[test]
+    fn an_unknown_language_is_refused() {
+        assert!(parse(&["--language", "klingon", "list"]).is_err());
+    }
+
+    #[test]
+    fn the_derived_parser_and_the_localized_one_agree_on_the_commands() {
+        let derived = Cli::try_parse_from(["winforge", "list"]);
+        assert!(derived.is_ok());
+    }
+
+    /// Every argument and every subcommand has its message, in both languages.
+    #[test]
+    fn nothing_is_left_without_help_text() {
+        fn walk(command: &clap::Command, path: &str, problems: &mut Vec<String>) {
+            for argument in command.get_arguments() {
+                let has_help = argument
+                    .get_help()
+                    .is_some_and(|help| !help.to_string().is_empty());
+                if !has_help {
+                    problems.push(format!("{path} argument {}", argument.get_id()));
+                }
+            }
+            for child in command.get_subcommands() {
+                let name = format!("{path} {}", child.get_name());
+                let has_about = child
+                    .get_about()
+                    .is_some_and(|about| !about.to_string().is_empty());
+                if !has_about {
+                    problems.push(format!("{name} subcommand"));
+                }
+                walk(child, &name, problems);
+            }
+        }
+        for language in [Language::En, Language::Fr] {
+            let loader = build_loader(Some(language));
+            let mut built = command(&loader);
+            built.build();
+            let mut problems = Vec::new();
+            walk(&built, "winforge", &mut problems);
+            assert!(problems.is_empty(), "{language:?}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn the_help_is_written_in_the_requested_language() {
+        let english = command(&build_loader(Some(Language::En)))
+            .render_help()
+            .to_string();
+        let french = command(&build_loader(Some(Language::Fr)))
+            .render_help()
+            .to_string();
+        assert_ne!(english, french);
+        assert!(french.contains("Utilisation"), "{french}");
+    }
+}

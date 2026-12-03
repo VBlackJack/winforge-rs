@@ -1,0 +1,211 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! One run of the command line: the things it depends on, and the dispatch to a command.
+//!
+//! Everything that touches the computer arrives through [`Services`]: the inventory that
+//! reads the registry, the drivers that run installers, whether the process is elevated,
+//! the folder the executable sits in and the per-user folders. The real values come from
+//! [`Services::system`]. A test supplies its own, which is how the commands are exercised
+//! without installing anything, without touching the registry and without a network.
+
+use std::path::{Path, PathBuf};
+
+use i18n_embed::fluent::FluentLanguageLoader;
+use i18n_embed_fl::fl;
+use serde::Serialize;
+use winforge_core::detection::{DetectionOutcome, Inventory};
+use winforge_detect::WindowsInventory;
+use winforge_engine::{DriverSet, is_elevated};
+
+use crate::cli::{CatalogAction, Command, ReceiptsAction};
+use crate::data::{LoadedCatalog, Locations, load_catalog};
+use crate::error::CliError;
+use crate::exit::Exit;
+use crate::portable;
+use crate::render::error_text;
+use crate::terminal::Terminal;
+
+/// What a run depends on that is not the arguments.
+pub struct Services<I: Inventory> {
+    /// Reads what is installed.
+    pub inventory: I,
+    /// Runs installers and uninstallers.
+    pub drivers: DriverSet,
+    /// Whether this process holds administrator rights.
+    pub elevated: bool,
+    /// The folder the executable is in, where a `profile.toml` is looked for.
+    pub executable_dir: Option<PathBuf>,
+    /// The per-user folders.
+    pub locations: Locations,
+}
+
+impl Services<WindowsInventory> {
+    /// The real services of this computer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CliError::NoHomeDirectory`] when the per-user folders cannot be found.
+    pub fn system() -> Result<Self, CliError> {
+        Ok(Self {
+            inventory: WindowsInventory::new(),
+            drivers: DriverSet::system(),
+            elevated: is_elevated(),
+            executable_dir: executable_dir(),
+            locations: Locations::system()?,
+        })
+    }
+}
+
+/// The folder the running executable is in, when the system says.
+fn executable_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()?
+        .parent()
+        .map(Path::to_path_buf)
+}
+
+/// The global options that shape every command.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Print results as JSON.
+    pub json: bool,
+    /// Print less while working.
+    pub quiet: bool,
+    /// The folder named with `--catalog`.
+    pub catalog: Option<PathBuf>,
+}
+
+/// One run.
+pub struct Session<'a, I: Inventory> {
+    pub(crate) options: Options,
+    pub(crate) loader: FluentLanguageLoader,
+    pub(crate) services: Services<I>,
+    pub(crate) term: Terminal<'a>,
+}
+
+impl<'a, I: Inventory> Session<'a, I> {
+    /// A run with the given options, language, services and streams.
+    pub fn new(
+        options: Options,
+        loader: FluentLanguageLoader,
+        services: Services<I>,
+        term: Terminal<'a>,
+    ) -> Self {
+        Self {
+            options,
+            loader,
+            services,
+            term,
+        }
+    }
+
+    /// Runs `command`, and `None` is the run with no command: a `profile.toml` beside the
+    /// executable is offered for installation.
+    ///
+    /// An error is written to the error stream in the user's language and becomes
+    /// [`Exit::Failure`].
+    pub fn execute(&mut self, command: Option<&Command>) -> Exit {
+        match self.dispatch(command) {
+            Ok(exit) => exit,
+            Err(error) => {
+                log::debug!("command failed: {error:?}");
+                let text = error_text(&self.loader, &error);
+                // Nothing is left to do if even the error stream is gone.
+                let _ = self.term.problem(&text);
+                Exit::Failure
+            }
+        }
+    }
+
+    fn dispatch(&mut self, command: Option<&Command>) -> Result<Exit, CliError> {
+        match command {
+            None => self.portable(),
+            Some(Command::List(args)) => self.list(args),
+            Some(Command::Search(args)) => self.search(args),
+            Some(Command::Status(args)) => self.status(args),
+            Some(Command::Plan(args)) => self.plan(args),
+            Some(Command::Install(args)) => self.install(args),
+            Some(Command::Receipts(args)) => match &args.action {
+                None | Some(ReceiptsAction::List) => self.receipts_list(),
+                Some(ReceiptsAction::Show { plan_id }) => self.receipts_show(plan_id),
+            },
+            Some(Command::Uninstall(args)) => self.uninstall(args),
+            Some(Command::Catalog(args)) => match &args.action {
+                CatalogAction::Validate => self.catalog_validate(),
+                CatalogAction::ImportLegacy { root } => self.catalog_import_legacy(root),
+            },
+        }
+    }
+
+    /// With no command: a `profile.toml` beside the executable is the plan to offer.
+    fn portable(&mut self) -> Result<Exit, CliError> {
+        let Some(profile) = portable::locate(self.services.executable_dir.as_deref()) else {
+            let text = fl!(
+                self.loader,
+                "portable-nothing-found",
+                file = portable::PROFILE_FILE_NAME
+            );
+            self.term.problem(&text)?;
+            return Ok(Exit::Usage);
+        };
+        let text = fl!(
+            self.loader,
+            "portable-found",
+            file = profile.display().to_string()
+        );
+        self.term.say(&text)?;
+        let exit = self.install_profile(&profile)?;
+        if !self.options.json {
+            // A window opened by a double click closes with the program, so what it says
+            // would be gone before anybody could read it.
+            let prompt = fl!(self.loader, "portable-press-enter");
+            self.term.ask(&prompt)?;
+        }
+        Ok(exit)
+    }
+
+    /// The catalog this run works on.
+    pub(crate) fn load_catalog(&self) -> Result<LoadedCatalog, CliError> {
+        let loaded = load_catalog(
+            self.options.catalog.as_deref(),
+            &self.services.locations.overlay_catalog,
+        )?;
+        log::debug!(
+            "catalog {} loaded: {} applications",
+            loaded.catalog.revision(),
+            loaded.catalog.len()
+        );
+        Ok(loaded)
+    }
+
+    /// Whether detection finds an application. A lookup that fails is a result like any
+    /// other, so that one unreadable key does not end a listing of two hundred.
+    pub(crate) fn detect(&self, application: &winforge_core::Application) -> DetectionOutcome {
+        match self.services.inventory.evaluate(&application.detection) {
+            Ok(outcome) => outcome,
+            Err(error) => DetectionOutcome::Failed {
+                reason: error.to_string(),
+            },
+        }
+    }
+
+    /// Writes `value` as JSON to the output.
+    pub(crate) fn json<T: Serialize>(&mut self, value: &T) -> Result<(), CliError> {
+        let text = serde_json::to_string_pretty(value)?;
+        self.term.data(&text)
+    }
+}

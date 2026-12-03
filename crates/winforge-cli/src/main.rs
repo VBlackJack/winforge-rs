@@ -14,9 +14,13 @@
  * limitations under the License.
  */
 
-//! The winforge command line. Scaffold.
+//! The `winforge` executable. Everything happens in the library.
 
-fn main() {
-    eprintln!("winforge: not implemented yet");
-    std::process::exit(70);
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    winforge_cli::init_logging();
+    let args: Vec<OsString> = std::env::args_os().collect();
+    winforge_cli::run_system(&args).into()
 }
