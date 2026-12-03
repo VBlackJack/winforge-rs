@@ -17,6 +17,7 @@
 //! The errors this crate reports.
 
 use thiserror::Error;
+use winforge_core::detection::DetectionFailure;
 
 /// Why a lookup could not be carried out.
 #[derive(Debug, Error)]
@@ -44,4 +45,55 @@ pub enum DetectError {
         /// The variable name.
         name: String,
     },
+}
+
+impl From<&DetectError> for DetectionFailure {
+    /// Keeps the cause of a lookup that failed as a typed failure, so that the
+    /// presentation layer can translate the known ones.
+    fn from(error: &DetectError) -> Self {
+        match error {
+            DetectError::Registry { key, message } => Self::RegistryUnreadable {
+                key: key.clone(),
+                detail: message.clone(),
+            },
+            DetectError::MissingEnvironment { name } => Self::MissingEnvironment {
+                variable: name.clone(),
+            },
+            DetectError::UnsupportedPlatform | DetectError::NoUninstallRegistry { .. } => {
+                Self::lookup_failed(error)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use winforge_core::detection::DetectionFailure;
+
+    use super::DetectError;
+
+    #[test]
+    fn known_causes_stay_typed_and_the_rest_keep_their_words() {
+        let missing = DetectError::MissingEnvironment {
+            name: "ProgramData".to_owned(),
+        };
+        assert_eq!(
+            DetectionFailure::from(&missing),
+            DetectionFailure::MissingEnvironment {
+                variable: "ProgramData".to_owned()
+            }
+        );
+        let registry = DetectError::Registry {
+            key: "HKLM\\X".to_owned(),
+            message: "access denied".to_owned(),
+        };
+        assert!(matches!(
+            DetectionFailure::from(&registry),
+            DetectionFailure::RegistryUnreadable { .. }
+        ));
+        assert!(matches!(
+            DetectionFailure::from(&DetectError::UnsupportedPlatform),
+            DetectionFailure::Other { .. }
+        ));
+    }
 }

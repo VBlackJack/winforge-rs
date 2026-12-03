@@ -33,6 +33,7 @@
 //!   its resume state, or the remaining applications are lost with the session.
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 /// Windows Installer: the transaction succeeded.
 pub const EXIT_SUCCESS: i32 = 0;
@@ -109,16 +110,21 @@ impl InstallerFamily {
         }
     }
 
-    /// Why this family cannot be installed without a window, in English, for a report.
+    /// Why this family cannot be installed without a window, when it cannot.
+    ///
+    /// A typed cause and not a sentence: the presentation layer owns the words.
     #[must_use]
-    pub const fn unattended_obstacle(self) -> Option<&'static str> {
+    pub const fn unattended_obstacle(self) -> Option<UnattendedObstacle> {
         match self {
-            Self::InstallShield => Some(
-                "InstallShield needs a response file recorded with /r and replayed with /s /f1",
-            ),
-            Self::Msix => Some("an MSIX package is deployed through the package manager, not run"),
-            Self::Unknown => Some("the catalog does not record which installer family this is"),
-            _ => None,
+            Self::InstallShield => Some(UnattendedObstacle::ResponseFileRequired),
+            Self::Msix => Some(UnattendedObstacle::DeployedByPackageManager),
+            Self::Unknown => Some(UnattendedObstacle::FamilyNotRecorded),
+            Self::Msi
+            | Self::InnoSetup
+            | Self::Nsis
+            | Self::Squirrel
+            | Self::SelfExtracting
+            | Self::PackageManaged => None,
         }
     }
 
@@ -128,6 +134,37 @@ impl InstallerFamily {
     pub const fn detaches(self) -> bool {
         matches!(self, Self::Squirrel | Self::Nsis | Self::SelfExtracting)
     }
+}
+
+/// Why an installer cannot be run without a window.
+///
+/// One variant per cause. The `Display` text is English, for logs and maintainers; what a
+/// person reads is chosen by the presentation crates from the variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
+#[serde(rename_all = "snake_case")]
+pub enum UnattendedObstacle {
+    /// `InstallShield` needs a response file recorded with `/r` and replayed with `/s /f1`.
+    #[error("InstallShield needs a response file recorded with /r and replayed with /s /f1")]
+    ResponseFileRequired,
+    /// An MSIX package is deployed through the package manager, not run as a process.
+    #[error("an MSIX package is deployed through the package manager, not run")]
+    DeployedByPackageManager,
+    /// The catalog does not say which installer family this is.
+    #[error("the catalog does not record which installer family this is")]
+    FamilyNotRecorded,
+    /// The installer needs a window and no more precise cause is known.
+    #[error("the installer cannot be run without a window")]
+    NeedsWindow,
+}
+
+impl UnattendedObstacle {
+    /// Every obstacle, so that a test can prove each one has a message.
+    pub const ALL: [Self; 4] = [
+        Self::ResponseFileRequired,
+        Self::DeployedByPackageManager,
+        Self::FamilyNotRecorded,
+        Self::NeedsWindow,
+    ];
 }
 
 /// How the catalog says an application is installed from a downloaded artifact.
@@ -192,6 +229,23 @@ impl InstallSpec {
         // Arguments written in the catalog are the author saying they verified them, so
         // they answer for a family that has no defaults, Unknown included.
         !self.arguments.is_empty() || self.family.can_run_unattended()
+    }
+
+    /// Why this installer cannot be run without a window, when it cannot.
+    ///
+    /// `None` exactly when [`InstallSpec::can_run_unattended`] is true, so a caller never
+    /// has to invent a cause of its own.
+    #[must_use]
+    pub fn unattended_obstacle(&self) -> Option<UnattendedObstacle> {
+        if self.can_run_unattended() {
+            None
+        } else {
+            Some(
+                self.family
+                    .unattended_obstacle()
+                    .unwrap_or(UnattendedObstacle::NeedsWindow),
+            )
+        }
     }
 }
 
@@ -277,7 +331,7 @@ pub const fn classify_winget_exit_code(code: i32) -> ExitClass {
 mod tests {
     use super::{
         EXIT_ALREADY_RUNNING, EXIT_REBOOT_INITIATED, EXIT_REBOOT_REQUIRED, ExitClass, InstallSpec,
-        InstallerFamily, classify_exit_code, classify_winget_exit_code,
+        InstallerFamily, UnattendedObstacle, classify_exit_code, classify_winget_exit_code,
     };
 
     fn spec(family: InstallerFamily) -> InstallSpec {
@@ -338,11 +392,68 @@ mod tests {
     fn families_without_silent_arguments_are_refused_rather_than_probed() {
         assert!(!spec(InstallerFamily::InstallShield).can_run_unattended());
         assert!(!spec(InstallerFamily::Unknown).can_run_unattended());
-        assert!(
-            spec(InstallerFamily::InstallShield)
-                .family
-                .unattended_obstacle()
-                .is_some()
+        assert_eq!(
+            spec(InstallerFamily::InstallShield).unattended_obstacle(),
+            Some(UnattendedObstacle::ResponseFileRequired)
+        );
+        assert_eq!(
+            spec(InstallerFamily::Msix).unattended_obstacle(),
+            Some(UnattendedObstacle::DeployedByPackageManager)
+        );
+        assert_eq!(
+            spec(InstallerFamily::Unknown).unattended_obstacle(),
+            Some(UnattendedObstacle::FamilyNotRecorded)
+        );
+        assert_eq!(spec(InstallerFamily::Msi).unattended_obstacle(), None);
+    }
+
+    #[test]
+    fn an_obstacle_exists_exactly_when_the_installer_cannot_run_silently() {
+        for family in [
+            InstallerFamily::Msi,
+            InstallerFamily::InnoSetup,
+            InstallerFamily::Nsis,
+            InstallerFamily::Squirrel,
+            InstallerFamily::SelfExtracting,
+            InstallerFamily::InstallShield,
+            InstallerFamily::Msix,
+            InstallerFamily::PackageManaged,
+            InstallerFamily::Unknown,
+        ] {
+            let spec = spec(family);
+            assert_eq!(
+                spec.unattended_obstacle().is_none(),
+                spec.can_run_unattended(),
+                "{family:?}"
+            );
+            assert_eq!(
+                family.unattended_obstacle().is_none(),
+                family.can_run_unattended(),
+                "{family:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_unattended_obstacle_round_trips_and_is_listed() {
+        for obstacle in UnattendedObstacle::ALL {
+            let text = serde_json::to_string(&obstacle).unwrap();
+            assert_eq!(
+                serde_json::from_str::<UnattendedObstacle>(&text).unwrap(),
+                obstacle
+            );
+            assert!(!obstacle.to_string().is_empty());
+            // Adding a variant without listing it in ALL fails this match to compile.
+            match obstacle {
+                UnattendedObstacle::ResponseFileRequired
+                | UnattendedObstacle::DeployedByPackageManager
+                | UnattendedObstacle::FamilyNotRecorded
+                | UnattendedObstacle::NeedsWindow => {}
+            }
+        }
+        assert_eq!(
+            serde_json::to_value(UnattendedObstacle::ResponseFileRequired).unwrap(),
+            "response_file_required"
         );
     }
 

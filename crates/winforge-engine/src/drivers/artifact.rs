@@ -24,7 +24,7 @@
 use std::io::Read;
 use std::path::Path;
 
-use winforge_core::install::{InstallSpec, classify_exit_code};
+use winforge_core::install::{InstallSpec, UnattendedObstacle, classify_exit_code};
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -64,10 +64,8 @@ impl ArtifactDriver {
             return Err(EngineError::CannotRunUnattended {
                 app_id: request.application.id.clone(),
                 obstacle: spec
-                    .family
                     .unattended_obstacle()
-                    .unwrap_or("the installer cannot be run without a window")
-                    .to_owned(),
+                    .unwrap_or(UnattendedObstacle::NeedsWindow),
             });
         }
         if is_windows_installer_package(artifact) {

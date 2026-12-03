@@ -35,7 +35,9 @@ use winforge_cli::query::StatusEntry;
 use winforge_cli::session::Services;
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::detection::UninstallMethod;
-use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
+use winforge_core::detection::{
+    DetectionObstacle, DetectionOutcome, DetectionRule, InstalledPackage, Inventory,
+};
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason};
@@ -76,7 +78,7 @@ impl Inventory for FakeInventory {
             }
             DetectionRule::File { .. } => DetectionOutcome::Absent,
             _ => DetectionOutcome::Unsupported {
-                reason: "not evaluated by the fake".to_owned(),
+                reason: DetectionObstacle::Command,
             },
         })
     }
@@ -114,7 +116,11 @@ impl Harness {
     }
 
     fn run(&self, arguments: &[&str], input: &str) -> Outcome {
-        let mut args: Vec<OsString> = vec!["winforge".into(), "--language".into(), "en".into()];
+        self.run_in("en", arguments, input)
+    }
+
+    fn run_in(&self, language: &str, arguments: &[&str], input: &str) -> Outcome {
+        let mut args: Vec<OsString> = vec!["winforge".into(), "--language".into(), language.into()];
         args.extend(arguments.iter().map(OsString::from));
         let services = Services {
             inventory: FakeInventory {
@@ -410,6 +416,65 @@ fn the_plan_speaks_french_when_asked() {
         text.contains("demande les droits d'administrateur"),
         "{text}"
     );
+}
+
+#[test]
+fn a_french_plan_leaves_no_english_sentence_in_what_the_program_says_itself() {
+    let harness = Harness::new();
+    // azure-cli: detection by command, which cannot be evaluated; the fake reports the same
+    // for every rule it does not know.
+    let outcome = harness.run_in("fr", &["plan", "azure-cli"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let text = &outcome.out;
+    assert!(
+        text.contains(
+            "impossible de savoir si elle est installée, donc elle est laissée telle quelle : \
+             la détection par exécution d'une commande n'est pas encore implémentée"
+        ),
+        "{text}"
+    );
+    for english in ["not implemented", "cannot tell", "cannot run", "needs a"] {
+        assert!(!text.contains(english), "{english:?} in {text}");
+    }
+
+    let english = harness.run(&["plan", "azure-cli"], "");
+    assert!(
+        english
+            .out
+            .contains("detection by running a command is not implemented yet"),
+        "{}",
+        english.out
+    );
+}
+
+#[test]
+fn status_in_french_translates_why_it_cannot_tell() {
+    let harness = Harness::new();
+    let outcome = harness.run_in("fr", &["status", "azure-cli"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("impossible de le savoir (la détection par exécution"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["--json", "plan", "azure-cli"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let skipped = value["skipped"].as_array().unwrap();
+    let entry = skipped
+        .iter()
+        .find(|entry| entry["app_id"] == "azure-cli")
+        .unwrap();
+    assert_eq!(entry["reason"]["kind"], "detection_unsupported");
+    assert_eq!(entry["reason"]["reason"]["kind"], "unsupported");
+    assert_eq!(entry["reason"]["reason"]["obstacle"], "command");
 }
 
 // ---------------------------------------------------------------------------------------

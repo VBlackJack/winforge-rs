@@ -26,8 +26,9 @@
 
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionOutcome, Inventory};
+use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
+use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{Operation, OperationReason, Plan, PlanId, SkipReason, SkippedOperation};
 use winforge_core::source::{DEFAULT_SOURCE_ORDER, SourceKind, SourceSpec};
 
@@ -130,12 +131,21 @@ fn decide<I: Inventory>(
             return Decision::Skip(SkipReason::AlreadyPresent { version });
         }
         Ok(DetectionOutcome::Absent) => {}
-        Ok(DetectionOutcome::Unsupported { reason } | DetectionOutcome::Failed { reason }) => {
-            return Decision::Skip(SkipReason::DetectionUnsupported { reason });
+        Ok(DetectionOutcome::Unsupported { reason }) => {
+            return Decision::Skip(SkipReason::DetectionUnsupported {
+                reason: DetectionBlocker::Unsupported { obstacle: reason },
+            });
+        }
+        Ok(DetectionOutcome::Failed { reason }) => {
+            return Decision::Skip(SkipReason::DetectionUnsupported {
+                reason: DetectionBlocker::Failed { failure: reason },
+            });
         }
         Err(error) => {
             return Decision::Skip(SkipReason::DetectionUnsupported {
-                reason: format!("detection could not be carried out: {error}"),
+                reason: DetectionBlocker::Failed {
+                    failure: DetectionFailure::lookup_failed(&error),
+                },
             });
         }
     }
@@ -158,7 +168,7 @@ fn choose_source(application: &Application, options: &PlanOptions) -> Decision {
         return Decision::Skip(SkipReason::NoSupportedSource);
     }
 
-    let mut obstacle: Option<String> = None;
+    let mut obstacle: Option<UnattendedObstacle> = None;
     for kind in &options.source_order {
         let Some(source) = application
             .sources
@@ -171,10 +181,8 @@ fn choose_source(application: &Application, options: &PlanOptions) -> Decision {
             obstacle.get_or_insert_with(|| {
                 application
                     .install
-                    .family
                     .unattended_obstacle()
-                    .unwrap_or("the installer cannot be run without a window")
-                    .to_owned()
+                    .unwrap_or(UnattendedObstacle::NeedsWindow)
             });
             continue;
         }

@@ -87,13 +87,13 @@ Each of these is real, reachable by a user, and written down rather than discove
   where the state was saved, which is honest but not finished.
 - **A receipt is not marked when an application is removed**, so a second removal of the
   same application tries again.
-- **French output mixes languages.** Every string the interface and the command line own is
-  a Fluent message, but the prose that comes from the core and the engine, such as why a
-  detection cannot be evaluated or why an installer cannot run silently, is English by the
-  house rule that code and its messages are English. It is then inserted verbatim into a
-  French report. The fix is for the core to return a typed reason and for the presentation
-  layer to translate it, rather than passing a sentence through; it is a refactor of the
-  reason types, not a translation job.
+- **French output can still carry English in a few details.** The causes the core reports
+  are typed (`DetectionObstacle`, `DetectionFailure`, `UnattendedObstacle`) and each has a
+  message in English and French, in the command line and in the window. What remains is
+  free text by design: the `detail` of a failed operation, which carries what an installer
+  or a package manager said and is open-ended, the detail of `DetectionFailure::Other`,
+  and the operating system messages inside the other detection failures. Catalog content
+  (descriptions, dependency reasons) is authored English and is a separate decision.
 - **45 of the 57 applications detected on a test machine show no version**, because reading
   a version out of a file needs a PE version reader that has not been chosen yet. The
   seam for it exists.

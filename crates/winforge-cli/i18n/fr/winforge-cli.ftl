@@ -5,8 +5,10 @@
 # <zone>-<objet>-<détail> : un identifiant Fluent ne peut pas contenir de point, le tiret
 # remplace donc celui de la convention du workspace.
 #
-# Une expression venue d'une autre crate, en anglais (un obstacle, une raison, ce qu'un
-# installeur a affiché), est insérée telle quelle, dans une variable à part.
+# Les causes que rapporte le coeur (pourquoi la détection ne peut pas s'exécuter, pourquoi un
+# installeur ne peut pas être silencieux) sont typées, et chacune a un message plus bas. Ce
+# qui arrive encore en texte libre (ce qu'un installeur a affiché, le détail d'un échec, un
+# message du système) est inséré tel quel, dans une variable à part.
 
 ## Ligne de commande : ce que dit --help
 
@@ -103,6 +105,23 @@ status-unsupported = impossible de le savoir ({ $reason })
 status-failed = vérification impossible ({ $reason })
 status-not-in-catalog = absente du catalogue
 
+## Pourquoi la détection ne peut pas décider, et pourquoi un installeur ne peut pas s'exécuter sans fenêtre
+
+detection-obstacle-command = la détection par exécution d'une commande n'est pas encore implémentée
+detection-obstacle-store-app = la détection d'un paquet du Store n'est pas encore implémentée
+detection-obstacle-windows-feature = la détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée
+detection-failure-no-candidate = la règle de fichier n'indique aucun emplacement à examiner
+detection-failure-too-many-wildcards = le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté
+detection-failure-leaves-known-folder = le chemin { $path } sort de son dossier connu
+detection-failure-missing-environment = la variable d'environnement { $variable } n'est pas définie
+detection-failure-path-unreadable = impossible d'examiner { $path } : { $detail }
+detection-failure-registry-unreadable = impossible de lire la clé de registre { $key } : { $detail }
+detection-failure-other = { $detail }
+unattended-obstacle-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
+unattended-obstacle-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
+unattended-obstacle-family-not-recorded = le catalogue n'indique pas de quelle famille d'installeur il s'agit
+unattended-obstacle-needs-window = l'installeur ne peut pas s'exécuter sans fenêtre
+
 ## Le plan
 
 environment-physical-machine = un ordinateur physique
@@ -138,7 +157,12 @@ plan-skipped-detection-unsupported = impossible de savoir si elle est installée
 plan-skipped-excluded = ne s'installe pas sur ce type d'ordinateur : { $environment }
 plan-skipped-not-in-catalog = absente du catalogue
 
-plan-summary = { $install } à installer, { $skipped } laissée(s) de côté.
+plan-summary =
+    { $install } à installer, { $skipped ->
+        [0] aucune laissée de côté
+        [1] une laissée de côté
+       *[other] { $skipped } laissées de côté
+    }.
 plan-needs-elevation = Les droits d'administrateur sont nécessaires pour : { $apps }.
 
 ## Résultats, sous forme de proposition après le nom de l'application
@@ -177,7 +201,11 @@ install-stopped-restart = Arrêt : l'installeur de { $name } a redémarré l'ord
 install-stopped-interrupted = Arrêt avant la fin du plan.
 install-resume-saved = Ce qui reste a été enregistré dans { $path }.
 install-warning = Avertissement : { $detail }
-install-summary = { $succeeded } réussie(s), { $failed } en échec.
+install-summary =
+    { $succeeded ->
+        [1] 1 réussie
+       *[other] { $succeeded } réussies
+    }, { $failed } en échec.
 install-receipt-saved = Le reçu a été enregistré dans { $path }.
 install-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
 install-resume-waiting =
@@ -196,7 +224,11 @@ download-failed = { $name } : le téléchargement a échoué : { $message }
 ## Reçus
 
 receipts-none = Aucun reçu pour l'instant.
-receipts-row-counts = { $succeeded } réussie(s), { $failed } en échec
+receipts-row-counts =
+    { $succeeded ->
+        [1] 1 réussie
+       *[other] { $succeeded } réussies
+    }, { $failed } en échec
 receipts-unreadable = Impossible de lire le reçu { $path } : { $detail }
 
 receipt-moment = { $moment } UTC
@@ -206,7 +238,11 @@ receipt-entry = { $name } ({ $id }) : { $outcome }
 receipt-entry-source = source { $source } { $identifier }, { NUMBER($seconds, maximumFractionDigits: 1) } s
 receipt-entry-log = journal : { $path }
 receipt-entry-unverified = l'installeur n'a pas été vérifié par rapport à une empreinte publiée
-receipt-summary = { $succeeded } réussie(s), { $failed } en échec.
+receipt-summary =
+    { $succeeded ->
+        [1] 1 réussie
+       *[other] { $succeeded } réussies
+    }, { $failed } en échec.
 receipt-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
 receipt-by-hand-heading = Ces applications ne se retirent pas sans fenêtre, donc winforge ne lancera pas la commande à votre place :
 receipt-by-hand-command = Pour retirer { $name }, lancez vous-même cette commande :
@@ -237,7 +273,17 @@ validate-unattended-heading = Installeur qui ne peut pas s'exécuter sans fenêt
 validate-entry = { $id } ({ $name })
 validate-entry-reason = { $id } ({ $name }) : { $reason }
 validate-summary = { $affected } applications sur { $total } ont au moins l'une de ces lacunes. Elles sont attendues et documentées, elles n'invalident donc pas le catalogue.
-validate-overlay = Catalogue de l'utilisateur { $path } : { $added } ajoutée(s), { $replaced } remplacée(s), { $profiles } profil(s).
+validate-overlay =
+    Catalogue de l'utilisateur { $path } : { $added ->
+        [1] 1 ajoutée
+       *[other] { $added } ajoutées
+    }, { $replaced ->
+        [1] 1 remplacée
+       *[other] { $replaced } remplacées
+    }, { $profiles ->
+        [1] 1 profil
+       *[other] { $profiles } profils
+    }.
 validate-consistent = Aucune incohérence : chaque profil se résout et chaque dépendance peut être ordonnée.
 validate-problems-heading = Incohérences dans le catalogue ({ $count }) :
 validate-problem-profile = le profil { $profile } ne peut pas être résolu : { $detail }

@@ -22,8 +22,10 @@ use std::path::{Path, PathBuf};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::read_profile;
+use winforge_core::detection::DetectionObstacle;
 use winforge_core::error::CoreError;
 use winforge_core::ids::{AppId, ProfileName};
+use winforge_core::install::UnattendedObstacle;
 use winforge_core::profile::{Profile, resolve};
 use winforge_core::source::SourceKind;
 
@@ -39,13 +41,13 @@ pub enum Availability {
     /// Nothing stands in the way.
     Available,
     /// Whether it is installed cannot be decided on this computer, so the planner skips it.
-    CannotBeDetected(String),
+    CannotBeDetected(DetectionObstacle),
     /// It must not be installed on this kind of computer.
     ExcludedHere(Environment),
     /// No source can be carried out today.
     NoSource,
     /// Its only source is an installer that cannot run without a window.
-    CannotRunSilently(String),
+    CannotRunSilently(UnattendedObstacle),
 }
 
 impl Availability {
@@ -60,7 +62,7 @@ impl Availability {
 #[must_use]
 pub fn availability(application: &Application, environment: Environment) -> Availability {
     if let Some(obstacle) = application.detection.obstacle() {
-        return Availability::CannotBeDetected(obstacle.to_owned());
+        return Availability::CannotBeDetected(obstacle);
     }
     if !application.allowed_in(environment) {
         return Availability::ExcludedHere(environment);
@@ -74,10 +76,9 @@ pub fn availability(application: &Application, environment: Environment) -> Avai
     if !has_other_way && !application.install.can_run_unattended() {
         let obstacle = application
             .install
-            .family
             .unattended_obstacle()
-            .unwrap_or("the installer needs a window");
-        return Availability::CannotRunSilently(obstacle.to_owned());
+            .unwrap_or(UnattendedObstacle::NeedsWindow);
+        return Availability::CannotRunSilently(obstacle);
     }
     Availability::Available
 }

@@ -343,3 +343,43 @@ fn recording_a_removal_marks_the_entry_on_disk() {
         .unwrap()
     );
 }
+
+#[test]
+fn a_receipt_from_another_format_is_named_rather_than_called_corrupt() {
+    // The format number exists for this and nothing else. Before it was checked, a
+    // receipt written by a build whose types had moved on read as "not a receipt", which
+    // tells somebody their history is broken when it is only older.
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("20261203T100000Z.json");
+    let older = format!(
+        r#"{{"format":{},"plan_id":"20261203T100000Z","started_at":"2026-12-03T10:00:00Z","entries":[]}}"#,
+        RECEIPT_FORMAT - 1
+    );
+    std::fs::write(&path, older).unwrap();
+
+    let error = read_receipt(&path).unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("receipt format"),
+        "the error must say the format is the problem, got: {message}"
+    );
+    assert!(
+        message.contains(&(RECEIPT_FORMAT - 1).to_string())
+            && message.contains(&RECEIPT_FORMAT.to_string()),
+        "the error must name both formats, got: {message}"
+    );
+}
+
+#[test]
+fn a_receipt_this_build_wrote_reads_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let receipt = Receipt {
+        format: RECEIPT_FORMAT,
+        plan_id: PlanId::from_text("20261203T110000Z"),
+        started_at: ts("2026-12-03T11:00:00Z"),
+        finished_at: None,
+        entries: Vec::new(),
+    };
+    let path = write_receipt(directory.path(), &receipt).unwrap();
+    assert_eq!(read_receipt(&path).unwrap(), receipt);
+}

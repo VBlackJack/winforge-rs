@@ -20,6 +20,7 @@ use std::path::PathBuf;
 
 use winforge_core::error::CoreError;
 use winforge_core::ids::AppId;
+use winforge_core::install::UnattendedObstacle;
 use winforge_core::source::Sha256Digest;
 
 /// Result of a fallible engine operation.
@@ -168,7 +169,18 @@ pub enum EngineError {
         /// The application.
         app_id: AppId,
         /// What is in the way.
-        obstacle: String,
+        obstacle: UnattendedObstacle,
+    },
+
+    /// A receipt was written in a format this build does not read.
+    #[error("{path} was written in receipt format {found}, and this build reads {expected}")]
+    ReceiptFormat {
+        /// The file that was read.
+        path: PathBuf,
+        /// The format the file declares.
+        found: u32,
+        /// The format this build writes and reads.
+        expected: u32,
     },
 
     /// No driver is registered for the source the plan chose.

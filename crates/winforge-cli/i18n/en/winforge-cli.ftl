@@ -5,8 +5,10 @@
 # Fluent identifier cannot contain a dot, so the hyphen takes the place of the dot of the
 # workspace convention (plan.skipped.already-present is plan-skipped-already-present).
 #
-# A phrase that comes from another crate in English (an obstacle, a reason, what an
-# installer printed) is inserted as it is, in a variable of its own.
+# The causes the core reports (why detection cannot run, why an installer cannot be
+# silent) are typed, and each has a message below. What still arrives as free text (what an
+# installer printed, the detail of a failure, a message from the operating system) is
+# inserted as it is, in a variable of its own.
 
 ## Command line: what --help says
 
@@ -102,6 +104,23 @@ status-absent = not installed
 status-unsupported = cannot tell ({ $reason })
 status-failed = could not check ({ $reason })
 status-not-in-catalog = not in the catalog
+
+## Why detection cannot decide, and why an installer cannot run without a window
+
+detection-obstacle-command = detection by running a command is not implemented yet
+detection-obstacle-store-app = detection of a Store package is not implemented yet
+detection-obstacle-windows-feature = detection of a Windows optional feature is not implemented yet
+detection-failure-no-candidate = the file rule lists no place to look
+detection-failure-too-many-wildcards = the path { $path } has more than one wildcard, and only one * is supported
+detection-failure-leaves-known-folder = the path { $path } leaves its known folder
+detection-failure-missing-environment = the environment variable { $variable } is not set
+detection-failure-path-unreadable = could not look at { $path }: { $detail }
+detection-failure-registry-unreadable = could not read the registry key { $key }: { $detail }
+detection-failure-other = { $detail }
+unattended-obstacle-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
+unattended-obstacle-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
+unattended-obstacle-family-not-recorded = the catalog does not record which installer family this is
+unattended-obstacle-needs-window = the installer cannot be run without a window
 
 ## The plan
 

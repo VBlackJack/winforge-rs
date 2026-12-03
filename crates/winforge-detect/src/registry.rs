@@ -18,7 +18,9 @@
 
 use windows_registry::{CLASSES_ROOT, CURRENT_USER, Key, LOCAL_MACHINE, Type};
 use winforge_core::Version;
-use winforge_core::detection::{DetectionOutcome, Hive, RegistryPath, RegistryView};
+use winforge_core::detection::{
+    DetectionFailure, DetectionOutcome, Hive, RegistryPath, RegistryView,
+};
 
 use crate::error::DetectError;
 use crate::uninstall::RawEntry;
@@ -107,7 +109,7 @@ pub fn read_entry(key: &Key) -> RawEntry {
 
 /// Evaluates a registry detection rule.
 pub fn evaluate(path: &RegistryPath, version_key: Option<&str>) -> DetectionOutcome {
-    let mut first_failure: Option<String> = None;
+    let mut first_failure: Option<DetectionFailure> = None;
     for &bitness in Bitness::of(path.view) {
         match open(path.hive, &path.path, bitness) {
             Ok(Some(key)) => {
@@ -118,7 +120,7 @@ pub fn evaluate(path: &RegistryPath, version_key: Option<&str>) -> DetectionOutc
             }
             Ok(None) => {}
             Err(error) => {
-                first_failure.get_or_insert(error.to_string());
+                first_failure.get_or_insert(DetectionFailure::from(&error));
             }
         }
     }

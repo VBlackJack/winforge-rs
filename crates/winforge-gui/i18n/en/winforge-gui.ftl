@@ -217,3 +217,20 @@ banner-resume-dismiss = Not now
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
 banner-elevation-failed = Administrator permission was not given: { $detail }. Nothing was installed.
+
+# The typed causes the core reports, one sentence each. The window's own sentences above stay
+# short; these name the precise cause for a surface that wants it.
+cause-detection-command = Detection by running a command is not implemented yet.
+cause-detection-store-app = Detection of a Store package is not implemented yet.
+cause-detection-windows-feature = Detection of a Windows optional feature is not implemented yet.
+cause-detection-no-candidate = The file rule lists no place to look.
+cause-detection-too-many-wildcards = The path { $path } has more than one wildcard, and only one * is supported.
+cause-detection-leaves-known-folder = The path { $path } leaves its known folder.
+cause-detection-missing-environment = The environment variable { $variable } is not set.
+cause-detection-path-unreadable = Could not look at { $path }: { $detail }
+cause-detection-registry-unreadable = Could not read the registry key { $key }: { $detail }
+cause-detection-other = { $detail }
+cause-unattended-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1.
+cause-unattended-deployed-by-package-manager = An MSIX package is deployed through the package manager, not run.
+cause-unattended-family-not-recorded = The catalog does not record which installer family this is.
+cause-unattended-needs-window = The installer cannot be run without a window.

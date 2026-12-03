@@ -218,3 +218,20 @@ banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }
 banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail }. Rien n'a été installé.
+
+# Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,
+# plus haut, restent courtes ; celles-ci nomment la cause précise pour une surface qui la veut.
+cause-detection-command = La détection par exécution d'une commande n'est pas encore implémentée.
+cause-detection-store-app = La détection d'un paquet du Store n'est pas encore implémentée.
+cause-detection-windows-feature = La détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée.
+cause-detection-no-candidate = La règle de fichier n'indique aucun emplacement à examiner.
+cause-detection-too-many-wildcards = Le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté.
+cause-detection-leaves-known-folder = Le chemin { $path } sort de son dossier connu.
+cause-detection-missing-environment = La variable d'environnement { $variable } n'est pas définie.
+cause-detection-path-unreadable = Impossible d'examiner { $path } : { $detail }
+cause-detection-registry-unreadable = Impossible de lire la clé de registre { $key } : { $detail }
+cause-detection-other = { $detail }
+cause-unattended-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1.
+cause-unattended-deployed-by-package-manager = Un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas.
+cause-unattended-family-not-recorded = Le catalogue n'indique pas de quelle famille d'installateur il s'agit.
+cause-unattended-needs-window = L'installateur ne peut pas s'exécuter sans fenêtre.

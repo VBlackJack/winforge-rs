@@ -29,8 +29,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::app::Environment;
+use crate::detection::DetectionBlocker;
 use crate::ids::{AppId, Priority};
-use crate::install::ExitClass;
+use crate::install::{ExitClass, UnattendedObstacle};
 use crate::source::SourceKind;
 use crate::version::Version;
 
@@ -163,13 +164,13 @@ pub enum SkipReason {
     NoSupportedSource,
     /// Its installer cannot be run without a window.
     CannotRunUnattended {
-        /// What is in the way, in English.
-        obstacle: String,
+        /// What is in the way.
+        obstacle: UnattendedObstacle,
     },
     /// Whether it is present cannot be decided, so installing might duplicate it.
     DetectionUnsupported {
-        /// What is missing, in English.
-        reason: String,
+        /// Why detection could not decide.
+        reason: DetectionBlocker,
     },
     /// It must not be installed on this kind of computer.
     ExcludedInEnvironment {
@@ -216,6 +217,11 @@ pub enum OperationOutcome {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exit_code: Option<i32>,
         /// What went wrong, in English.
+        ///
+        /// Deliberately free text and not a typed cause: it carries what an installer, a
+        /// package manager or the system said, which is open-ended and loses meaning when
+        /// forced into a fixed list. It is the one place where English can still reach a
+        /// translated report.
         detail: String,
     },
     /// It was not attempted.
@@ -289,8 +295,9 @@ mod tests {
         OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason, SkippedOperation,
     };
     use crate::app::Environment;
+    use crate::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
     use crate::ids::AppId;
-    use crate::install::ExitClass;
+    use crate::install::{ExitClass, UnattendedObstacle};
     use crate::version::Version;
     use jiff::Timestamp;
 
@@ -330,6 +337,48 @@ mod tests {
         };
         assert!(outcome.is_success());
         assert!(!outcome.is_failure());
+    }
+
+    #[test]
+    fn every_typed_skip_reason_round_trips_through_json() {
+        let mut reasons: Vec<SkipReason> = UnattendedObstacle::ALL
+            .into_iter()
+            .map(|obstacle| SkipReason::CannotRunUnattended { obstacle })
+            .collect();
+        reasons.extend(DetectionObstacle::ALL.into_iter().map(|obstacle| {
+            SkipReason::DetectionUnsupported {
+                reason: DetectionBlocker::Unsupported { obstacle },
+            }
+        }));
+        reasons.push(SkipReason::DetectionUnsupported {
+            reason: DetectionBlocker::Failed {
+                failure: DetectionFailure::Other {
+                    detail: "access denied".to_owned(),
+                },
+            },
+        });
+        for reason in reasons {
+            let text = serde_json::to_string(&reason).unwrap();
+            assert_eq!(serde_json::from_str::<SkipReason>(&text).unwrap(), reason);
+        }
+    }
+
+    #[test]
+    fn the_json_of_a_skip_reason_keeps_its_field_names() {
+        let value = serde_json::to_value(SkipReason::CannotRunUnattended {
+            obstacle: UnattendedObstacle::ResponseFileRequired,
+        })
+        .unwrap();
+        assert_eq!(value["kind"], "cannot_run_unattended");
+        assert_eq!(value["obstacle"], "response_file_required");
+        let value = serde_json::to_value(SkipReason::DetectionUnsupported {
+            reason: DetectionBlocker::Unsupported {
+                obstacle: DetectionObstacle::Command,
+            },
+        })
+        .unwrap();
+        assert_eq!(value["kind"], "detection_unsupported");
+        assert_eq!(value["reason"]["obstacle"], "command");
     }
 
     #[test]

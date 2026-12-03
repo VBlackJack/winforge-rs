@@ -61,7 +61,7 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
             Ok(DetectionOutcome::Absent) => absent += 1,
             Ok(DetectionOutcome::Unsupported { reason }) => {
                 // Grouped by reason: the three unimplemented rule kinds, nothing else.
-                *unsupported.entry(first_clause(&reason)).or_default() += 1;
+                *unsupported.entry(format!("{reason:?}")).or_default() += 1;
             }
             Ok(DetectionOutcome::Failed { reason }) => {
                 failed.push(format!("{}: {reason}", application.id));
@@ -107,16 +107,4 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
         catalog.len(),
         "every application must fall in exactly one bucket"
     );
-}
-
-/// The first sentence of a reason, so that counting groups rules by what is missing
-/// rather than by the application it was found on.
-fn first_clause(reason: &str) -> String {
-    reason
-        .split(';')
-        .next()
-        .unwrap_or(reason)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }

@@ -33,8 +33,10 @@ pub mod toml_io;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::app::Application;
+use crate::detection::DetectionObstacle;
 use crate::error::CoreError;
 use crate::ids::{AppId, Category, ProfileName};
+use crate::install::UnattendedObstacle;
 use crate::profile::{Profile, ResolvedProfile, resolve};
 
 /// Applications and profiles, keyed by identifier.
@@ -257,7 +259,7 @@ impl Catalog {
             }
             if let Some(obstacle) = application.detection.obstacle() {
                 gaps.detection_unsupported
-                    .push((application.id.clone(), obstacle.to_owned()));
+                    .push((application.id.clone(), obstacle));
             }
             let runs_an_artifact = application
                 .sources
@@ -268,7 +270,7 @@ impl Catalog {
                 && let Some(obstacle) = application.install.family.unattended_obstacle()
             {
                 gaps.cannot_run_unattended
-                    .push((application.id.clone(), obstacle.to_owned()));
+                    .push((application.id.clone(), obstacle));
             }
         }
         gaps
@@ -284,10 +286,10 @@ pub struct CatalogGaps {
     /// Applications no source can install today.
     pub no_supported_source: Vec<AppId>,
     /// Applications whose presence cannot be decided, with what is missing.
-    pub detection_unsupported: Vec<(AppId, String)>,
+    pub detection_unsupported: Vec<(AppId, DetectionObstacle)>,
     /// Applications whose installer cannot be run without a window, with what is in the
     /// way.
-    pub cannot_run_unattended: Vec<(AppId, String)>,
+    pub cannot_run_unattended: Vec<(AppId, UnattendedObstacle)>,
 }
 
 impl CatalogGaps {

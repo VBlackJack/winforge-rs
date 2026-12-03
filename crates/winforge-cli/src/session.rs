@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use i18n_embed::fluent::FluentLanguageLoader;
 use i18n_embed_fl::fl;
 use serde::Serialize;
-use winforge_core::detection::{DetectionOutcome, Inventory};
+use winforge_core::detection::{DetectionFailure, DetectionOutcome, Inventory};
 use winforge_detect::WindowsInventory;
 use winforge_engine::{DriverSet, is_elevated};
 
@@ -199,7 +199,7 @@ impl<'a, I: Inventory> Session<'a, I> {
         match self.services.inventory.evaluate(&application.detection) {
             Ok(outcome) => outcome,
             Err(error) => DetectionOutcome::Failed {
-                reason: error.to_string(),
+                reason: DetectionFailure::lookup_failed(&error),
             },
         }
     }

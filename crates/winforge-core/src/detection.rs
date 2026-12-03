@@ -38,6 +38,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::version::Version;
 
@@ -191,24 +192,134 @@ impl DetectionRule {
         matches!(self, Self::Registry { .. } | Self::File { .. })
     }
 
-    /// Why this rule cannot be evaluated today, in English, for a report.
+    /// Why this rule cannot be evaluated today, when it cannot.
+    ///
+    /// A typed cause and not a sentence: the presentation layer owns the words, in each
+    /// language it speaks. Its `Display` is the English wording kept for logs and for
+    /// maintainers.
     #[must_use]
-    pub const fn obstacle(&self) -> Option<&'static str> {
+    pub const fn obstacle(&self) -> Option<DetectionObstacle> {
         match self {
             Self::Registry { .. } | Self::File { .. } => None,
-            Self::Command { .. } => Some(
-                "detection by running a command is not implemented; it needs a design that \
-                      keeps process execution out of the inventory trait",
-            ),
-            Self::StoreApp { .. } => Some(
-                "detection of a Store package is not implemented; it needs the package \
-                      manager API",
-            ),
-            Self::WindowsFeature { .. } => {
-                Some("detection of a Windows optional feature is not implemented; it needs DISM")
-            }
+            Self::Command { .. } => Some(DetectionObstacle::Command),
+            Self::StoreApp { .. } => Some(DetectionObstacle::StoreApp),
+            Self::WindowsFeature { .. } => Some(DetectionObstacle::WindowsFeature),
         }
     }
+}
+
+/// Why a kind of detection rule cannot be evaluated today.
+///
+/// One variant per rule kind that parses and is not implemented. The `Display` text is
+/// English, for logs and maintainers; what a person reads is chosen by the presentation
+/// crates from the variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
+#[serde(rename_all = "snake_case")]
+pub enum DetectionObstacle {
+    /// Detection by running a command.
+    #[error(
+        "detection by running a command is not implemented; it needs a design that keeps \
+         process execution out of the inventory trait"
+    )]
+    Command,
+    /// Detection of a Store package.
+    #[error("detection of a Store package is not implemented; it needs the package manager API")]
+    StoreApp,
+    /// Detection of a Windows optional feature.
+    #[error("detection of a Windows optional feature is not implemented; it needs DISM")]
+    WindowsFeature,
+}
+
+impl DetectionObstacle {
+    /// Every obstacle, so that a test can prove each one has a message.
+    pub const ALL: [Self; 3] = [Self::Command, Self::StoreApp, Self::WindowsFeature];
+}
+
+/// Why looking for an application failed, as opposed to finding nothing.
+///
+/// The known causes are typed so that they can be translated. [`DetectionFailure::Other`]
+/// is the one deliberate exception: it carries an untranslated detail, in whatever words
+/// the system or a dependency used, and is the only place where such a detail may still
+/// reach a person.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DetectionFailure {
+    /// A file rule lists no candidate to look at.
+    #[error("the file rule lists no candidate")]
+    NoCandidate,
+    /// A candidate path holds more than one wildcard, and only one `*` is supported.
+    #[error("the candidate path {path} has more than one wildcard, and only one `*` is supported")]
+    TooManyWildcards {
+        /// The path as the catalog wrote it.
+        path: String,
+    },
+    /// A candidate path climbs out of, or names a drive outside, its known folder.
+    #[error("the candidate path {path} leaves its known folder")]
+    LeavesKnownFolder {
+        /// The path as the catalog wrote it.
+        path: String,
+    },
+    /// An environment variable needed to find a known folder is not set.
+    #[error("the environment variable {variable} is not set")]
+    MissingEnvironment {
+        /// The variable name.
+        variable: String,
+    },
+    /// A file or folder exists in a way that could not be looked at, for example because
+    /// access was refused.
+    #[error("could not look at {path}: {detail}")]
+    PathUnreadable {
+        /// The path that could not be examined.
+        path: String,
+        /// What the system said, untranslated.
+        detail: String,
+    },
+    /// A registry key could not be read for a reason other than being absent.
+    #[error("could not read the registry key {key}: {detail}")]
+    RegistryUnreadable {
+        /// The key, with its hive.
+        key: String,
+        /// What the system said, untranslated.
+        detail: String,
+    },
+    /// Any other cause: the lookup itself could not be carried out, or the cause is not one
+    /// of the known few. The untranslated detail is shown as it is.
+    #[error("{detail}")]
+    Other {
+        /// What went wrong, in the words of whoever reported it.
+        detail: String,
+    },
+}
+
+impl DetectionFailure {
+    /// Wraps the error of a lookup that could not be carried out.
+    #[must_use]
+    pub fn lookup_failed(error: &dyn fmt::Display) -> Self {
+        Self::Other {
+            detail: error.to_string(),
+        }
+    }
+}
+
+/// Why detection could not decide whether an application is installed.
+///
+/// What a plan keeps from a [`DetectionOutcome::Unsupported`] or a
+/// [`DetectionOutcome::Failed`], so that the report can say which and translate it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DetectionBlocker {
+    /// This kind of rule is not implemented.
+    #[error("{obstacle}")]
+    Unsupported {
+        /// The rule kind that is missing.
+        obstacle: DetectionObstacle,
+    },
+    /// Looking failed.
+    #[error("{failure}")]
+    Failed {
+        /// What went wrong.
+        failure: DetectionFailure,
+    },
 }
 
 /// What evaluating a [`DetectionRule`] found.
@@ -226,13 +337,13 @@ pub enum DetectionOutcome {
     /// This kind of rule is not implemented, so nothing can be concluded. Never treated
     /// as absent: that would reinstall something already present.
     Unsupported {
-        /// What is missing, in English.
-        reason: String,
+        /// What is missing.
+        reason: DetectionObstacle,
     },
     /// Looking failed, for example because a key could not be read.
     Failed {
-        /// What went wrong, in English.
-        reason: String,
+        /// What went wrong.
+        reason: DetectionFailure,
     },
 }
 
@@ -247,6 +358,20 @@ impl DetectionOutcome {
     #[must_use]
     pub const fn is_conclusive(&self) -> bool {
         matches!(self, Self::Present { .. } | Self::Absent)
+    }
+
+    /// Why no decision is possible, when that is the case.
+    #[must_use]
+    pub fn blocker(&self) -> Option<DetectionBlocker> {
+        match self {
+            Self::Unsupported { reason } => {
+                Some(DetectionBlocker::Unsupported { obstacle: *reason })
+            }
+            Self::Failed { reason } => Some(DetectionBlocker::Failed {
+                failure: reason.clone(),
+            }),
+            Self::Present { .. } | Self::Absent => None,
+        }
     }
 
     /// The version found, when there is one.
@@ -390,8 +515,8 @@ pub trait Inventory {
 #[cfg(test)]
 mod tests {
     use super::{
-        DetectionOutcome, DetectionRule, Hive, InstallScope, InstalledPackage, RegistryPath,
-        RegistryView, UninstallMethod,
+        DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
+        Hive, InstallScope, InstalledPackage, RegistryPath, RegistryView, UninstallMethod,
     };
     use crate::version::Version;
 
@@ -455,13 +580,150 @@ mod tests {
             family_name: "Microsoft.WindowsTerminal_8wekyb3d8bbwe".to_owned(),
         };
         assert!(!rule.is_supported());
-        assert!(rule.obstacle().is_some());
+        assert_eq!(rule.obstacle(), Some(DetectionObstacle::StoreApp));
 
         let outcome = DetectionOutcome::Unsupported {
-            reason: rule.obstacle().unwrap_or_default().to_owned(),
+            reason: DetectionObstacle::StoreApp,
         };
         assert!(!outcome.is_present());
         assert!(!outcome.is_conclusive());
+        assert_eq!(
+            outcome.blocker(),
+            Some(DetectionBlocker::Unsupported {
+                obstacle: DetectionObstacle::StoreApp
+            })
+        );
+    }
+
+    #[test]
+    fn every_unsupported_rule_kind_has_exactly_one_obstacle() {
+        let rules = [
+            DetectionRule::Command {
+                program: "tool".to_owned(),
+                arguments: Vec::new(),
+            },
+            DetectionRule::StoreApp {
+                family_name: "Vendor.App_1".to_owned(),
+            },
+            DetectionRule::WindowsFeature {
+                feature: "Feature".to_owned(),
+            },
+        ];
+        let obstacles: Vec<DetectionObstacle> =
+            rules.iter().filter_map(DetectionRule::obstacle).collect();
+        assert_eq!(obstacles.len(), rules.len());
+        // A variant added to the enum without being added to ALL fails this exhaustive
+        // match at compile time, and one missing from the mapping above fails here.
+        for obstacle in DetectionObstacle::ALL {
+            match obstacle {
+                DetectionObstacle::Command
+                | DetectionObstacle::StoreApp
+                | DetectionObstacle::WindowsFeature => {
+                    assert!(obstacles.contains(&obstacle));
+                }
+            }
+        }
+        assert!(!rules[0].is_supported());
+    }
+
+    fn failures() -> Vec<DetectionFailure> {
+        vec![
+            DetectionFailure::NoCandidate,
+            DetectionFailure::TooManyWildcards {
+                path: "A\\*\\*".to_owned(),
+            },
+            DetectionFailure::LeavesKnownFolder {
+                path: "..\\x".to_owned(),
+            },
+            DetectionFailure::MissingEnvironment {
+                variable: "ProgramFiles(x86)".to_owned(),
+            },
+            DetectionFailure::PathUnreadable {
+                path: "C:\\x".to_owned(),
+                detail: "access denied".to_owned(),
+            },
+            DetectionFailure::RegistryUnreadable {
+                key: "HKLM\\SOFTWARE\\X".to_owned(),
+                detail: "access denied".to_owned(),
+            },
+            DetectionFailure::Other {
+                detail: "anything".to_owned(),
+            },
+        ]
+    }
+
+    #[test]
+    fn the_typed_causes_round_trip_through_json() {
+        for obstacle in DetectionObstacle::ALL {
+            let outcome = DetectionOutcome::Unsupported { reason: obstacle };
+            let text = serde_json::to_string(&outcome).unwrap();
+            assert_eq!(
+                serde_json::from_str::<DetectionOutcome>(&text).unwrap(),
+                outcome
+            );
+            let blocker = DetectionBlocker::Unsupported { obstacle };
+            let text = serde_json::to_string(&blocker).unwrap();
+            assert_eq!(
+                serde_json::from_str::<DetectionBlocker>(&text).unwrap(),
+                blocker
+            );
+        }
+        for failure in failures() {
+            let outcome = DetectionOutcome::Failed {
+                reason: failure.clone(),
+            };
+            let text = serde_json::to_string(&outcome).unwrap();
+            assert_eq!(
+                serde_json::from_str::<DetectionOutcome>(&text).unwrap(),
+                outcome
+            );
+            let blocker = DetectionBlocker::Failed { failure };
+            let text = serde_json::to_string(&blocker).unwrap();
+            assert_eq!(
+                serde_json::from_str::<DetectionBlocker>(&text).unwrap(),
+                blocker
+            );
+        }
+    }
+
+    #[test]
+    fn the_json_keeps_the_reason_field_and_names_causes_in_snake_case() {
+        let outcome = DetectionOutcome::Unsupported {
+            reason: DetectionObstacle::WindowsFeature,
+        };
+        let value = serde_json::to_value(&outcome).unwrap();
+        assert_eq!(value["state"], "unsupported");
+        assert_eq!(value["reason"], "windows_feature");
+    }
+
+    #[test]
+    fn a_failure_always_names_what_it_is_about_in_english_for_the_log() {
+        for failure in failures() {
+            let text = failure.to_string();
+            assert!(!text.is_empty());
+        }
+        let text = DetectionFailure::TooManyWildcards {
+            path: "A\\*\\*".to_owned(),
+        }
+        .to_string();
+        assert!(text.contains("A\\*\\*"));
+    }
+
+    #[test]
+    fn only_unsupported_and_failed_outcomes_have_a_blocker() {
+        assert!(DetectionOutcome::Absent.blocker().is_none());
+        assert!(
+            DetectionOutcome::Present { version: None }
+                .blocker()
+                .is_none()
+        );
+        assert!(
+            DetectionOutcome::Failed {
+                reason: DetectionFailure::NoCandidate
+            }
+            .blocker()
+            .is_some()
+        );
     }
 
     #[test]

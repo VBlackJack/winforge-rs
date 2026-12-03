@@ -37,7 +37,7 @@ use crate::source::SourceKind;
 use crate::version::Version;
 
 /// The format version written into every receipt, so a later reader knows what it has.
-pub const RECEIPT_FORMAT: u32 = 1;
+pub const RECEIPT_FORMAT: u32 = 2;
 
 /// Everything one run did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

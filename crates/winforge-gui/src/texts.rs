@@ -19,11 +19,14 @@
 //!
 //! Every sentence here is a Fluent message. The data they describe (application names, the
 //! catalog's descriptions, the engine's `detail` for a failure) is shown as it came, because it
-//! is data and not text of this window.
+//! is data and not text of this window. The causes the core reports as typed values (why
+//! detection cannot decide, why an installer cannot run without a window) each have a message
+//! of their own, and no code path turns one into a sentence by formatting it.
 
 use winforge_core::app::Application;
+use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::ids::Category;
-use winforge_core::install::ExitClass;
+use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{OperationOutcome, SkipReason};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
@@ -72,6 +75,73 @@ pub fn unavailable_reason(availability: &Availability) -> Option<String> {
         Availability::ExcludedHere(_) => Some(fl!("unavailable-excluded")),
         Availability::NoSource => Some(fl!("unavailable-no-source")),
         Availability::CannotRunSilently(_) => Some(fl!("unavailable-cannot-run-silently")),
+    }
+}
+
+/// Why a kind of detection rule cannot be evaluated, as a sentence.
+#[must_use]
+pub fn detection_obstacle_cause(obstacle: DetectionObstacle) -> String {
+    match obstacle {
+        DetectionObstacle::Command => fl!("cause-detection-command"),
+        DetectionObstacle::StoreApp => fl!("cause-detection-store-app"),
+        DetectionObstacle::WindowsFeature => fl!("cause-detection-windows-feature"),
+    }
+}
+
+/// Why looking for an application failed, as a sentence. The detail of
+/// [`DetectionFailure::Other`] and the system messages inside the other variants are shown as
+/// they came.
+#[must_use]
+pub fn detection_failure_cause(failure: &DetectionFailure) -> String {
+    match failure {
+        DetectionFailure::NoCandidate => fl!("cause-detection-no-candidate"),
+        DetectionFailure::TooManyWildcards { path } => {
+            fl!("cause-detection-too-many-wildcards", path = path.as_str())
+        }
+        DetectionFailure::LeavesKnownFolder { path } => {
+            fl!("cause-detection-leaves-known-folder", path = path.as_str())
+        }
+        DetectionFailure::MissingEnvironment { variable } => fl!(
+            "cause-detection-missing-environment",
+            variable = variable.as_str()
+        ),
+        DetectionFailure::PathUnreadable { path, detail } => fl!(
+            "cause-detection-path-unreadable",
+            path = path.as_str(),
+            detail = detail.as_str()
+        ),
+        DetectionFailure::RegistryUnreadable { key, detail } => fl!(
+            "cause-detection-registry-unreadable",
+            key = key.as_str(),
+            detail = detail.as_str()
+        ),
+        DetectionFailure::Other { detail } => {
+            fl!("cause-detection-other", detail = detail.as_str())
+        }
+    }
+}
+
+/// Why detection could not decide, as a sentence.
+#[must_use]
+pub fn detection_blocker_cause(blocker: &DetectionBlocker) -> String {
+    match blocker {
+        DetectionBlocker::Unsupported { obstacle } => detection_obstacle_cause(*obstacle),
+        DetectionBlocker::Failed { failure } => detection_failure_cause(failure),
+    }
+}
+
+/// Why an installer cannot run without a window, as a sentence.
+#[must_use]
+pub fn unattended_obstacle_cause(obstacle: UnattendedObstacle) -> String {
+    match obstacle {
+        UnattendedObstacle::ResponseFileRequired => {
+            fl!("cause-unattended-response-file-required")
+        }
+        UnattendedObstacle::DeployedByPackageManager => {
+            fl!("cause-unattended-deployed-by-package-manager")
+        }
+        UnattendedObstacle::FamilyNotRecorded => fl!("cause-unattended-family-not-recorded"),
+        UnattendedObstacle::NeedsWindow => fl!("cause-unattended-needs-window"),
     }
 }
 

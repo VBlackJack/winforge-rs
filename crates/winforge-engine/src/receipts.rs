@@ -38,7 +38,7 @@ use winforge_core::detection::{InstalledPackage, Inventory, UninstallMethod};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
 use winforge_core::plan::{Plan, PlanId, ResumeState};
-use winforge_core::receipt::{Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 
 use crate::drivers::{DriverSet, UninstallRequest};
@@ -87,11 +87,26 @@ pub fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<PathBuf> {
 
 /// Reads a receipt back.
 ///
+/// The format number written into every receipt is checked here, which is the only reason
+/// it exists. Without the check, a receipt written by a build whose types have moved on
+/// reads as "not a receipt", and somebody is told their history is corrupt when it is
+/// merely older. The number went to 2 on 2026-12-03, when the reasons a plan skips an
+/// application stopped being English sentences and became named causes.
+///
 /// # Errors
 ///
-/// Returns an error when the file cannot be read or is not a receipt.
+/// Returns an error when the file cannot be read, is not a receipt, or was written in a
+/// format this build does not read.
 pub fn read_receipt(path: &Path) -> Result<Receipt> {
-    read_json(path)
+    let receipt: Receipt = read_json(path)?;
+    if receipt.format != RECEIPT_FORMAT {
+        return Err(EngineError::ReceiptFormat {
+            path: path.to_path_buf(),
+            found: receipt.format,
+            expected: RECEIPT_FORMAT,
+        });
+    }
+    Ok(receipt)
 }
 
 /// Writes the state a stopped run is picked up from.

@@ -20,8 +20,10 @@ mod support;
 
 use winforge_core::app::{Application, Environment, EnvironmentRestriction};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::DetectionOutcome;
-use winforge_core::install::InstallerFamily;
+use winforge_core::detection::{
+    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome,
+};
+use winforge_core::install::{InstallerFamily, UnattendedObstacle};
 use winforge_core::plan::{OperationReason, Plan, SkipReason};
 use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_engine::planner::{PlanOptions, build_plan};
@@ -84,7 +86,7 @@ fn a_rule_that_cannot_be_evaluated_is_never_read_as_absent() {
     inventory.script(
         "sandbox",
         vec![DetectionOutcome::Unsupported {
-            reason: "needs DISM".to_owned(),
+            reason: DetectionObstacle::WindowsFeature,
         }],
     );
 
@@ -93,7 +95,11 @@ fn a_rule_that_cannot_be_evaluated_is_never_read_as_absent() {
     assert!(plan.operations.is_empty());
     assert!(matches!(
         skip_reason(&plan, "sandbox"),
-        SkipReason::DetectionUnsupported { reason } if reason == "needs DISM"
+        SkipReason::DetectionUnsupported {
+            reason: DetectionBlocker::Unsupported {
+                obstacle: DetectionObstacle::WindowsFeature
+            }
+        }
     ));
 }
 
@@ -104,7 +110,9 @@ fn a_detection_that_failed_is_treated_like_one_that_is_unsupported() {
     inventory.script(
         "tool",
         vec![DetectionOutcome::Failed {
-            reason: "access denied".to_owned(),
+            reason: DetectionFailure::Other {
+                detail: "access denied".to_owned(),
+            },
         }],
     );
 
@@ -112,7 +120,11 @@ fn a_detection_that_failed_is_treated_like_one_that_is_unsupported() {
 
     assert!(matches!(
         skip_reason(&plan, "tool"),
-        SkipReason::DetectionUnsupported { .. }
+        SkipReason::DetectionUnsupported {
+            reason: DetectionBlocker::Failed {
+                failure: DetectionFailure::Other { .. }
+            }
+        }
     ));
 }
 
@@ -163,8 +175,36 @@ fn a_direct_installer_that_needs_a_window_is_skipped_with_the_obstacle() {
 
     assert!(matches!(
         skip_reason(&plan, "legacy"),
-        SkipReason::CannotRunUnattended { obstacle } if obstacle.contains("InstallShield")
+        SkipReason::CannotRunUnattended {
+            obstacle: UnattendedObstacle::ResponseFileRequired
+        }
     ));
+}
+
+#[test]
+fn each_family_that_cannot_be_silent_is_skipped_with_its_own_obstacle() {
+    for (family, expected) in [
+        (
+            InstallerFamily::Msix,
+            UnattendedObstacle::DeployedByPackageManager,
+        ),
+        (
+            InstallerFamily::Unknown,
+            UnattendedObstacle::FamilyNotRecorded,
+        ),
+    ] {
+        let mut vendor = application("legacy", 50);
+        vendor.sources = vec![direct_source("https://example.com/setup.exe")];
+        let vendor = with_family(vendor, family);
+        let catalog = catalog_of(vec![vendor]);
+
+        let plan = plan_for(&catalog, &["legacy"], &FakeInventory::new());
+
+        assert_eq!(
+            skip_reason(&plan, "legacy"),
+            &SkipReason::CannotRunUnattended { obstacle: expected }
+        );
+    }
 }
 
 #[test]

@@ -19,10 +19,12 @@
 //! Every function here is pure: it takes the data and the loader and returns a string, so
 //! a test can read what a person would read. Nothing is written from this module.
 //!
-//! A few phrases inside the output come from the other crates in English: the obstacle
-//! that keeps an installer from running unattended, the reason detection cannot be
-//! evaluated, what an installer printed. They are carried into the sentence as they are,
-//! in a field of their own, rather than translated by guesswork.
+//! The causes the core reports (why detection cannot be evaluated, why an installer cannot
+//! run unattended) arrive as typed values and every variant has a message here, in each
+//! language. What still arrives as free text is carried into the sentence as it is, in a
+//! field of its own, rather than translated by guesswork: what an installer printed, the
+//! detail of an operation that failed, and the detail of
+//! [`DetectionFailure::Other`] or of an operating system error inside a typed failure.
 
 use std::collections::BTreeMap;
 
@@ -31,8 +33,11 @@ use i18n_embed_fl::fl;
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::CatalogGaps;
-use winforge_core::detection::{DetectionOutcome, UninstallMethod};
+use winforge_core::detection::{
+    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, UninstallMethod,
+};
 use winforge_core::ids::AppId;
+use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{
     Operation, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState, SkipReason,
 };
@@ -131,12 +136,12 @@ pub fn skip_text(loader: &FluentLanguageLoader, reason: &SkipReason) -> String {
         SkipReason::CannotRunUnattended { obstacle } => fl!(
             loader,
             "plan-skipped-cannot-run-unattended",
-            obstacle = obstacle.clone()
+            obstacle = unattended_obstacle_text(loader, *obstacle)
         ),
         SkipReason::DetectionUnsupported { reason } => fl!(
             loader,
             "plan-skipped-detection-unsupported",
-            reason = reason.clone()
+            reason = detection_blocker_text(loader, reason)
         ),
         SkipReason::ExcludedInEnvironment { environment } => fl!(
             loader,
@@ -144,6 +149,89 @@ pub fn skip_text(loader: &FluentLanguageLoader, reason: &SkipReason) -> String {
             environment = environment_text(loader, *environment)
         ),
         SkipReason::NotInCatalog => fl!(loader, "plan-skipped-not-in-catalog"),
+    }
+}
+
+/// Why an installer cannot run without a window, as a clause.
+#[must_use]
+pub fn unattended_obstacle_text(
+    loader: &FluentLanguageLoader,
+    obstacle: UnattendedObstacle,
+) -> String {
+    match obstacle {
+        UnattendedObstacle::ResponseFileRequired => {
+            fl!(loader, "unattended-obstacle-response-file-required")
+        }
+        UnattendedObstacle::DeployedByPackageManager => {
+            fl!(loader, "unattended-obstacle-deployed-by-package-manager")
+        }
+        UnattendedObstacle::FamilyNotRecorded => {
+            fl!(loader, "unattended-obstacle-family-not-recorded")
+        }
+        UnattendedObstacle::NeedsWindow => fl!(loader, "unattended-obstacle-needs-window"),
+    }
+}
+
+/// Why a kind of detection rule cannot be evaluated, as a clause.
+#[must_use]
+pub fn detection_obstacle_text(
+    loader: &FluentLanguageLoader,
+    obstacle: DetectionObstacle,
+) -> String {
+    match obstacle {
+        DetectionObstacle::Command => fl!(loader, "detection-obstacle-command"),
+        DetectionObstacle::StoreApp => fl!(loader, "detection-obstacle-store-app"),
+        DetectionObstacle::WindowsFeature => fl!(loader, "detection-obstacle-windows-feature"),
+    }
+}
+
+/// Why looking for an application failed, as a clause.
+///
+/// The detail of [`DetectionFailure::Other`] and the system messages inside the other
+/// variants are inserted as they came.
+#[must_use]
+pub fn detection_failure_text(loader: &FluentLanguageLoader, failure: &DetectionFailure) -> String {
+    match failure {
+        DetectionFailure::NoCandidate => fl!(loader, "detection-failure-no-candidate"),
+        DetectionFailure::TooManyWildcards { path } => fl!(
+            loader,
+            "detection-failure-too-many-wildcards",
+            path = path.clone()
+        ),
+        DetectionFailure::LeavesKnownFolder { path } => fl!(
+            loader,
+            "detection-failure-leaves-known-folder",
+            path = path.clone()
+        ),
+        DetectionFailure::MissingEnvironment { variable } => fl!(
+            loader,
+            "detection-failure-missing-environment",
+            variable = variable.clone()
+        ),
+        DetectionFailure::PathUnreadable { path, detail } => fl!(
+            loader,
+            "detection-failure-path-unreadable",
+            path = path.clone(),
+            detail = detail.clone()
+        ),
+        DetectionFailure::RegistryUnreadable { key, detail } => fl!(
+            loader,
+            "detection-failure-registry-unreadable",
+            key = key.clone(),
+            detail = detail.clone()
+        ),
+        DetectionFailure::Other { detail } => {
+            fl!(loader, "detection-failure-other", detail = detail.clone())
+        }
+    }
+}
+
+/// Why detection could not decide, as a clause.
+#[must_use]
+pub fn detection_blocker_text(loader: &FluentLanguageLoader, blocker: &DetectionBlocker) -> String {
+    match blocker {
+        DetectionBlocker::Unsupported { obstacle } => detection_obstacle_text(loader, *obstacle),
+        DetectionBlocker::Failed { failure } => detection_failure_text(loader, failure),
     }
 }
 
@@ -438,10 +526,18 @@ pub fn detection_text(loader: &FluentLanguageLoader, outcome: &DetectionOutcome)
         DetectionOutcome::Present { version: None } => fl!(loader, "status-installed"),
         DetectionOutcome::Absent => fl!(loader, "status-absent"),
         DetectionOutcome::Unsupported { reason } => {
-            fl!(loader, "status-unsupported", reason = reason.clone())
+            fl!(
+                loader,
+                "status-unsupported",
+                reason = detection_obstacle_text(loader, *reason)
+            )
         }
         DetectionOutcome::Failed { reason } => {
-            fl!(loader, "status-failed", reason = reason.clone())
+            fl!(
+                loader,
+                "status-failed",
+                reason = detection_failure_text(loader, reason)
+            )
         }
     }
 }
@@ -664,7 +760,7 @@ pub fn gaps_report(loader: &FluentLanguageLoader, catalog: &Catalog, gaps: &Cata
                 "validate-entry-reason",
                 id = id.to_string(),
                 name = display_name(catalog, id),
-                reason = reason.clone()
+                reason = detection_obstacle_text(loader, *reason)
             )
         ));
     }
@@ -683,7 +779,7 @@ pub fn gaps_report(loader: &FluentLanguageLoader, catalog: &Catalog, gaps: &Cata
                 "validate-entry-reason",
                 id = id.to_string(),
                 name = display_name(catalog, id),
-                reason = reason.clone()
+                reason = unattended_obstacle_text(loader, *reason)
             )
         ));
     }
@@ -751,7 +847,20 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::table;
+    use std::collections::BTreeSet;
+
+    use i18n_embed::fluent::FluentLanguageLoader;
+    use winforge_core::detection::{
+        DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome,
+    };
+    use winforge_core::install::UnattendedObstacle;
+    use winforge_core::plan::SkipReason;
+
+    use super::{
+        detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
+        skip_text, table, unattended_obstacle_text,
+    };
+    use crate::locale::{Language, build_loader};
 
     #[test]
     fn a_table_pads_every_column_but_the_last() {
@@ -771,5 +880,218 @@ mod tests {
     #[test]
     fn an_empty_table_is_empty() {
         assert!(table(&[]).is_empty());
+    }
+
+    /// One failure per variant. The match gives each variant an index and has no wildcard,
+    /// so a variant added to the enum stops this test from compiling until it is listed
+    /// here, and the set check proves nothing was left out.
+    fn every_failure() -> Vec<DetectionFailure> {
+        const VARIANTS: usize = 7;
+        fn index(failure: &DetectionFailure) -> usize {
+            match failure {
+                DetectionFailure::NoCandidate => 0,
+                DetectionFailure::TooManyWildcards { .. } => 1,
+                DetectionFailure::LeavesKnownFolder { .. } => 2,
+                DetectionFailure::MissingEnvironment { .. } => 3,
+                DetectionFailure::PathUnreadable { .. } => 4,
+                DetectionFailure::RegistryUnreadable { .. } => 5,
+                DetectionFailure::Other { .. } => 6,
+            }
+        }
+        let failures = vec![
+            DetectionFailure::NoCandidate,
+            DetectionFailure::TooManyWildcards {
+                path: "Vendor\\*\\*".to_owned(),
+            },
+            DetectionFailure::LeavesKnownFolder {
+                path: "..\\Vendor".to_owned(),
+            },
+            DetectionFailure::MissingEnvironment {
+                variable: "ProgramData".to_owned(),
+            },
+            DetectionFailure::PathUnreadable {
+                path: "C:\\Vendor".to_owned(),
+                detail: "access denied".to_owned(),
+            },
+            DetectionFailure::RegistryUnreadable {
+                key: "HKLM\\SOFTWARE\\Vendor".to_owned(),
+                detail: "access denied".to_owned(),
+            },
+            DetectionFailure::Other {
+                detail: "the detail as it came".to_owned(),
+            },
+        ];
+        let covered: BTreeSet<usize> = failures.iter().map(index).collect();
+        assert_eq!(covered.len(), VARIANTS);
+        failures
+    }
+
+    fn loaders() -> (FluentLanguageLoader, FluentLanguageLoader) {
+        (
+            build_loader(Some(Language::En)),
+            build_loader(Some(Language::Fr)),
+        )
+    }
+
+    /// Every text a variant can render to, in both languages, is a real sentence: not
+    /// empty, not the name of the variant, not a debug rendering, and the French one is not
+    /// the English one.
+    fn assert_rendered(english: &str, french: &str, variant: &str) {
+        for text in [english, french] {
+            assert!(!text.trim().is_empty(), "{variant} renders as nothing");
+            assert!(
+                !text.contains(variant) && !text.contains('{') && !text.contains('$'),
+                "{variant} renders as {text:?}"
+            );
+        }
+        assert_ne!(english, french, "{variant} is not translated");
+    }
+
+    #[test]
+    fn every_detection_obstacle_has_a_message_in_both_languages() {
+        let (en, fr) = loaders();
+        for obstacle in DetectionObstacle::ALL {
+            assert_rendered(
+                &detection_obstacle_text(&en, obstacle),
+                &detection_obstacle_text(&fr, obstacle),
+                &format!("{obstacle:?}"),
+            );
+        }
+    }
+
+    #[test]
+    fn every_unattended_obstacle_has_a_message_in_both_languages() {
+        let (en, fr) = loaders();
+        for obstacle in UnattendedObstacle::ALL {
+            assert_rendered(
+                &unattended_obstacle_text(&en, obstacle),
+                &unattended_obstacle_text(&fr, obstacle),
+                &format!("{obstacle:?}"),
+            );
+        }
+    }
+
+    #[test]
+    fn every_detection_failure_has_a_message_in_both_languages() {
+        let (en, fr) = loaders();
+        for failure in every_failure() {
+            let english = detection_failure_text(&en, &failure);
+            let french = detection_failure_text(&fr, &failure);
+            let variant = format!("{failure:?}");
+            let name = variant
+                .split([' ', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            if matches!(failure, DetectionFailure::Other { .. }) {
+                // The one variant that shows an untranslated detail, as it came.
+                assert_eq!(english, "the detail as it came");
+                assert_eq!(french, "the detail as it came");
+            } else {
+                assert_rendered(&english, &french, &name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_blocker_renders_as_the_cause_it_holds() {
+        let (_, fr) = loaders();
+        for obstacle in DetectionObstacle::ALL {
+            assert_eq!(
+                detection_blocker_text(&fr, &DetectionBlocker::Unsupported { obstacle }),
+                detection_obstacle_text(&fr, obstacle)
+            );
+        }
+        for failure in every_failure() {
+            assert_eq!(
+                detection_blocker_text(
+                    &fr,
+                    &DetectionBlocker::Failed {
+                        failure: failure.clone()
+                    }
+                ),
+                detection_failure_text(&fr, &failure)
+            );
+        }
+    }
+
+    #[test]
+    fn a_status_clause_never_shows_the_debug_form_of_a_cause() {
+        let (en, fr) = loaders();
+        for obstacle in DetectionObstacle::ALL {
+            for loader in [&en, &fr] {
+                let text =
+                    detection_text(loader, &DetectionOutcome::Unsupported { reason: obstacle });
+                assert!(!text.contains(&format!("{obstacle:?}")), "{text}");
+            }
+        }
+        for failure in every_failure() {
+            for loader in [&en, &fr] {
+                let text = detection_text(
+                    loader,
+                    &DetectionOutcome::Failed {
+                        reason: failure.clone(),
+                    },
+                );
+                assert!(!text.contains("Failed"), "{text}");
+                assert!(!text.contains("PathUnreadable"), "{text}");
+            }
+        }
+    }
+
+    /// Words of the English messages that must not survive into a French sentence.
+    const ENGLISH_WORDS: [&str; 10] = [
+        "cannot",
+        "not implemented",
+        "needs",
+        "the catalog",
+        "installer",
+        "response file",
+        "package manager",
+        "without a window",
+        "is not set",
+        "could not",
+    ];
+
+    #[test]
+    fn a_french_skip_reason_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        let mut reasons: Vec<SkipReason> = UnattendedObstacle::ALL
+            .into_iter()
+            .map(|obstacle| SkipReason::CannotRunUnattended { obstacle })
+            .collect();
+        reasons.extend(DetectionObstacle::ALL.into_iter().map(|obstacle| {
+            SkipReason::DetectionUnsupported {
+                reason: DetectionBlocker::Unsupported { obstacle },
+            }
+        }));
+        // Every typed failure but the free-text one, whose detail is not ours to translate.
+        reasons.extend(
+            every_failure()
+                .into_iter()
+                .filter(|failure| !matches!(failure, DetectionFailure::Other { .. }))
+                .map(|failure| SkipReason::DetectionUnsupported {
+                    reason: DetectionBlocker::Failed { failure },
+                }),
+        );
+        for reason in &reasons {
+            let text = skip_text(&fr, reason);
+            for word in ENGLISH_WORDS {
+                assert!(
+                    !text.contains(word),
+                    "{word:?} left in {text:?} for {reason:?}"
+                );
+            }
+        }
+        assert_eq!(
+            skip_text(
+                &fr,
+                &SkipReason::CannotRunUnattended {
+                    obstacle: UnattendedObstacle::ResponseFileRequired
+                }
+            ),
+            "son installeur ne peut pas s'exécuter sans fenêtre : InstallShield exige un \
+             fichier de réponses enregistré avec /r et rejoué avec /s /f1"
+        );
     }
 }

@@ -32,7 +32,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use winforge_core::Version;
-use winforge_core::detection::{DetectionOutcome, FileCandidate, PathRoot};
+use winforge_core::detection::{DetectionFailure, DetectionOutcome, FileCandidate, PathRoot};
 
 use crate::error::DetectError;
 
@@ -167,10 +167,10 @@ pub fn evaluate_candidates(
 ) -> DetectionOutcome {
     if candidates.is_empty() {
         return DetectionOutcome::Failed {
-            reason: "the file rule lists no candidate".to_owned(),
+            reason: DetectionFailure::NoCandidate,
         };
     }
-    let mut first_failure: Option<String> = None;
+    let mut first_failure: Option<DetectionFailure> = None;
     for candidate in candidates {
         match find_candidate(candidate, roots) {
             Ok(Some(path)) => {
@@ -198,7 +198,7 @@ pub fn evaluate_candidates(
 fn find_candidate(
     candidate: &FileCandidate,
     roots: &dyn RootResolver,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PathBuf>, DetectionFailure> {
     let parts: Vec<&str> = candidate
         .path
         .split(WINDOWS_SEPARATOR)
@@ -215,28 +215,29 @@ fn find_candidate(
             .first()
             .is_some_and(|&index| parts[index].matches(WILDCARD).count() > 1);
     if too_many {
-        return Err(format!(
-            "the candidate path {} has more than one wildcard, and only one `*` is supported",
-            candidate.path
-        ));
+        return Err(DetectionFailure::TooManyWildcards {
+            path: candidate.path.clone(),
+        });
     }
     let escapes = parts.iter().any(|part| *part == ".." || part.contains(':'));
     if escapes {
-        return Err(format!(
-            "the candidate path {} leaves its known folder",
-            candidate.path
-        ));
+        return Err(DetectionFailure::LeavesKnownFolder {
+            path: candidate.path.clone(),
+        });
     }
     let base = roots
         .resolve(candidate.root)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| DetectionFailure::from(&error))?;
     match wildcards.first() {
         None => {
             let path = parts.iter().fold(base, |path, part| path.join(part));
             match path.try_exists() {
                 Ok(true) => Ok(Some(path)),
                 Ok(false) => Ok(None),
-                Err(error) => Err(format!("could not look at {}: {error}", path.display())),
+                Err(error) => Err(DetectionFailure::PathUnreadable {
+                    path: path.display().to_string(),
+                    detail: error.to_string(),
+                }),
             }
         }
         Some(&index) => {
@@ -372,7 +373,9 @@ mod tests {
         let rule = [candidate(PathRoot::ProgramFilesX86, "a.exe", false)];
         let outcome = evaluate_candidates(&rule, &roots, &NoFileVersion);
         match outcome {
-            DetectionOutcome::Failed { reason } => assert!(reason.contains("ProgramFiles(x86)")),
+            DetectionOutcome::Failed {
+                reason: DetectionFailure::MissingEnvironment { variable },
+            } => assert_eq!(variable, "ProgramFiles(x86)"),
             other => panic!("expected a failure, got {other:?}"),
         }
     }
@@ -516,7 +519,9 @@ mod tests {
         let dir = TempDir::new().unwrap();
         for path in ["A\\*\\*\\x.exe", "A\\app-*-*\\x.exe"] {
             match outcome_for(&dir, path) {
-                DetectionOutcome::Failed { reason } => assert!(reason.contains(path)),
+                DetectionOutcome::Failed {
+                    reason: DetectionFailure::TooManyWildcards { path: named },
+                } => assert_eq!(named, path),
                 other => panic!("expected a failure, got {other:?}"),
             }
         }

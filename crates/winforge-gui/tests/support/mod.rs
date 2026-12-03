@@ -187,9 +187,7 @@ impl Inventory for FakeInventory {
 
     fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
         if let Some(obstacle) = rule.obstacle() {
-            return Ok(DetectionOutcome::Unsupported {
-                reason: obstacle.to_owned(),
-            });
+            return Ok(DetectionOutcome::Unsupported { reason: obstacle });
         }
         let computer = self.computer.lock().unwrap();
         Ok(computer

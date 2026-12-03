@@ -33,7 +33,7 @@ use std::sync::atomic::AtomicBool;
 
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionOutcome, Inventory};
+use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::version::Version;
@@ -53,7 +53,7 @@ pub enum Presence {
     /// It is not installed.
     Absent,
     /// Whether it is installed could not be decided, and why.
-    Unknown(String),
+    Unknown(DetectionBlocker),
 }
 
 impl Presence {
@@ -78,8 +78,11 @@ impl Presence {
         match outcome {
             DetectionOutcome::Present { version } => Self::Present(version),
             DetectionOutcome::Absent => Self::Absent,
-            DetectionOutcome::Unsupported { reason } | DetectionOutcome::Failed { reason } => {
-                Self::Unknown(reason)
+            DetectionOutcome::Unsupported { reason } => {
+                Self::Unknown(DetectionBlocker::Unsupported { obstacle: reason })
+            }
+            DetectionOutcome::Failed { reason } => {
+                Self::Unknown(DetectionBlocker::Failed { failure: reason })
             }
         }
     }
@@ -189,7 +192,9 @@ pub fn detect_all<I: Inventory>(catalog: &Catalog, inventory: &I) -> BTreeMap<Ap
         .map(|application| {
             let presence = match inventory.evaluate(&application.detection) {
                 Ok(outcome) => Presence::from_outcome(outcome),
-                Err(error) => Presence::Unknown(error.to_string()),
+                Err(error) => Presence::Unknown(DetectionBlocker::Failed {
+                    failure: DetectionFailure::lookup_failed(&error),
+                }),
             };
             (application.id.clone(), presence)
         })

@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionOutcome, Inventory};
+use winforge_core::detection::{DetectionFailure, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{Operation, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState};
@@ -640,21 +640,23 @@ impl<'a, I: Inventory> Executor<'a, I> {
         match self.inventory.evaluate(&application.detection) {
             Ok(outcome) => outcome,
             Err(error) => DetectionOutcome::Failed {
-                reason: format!("detection could not be carried out: {error}"),
+                reason: DetectionFailure::lookup_failed(&error),
             },
         }
     }
 }
 
 fn failure_detail(report: &DriverReport, after: &DetectionOutcome) -> String {
-    match after {
-        DetectionOutcome::Failed { reason } | DetectionOutcome::Unsupported { reason } => {
+    // The detail is free text by design (see `OperationOutcome::Failed`), so the typed
+    // cause is put into it in its English wording.
+    match after.blocker() {
+        Some(blocker) => {
             format!(
-                "{}; and detection could not confirm anything: {reason}",
+                "{}; and detection could not confirm anything: {blocker}",
                 report.message
             )
         }
-        _ => format!(
+        None => format!(
             "{}, and the application was not found afterwards",
             report.message
         ),

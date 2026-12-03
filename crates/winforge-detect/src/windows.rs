@@ -17,7 +17,8 @@
 //! The inventory on Windows.
 
 use winforge_core::detection::{
-    DetectionOutcome, DetectionRule, Hive, InstallScope, InstalledPackage, Inventory, RegistryView,
+    DetectionObstacle, DetectionOutcome, DetectionRule, Hive, InstallScope, InstalledPackage,
+    Inventory, RegistryView,
 };
 
 use crate::error::DetectError;
@@ -102,13 +103,14 @@ impl Inventory for WindowsInventory {
             DetectionRule::File { candidates } => {
                 evaluate_candidates(candidates, self.roots.as_ref(), self.versions.as_ref())
             }
-            DetectionRule::Command { .. }
-            | DetectionRule::StoreApp { .. }
-            | DetectionRule::WindowsFeature { .. } => DetectionOutcome::Unsupported {
-                reason: rule
-                    .obstacle()
-                    .unwrap_or("this rule is not supported")
-                    .to_owned(),
+            DetectionRule::Command { .. } => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::Command,
+            },
+            DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::StoreApp,
+            },
+            DetectionRule::WindowsFeature { .. } => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::WindowsFeature,
             },
         })
     }
@@ -303,7 +305,9 @@ mod tests {
         ];
         for rule in &rules {
             match inventory.evaluate(rule).unwrap() {
-                DetectionOutcome::Unsupported { reason } => assert!(!reason.is_empty()),
+                DetectionOutcome::Unsupported { reason } => {
+                    assert_eq!(Some(reason), rule.obstacle());
+                }
                 other => panic!("expected Unsupported, got {other:?}"),
             }
         }
