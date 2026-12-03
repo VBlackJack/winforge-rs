@@ -13,8 +13,8 @@ tags = [
     "platform",
     "popular",
 ]
-maintainer_notes = ["download-sources note: SHA256 skipped - Steam installer auto-updates frequently. Download is from trusted Valve CDN (akamai.steamstatic.com) over HTTPS."]
-last_verified = "2025-10-03"
+maintainer_notes = ["download-sources note: SHA256 skipped - Steam installer auto-updates frequently. Download is from trusted Valve CDN (akamai.steamstatic.com) over HTTPS.", "2026-12-03: the path baked WOW6432Node into itself, which made the declared view do nothing and made a per-user install unreachable. The segment is removed so the 32-bit view reaches the same key, and the rule now searches both install scopes."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -38,8 +38,8 @@ kind = "registry"
 version_key = "DisplayVersion"
 
 [detection.path]
-hive = "local_machine"
-path = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam'
+hive = "machine_and_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam'
 view = "both"
 
 [install]

@@ -14,7 +14,10 @@ tags = [
     "video",
     "audio",
 ]
-last_verified = "2026-01-15"
+maintainer_notes = [
+    "2026-12-03: the path baked WOW6432Node into itself, which made the declared view do nothing. The segment is removed so the 32-bit view reaches the same key. The hive stays local machine on purpose: this is a vendor path, not an uninstall registration, and a vendor path in the user hive usually means settings rather than an install.",
+]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -31,7 +34,7 @@ version_key = "Version"
 
 [detection.path]
 hive = "local_machine"
-path = 'SOFTWARE\WOW6432Node\KLCodecPack'
+path = 'SOFTWARE\KLCodecPack'
 view = "both"
 
 [install]

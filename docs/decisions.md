@@ -685,3 +685,46 @@ so the exposure is not new. It now reaches nine rules instead of one.
 **Measured result: no answer changes.** 72 of 195 detected, before and after, and each of the
 nine keeps its outcome, `proton-pass` included, which still answers from the user hive with the
 machine hive tried first.
+
+## 2026-12-03 - A version in a path and a view in a path are the same defect, and both are measured out
+
+Three catalog entries were repaired in one lot, `gimp`, `steam` and `k-lite-codecs`. The lot
+closes two of the roadmap's known gaps, and the two share a shape: a rule that hardcodes
+something the product is free to move, then goes blind when it moves.
+
+**`gimp` reported a wrong "not installed".** The rule named `GIMP 2\bin\gimp-2.10.exe` under
+`C:\Program Files`, so it could not see GIMP 3, which has shipped and which is installed per
+user on this machine. The first design considered was a wildcard folder component; it was
+rejected after measuring, because the file does not need one. `bin\gimp.exe` exists in a
+GIMP 3 install, carries no version in its own name and holds a version resource, so only the
+folder keeps a major version. The rule now lists three candidates: the per-user GIMP 3 path,
+the machine-wide GIMP 3 path, then the old GIMP 2 executable, which stays because a GIMP 2
+install has no `bin\gimp.exe`. Measured after the change: `present 3.0.4`.
+
+`keepass` was examined in the same pass and deliberately left alone. It carries
+`KeePass Password Safe 2`, and that `2` is permanent: the 1.x line used a different folder.
+So the rule to apply is not "no digit in a path", it is "no digit the next release will move".
+
+**`steam` and `k-lite-codecs` baked a view into the path.** Both named
+`SOFTWARE\WOW6432Node\...` while also declaring `view = "both"`, which made the declaration
+inert: the literal path already named the 32-bit node, so the 64-bit view found the key
+without any redirection and the declared view never had anything to add. Worse, a per-user
+install registers without that segment, so no declared view or hive could ever have reached
+it. The segment is removed from both and the `view` now does the work.
+
+**Measured before and after, because an inert declaration becoming live is exactly where a
+silent change of answer hides.** Neither key exists in the 64-bit view at the new path, so the
+32-bit view's redirection is what reaches both. `steam` answers 2.10.91.91 before and after;
+`k-lite-codecs` answers 1940 before and after, a version string that is the vendor's own and
+not a parse failure. The answers being unchanged while the mechanism changed is what the
+measurement was for, and it is not evidence that the change did nothing: what changed is which
+installs the rule can now see.
+
+With the view no longer in the path, `steam` meets the two-scope criterion written down the
+same day and now carries `hive = "machine_and_user"`. `k-lite-codecs` keeps `local_machine`,
+by the same criterion: `SOFTWARE\KLCodecPack` is a vendor path, and a vendor path in the user
+hive usually means settings rather than an install.
+
+**Measured result: 73 of 195 detected**, up from 72, `gimp` being the entry that moved. 73
+present plus 89 available is still 162 of 195, so the 33 entries invisible to both halves of
+`list` are the same 33.

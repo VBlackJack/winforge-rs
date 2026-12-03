@@ -168,7 +168,7 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what
   is present and `--available` keeps what is absent and installable, so an application whose
   detection could not decide appears under neither, with no third bucket and no reason
-  column. Measured 2026-12-03: 72 present plus 90 available is 162 of 195, so **33 entries
+  column. Measured 2026-12-03: 73 present plus 89 available is 162 of 195, so **33 entries
   are invisible to both halves of `list` today**, the 32 whose rule is unsupported and one
   absent entry nothing can install. This predates the work of that day and is not a
   consequence of it, but it is the failure mode this project's own detection doctrine singles
@@ -188,17 +188,6 @@ Each of these is real, reachable by a user, and written down rather than discove
   `local_machine` reports absent for them. Chrome, the catalog's `priority = 1` entry, is why
   this was found: it was moved to a file rule with one candidate per scope, which the model
   does allow. The asymmetry stands for every entry that has to be a registry rule.
-- **A version hardcoded in a folder name is still in the catalog once more, and it is an
-  active defect rather than a latent one.** `gimp` looks for `GIMP 2\bin\gimp-2.10.exe`, so
-  it cannot see GIMP 3, which has shipped. An earlier version of this line said GIMP was not
-  installed on the development machine and that no replacement path could therefore be
-  measured. **That was wrong**, and the error came from probing only `C:\Program Files`:
-  GIMP 3.0.4 is installed per user, registered in the per-user hive, at
-  `C:\Users\<user>\AppData\Local\Programs\GIMP 3\bin\gimp-3.0.exe`. So this entry reports a
-  wrong "not installed" today, and its fix is measurable. It is left for the catalog
-  arbitration it belongs to rather than taken here, now with the measurement attached.
-  `keepass` carries `KeePass Password Safe 2` and is fine: that `2` is permanent, the 1.x
-  line used a different folder.
 - **Three corrected entries have a second install shape that was not measured.** `mpc-hc`
   still ships a 32-bit build whose executable is named differently, `windirstat` 2.x offers a
   per-user install, and `google-antigravity-ide` has no measurable path at all while the
@@ -250,8 +239,8 @@ Each of these is real, reachable by a user, and written down rather than discove
   them is written down and tested against 13 measured files, but it is a rule of thumb, and
   an application that ships a stale resource will report a stale version. Detection by
   registry reads the vendor's own `DisplayVersion` and does not have this problem.
-- **3 of the 72 applications detected on the development machine still show no version**,
-  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 72 that
+- **3 of the 73 applications detected on the development machine still show no version**,
+  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 73 that
   same day, first when the 15 wrong rules were corrected and then when four more were
   repointed at the files that are really there. The three are `epic-games-launcher`,
   `office365` and `ultimaker-cura`, whose files carry no version resource at all, which no
@@ -260,7 +249,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   `proton-drive` reports `3.1.0+01410603a462352fe2ba092bf91a7655fb784fc4`, because
   `ProtonDrive.exe` puts a commit hash in its product version string and the reader prefers
   the product version over the fixed file version, which is `3.1.0.0`. Measured 2026-12-03:
-  it is the only one of the 72 in that state, and it is cosmetic, since an update verdict
+  it is the only one of the 73 in that state, and it is cosmetic, since an update verdict
   compares winget's own two columns and never this number. Changing which of the two
   resources wins would touch all 145 file rules, so it needs its own measurement across the
   13 files the current rule was tested against, not a local fix for one entry.
@@ -308,14 +297,6 @@ Each of these is real, reachable by a user, and written down rather than discove
   install reads as absent. Reasoned from the code on 2026-12-03 and not measured; which
   elevation path the command line actually takes was not established.
 
-- **Two registry rules bake a view into the path and declare a view as well.** `steam` names
-  `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam` and
-  `k-lite-codecs` names `SOFTWARE\WOW6432Node\KLCodecPack`, both with `view = "both"`. Each
-  finds its key today through the 64-bit view by literal path, so the declared view does
-  nothing. The consequence that matters: neither can be given `hive = "machine_and_user"`
-  until the path is repaired, because a per-user install registers without the
-  `WOW6432Node` segment and the rule would miss it anyway. Read in the entries on
-  2026-12-03. The repair is to drop the segment and let `view` do its job.
 - **Three rules are blind to a per-user install, and the hive is the wrong tool for them.**
   `mozilla-firefox`, `thunderbird` and `vlc` name a vendor path, which the same vendors also
   write under `HKEY_CURRENT_USER` for settings and which can survive an uninstall, so

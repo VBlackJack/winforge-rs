@@ -14,7 +14,10 @@ tags = [
     "editor",
     "open-source",
 ]
-last_verified = "2026-01-15"
+maintainer_notes = [
+    "2026-12-03: the rule named GIMP 2 and gimp-2.10.exe, so GIMP 3 was invisible and the entry answered absent for an installed application. Measured per-user at AppData\\Local\\Programs\\GIMP 3. The binary is the version-free bin\\gimp.exe, which carries the version in its resource, so only the folder keeps a major version. A wildcard folder was rejected deliberately: a hardcoded major version is more predictable, and the candidate list covers the shapes that exist.",
+]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -27,6 +30,16 @@ package = "gimp"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\GIMP 3\bin\gimp.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files"
+path = 'GIMP 3\bin\gimp.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "program_files"
