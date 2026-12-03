@@ -205,6 +205,12 @@ install-progress-finished = { $name }: { $outcome }
 install-stopped-restart = Stopped: the installer of { $name } restarted the computer. The rest of the plan was not installed.
 install-stopped-interrupted = Stopped before the end of the plan.
 install-resume-saved = What is left was saved in { $path }.
+install-stop-requested = Stop requested. The installation in progress will finish, then the run will stop. Press Ctrl+C again to stop at once.
+install-stopped-left =
+    { $count ->
+        [one] { $count } application was not installed: { $apps }. To install it, run "winforge resume".
+       *[other] { $count } applications were not installed: { $apps }. To install them, run "winforge resume".
+    }
 install-warning = Warning: { $detail }
 install-summary = { $succeeded } succeeded, { $failed } failed.
 install-receipt-saved = The receipt was saved in { $path }.
@@ -304,7 +310,7 @@ error-import = The legacy catalog could not be imported: { $detail }
 
 ## Resuming
 
-resume-none = Nothing to pick up: no run was interrupted by a restart.
+resume-none = Nothing to pick up: no run stopped before the end of its plan.
 resume-unreadable = Cannot read the saved state { $path }: { $detail }
 resume-intro =
     { $count ->

@@ -209,8 +209,8 @@ banner-profile-empty = Le profil { $path } ne coche aucune application. Choisiss
 banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté du programme et transmettez le dossier.
 banner-resume-interrupted =
     { $count ->
-        [one] Une exécution a été interrompue par un redémarrage. 1 application reste à installer.
-       *[other] Une exécution a été interrompue par un redémarrage. { $count } applications restent à installer.
+        [one] Une exécution précédente s'est arrêtée avant la fin de son plan. 1 application reste à installer.
+       *[other] Une exécution précédente s'est arrêtée avant la fin de son plan. { $count } applications restent à installer.
     }
 banner-resume-open = Ouvrir le plan pour elles
 banner-resume-dismiss = Plus tard

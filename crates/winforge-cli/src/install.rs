@@ -40,9 +40,12 @@ use winforge_engine::{
 use crate::cli::{InstallArgs, PlanArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
+use crate::interrupt;
 use crate::progress::{ProgressTracker, Report};
 use crate::query::parse_app_id;
-use crate::render::{download_text, elevation_names, plan_report, progress_text, size_text};
+use crate::render::{
+    download_text, elevation_names, plan_report, progress_text, size_text, stop_lines,
+};
 use crate::session::Session;
 
 /// The computer the plan is built for. Nothing in the workspace detects a virtual machine
@@ -397,8 +400,8 @@ impl<I: Inventory> Session<'_, I> {
         self.carry_out(plan, catalog, extra_hosts).map(Started::Yes)
     }
 
-    /// Says that a run interrupted by a restart is waiting, before a new plan is built, so
-    /// that starting again does not lose it unseen. It is only named: acting on it is the
+    /// Says that a run stopped before the end of its plan is waiting, before a new plan is
+    /// built, so that starting again does not lose it unseen. It is only named: acting on it is the
     /// user's call, with `winforge resume`. Failing to look is not worth stopping for.
     fn warn_about_waiting_resume(&mut self) -> Result<(), CliError> {
         let latest = match latest_resume(&self.services.locations.receipts) {
@@ -499,9 +502,12 @@ impl<I: Inventory> Session<'_, I> {
             &self.services.locations.receipts,
             executor_options,
         );
+        // Armed as late as possible, so that a Ctrl+C during the plan or the downloads
+        // keeps its usual meaning of ending the program.
+        let stop = interrupt::arm(fl!(self.loader, "install-stop-requested"));
         let loader = &self.loader;
         let term = &mut self.term;
-        let report = executor.run(plan, downloads, &mut |event| {
+        let report = executor.run(plan, downloads, stop, &mut |event| {
             if let Some(text) = progress_text(loader, event, &names) {
                 let important = matches!(event, winforge_engine::ProgressEvent::Stopped { .. })
                     || matches!(
@@ -538,13 +544,8 @@ impl<I: Inventory> Session<'_, I> {
             let text = fl!(self.loader, "install-restart-pending");
             self.term.say(&text)?;
         }
-        if let Some(resume) = &report.resume_path {
-            let text = fl!(
-                self.loader,
-                "install-resume-saved",
-                path = resume.display().to_string()
-            );
-            self.term.say(&text)?;
+        for line in stop_lines(&self.loader, &report, &names) {
+            self.term.say(&line)?;
         }
         if self.options.json {
             self.json(&report.receipt)?;

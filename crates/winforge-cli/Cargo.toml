@@ -23,6 +23,7 @@ winforge-engine.workspace = true
 winforge-i18n.workspace = true
 # "string" lets the help text and the headings be Fluent messages built at run time.
 clap = { workspace = true, features = ["string"] }
+ctrlc = { workspace = true }
 directories.workspace = true
 env_logger.workspace = true
 i18n-embed.workspace = true

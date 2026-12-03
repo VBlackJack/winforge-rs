@@ -36,6 +36,7 @@ pub mod data;
 pub mod error;
 pub mod exit;
 pub mod install;
+pub mod interrupt;
 pub mod locale;
 pub mod maintenance;
 pub mod portable;

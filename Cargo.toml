@@ -63,6 +63,13 @@ clap = { version = "4.5.51", features = ["derive"] }
 # env_logger: the diagnostics log on stderr, gated by WINFORGE_LOG. Added 2026-12-02,
 # pending Julien's approval.
 env_logger = { version = "0.11.8", default-features = false, features = ["humantime"] }
+# ctrlc: hearing Ctrl+C, so a run can stop after the installation in progress instead of
+# being killed in the middle of one. The window has a Stop button, and the accessibility
+# decision of 2026-12-03 made the command line the accessible path, so it needs the same
+# gesture. The alternative was calling SetConsoleCtrlHandler ourselves, which would spend
+# an exception to the workspace-wide ban on unsafe code on a convenience. Approved by
+# Julien on 2026-12-03.
+ctrlc = "3.5.3"
 tempfile = "3.27.0"
 
 # iced: the interface, as in the author's other Rust project. Its DEFAULT FEATURES ARE

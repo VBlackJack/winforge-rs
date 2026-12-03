@@ -209,8 +209,8 @@ banner-profile-saved = Saved as { $path }. Put that file next to the program and
 banner-show-folder = Show the folder
 banner-resume-interrupted =
     { $count ->
-        [one] A run was interrupted by a restart. 1 application is left to install.
-       *[other] A run was interrupted by a restart. { $count } applications are left to install.
+        [one] An earlier run stopped before the end of its plan. 1 application is left to install.
+       *[other] An earlier run stopped before the end of its plan. { $count } applications are left to install.
     }
 banner-resume-open = Open the plan for them
 banner-resume-dismiss = Not now

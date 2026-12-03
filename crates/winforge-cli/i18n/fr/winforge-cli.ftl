@@ -210,6 +210,12 @@ install-progress-finished = { $name } : { $outcome }
 install-stopped-restart = Arrêt : l'installeur de { $name } a redémarré l'ordinateur. Le reste du plan n'a pas été installé.
 install-stopped-interrupted = Arrêt avant la fin du plan.
 install-resume-saved = Ce qui reste a été enregistré dans { $path }.
+install-stop-requested = Arrêt demandé. L'installation en cours va se terminer, puis l'exécution s'arrêtera. Appuyez de nouveau sur Ctrl+C pour arrêter tout de suite.
+install-stopped-left =
+    { $count ->
+        [one] { $count } application n'a pas été installée : { $apps }. Pour l'installer, lancez "winforge resume".
+       *[other] { $count } applications n'ont pas été installées : { $apps }. Pour les installer, lancez "winforge resume".
+    }
 install-warning = Avertissement : { $detail }
 install-summary =
     { $succeeded ->
@@ -331,7 +337,7 @@ error-import = Le catalogue de l'ancien produit n'a pas pu être importé : { $d
 
 ## Reprise
 
-resume-none = Rien à reprendre : aucune exécution n'a été interrompue par un redémarrage.
+resume-none = Rien à reprendre : aucune exécution ne s'est arrêtée avant la fin de son plan.
 resume-unreadable = Impossible de lire l'état enregistré { $path } : { $detail }
 resume-intro =
     { $count ->

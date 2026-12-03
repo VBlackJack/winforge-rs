@@ -42,7 +42,7 @@ use winforge_core::plan::{
     Operation, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState, SkipReason,
 };
 use winforge_core::receipt::{Receipt, ReceiptEntry};
-use winforge_engine::{DownloadEvent, ProgressEvent};
+use winforge_engine::{DownloadEvent, ProgressEvent, RunReport};
 
 use crate::error::{CliError, chain};
 
@@ -465,6 +465,42 @@ pub fn progress_text(
     }
 }
 
+/// What a run says about the plan it did not finish: what is left, when a stop was asked
+/// for, and where the resume state was saved. A restart says only where; a stop asked for
+/// by the user also names what was not installed and how to pick it up. Nothing for a run
+/// that finished.
+#[must_use]
+pub fn stop_lines(
+    loader: &FluentLanguageLoader,
+    report: &RunReport,
+    names: &BTreeMap<AppId, String>,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(state) = &report.resume
+        && state.reason == ResumeReason::Interrupted
+    {
+        let left: Vec<String> = state
+            .remaining
+            .iter()
+            .map(|id| names.get(id).cloned().unwrap_or_else(|| id.to_string()))
+            .collect();
+        lines.push(fl!(
+            loader,
+            "install-stopped-left",
+            count = left.len(),
+            apps = left.join(", ")
+        ));
+    }
+    if let Some(path) = &report.resume_path {
+        lines.push(fl!(
+            loader,
+            "install-resume-saved",
+            path = path.display().to_string()
+        ));
+    }
+    lines
+}
+
 /// The line for a download that started or ended, or nothing for a step of its progress,
 /// which [`crate::progress::DownloadProgress`] decides about.
 #[must_use]
@@ -869,9 +905,95 @@ mod tests {
 
     use super::{
         detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
-        skip_text, table, unattended_obstacle_text,
+        skip_text, stop_lines, table, unattended_obstacle_text,
     };
     use crate::locale::{Language, build_loader};
+
+    /// A report of a run that was told to stop, with `remaining` left in the saved state.
+    fn stopped_report(
+        reason: winforge_core::plan::ResumeReason,
+        remaining: &[&str],
+    ) -> winforge_engine::RunReport {
+        use winforge_core::ids::AppId;
+        use winforge_core::plan::{PlanId, ResumeState};
+        use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
+
+        let plan_id = PlanId::from_text("20261203T101500Z");
+        let moment = jiff::Timestamp::now();
+        winforge_engine::RunReport {
+            receipt: Receipt {
+                format: RECEIPT_FORMAT,
+                plan_id: plan_id.clone(),
+                started_at: moment,
+                finished_at: Some(moment),
+                entries: Vec::new(),
+            },
+            receipt_path: std::path::PathBuf::from("receipt.json"),
+            resume: Some(ResumeState {
+                plan_id,
+                stopped_at: moment,
+                reason,
+                completed: Vec::new(),
+                remaining: remaining
+                    .iter()
+                    .map(|id| AppId::new(*id).unwrap())
+                    .collect(),
+            }),
+            resume_path: Some(std::path::PathBuf::from("saved-state.json")),
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_stop_asked_for_says_what_is_left_and_where_it_was_saved() {
+        use std::collections::BTreeMap;
+
+        use winforge_core::ids::AppId;
+        use winforge_core::plan::ResumeReason;
+
+        let names: BTreeMap<AppId, String> = [
+            (AppId::new("vlc").unwrap(), "VLC media player".to_owned()),
+            (AppId::new("7-zip").unwrap(), "7-Zip".to_owned()),
+        ]
+        .into();
+        let report = stopped_report(ResumeReason::Interrupted, &["vlc", "7-zip"]);
+        for language in [Language::En, Language::Fr] {
+            let loader = build_loader(Some(language));
+            let lines = stop_lines(&loader, &report, &names);
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            assert!(lines[0].contains("VLC media player"), "{}", lines[0]);
+            assert!(lines[0].contains("7-Zip"), "{}", lines[0]);
+            assert!(lines[0].contains("winforge resume"), "{}", lines[0]);
+            assert!(lines[1].contains("saved-state.json"), "{}", lines[1]);
+        }
+        let one = stopped_report(ResumeReason::Interrupted, &["vlc"]);
+        let english = stop_lines(&build_loader(Some(Language::En)), &one, &names);
+        assert!(
+            english[0].starts_with("1 application was"),
+            "{}",
+            english[0]
+        );
+        let french = stop_lines(&build_loader(Some(Language::Fr)), &one, &names);
+        assert!(french[0].starts_with("1 application n'a"), "{}", french[0]);
+    }
+
+    #[test]
+    fn a_restart_names_where_the_state_was_saved_and_nothing_more() {
+        use std::collections::BTreeMap;
+
+        use winforge_core::ids::AppId;
+        use winforge_core::plan::ResumeReason;
+
+        let report = stopped_report(
+            ResumeReason::RestartStarted {
+                app_id: AppId::new("vlc").unwrap(),
+            },
+            &["7-zip"],
+        );
+        let lines = stop_lines(&build_loader(Some(Language::En)), &report, &BTreeMap::new());
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("saved-state.json"), "{}", lines[0]);
+    }
 
     #[test]
     fn a_table_pads_every_column_but_the_last() {

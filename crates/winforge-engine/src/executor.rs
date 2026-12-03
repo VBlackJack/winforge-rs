@@ -33,6 +33,10 @@
 //! **A restart stops the plan.** An installer that has already started a restart (1641)
 //! takes the session with it. The run stops, writes a [`ResumeState`] and returns, rather
 //! than losing the rest of the plan.
+//!
+//! **A stop is asked for, never forced.** A caller passes a [`StopSignal`]; it is looked at
+//! between two operations and never in the middle of one, so an installer is not cut off.
+//! The run then stops the way a restart stops it, with [`ResumeReason::Interrupted`].
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -56,6 +60,7 @@ use crate::error::{EngineError, Result};
 use crate::receipts::{
     capture_uninstall, log_relative_path, resume_path, snapshot, write_receipt, write_resume,
 };
+use crate::stop::StopSignal;
 
 /// How long detection is polled for after a family that detaches.
 pub const DEFAULT_DETECTION_TIMEOUT: Duration = Duration::from_secs(30);
@@ -259,6 +264,14 @@ impl<'a, I: Inventory> Executor<'a, I> {
 
     /// Carries `plan` out and writes its receipt.
     ///
+    /// `stop` is looked at before every operation except the first, that is between two
+    /// operations and never during one. When it answers yes and operations remain, a
+    /// [`ResumeState`] with [`ResumeReason::Interrupted`] is written, exactly as for a
+    /// restart, and the run ends. A plan whose last operation has just finished is
+    /// complete, not stopped. The first operation always runs: a caller that wants to stop
+    /// before anything starts does not call `run`, and a caller that runs one-operation
+    /// plans one after the other, as the window does, keeps the decision between them.
+    ///
     /// `downloads` is what [`crate::download::download_plan`] fetched; a plan with no
     /// direct operation can pass [`DownloadSet::empty`]. `observer` is called for every
     /// step.
@@ -276,6 +289,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         &self,
         plan: &Plan,
         mut downloads: DownloadSet,
+        stop: &dyn StopSignal,
         observer: &mut dyn FnMut(&ProgressEvent),
     ) -> Result<RunReport> {
         std::fs::create_dir_all(&self.receipts_dir).map_err(|error| {
@@ -302,6 +316,12 @@ impl<'a, I: Inventory> Executor<'a, I> {
         });
 
         for (index, operation) in plan.operations.iter().enumerate() {
+            if index > 0 && stop.stop_requested() {
+                let state = resume_state(plan, index - 1, false, ResumeReason::Interrupted);
+                self.stop_run(plan, &state, observer, &mut warnings, &mut resume_file);
+                resume = Some(state);
+                break;
+            }
             observer(&ProgressEvent::OperationStarted {
                 index,
                 total,
@@ -323,15 +343,8 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 let reason = ResumeReason::RestartStarted {
                     app_id: operation.app_id.clone(),
                 };
-                let state = resume_state(plan, index, unconfirmed, reason.clone());
-                match write_resume(&self.receipts_dir, &state) {
-                    Ok(_) => resume_file = Some(resume_path(&self.receipts_dir, &plan.id)),
-                    Err(error) => warnings.push(format!("cannot write the resume state: {error}")),
-                }
-                observer(&ProgressEvent::Stopped {
-                    plan_id: plan.id.clone(),
-                    reason,
-                });
+                let state = resume_state(plan, index, unconfirmed, reason);
+                self.stop_run(plan, &state, observer, &mut warnings, &mut resume_file);
                 resume = Some(state);
                 break;
             }
@@ -355,6 +368,26 @@ impl<'a, I: Inventory> Executor<'a, I> {
             resume_path: resume_file,
             warnings,
         })
+    }
+
+    /// Saves `state`, tells the observer the run stopped and why. A restart and a stop that
+    /// was asked for both end here, so the resume state, the event and the report agree.
+    fn stop_run(
+        &self,
+        plan: &Plan,
+        state: &ResumeState,
+        observer: &mut dyn FnMut(&ProgressEvent),
+        warnings: &mut Vec<String>,
+        resume_file: &mut Option<PathBuf>,
+    ) {
+        match write_resume(&self.receipts_dir, state) {
+            Ok(_) => *resume_file = Some(resume_path(&self.receipts_dir, &plan.id)),
+            Err(error) => warnings.push(format!("cannot write the resume state: {error}")),
+        }
+        observer(&ProgressEvent::Stopped {
+            plan_id: plan.id.clone(),
+            reason: state.reason.clone(),
+        });
     }
 
     fn save_receipt(&self, receipt: &Receipt, warnings: &mut Vec<String>) {

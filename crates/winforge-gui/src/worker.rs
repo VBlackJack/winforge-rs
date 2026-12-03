@@ -26,11 +26,12 @@
 //!
 //! # Cancelling
 //!
-//! [`winforge_engine::Executor::run`] has no way to stop between two operations. The window
-//! promises that Cancel stops *after the current installation*, so [`execute`] runs the plan
-//! one operation at a time, each as a one-operation plan with the plan's own identifier, looks
-//! at the cancel flag between two of them, and keeps the receipt whole by writing the merged
-//! receipt itself after each. Downloads are the exception: the engine's download stage is one
+//! The window promises that Cancel stops *after the current installation*. [`execute`] runs the
+//! plan one operation at a time, each as a one-operation plan with the plan's own identifier,
+//! looks at the cancel flag between two of them, and keeps the receipt whole by writing the
+//! merged receipt itself after each. The flag is also passed to the engine as its stop signal,
+//! which the engine never looks at before the first operation of a plan, so with one-operation
+//! plans the check here is the one that decides. Downloads are the exception: the engine's download stage is one
 //! blocking call, so a cancellation asked during it takes effect when it ends, before the
 //! first installation.
 
@@ -155,7 +156,7 @@ pub fn execute<I: Inventory>(
             &job.receipts_dir,
             options.clone(),
         );
-        let outcome = executor.run(&single, turn, &mut |event| {
+        let outcome = executor.run(&single, turn, cancel, &mut |event| {
             forward(event, index, total, emit);
         });
         let report = match outcome {

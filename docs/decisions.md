@@ -229,3 +229,25 @@ window can, or the accessible path is a smaller product rather than a different 
 is checked by tests of the command line, not asserted here. The first hole it found: the
 window lists the shipped profiles and lets you pick one, and `--profile` took only a file
 path.
+
+## 2026-12-03 - A run can be stopped from the command line, through a dependency rather than an `unsafe` exception
+
+**Decided.** The `ctrlc` crate is added, and the command line gains the gesture the window
+already had: the first Ctrl+C asks the run to stop after the installation in progress, the
+second ends the process.
+
+**Why it was not optional.** The accessibility decision of the same day made the command
+line the accessible path. A path that cannot be stopped cleanly is a smaller product, not a
+different one, and the window has had a Stop button since it was built.
+
+**The alternative, and what it cost.** Calling `SetConsoleCtrlHandler` directly needs no
+dependency and about thirty lines, but `unsafe_code` is forbidden across this workspace and
+it would have spent the first exception to that ban on a convenience. The one exception this
+project expects to make is for `WinVerifyTrust`, which sits on the security boundary and is
+recorded as still open. Trading that precedent for a signal handler was the worse deal.
+
+**What changed in the code, rather than only in the command.** Cancellation used to live in
+the window's worker, which the engine knew nothing about. It is now a seam the engine owns
+and checks between operations, never inside one, and a stopped run writes the same resume
+state an installer-initiated restart does. The window passes its existing flag through
+instead of carrying the mechanism.

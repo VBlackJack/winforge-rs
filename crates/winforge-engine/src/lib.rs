@@ -40,6 +40,7 @@ pub mod executor;
 pub mod planner;
 pub mod receipts;
 pub mod runner;
+pub mod stop;
 pub mod verify;
 
 pub use download::{
@@ -58,3 +59,4 @@ pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
     latest_resume, mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
+pub use stop::{RunsToTheEnd, StopSignal};

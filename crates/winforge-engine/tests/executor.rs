@@ -19,6 +19,7 @@
 mod support;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tempfile::TempDir;
@@ -33,6 +34,7 @@ use winforge_engine::drivers::DriverSet;
 use winforge_engine::error::EngineError;
 use winforge_engine::executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 use winforge_engine::receipts::{read_receipt, read_resume};
+use winforge_engine::stop::{RunsToTheEnd, StopSignal};
 use winforge_engine::verify::ContentKind;
 
 use support::{
@@ -90,7 +92,9 @@ fn execute(
     let executor = Executor::new(catalog, inventory, &drivers, receipts.path(), options);
     let mut events = Vec::new();
     let report = executor
-        .run(plan, downloads, &mut |event| events.push(event.clone()))
+        .run(plan, downloads, &RunsToTheEnd, &mut |event| {
+            events.push(event.clone());
+        })
         .unwrap();
     Run {
         report,
@@ -671,7 +675,9 @@ fn a_failed_download_fails_only_its_own_operation() {
     let receipts = TempDir::new().unwrap();
     let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
 
-    let report = executor.run(&plan, downloads, &mut |_| {}).unwrap();
+    let report = executor
+        .run(&plan, downloads, &RunsToTheEnd, &mut |_| {})
+        .unwrap();
 
     match &report
         .receipt
@@ -769,5 +775,154 @@ fn the_registration_made_by_the_installer_becomes_the_uninstall_record() {
     assert_eq!(
         record.registered_as.as_deref(),
         Some("Vendor Application 4.2")
+    );
+}
+
+/// Asks to stop once `after` operations have finished, counted from the progress events.
+struct StopAfter<'a> {
+    finished: &'a AtomicUsize,
+    after: usize,
+}
+
+impl StopSignal for StopAfter<'_> {
+    fn stop_requested(&self) -> bool {
+        self.finished.load(Ordering::SeqCst) >= self.after
+    }
+}
+
+/// Three applications, each absent then present, installed through one winget driver.
+fn three_applications() -> (Catalog, Plan, FakeInventory) {
+    let a = application("a-first", 10);
+    let b = application("b-second", 20);
+    let c = application("c-third", 30);
+    let catalog = catalog_of(vec![a.clone(), b.clone(), c.clone()]);
+    let plan = plan_of(vec![
+        operation(&a, SourceKind::Winget),
+        operation(&b, SourceKind::Winget),
+        operation(&c, SourceKind::Winget),
+    ]);
+    let inventory = FakeInventory::new();
+    inventory.script("a-first", vec![DetectionOutcome::Absent, present("1.0")]);
+    inventory.script("b-second", vec![DetectionOutcome::Absent, present("2.0")]);
+    inventory.script("c-third", vec![DetectionOutcome::Absent, present("3.0")]);
+    (catalog, plan, inventory)
+}
+
+/// Runs `plan` with a signal that asks to stop once `after` operations have finished.
+fn run_stopping_after(
+    catalog: &Catalog,
+    plan: &Plan,
+    inventory: &FakeInventory,
+    driver: FakeDriver,
+    after: usize,
+) -> Run {
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(catalog, inventory, &drivers, receipts.path(), options());
+    let finished = AtomicUsize::new(0);
+    let signal = StopAfter {
+        finished: &finished,
+        after,
+    };
+    let mut events = Vec::new();
+    let report = executor
+        .run(plan, DownloadSet::empty(), &signal, &mut |event| {
+            if matches!(event, ProgressEvent::OperationFinished { .. }) {
+                finished.fetch_add(1, Ordering::SeqCst);
+            }
+            events.push(event.clone());
+        })
+        .unwrap();
+    Run {
+        report,
+        events,
+        receipts,
+    }
+}
+
+#[test]
+fn a_stop_asked_for_ends_the_run_between_two_operations_and_saves_what_is_left() {
+    let (catalog, plan, inventory) = three_applications();
+    let (driver, log) = winget_driver();
+
+    let run = run_stopping_after(&catalog, &plan, &inventory, driver, 1);
+
+    assert_eq!(log.installs.borrow().as_slice(), ["a-first"]);
+    assert_eq!(run.report.receipt.entries.len(), 1);
+    assert!(run.report.receipt.entry(&app_id("a-first")).is_some());
+    assert!(run.report.receipt.entry(&app_id("b-second")).is_none());
+    assert!(run.report.receipt.finished_at.is_some());
+
+    let state = run.report.resume.as_ref().unwrap();
+    assert_eq!(state.plan_id, plan.id);
+    assert_eq!(state.reason, ResumeReason::Interrupted);
+    assert_eq!(state.completed, [app_id("a-first")]);
+    assert_eq!(state.remaining, [app_id("b-second"), app_id("c-third")]);
+    let path = run.report.resume_path.as_ref().unwrap();
+    assert_eq!(&read_resume(path).unwrap(), state);
+
+    let stops: Vec<_> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            ProgressEvent::Stopped { reason, .. } => Some(reason.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(stops, [ResumeReason::Interrupted]);
+    assert!(matches!(
+        run.events.last(),
+        Some(ProgressEvent::Finished { .. })
+    ));
+    let on_disk = read_receipt(&run.report.receipt_path).unwrap();
+    assert_eq!(on_disk, run.report.receipt);
+    assert!(on_disk.finished_at.is_some());
+}
+
+#[test]
+fn a_signal_that_never_asks_changes_nothing() {
+    let (catalog, plan, inventory) = three_applications();
+    let (driver, log) = winget_driver();
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    assert_eq!(
+        log.installs.borrow().as_slice(),
+        ["a-first", "b-second", "c-third"]
+    );
+    assert_eq!(run.report.receipt.entries.len(), 3);
+    assert!(run.report.resume.is_none());
+    assert!(run.report.resume_path.is_none());
+    assert!(
+        !run.events
+            .iter()
+            .any(|event| matches!(event, ProgressEvent::Stopped { .. }))
+    );
+}
+
+#[test]
+fn a_stop_asked_for_after_the_last_operation_is_a_completed_run() {
+    let (catalog, plan, inventory) = three_applications();
+    let (driver, log) = winget_driver();
+
+    let run = run_stopping_after(&catalog, &plan, &inventory, driver, 3);
+
+    assert_eq!(log.installs.borrow().len(), 3);
+    assert_eq!(run.report.receipt.entries.len(), 3);
+    assert!(run.report.resume.is_none());
+    assert!(run.report.resume_path.is_none());
+    assert!(run.report.receipt.finished_at.is_some());
+    assert!(
+        !run.events
+            .iter()
+            .any(|event| matches!(event, ProgressEvent::Stopped { .. }))
     );
 }

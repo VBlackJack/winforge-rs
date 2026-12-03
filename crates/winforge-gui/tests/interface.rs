@@ -645,7 +645,7 @@ fn an_interrupted_run_is_offered_above_the_applications_with_one_button_for_its_
         let mut ui = draw(&app, WINDOW);
         assert!(shows(
             &mut ui,
-            "A run was interrupted by a restart. 2 applications are left to install."
+            "An earlier run stopped before the end of its plan. 2 applications are left to install."
         ));
         assert!(shows(&mut ui, "Open the plan for them"));
         assert!(shows(&mut ui, "Not now"));

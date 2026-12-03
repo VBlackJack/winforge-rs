@@ -513,7 +513,7 @@ fn resume_with_nothing_to_resume_says_so_in_one_sentence_and_succeeds() {
         );
         assert_eq!(
             outcome.out.trim(),
-            "Nothing to pick up: no run was interrupted by a restart.",
+            "Nothing to pick up: no run stopped before the end of its plan.",
             "{arguments:?}"
         );
         assert!(outcome.err.is_empty(), "{}", outcome.err);
