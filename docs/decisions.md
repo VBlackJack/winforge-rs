@@ -552,3 +552,39 @@ display names on this machine carry accents.
 **What stays open, and is a product decision.** Whether detection may run a program. That is
 the only mechanism that answers the question `git` and `nodejs` actually ask, and it is the
 reason those two were written as `Command` rules in the first place.
+
+## 2026-12-03 - A stable class of key is not a correct key, and only a measurement tells them apart
+
+The stability classes written down earlier today answer "will this name still be there next
+version". They do not answer "is this the name". `signal-desktop` is the case that separates
+the two questions, and it was found by measuring something else.
+
+Its rule named the uninstall key `{a80e5614-cb9e-523a-9686-da863390b946}`. Signal Desktop is
+packaged with electron-builder, whose key is a UUIDv5 of the application id, which the
+stability table classes as lasting a product's lifetime. So the rule named a key of the most
+stable class available, and was wrong anyway: the real key here is
+`7d96caee-06e6-597c-9f2f-c7bb2e0948b4`, unbraced and a different value. Signal 8.37.0 was
+installed and reported absent, which is the answer this project fears most.
+
+**How it was found matters more than the fix.** It did not come from a list of suspects.
+Arbitration 11 asks whether a registry rule should be able to name more than one hive, so the
+19 remaining registry rules were measured against both hives. The result was that none of them
+is blind today, which argues the asymmetry is latent. But the same sweep put four entries in
+an "absent in both hives" column, and checking whether those four were really absent found
+that one of them was installed. A measurement aimed at one question answered a different one.
+
+**The fix is the file, not a better GUID.** `Programs\signal-desktop\Signal.exe` under the
+local application data, whose version resource reads 8.37.0, equal to the record. Swapping one
+GUID for another would have left the entry one electron-builder change away from the same
+defect, and the file is the better evidence either way, for the reasons in the entry above.
+
+Detected on the development machine: 72 of 195, up from 71.
+
+**What this costs the stability table.** Nothing is retracted, but it needs a second column in
+practice: a class tells you whether a name will survive, and only a measurement on a machine
+where the application is installed tells you whether it is the right name. The 15 rules
+corrected this morning were measured that way. This one was not, because nothing had flagged
+it: those 15 came from winget's upgrade list, and Signal was already at the version winget
+offers, so it never appeared there. `winget list` did show it installed all along, which is
+the reminder that the two winget lists answer different questions. The entries still
+unmeasured are the ones nobody has installed, plus the ones that are installed and current.

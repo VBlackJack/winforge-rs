@@ -161,14 +161,14 @@ Each of these is real, reachable by a user, and written down rather than discove
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 18 entries that use a wildcard, not by all 144 file rules as
+  install. It was reached by the 18 entries that use a wildcard, not by all 145 file rules as
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all 18.**
 - **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what
   is present and `--available` keeps what is absent and installable, so an application whose
   detection could not decide appears under neither, with no third bucket and no reason
-  column. Measured 2026-12-03: 71 present plus 91 available is 162 of 195, so **33 entries
+  column. Measured 2026-12-03: 72 present plus 90 available is 162 of 195, so **33 entries
   are invisible to both halves of `list` today**, the 32 whose rule is unsupported and one
   absent entry nothing can install. This predates the work of that day and is not a
   consequence of it, but it is the failure mode this project's own detection doctrine singles
@@ -250,9 +250,9 @@ Each of these is real, reachable by a user, and written down rather than discove
   them is written down and tested against 13 measured files, but it is a rule of thumb, and
   an application that ships a stale resource will report a stale version. Detection by
   registry reads the vendor's own `DisplayVersion` and does not have this problem.
-- **3 of the 71 applications detected on the development machine still show no version**,
-  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 71 that
-  same day, first when the 15 wrong rules were corrected and then when three more were
+- **3 of the 72 applications detected on the development machine still show no version**,
+  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 72 that
+  same day, first when the 15 wrong rules were corrected and then when four more were
   repointed at the files that are really there. The three are `epic-games-launcher`,
   `office365` and `ultimaker-cura`, whose files carry no version resource at all, which no
   reader can fix.
@@ -260,9 +260,9 @@ Each of these is real, reachable by a user, and written down rather than discove
   `proton-drive` reports `3.1.0+01410603a462352fe2ba092bf91a7655fb784fc4`, because
   `ProtonDrive.exe` puts a commit hash in its product version string and the reader prefers
   the product version over the fixed file version, which is `3.1.0.0`. Measured 2026-12-03:
-  it is the only one of the 71 in that state, and it is cosmetic, since an update verdict
+  it is the only one of the 72 in that state, and it is cosmetic, since an update verdict
   compares winget's own two columns and never this number. Changing which of the two
-  resources wins would touch all 144 file rules, so it needs its own measurement across the
+  resources wins would touch all 145 file rules, so it needs its own measurement across the
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashes about one run in six when its tests share threads.**
   Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out

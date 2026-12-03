@@ -14,7 +14,8 @@ tags = [
     "privacy",
     "encrypted",
 ]
-last_verified = "2025-10-03"
+maintainer_notes = ["2026-12-03: the rule named the uninstall key {a80e5614-cb9e-523a-9686-da863390b946}, which does not exist. Signal is packaged with electron-builder, whose key is a UUIDv5 of the application id, and the real one here is 7d96caee-06e6-597c-9f2f-c7bb2e0948b4, unbraced. The per-user install path is used instead, measured with a version resource equal to the record. A per-machine install is not covered by this candidate and its layout has not been measured."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -34,13 +35,12 @@ expected_publisher = "Signal Messenger, LLC"
 kind = "static"
 
 [detection]
-kind = "registry"
-version_key = "DisplayVersion"
+kind = "file"
 
-[detection.path]
-hive = "current_user"
-path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{a80e5614-cb9e-523a-9686-da863390b946}'
-view = "both"
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\signal-desktop\Signal.exe'
+read_version = true
 
 [install]
 family = "unknown"
