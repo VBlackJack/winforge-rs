@@ -39,6 +39,12 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
 - **Installer n'est pas avoir installé.** C'est la détection qui décide si une application
   est bien arrivée sur la machine ; le code de sortie d'un installeur explique seulement
   un échec.
+- **Un lecteur d'écran ne peut pas lire la fenêtre.** La boîte à outils avec laquelle elle
+  est construite ne publie aucun arbre d'accessibilité : pour un logiciel d'assistance, la
+  fenêtre est un rectangle opaque. Elle se pilote entièrement au clavier et chaque état
+  s'y lit en mots plutôt qu'en couleur, mais si vous utilisez un lecteur d'écran, passez
+  par `winforge` en ligne de commande : c'est un programme console, votre lecteur le gère
+  nativement, et il sait tout ce que la fenêtre sait faire.
 
 ## Comment il fonctionne
 

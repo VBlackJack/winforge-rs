@@ -1,0 +1,994 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The window driven without a window: `iced_test` draws it, a fake computer answers, and no
+//! test installs software, reads `HKLM` or reaches the network.
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use iced::keyboard::Key;
+use iced::keyboard::key::Named;
+use iced_test::selector::is_focused;
+use tempfile::TempDir;
+use winforge_core::catalog::embedded::shipped_catalog;
+use winforge_core::catalog::toml_io::read_profile;
+use winforge_core::ids::{AppId, Category, ProfileName};
+use winforge_core::plan::OperationOutcome;
+use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_engine::download::DownloadEvent;
+use winforge_engine::executor::ProgressEvent;
+use winforge_engine::receipts::read_receipt;
+use winforge_gui::app::{Message, Place, PlanState, RowState, Work};
+use winforge_gui::launch::Banner;
+use winforge_gui::model::{Availability, ProfileProblem};
+use winforge_gui::worker::{EndKind, RunEvent};
+
+use support::{
+    FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, requires,
+    shows,
+};
+
+fn ids(values: &[&str]) -> BTreeSet<AppId> {
+    values.iter().map(|value| app_id(value)).collect()
+}
+
+/// A small catalog with every case the plan has to tell apart.
+fn small_catalog() -> winforge_core::catalog::Catalog {
+    let mut gamma = application("gamma", "Gamma", "utility", 30);
+    requires(&mut gamma, "delta", "Gamma needs delta");
+    let mut epsilon = application("epsilon", "Epsilon", "utility", 50);
+    epsilon.detection = winforge_core::detection::DetectionRule::Command {
+        program: "epsilon".to_owned(),
+        arguments: Vec::new(),
+    };
+    let mut catalog = catalog_of(vec![
+        application("alpha", "Alpha", "browser", 10),
+        application("beta", "Beta", "utility", 20),
+        gamma,
+        application("delta", "Delta", "utility", 40),
+        epsilon,
+    ]);
+    catalog.insert_profile(Profile {
+        name: ProfileName::new("everything").unwrap(),
+        description: "A profile that ticks all of it".to_owned(),
+        inherits: Vec::new(),
+        applications: ["alpha", "beta", "epsilon"]
+            .iter()
+            .map(|id| ProfileEntry {
+                app_id: app_id(id),
+                selected: true,
+                priority: None,
+            })
+            .collect(),
+    });
+    catalog
+}
+
+fn small_app(machine: &Arc<FakeMachine>, dir: &TempDir, work: Work) -> winforge_gui::app::App {
+    app_with(config(
+        Arc::clone(machine),
+        small_catalog(),
+        dir.path(),
+        None,
+        work,
+    ))
+}
+
+// ---- Applications -----------------------------------------------------------------------
+
+#[test]
+fn the_list_is_the_catalog_narrowed_by_the_search_and_by_the_category() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = app_with(config(
+        machine,
+        shipped_catalog().unwrap(),
+        dir.path(),
+        None,
+        Work::Inline,
+    ));
+    assert_eq!(
+        app.visible_applications().len(),
+        195,
+        "nothing hidden at first"
+    );
+    assert_eq!(app.place(), Place::Applications);
+
+    feed(&mut app, [Message::SearchChanged("firefox".to_owned())]);
+    let found: Vec<&str> = app
+        .visible_applications()
+        .iter()
+        .map(|application| application.id.as_str())
+        .collect();
+    assert!(found.contains(&"mozilla-firefox"), "{found:?}");
+    assert!(found.len() < 20, "the search narrows the list: {found:?}");
+
+    feed(&mut app, [Message::SearchChanged(String::new())]);
+    let browser = Category::new("browser").unwrap();
+    feed(&mut app, [Message::CategoryChosen(Some(browser.clone()))]);
+    let browsers = app.visible_applications();
+    assert!(!browsers.is_empty());
+    assert!(
+        browsers
+            .iter()
+            .all(|application| application.category == browser)
+    );
+
+    // Both together: a media player is not a browser.
+    feed(&mut app, [Message::SearchChanged("vlc".to_owned())]);
+    assert!(app.visible_applications().is_empty());
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "No application matches."));
+}
+
+#[test]
+fn the_categories_come_from_the_catalog() {
+    let dir = TempDir::new().unwrap();
+    let app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    let counts = app.category_counts();
+    let names: Vec<&str> = counts
+        .iter()
+        .map(|(category, _)| category.as_str())
+        .collect();
+    assert_eq!(names, ["browser", "utility"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Browsers (1)"));
+    assert!(shows(&mut ui, "Utilities (4)"));
+    assert!(shows(&mut ui, "> All (5)"));
+}
+
+#[test]
+fn ticking_an_application_changes_the_count() {
+    let dir = TempDir::new().unwrap();
+    let mut app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, "0 applications selected"));
+    }
+
+    for (label, expected) in [
+        ("Alpha", "1 application selected"),
+        ("Beta", "2 applications selected"),
+    ] {
+        let mut ui = draw(&app, WINDOW);
+        ui.click(label).expect("the row is drawn");
+        let messages = ui.into_messages();
+        feed(&mut app, messages);
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, expected), "{expected}");
+    }
+    assert_eq!(*app.selection(), ids(&["alpha", "beta"]));
+
+    // Unticking goes the other way.
+    feed(&mut app, [Message::Toggled(app_id("alpha"), false)]);
+    assert_eq!(*app.selection(), ids(&["beta"]));
+}
+
+#[test]
+fn a_profile_fills_the_tick_boxes_and_does_not_lock_them() {
+    let dir = TempDir::new().unwrap();
+    let mut app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        shipped_catalog().unwrap(),
+        dir.path(),
+        None,
+        Work::Inline,
+    ));
+    let base = app
+        .profiles()
+        .iter()
+        .position(|profile| profile.name.as_str() == "base")
+        .expect("the shipped base profile is offered");
+    let expected: BTreeSet<AppId> = app.profiles()[base].selection.iter().cloned().collect();
+    assert!(expected.len() > 3);
+
+    feed(&mut app, [Message::ProfileChosen(Some(base))]);
+    assert_eq!(*app.selection(), expected);
+
+    // Not locked: one box can be unticked, and another ticked.
+    let first = expected.iter().next().unwrap().clone();
+    feed(&mut app, [Message::Toggled(first.clone(), false)]);
+    assert_eq!(app.selection().len(), expected.len() - 1);
+    feed(&mut app, [Message::Toggled(first, true)]);
+    assert_eq!(*app.selection(), expected);
+
+    // And "nothing" empties them again.
+    feed(&mut app, [Message::ProfileChosen(None)]);
+    assert!(app.selection().is_empty());
+}
+
+#[test]
+fn an_application_already_there_is_shown_as_such_not_hidden() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let catalog = shipped_catalog().unwrap();
+    let vlc = catalog.application(&app_id("vlc")).unwrap().clone();
+    machine.install(&vlc, "3.0.20");
+    let app = app_with(config(machine, catalog, dir.path(), None, Work::Inline));
+    assert!(!app.is_detecting());
+
+    let shown: Vec<&str> = app
+        .visible_applications()
+        .iter()
+        .map(|application| application.id.as_str())
+        .collect();
+    assert!(shown.contains(&"vlc"), "it is still in the list");
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Already installed, version 3.0.20."));
+}
+
+#[test]
+fn an_application_that_cannot_be_installed_says_why_in_its_row_and_in_its_name() {
+    let dir = TempDir::new().unwrap();
+    let app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    let epsilon = app_id("epsilon");
+    assert!(matches!(
+        app.availability_of(&epsilon),
+        Some(Availability::CannotBeDetected(_))
+    ));
+    let mut ui = draw(&app, WINDOW);
+    let reason =
+        "Not available: this program cannot yet check whether it is already installed here.";
+    assert!(
+        shows(&mut ui, reason),
+        "the reason is written under the row"
+    );
+    // The accessible name carries the same reason, with the name and the tick state.
+    let application = app.catalog().application(&epsilon).unwrap();
+    let spoken = winforge_gui::texts::application_name(
+        application,
+        None,
+        app.availability_of(&epsilon).unwrap(),
+        false,
+    );
+    assert!(
+        spoken.starts_with("Epsilon. The Epsilon application."),
+        "{spoken}"
+    );
+    assert!(spoken.contains(reason), "{spoken}");
+    assert!(spoken.ends_with("Not ticked."), "{spoken}");
+}
+
+#[test]
+fn every_application_of_the_shipped_catalog_can_be_drawn_and_named() {
+    let dir = TempDir::new().unwrap();
+    let app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        shipped_catalog().unwrap(),
+        dir.path(),
+        None,
+        Work::Inline,
+    ));
+    let mut unavailable = 0;
+    for application in app.visible_applications() {
+        let availability = app.availability_of(&application.id).unwrap();
+        let spoken = winforge_gui::texts::application_name(application, None, availability, false);
+        assert!(spoken.contains(&application.name));
+        if !availability.is_available() {
+            unavailable += 1;
+            assert!(spoken.contains("Not available:"), "{spoken}");
+        }
+    }
+    assert!(
+        unavailable > 0,
+        "the shipped catalog has applications this build cannot install"
+    );
+    let _ui = draw(&app, WINDOW);
+}
+
+#[test]
+fn what_a_profile_ticked_but_cannot_be_installed_can_be_unticked_and_not_ticked_again() {
+    let dir = TempDir::new().unwrap();
+    let mut app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    let index = app
+        .profiles()
+        .iter()
+        .position(|profile| profile.name.as_str() == "everything")
+        .unwrap();
+    feed(&mut app, [Message::ProfileChosen(Some(index))]);
+    assert_eq!(*app.selection(), ids(&["alpha", "beta", "epsilon"]));
+
+    feed(&mut app, [Message::Toggled(app_id("epsilon"), false)]);
+    assert_eq!(*app.selection(), ids(&["alpha", "beta"]));
+    feed(&mut app, [Message::Toggled(app_id("epsilon"), true)]);
+    assert_eq!(
+        *app.selection(),
+        ids(&["alpha", "beta"]),
+        "a person cannot tick it"
+    );
+}
+
+// ---- Keyboard ---------------------------------------------------------------------------
+
+#[test]
+fn a_row_takes_focus_and_the_keyboard_operates_it() {
+    let dir = TempDir::new().unwrap();
+    let mut app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    let _ = &mut app;
+    let mut ui = draw(&app, WINDOW);
+    assert!(ui.find(is_focused()).is_err(), "nothing holds focus yet");
+
+    ui.click("Alpha").expect("the row is drawn");
+    assert!(ui.find(is_focused()).is_ok(), "the clicked row holds focus");
+    let _ = ui.tap_key(Key::Named(Named::Space));
+    let _ = ui.tap_key(Key::Named(Named::ArrowDown));
+    let messages = ui.into_messages();
+    assert!(
+        matches!(&messages[0], Message::Toggled(id, true) if id.as_str() == "alpha"),
+        "{messages:?}"
+    );
+    assert!(
+        matches!(&messages[1], Message::Toggled(id, true) if id.as_str() == "alpha"),
+        "Space operates the focused row: {messages:?}"
+    );
+    assert!(
+        matches!(&messages[2], Message::ListMove { from, step: 1 } if from.as_str() == "alpha"),
+        "the arrow moves on: {messages:?}"
+    );
+}
+
+// ---- Plan -------------------------------------------------------------------------------
+
+#[test]
+fn the_plan_lists_what_it_will_do_in_order_and_every_skip_with_its_reason() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.install(
+        small_catalog().application(&app_id("alpha")).unwrap(),
+        "1.2.3",
+    );
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    let everything = app
+        .profiles()
+        .iter()
+        .position(|profile| profile.name.as_str() == "everything")
+        .unwrap();
+    feed(&mut app, [Message::ProfileChosen(Some(everything))]);
+    feed(&mut app, [Message::Toggled(app_id("gamma"), true)]);
+    assert_eq!(
+        *app.selection(),
+        ids(&["alpha", "beta", "epsilon", "gamma"])
+    );
+
+    feed(&mut app, [Message::ReviewPlan]);
+    assert_eq!(app.place(), Place::Plan);
+    let PlanState::Ready(plan) = app.plan().clone() else {
+        panic!("the plan is built: {:?}", app.plan());
+    };
+    let order: Vec<&str> = plan
+        .operations
+        .iter()
+        .map(|op| op.app_id.as_str())
+        .collect();
+    assert_eq!(order.len(), 3, "{order:?}");
+    let delta = order
+        .iter()
+        .position(|id| *id == "delta")
+        .expect("pulled in");
+    let gamma = order.iter().position(|id| *id == "gamma").unwrap();
+    assert!(delta < gamma, "a dependency comes first: {order:?}");
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "3 to install, 2 skipped"));
+    assert!(shows(
+        &mut ui,
+        "Added because Gamma needs it: Gamma needs delta"
+    ));
+    assert!(
+        shows(&mut ui, "Already installed, version 1.2.3."),
+        "the skip and its reason"
+    );
+    assert!(
+        shows(
+            &mut ui,
+            "This program cannot yet check whether it is already installed here, so it is left alone."
+        ),
+        "a second skip reason, in the same list"
+    );
+    assert!(shows(&mut ui, "Skipped"));
+    assert!(shows(&mut ui, "Install"));
+    assert!(
+        shows(&mut ui, "Install 3 applications"),
+        "one primary button"
+    );
+    assert!(shows(&mut ui, "Back to applications"), "one way back");
+    let beta = order.iter().position(|id| *id == "beta").unwrap();
+    assert!(
+        shows(&mut ui, &format!("{}. Beta - winget", beta + 1)),
+        "the source chosen for each"
+    );
+}
+
+#[test]
+fn the_plan_says_whether_the_run_will_ask_for_administrator_permission() {
+    let dir = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    let machine = Arc::new(machine);
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("beta"), true), Message::ReviewPlan],
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "This run will ask for administrator permission once, before it starts."
+    ));
+    drop(ui);
+
+    // Pressing the one button hands the selection to the elevated copy, once, and runs nothing.
+    feed(&mut app, [Message::StartRun]);
+    let handed = machine.relaunched.lock().unwrap().clone();
+    assert_eq!(handed.len(), 1);
+    let profile = read_profile(&handed[0]).unwrap();
+    assert_eq!(profile.applications.len(), 1);
+    assert_eq!(profile.applications[0].app_id.as_str(), "beta");
+    assert!(app.run().is_none(), "nothing ran before the prompt");
+}
+
+#[test]
+fn a_plan_that_needs_no_permission_says_so() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut catalog = small_catalog();
+    let mut mine = application("mine", "Mine", "utility", 5);
+    mine.install.per_user = true;
+    mine.install.requires_elevation = false;
+    catalog.overlay_application(mine);
+    let mut app = app_with(config(machine, catalog, dir.path(), None, Work::Inline));
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("mine"), true), Message::ReviewPlan],
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "This run does not need administrator permission."
+    ));
+    assert!(shows(
+        &mut ui,
+        "Installed for your account only, without administrator permission."
+    ));
+}
+
+// ---- Portable mode ----------------------------------------------------------------------
+
+const PORTABLE_PROFILE: &str = r#"
+name = "team-setup"
+description = "What the whole team gets"
+
+[[applications]]
+app_id = "vlc"
+selected = true
+
+[[applications]]
+app_id = "mozilla-firefox"
+selected = true
+
+[[applications]]
+app_id = "google-chrome"
+selected = false
+"#;
+
+#[test]
+fn a_profile_beside_the_executable_opens_the_window_on_its_plan() {
+    let beside = TempDir::new().unwrap();
+    // The file is called profile.toml and declares another name: the core's reader must not
+    // insist that they match.
+    std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+    let state = TempDir::new().unwrap();
+    let app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    ));
+
+    assert_eq!(app.place(), Place::Plan, "the window opens on the plan");
+    assert_eq!(*app.selection(), ids(&["vlc", "mozilla-firefox"]));
+    assert!(app.notice().is_none());
+    let PlanState::Ready(plan) = app.plan() else {
+        panic!("the plan was built: {:?}", app.plan());
+    };
+    assert_eq!(plan.operations.len(), 2);
+    assert_eq!(
+        app.profiles()[0].name.as_str(),
+        "team-setup",
+        "the profile of the folder is offered too"
+    );
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        shows(&mut ui, "Install 2 applications"),
+        "one primary button"
+    );
+    assert!(shows(&mut ui, "Plan"));
+}
+
+#[test]
+fn with_no_profile_beside_the_executable_the_window_opens_on_the_applications() {
+    let beside = TempDir::new().unwrap();
+    let state = TempDir::new().unwrap();
+    let app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    ));
+    assert_eq!(app.place(), Place::Applications);
+    assert!(app.selection().is_empty());
+}
+
+#[test]
+fn a_profile_that_cannot_be_used_is_said_not_ignored() {
+    let state = TempDir::new().unwrap();
+    for (text, expect_empty) in [
+        ("this is not toml = = =", false),
+        ("name = \"quiet\"\n", true),
+    ] {
+        let beside = TempDir::new().unwrap();
+        std::fs::write(beside.path().join("profile.toml"), text).unwrap();
+        let app = app_with(config(
+            Arc::new(FakeMachine::new()),
+            shipped_catalog().unwrap(),
+            state.path(),
+            Some(beside.path().to_path_buf()),
+            Work::Inline,
+        ));
+        assert_eq!(app.place(), Place::Applications);
+        match app.notice() {
+            Some(Banner::ProfileRejected { problem, .. }) => {
+                assert_eq!(
+                    *problem == ProfileProblem::Empty,
+                    expect_empty,
+                    "{problem:?}"
+                );
+            }
+            other => panic!("the profile is refused out loud: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_profile_named_on_the_command_line_takes_the_same_road() {
+    let beside = TempDir::new().unwrap();
+    let file = beside.path().join("handed-over.toml");
+    std::fs::write(&file, PORTABLE_PROFILE).unwrap();
+    let state = TempDir::new().unwrap();
+    let mut config = config(
+        Arc::new(FakeMachine::new()),
+        shipped_catalog().unwrap(),
+        state.path(),
+        None,
+        Work::Inline,
+    );
+    config.profile_argument = Some(file.clone());
+    let app = app_with(config);
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.selection().len(), 2);
+
+    let parsed = winforge_gui::profile_argument(
+        ["--profile", file.to_str().unwrap()]
+            .iter()
+            .map(std::ffi::OsString::from),
+    );
+    assert_eq!(parsed, Some(file));
+    assert_eq!(
+        winforge_gui::profile_argument(["other"].iter().map(std::ffi::OsString::from)),
+        None
+    );
+}
+
+// ---- Progress ---------------------------------------------------------------------------
+
+/// A window half way through a run of Alpha, Beta and Gamma, with the events fed by hand.
+fn half_way(dir: &TempDir) -> winforge_gui::app::App {
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, dir, Work::Manual);
+    feed(
+        &mut app,
+        ["alpha", "beta", "gamma"]
+            .iter()
+            .map(|id| Message::Toggled(app_id(id), true)),
+    );
+    feed(&mut app, [Message::ReviewPlan, Message::StartRun]);
+    app
+}
+
+fn started(id: &str, name: &str, index: usize, total: usize) -> Message {
+    Message::Run(RunEvent::Install(ProgressEvent::OperationStarted {
+        index,
+        total,
+        app_id: app_id(id),
+        app_name: name.to_owned(),
+    }))
+}
+
+#[test]
+fn a_download_and_an_installation_are_different_states_on_the_progress_screen() {
+    let dir = TempDir::new().unwrap();
+    let mut app = half_way(&dir);
+    assert_eq!(app.place(), Place::Progress);
+    let run = app.run().expect("the run is prepared");
+    assert_eq!(run.rows.len(), 4, "delta joins the plan: {:?}", run.rows);
+    assert!(run.rows.iter().all(|row| row.state == RowState::Waiting));
+
+    feed(
+        &mut app,
+        [
+            Message::Run(RunEvent::Started { total: 4 }),
+            Message::Run(RunEvent::Download(DownloadEvent::Started {
+                app_id: app_id("alpha"),
+                url: "https://example.invalid/alpha.exe".to_owned(),
+            })),
+            Message::Run(RunEvent::Download(DownloadEvent::Progress {
+                app_id: app_id("alpha"),
+                done: 1024 * 1024,
+                total: Some(4 * 1024 * 1024),
+            })),
+            Message::Run(RunEvent::Download(DownloadEvent::Started {
+                app_id: app_id("beta"),
+                url: "https://example.invalid/beta.exe".to_owned(),
+            })),
+            Message::Run(RunEvent::Download(DownloadEvent::Finished {
+                app_id: app_id("beta"),
+                bytes: 2048,
+                digest_verified: true,
+            })),
+            started("beta", "Beta", 1, 4),
+        ],
+    );
+
+    let state_of = |app: &winforge_gui::app::App, id: &str| {
+        app.run()
+            .unwrap()
+            .rows
+            .iter()
+            .find(|row| row.app_id.as_str() == id)
+            .unwrap()
+            .state
+            .clone()
+    };
+    assert!(matches!(
+        state_of(&app, "alpha"),
+        RowState::Downloading {
+            done: 1_048_576,
+            total: Some(4_194_304)
+        }
+    ));
+    assert_eq!(state_of(&app, "beta"), RowState::Installing);
+    assert_eq!(state_of(&app, "gamma"), RowState::Waiting);
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Downloading"));
+    assert!(
+        shows(&mut ui, "1.0 MB of 4.0 MB"),
+        "a download shows its bytes"
+    );
+    assert!(shows(&mut ui, "Installing"));
+    assert!(
+        shows(
+            &mut ui,
+            "The installer is running. It gives no progress, so there is no bar."
+        ),
+        "an installation says in words that it is running"
+    );
+    assert!(shows(&mut ui, "Waiting"));
+    assert!(shows(&mut ui, "0 of 4 done"));
+    assert!(shows(&mut ui, "Stop after the current installation"));
+    drop(ui);
+
+    // The state of a finished one is a word, and the sentence counts it.
+    feed(
+        &mut app,
+        [Message::Run(RunEvent::Install(
+            ProgressEvent::OperationFinished {
+                index: 1,
+                total: 4,
+                app_id: app_id("beta"),
+                outcome: OperationOutcome::Failed {
+                    class: winforge_core::install::ExitClass::Failed,
+                    exit_code: Some(1603),
+                    detail: "fatal error during installation".to_owned(),
+                },
+            },
+        ))],
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "1 of 4 done, 1 failed"));
+    assert!(shows(&mut ui, "Failed"), "a failure is a word");
+}
+
+#[test]
+fn the_log_is_collapsed_until_it_is_opened() {
+    let dir = TempDir::new().unwrap();
+    let mut app = half_way(&dir);
+    feed(
+        &mut app,
+        [
+            Message::Run(RunEvent::Started { total: 4 }),
+            started("beta", "Beta", 1, 4),
+        ],
+    );
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, "Show the log"));
+        assert!(!shows(&mut ui, "Beta: installing."));
+    }
+    feed(&mut app, [Message::LogToggled]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Hide the log"));
+    assert!(shows(&mut ui, "Beta: installing."));
+    assert!(shows(&mut ui, "Run started, 4 to do."));
+}
+
+#[test]
+fn cancel_asks_the_run_to_stop_after_the_current_installation_and_says_so() {
+    let dir = TempDir::new().unwrap();
+    let mut app = half_way(&dir);
+    feed(&mut app, [started("beta", "Beta", 1, 4)]);
+    feed(&mut app, [Message::Cancel]);
+    let run = app.run().unwrap();
+    assert!(run.cancel_requested);
+    assert!(run.cancel.load(std::sync::atomic::Ordering::SeqCst));
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Stopping after the current installation"));
+    assert!(shows(&mut ui, "3 applications will not be installed."));
+}
+
+#[test]
+fn a_run_whose_thread_vanished_ends_with_a_plain_sentence_not_a_frozen_screen() {
+    let dir = TempDir::new().unwrap();
+    let mut app = half_way(&dir);
+    feed(&mut app, [Message::RunStreamClosed]);
+    assert!(!app.run().unwrap().is_running());
+    assert_eq!(app.place(), Place::Afterwards);
+    let end = app.run().unwrap().end.as_ref().unwrap().clone();
+    assert!(matches!(end.kind, EndKind::Aborted(_)));
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "The run could not carry on: the run ended without reporting 4 applications were not installed."
+    ));
+}
+
+// ---- A whole run, and afterwards --------------------------------------------------------
+
+#[test]
+fn a_whole_run_ends_on_afterwards_with_what_the_receipt_says() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.fail("beta");
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        ["beta", "gamma"]
+            .iter()
+            .map(|id| Message::Toggled(app_id(id), true)),
+    );
+    feed(&mut app, [Message::ReviewPlan, Message::StartRun]);
+
+    assert_eq!(
+        app.place(),
+        Place::Afterwards,
+        "the window moves on by itself"
+    );
+    let run = app.run().unwrap();
+    let end = run.end.as_ref().unwrap();
+    assert_eq!(end.kind, EndKind::Completed);
+    assert_eq!(end.receipt.entries.len(), 3);
+    assert_eq!(end.receipt.succeeded(), 2);
+    assert_eq!(end.receipt.failed(), 1);
+    assert_eq!(run.finished, 3);
+    let on_disk = read_receipt(&end.receipt_path).unwrap();
+    assert_eq!(on_disk, end.receipt, "the receipt on disk is the whole one");
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "2 installed, 0 already present, 1 failed"));
+    assert!(shows(&mut ui, "Failed (1)"));
+    assert!(shows(&mut ui, "Installed (2)"));
+    assert!(shows(&mut ui, "Save this selection as a profile"));
+    assert!(shows(&mut ui, "Open the receipt"));
+}
+
+#[test]
+fn an_installer_that_starts_a_restart_stops_the_run_and_the_window_says_what_is_left() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.restart_on("delta");
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        ["beta", "gamma"]
+            .iter()
+            .map(|id| Message::Toggled(app_id(id), true)),
+    );
+    feed(&mut app, [Message::ReviewPlan, Message::StartRun]);
+
+    let end = app.run().unwrap().end.as_ref().unwrap().clone();
+    assert_eq!(
+        end.kind,
+        EndKind::RestartStarted {
+            app_id: app_id("delta")
+        }
+    );
+    assert!(!end.remaining.is_empty());
+    let resume_files: Vec<_> = std::fs::read_dir(dir.path().join("receipts"))
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".resume.json")
+        })
+        .collect();
+    assert_eq!(resume_files.len(), 1, "what is left was saved");
+
+    let expected = format!(
+        "An installer started a restart, so the run stopped. {} Start WinForge again after the restart and choose them again: what is already installed is skipped.",
+        if end.remaining.len() == 1 {
+            "1 application is left to do.".to_owned()
+        } else {
+            format!("{} applications are left to do.", end.remaining.len())
+        }
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, &expected), "{expected}");
+}
+
+#[test]
+fn the_selection_can_be_saved_as_a_profile_that_opens_on_its_plan_again() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        ["beta", "delta"]
+            .iter()
+            .map(|id| Message::Toggled(app_id(id), true)),
+    );
+    feed(
+        &mut app,
+        [Message::ReviewPlan, Message::StartRun, Message::SaveProfile],
+    );
+
+    let Some(Banner::ProfileSaved(file)) = app.notice().cloned() else {
+        panic!("the save is reported: {:?}", app.notice());
+    };
+    assert_eq!(file.file_name().unwrap(), "profile.toml");
+    let saved = read_profile(&file).unwrap();
+    let saved_ids: BTreeSet<AppId> = saved
+        .applications
+        .iter()
+        .map(|entry| entry.app_id.clone())
+        .collect();
+    assert_eq!(saved_ids, ids(&["beta", "delta"]));
+    assert!(saved.applications.iter().all(|entry| entry.selected));
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Show the folder"));
+    drop(ui);
+
+    // The folder it was saved in is the artifact: handed on, it opens on the plan.
+    let handed_on = file.parent().unwrap().to_path_buf();
+    let elsewhere = TempDir::new().unwrap();
+    let reopened = app_with(config(
+        Arc::new(FakeMachine::new()),
+        small_catalog(),
+        elsewhere.path(),
+        Some(handed_on),
+        Work::Inline,
+    ));
+    assert_eq!(reopened.place(), Place::Plan);
+    assert_eq!(*reopened.selection(), ids(&["beta", "delta"]));
+
+    // And the saved profile is offered in the chooser from then on.
+    assert!(
+        app.profiles()
+            .iter()
+            .any(|profile| profile.name == saved.name)
+    );
+}
+
+#[test]
+fn the_receipt_and_the_saved_folder_open_through_the_machine() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+            Message::OpenReceipt,
+        ],
+    );
+    let receipt = app
+        .run()
+        .unwrap()
+        .end
+        .as_ref()
+        .unwrap()
+        .receipt_path
+        .clone();
+    assert_eq!(*machine.opened.lock().unwrap(), vec![receipt]);
+
+    *machine.open_error.lock().unwrap() = Some("no program is associated".to_owned());
+    feed(&mut app, [Message::OpenReceipt]);
+    assert!(matches!(app.notice(), Some(Banner::OpenFailed(_))));
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "Could not open it: no program is associated"
+    ));
+}
+
+#[test]
+fn starting_over_keeps_the_selection_and_forgets_the_run() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+            Message::StartOver,
+        ],
+    );
+    assert_eq!(app.place(), Place::Applications);
+    assert!(app.run().is_none());
+    assert_eq!(*app.selection(), ids(&["beta"]));
+}
+
+#[test]
+fn the_places_that_have_nothing_to_show_cannot_be_opened() {
+    let dir = TempDir::new().unwrap();
+    let mut app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    assert!(app.can_open(Place::Applications));
+    assert!(!app.can_open(Place::Plan), "nothing is ticked");
+    assert!(!app.can_open(Place::Progress));
+    assert!(!app.can_open(Place::Afterwards));
+    feed(&mut app, [Message::Navigate(Place::Plan)]);
+    assert_eq!(app.place(), Place::Applications);
+    feed(&mut app, [Message::Toggled(app_id("beta"), true)]);
+    assert!(app.can_open(Place::Plan));
+}
+
+#[test]
+fn the_window_can_be_zoomed_and_the_zoom_is_bounded() {
+    let dir = TempDir::new().unwrap();
+    let mut app = small_app(&Arc::new(FakeMachine::new()), &dir, Work::Inline);
+    for _ in 0..40 {
+        feed(&mut app, [Message::ZoomIn]);
+    }
+    assert!((app.scale() - winforge_gui::app::ZOOM_MAX).abs() < f32::EPSILON);
+    for _ in 0..40 {
+        feed(&mut app, [Message::ZoomOut]);
+    }
+    assert!((app.scale() - winforge_gui::app::ZOOM_MIN).abs() < f32::EPSILON);
+    feed(&mut app, [Message::ZoomReset]);
+    assert!((app.scale() - 1.0).abs() < f32::EPSILON);
+}

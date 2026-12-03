@@ -27,12 +27,21 @@ iced = { workspace = true, features = ["advanced", "fira-sans"] }
 iced_renderer = { workspace = true, features = ["wgpu"] }
 i18n-embed.workspace = true
 i18n-embed-fl.workspace = true
+# jiff: the moment a saved profile is named after.
+jiff.workspace = true
+# directories: where the receipts and the saved profiles live for this user.
+directories.workspace = true
 log.workspace = true
 rust-embed.workspace = true
+
+# winsafe: the shell calls only Windows has, ShellExecuteEx for "open" and "runas".
+[target.'cfg(windows)'.dependencies]
+winsafe.workspace = true
 
 [dev-dependencies]
 iced_test.workspace = true
 winforge-i18n.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

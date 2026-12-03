@@ -1,0 +1,1172 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The state of the window and what changes it.
+//!
+//! One [`App`] holds everything: the selection, what detection found, the plan, the run in
+//! progress and the receipt it left. [`App::update`] is the only place that changes it, and
+//! the only place that starts work, which it always starts off the window thread.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use iced::futures::StreamExt;
+use iced::widget::operation;
+use iced::{Subscription, Task, event, keyboard};
+use winforge_core::app::Application;
+use winforge_core::catalog::Catalog;
+use winforge_core::ids::{AppId, Category, ProfileName};
+use winforge_core::plan::{OperationOutcome, Plan};
+use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
+use winforge_core::source::SourceKind;
+use winforge_engine::download::{DownloadEvent, DownloadOptions};
+use winforge_engine::executor::ProgressEvent;
+
+use crate::launch::{Banner, Launch};
+use crate::machine::{Machine, Presence, RunJob};
+use crate::model::{
+    Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, availability, shipped_profiles,
+    user_profiles,
+};
+use crate::worker::{EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run};
+
+/// The name of the search field, so that the window can focus it.
+pub const SEARCH_FIELD: &str = "applications-search";
+
+/// The name of the scrolling list of applications, so that the window can scroll it.
+pub const APPLICATIONS_LIST: &str = "applications-list";
+
+/// How far one zoom step changes the scale of the window.
+pub const ZOOM_STEP: f32 = 0.1;
+/// The smallest scale the window can be zoomed to.
+pub const ZOOM_MIN: f32 = 0.7;
+/// The largest scale the window can be zoomed to.
+pub const ZOOM_MAX: f32 = 2.0;
+
+/// One of the four places in the list on the left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Place {
+    /// Choosing applications.
+    Applications,
+    /// Reading what is about to happen.
+    Plan,
+    /// Watching it happen.
+    Progress,
+    /// What it left.
+    Afterwards,
+}
+
+/// Where the work that must not block the window runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// On threads of their own, reported back through the runtime. The real window.
+    Background,
+    /// On the calling thread, completed before [`App::update`] returns. Tests use this to
+    /// drive the whole interface deterministically with a fake machine.
+    Inline,
+    /// As [`Work::Inline`], except that a run is only prepared and never started: its row
+    /// states and its log change only by the messages the caller sends, which is how a test
+    /// looks at the window half way through a run.
+    Manual,
+}
+
+/// The folders the window reads and writes.
+#[derive(Debug, Clone)]
+pub struct Paths {
+    /// Receipts, resume states and installer logs.
+    pub receipts: PathBuf,
+    /// Saved profiles: one folder each, holding a `profile.toml`.
+    pub profiles: PathBuf,
+    /// Where an installer is downloaded to.
+    pub downloads: PathBuf,
+    /// A scratch folder, for the selection handed to the elevated copy of this program.
+    pub scratch: PathBuf,
+}
+
+impl Paths {
+    /// The folders of the person running this program.
+    #[must_use]
+    pub fn system() -> Self {
+        let data = directories::ProjectDirs::from("", "", "WinForge").map_or_else(
+            || std::env::temp_dir().join("WinForge"),
+            |dirs| dirs.data_local_dir().to_path_buf(),
+        );
+        let profiles = directories::UserDirs::new()
+            .and_then(|dirs| dirs.document_dir().map(Path::to_path_buf))
+            .map_or_else(
+                || data.join("profiles"),
+                |documents| documents.join("WinForge"),
+            );
+        Self {
+            receipts: data.join("receipts"),
+            profiles,
+            downloads: DownloadOptions::default().work_root,
+            scratch: std::env::temp_dir().join("winforge-handoff"),
+        }
+    }
+
+    /// Every folder under `root`, which is how a test keeps off the real ones.
+    #[must_use]
+    pub fn under(root: &Path) -> Self {
+        Self {
+            receipts: root.join("receipts"),
+            profiles: root.join("profiles"),
+            downloads: root.join("downloads"),
+            scratch: root.join("scratch"),
+        }
+    }
+}
+
+/// Everything [`App::new`] is given.
+#[derive(Clone)]
+pub struct Config {
+    /// The computer being driven.
+    pub machine: Arc<dyn Machine>,
+    /// The catalog, shipped plus the user's overlay.
+    pub catalog: Arc<Catalog>,
+    /// The folders it reads and writes.
+    pub paths: Paths,
+    /// The folder the executable is in, which is where a portable `profile.toml` is looked
+    /// for. It is injected rather than read from the process so that a test can point it at a
+    /// folder of its own; `None` means there is no such folder to look in.
+    pub executable_dir: Option<PathBuf>,
+    /// A profile named on the command line, which opens the window as the portable one does.
+    pub profile_argument: Option<PathBuf>,
+    /// Where background work runs.
+    pub work: Work,
+}
+
+/// Where the plan screen is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanState {
+    /// No plan has been asked for.
+    None,
+    /// The planner is checking what is installed.
+    Building,
+    /// The plan is ready to read.
+    Ready(Arc<Plan>),
+    /// The plan could not be built, in the engine's words.
+    Failed(String),
+}
+
+/// What one application is doing in the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowState {
+    /// Nothing has happened to it yet.
+    Waiting,
+    /// Its installer is being downloaded.
+    Downloading {
+        /// Bytes saved so far.
+        done: u64,
+        /// The size the server announced, when it did.
+        total: Option<u64>,
+    },
+    /// Its installer is downloaded and waits for its turn to install.
+    Downloaded,
+    /// Its installer is running. Only one runs at a time.
+    Installing,
+    /// An installation met another transaction and is being run again.
+    Retrying {
+        /// Which retry this is.
+        attempt: u32,
+        /// How many are allowed.
+        of: u32,
+    },
+    /// The installer ended and detection is being polled.
+    Checking {
+        /// Which poll this is.
+        attempt: u32,
+    },
+    /// It ended, with this outcome.
+    Finished(OperationOutcome),
+    /// Its download failed, in the engine's words.
+    DownloadFailed(String),
+    /// The run ended before it was attempted.
+    NotAttempted,
+}
+
+/// One application's row in the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// The application.
+    pub app_id: AppId,
+    /// Its name.
+    pub name: String,
+    /// The source the plan chose.
+    pub source: SourceKind,
+    /// What it is doing.
+    pub state: RowState,
+}
+
+/// A line of the log, kept as data and written out in the language shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LogLine {
+    /// The run began.
+    Started {
+        /// How many operations it holds.
+        total: usize,
+    },
+    /// A download began.
+    DownloadStarted {
+        /// The application's name.
+        name: String,
+    },
+    /// A download ended well.
+    DownloadFinished {
+        /// The application's name.
+        name: String,
+        /// Bytes saved.
+        bytes: u64,
+    },
+    /// A download failed.
+    DownloadFailed {
+        /// The application's name.
+        name: String,
+        /// The engine's words.
+        message: String,
+    },
+    /// An installation began.
+    Installing {
+        /// The application's name.
+        name: String,
+    },
+    /// An installation is being run again.
+    Retrying {
+        /// The application's name.
+        name: String,
+        /// Which retry.
+        attempt: u32,
+        /// How many are allowed.
+        of: u32,
+    },
+    /// Detection is being polled.
+    Checking {
+        /// The application's name.
+        name: String,
+        /// Which poll.
+        attempt: u32,
+    },
+    /// Something worth a line.
+    Notice {
+        /// The application's name.
+        name: String,
+        /// The engine's words.
+        message: String,
+    },
+    /// An operation ended.
+    Finished {
+        /// The application's name.
+        name: String,
+        /// What became of it.
+        outcome: OperationOutcome,
+    },
+    /// The run ended.
+    Ended(EndKind),
+}
+
+/// The run in progress, or the one that just ended.
+#[derive(Debug)]
+pub struct RunState {
+    /// The plan that was carried out.
+    pub plan: Arc<Plan>,
+    /// One row per operation, in plan order.
+    pub rows: Vec<Row>,
+    /// How many operations have ended, however they ended.
+    pub finished: usize,
+    /// What the run said, in order.
+    pub log: Vec<LogLine>,
+    /// Whether the log pane is open.
+    pub log_open: bool,
+    /// Set to ask the run to stop after the installation it is in.
+    pub cancel: Arc<AtomicBool>,
+    /// Whether the user asked to stop.
+    pub cancel_requested: bool,
+    /// How it ended, once it has.
+    pub end: Option<Box<RunEnd>>,
+}
+
+impl RunState {
+    /// Whether the run is still going.
+    #[must_use]
+    pub const fn is_running(&self) -> bool {
+        self.end.is_none()
+    }
+
+    /// How many operations ended as a problem so far.
+    #[must_use]
+    pub fn failed(&self) -> usize {
+        self.rows
+            .iter()
+            .filter(|row| match &row.state {
+                RowState::Finished(outcome) => outcome.is_failure(),
+                RowState::DownloadFailed(_) => true,
+                _ => false,
+            })
+            .count()
+    }
+
+    fn row_mut(&mut self, app_id: &AppId) -> Option<&mut Row> {
+        self.rows.iter_mut().find(|row| row.app_id == *app_id)
+    }
+
+    fn name_of(&self, app_id: &AppId) -> String {
+        self.rows
+            .iter()
+            .find(|row| row.app_id == *app_id)
+            .map_or_else(|| app_id.to_string(), |row| row.name.clone())
+    }
+}
+
+/// What the window can be told.
+#[derive(Debug, Clone)]
+pub enum Message {
+    /// A place in the list on the left was chosen.
+    Navigate(Place),
+    /// The search text changed.
+    SearchChanged(String),
+    /// A category was chosen, or all of them.
+    CategoryChosen(Option<Category>),
+    /// The arrow keys moved from one application row to the next or the previous.
+    ListMove {
+        /// The row the key was pressed in.
+        from: AppId,
+        /// Plus one for the next row, minus one for the previous.
+        step: i32,
+    },
+    /// An application was ticked or unticked.
+    Toggled(AppId, bool),
+    /// A profile was chosen, by its place in the chooser, or nothing.
+    ProfileChosen(Option<usize>),
+    /// The button that leaves for the plan.
+    ReviewPlan,
+    /// The planner answered. A stale generation is ignored.
+    PlanBuilt {
+        /// Which request this answers.
+        generation: u64,
+        /// The plan, or the engine's words.
+        result: Result<Plan, String>,
+    },
+    /// Detection answered.
+    Detected(BTreeMap<AppId, Presence>),
+    /// The one primary button of the plan.
+    StartRun,
+    /// The run reported.
+    Run(RunEvent),
+    /// The run's thread ended, whether it said so or not.
+    RunStreamClosed,
+    /// Stop after the installation in progress.
+    Cancel,
+    /// The log pane was opened or closed.
+    LogToggled,
+    /// Save the selection as a `profile.toml`.
+    SaveProfile,
+    /// Open the receipt.
+    OpenReceipt,
+    /// Open a file or a folder.
+    OpenPath(PathBuf),
+    /// Go back to choosing, keeping the selection, and forget the run.
+    StartOver,
+    /// Move keyboard focus on.
+    FocusNext,
+    /// Move keyboard focus back.
+    FocusPrevious,
+    /// Put keyboard focus in the search field.
+    FocusSearch,
+    /// Make everything larger.
+    ZoomIn,
+    /// Make everything smaller.
+    ZoomOut,
+    /// Back to the usual size.
+    ZoomReset,
+    /// The Escape key.
+    Escape,
+}
+
+/// The whole window.
+pub struct App {
+    pub(crate) machine: Arc<dyn Machine>,
+    pub(crate) catalog: Arc<Catalog>,
+    pub(crate) paths: Paths,
+    work: Work,
+    inbox: VecDeque<Message>,
+    pub(crate) place: Place,
+    pub(crate) search: String,
+    pub(crate) category: Option<Category>,
+    pub(crate) selection: BTreeSet<AppId>,
+    pub(crate) presence: BTreeMap<AppId, Presence>,
+    pub(crate) detecting: bool,
+    pub(crate) availability: BTreeMap<AppId, Availability>,
+    pub(crate) profiles: Vec<ProfileChoice>,
+    pub(crate) notice: Option<Banner>,
+    pub(crate) plan: PlanState,
+    plan_generation: u64,
+    pub(crate) run: Option<RunState>,
+    pub(crate) scale: f32,
+}
+
+impl App {
+    /// Builds the window's state and the work to start with.
+    ///
+    /// When a `profile.toml` sits beside the executable, or one was named on the command line,
+    /// the window opens on the plan with that selection loaded. Otherwise it opens on the
+    /// applications with the search field focused.
+    pub fn new(config: Config) -> (Self, Task<Message>) {
+        let environment = config.machine.environment();
+        let availability: BTreeMap<AppId, Availability> = config
+            .catalog
+            .applications()
+            .map(|application| {
+                (
+                    application.id.clone(),
+                    availability(application, environment),
+                )
+            })
+            .collect();
+        let mut profiles = shipped_profiles(&config.catalog);
+        profiles.extend(user_profiles(&config.catalog, &config.paths.profiles));
+
+        let launch = Launch::read(
+            config.executable_dir.as_deref(),
+            config.profile_argument.as_deref(),
+            &config.catalog,
+        );
+        let mut app = Self {
+            machine: config.machine,
+            catalog: config.catalog,
+            paths: config.paths,
+            work: config.work,
+            inbox: VecDeque::new(),
+            place: Place::Applications,
+            search: String::new(),
+            category: None,
+            selection: BTreeSet::new(),
+            presence: BTreeMap::new(),
+            detecting: true,
+            availability,
+            profiles,
+            notice: None,
+            plan: PlanState::None,
+            plan_generation: 0,
+            run: None,
+            scale: 1.0,
+        };
+
+        let mut tasks = vec![app.start_detection()];
+        match launch {
+            Launch::Absent => tasks.push(operation::focus(SEARCH_FIELD)),
+            Launch::Rejected(banner) => {
+                app.notice = Some(banner);
+                tasks.push(operation::focus(SEARCH_FIELD));
+            }
+            Launch::Portable(choice) => {
+                app.selection = choice.selection.iter().cloned().collect();
+                app.profiles.insert(0, choice);
+                app.place = Place::Plan;
+                tasks.push(app.start_plan());
+            }
+        }
+        let task = Task::batch(tasks);
+        let task = app.drain(task);
+        (app, task)
+    }
+
+    /// The catalog the window shows.
+    #[must_use]
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    /// The place on show.
+    #[must_use]
+    pub const fn place(&self) -> Place {
+        self.place
+    }
+
+    /// The ticked applications.
+    #[must_use]
+    pub const fn selection(&self) -> &BTreeSet<AppId> {
+        &self.selection
+    }
+
+    /// The plan screen's state.
+    #[must_use]
+    pub const fn plan(&self) -> &PlanState {
+        &self.plan
+    }
+
+    /// The run in progress or just ended.
+    #[must_use]
+    pub const fn run(&self) -> Option<&RunState> {
+        self.run.as_ref()
+    }
+
+    /// What the window is telling the person above the page, if anything.
+    #[must_use]
+    pub const fn notice(&self) -> Option<&Banner> {
+        self.notice.as_ref()
+    }
+
+    /// The profiles on offer, in the order the chooser shows them.
+    #[must_use]
+    pub fn profiles(&self) -> &[ProfileChoice] {
+        &self.profiles
+    }
+
+    /// The search text.
+    #[must_use]
+    pub fn search(&self) -> &str {
+        &self.search
+    }
+
+    /// The category chosen, when one is.
+    #[must_use]
+    pub const fn category(&self) -> Option<&Category> {
+        self.category.as_ref()
+    }
+
+    /// The scale the window is drawn at.
+    #[must_use]
+    pub const fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// Whether detection is still reading what is installed.
+    #[must_use]
+    pub const fn is_detecting(&self) -> bool {
+        self.detecting
+    }
+
+    /// What detection found for one application, once it has.
+    #[must_use]
+    pub fn presence_of(&self, id: &AppId) -> Option<&Presence> {
+        self.presence.get(id)
+    }
+
+    /// Whether and why one application is unavailable.
+    #[must_use]
+    pub fn availability_of(&self, id: &AppId) -> Option<&Availability> {
+        self.availability.get(id)
+    }
+
+    /// The applications the search and the category let through, by name.
+    #[must_use]
+    pub fn visible_applications(&self) -> Vec<&Application> {
+        let matching: Option<BTreeSet<&AppId>> = if self.search.trim().is_empty() {
+            None
+        } else {
+            Some(
+                self.catalog
+                    .search(self.search.trim())
+                    .map(|application| &application.id)
+                    .collect(),
+            )
+        };
+        let mut shown: Vec<&Application> = self
+            .catalog
+            .applications()
+            .filter(|application| {
+                self.category
+                    .as_ref()
+                    .is_none_or(|category| application.category == *category)
+                    && matching
+                        .as_ref()
+                        .is_none_or(|ids| ids.contains(&application.id))
+            })
+            .collect();
+        shown.sort_by_cached_key(|application| application.name.to_lowercase());
+        shown
+    }
+
+    /// How many applications each category holds, from the catalog.
+    #[must_use]
+    pub fn category_counts(&self) -> Vec<(Category, usize)> {
+        self.catalog
+            .categories()
+            .into_iter()
+            .map(|category| {
+                let count = self.catalog.by_category(category).count();
+                (category.clone(), count)
+            })
+            .collect()
+    }
+
+    /// Whether a place can be opened now.
+    #[must_use]
+    pub fn can_open(&self, place: Place) -> bool {
+        let running = self.run.as_ref().is_some_and(RunState::is_running);
+        match place {
+            Place::Applications => true,
+            Place::Plan => !self.selection.is_empty() && !running,
+            Place::Progress => self.run.is_some(),
+            Place::Afterwards => self.run.as_ref().is_some_and(|run| !run.is_running()),
+        }
+    }
+
+    /// Applies one message and returns the work it starts.
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.step(message);
+        self.drain(task)
+    }
+
+    /// Applies the messages inline work queued, then returns every task started.
+    fn drain(&mut self, first: Task<Message>) -> Task<Message> {
+        let mut tasks = vec![first];
+        while let Some(queued) = self.inbox.pop_front() {
+            tasks.push(self.step(queued));
+        }
+        Task::batch(tasks)
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one arm per message")]
+    fn step(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Navigate(place) => self.navigate(place),
+            Message::SearchChanged(text) => {
+                self.search = text;
+                Task::none()
+            }
+            Message::CategoryChosen(category) => {
+                self.category = category;
+                Task::none()
+            }
+            Message::ListMove { from, step } => self.move_in_list(&from, step),
+            Message::Toggled(id, ticked) => {
+                if ticked {
+                    // A profile may tick what cannot be installed here, to show why in the
+                    // plan; a person cannot.
+                    let available = self
+                        .availability
+                        .get(&id)
+                        .is_none_or(Availability::is_available);
+                    if available {
+                        self.selection.insert(id);
+                    }
+                } else {
+                    self.selection.remove(&id);
+                }
+                Task::none()
+            }
+            Message::ProfileChosen(choice) => {
+                self.choose_profile(choice);
+                Task::none()
+            }
+            Message::ReviewPlan => self.navigate(Place::Plan),
+            Message::PlanBuilt { generation, result } => {
+                if generation == self.plan_generation {
+                    self.plan = match result {
+                        Ok(plan) => PlanState::Ready(Arc::new(plan)),
+                        Err(sentence) => PlanState::Failed(sentence),
+                    };
+                }
+                Task::none()
+            }
+            Message::Detected(found) => {
+                self.presence = found;
+                self.detecting = false;
+                Task::none()
+            }
+            Message::StartRun => self.start_run(),
+            Message::Run(event) => {
+                self.apply(event);
+                Task::none()
+            }
+            Message::RunStreamClosed => {
+                self.close_stream();
+                Task::none()
+            }
+            Message::Cancel => {
+                if let Some(run) = self.run.as_mut().filter(|run| run.is_running()) {
+                    run.cancel.store(true, Ordering::SeqCst);
+                    run.cancel_requested = true;
+                }
+                Task::none()
+            }
+            Message::LogToggled => {
+                if let Some(run) = &mut self.run {
+                    run.log_open = !run.log_open;
+                }
+                Task::none()
+            }
+            Message::SaveProfile => {
+                self.save_profile();
+                Task::none()
+            }
+            Message::OpenReceipt => {
+                let path = self
+                    .run
+                    .as_ref()
+                    .and_then(|run| run.end.as_ref())
+                    .map(|end| end.receipt_path.clone());
+                path.map_or_else(Task::none, |path| self.open(&path))
+            }
+            Message::OpenPath(path) => self.open(&path),
+            Message::StartOver => {
+                if self.run.as_ref().is_none_or(|run| !run.is_running()) {
+                    self.run = None;
+                    self.plan = PlanState::None;
+                    self.place = Place::Applications;
+                    self.notice = None;
+                    return operation::focus(SEARCH_FIELD);
+                }
+                Task::none()
+            }
+            Message::FocusNext => operation::focus_next(),
+            Message::FocusPrevious => operation::focus_previous(),
+            Message::FocusSearch => {
+                self.place = Place::Applications;
+                operation::focus(SEARCH_FIELD)
+            }
+            Message::ZoomIn => {
+                self.scale = (self.scale + ZOOM_STEP).min(ZOOM_MAX);
+                Task::none()
+            }
+            Message::ZoomOut => {
+                self.scale = (self.scale - ZOOM_STEP).max(ZOOM_MIN);
+                Task::none()
+            }
+            Message::ZoomReset => {
+                self.scale = 1.0;
+                Task::none()
+            }
+            Message::Escape => {
+                if self.place == Place::Plan {
+                    return self.navigate(Place::Applications);
+                }
+                Task::none()
+            }
+        }
+    }
+
+    fn navigate(&mut self, place: Place) -> Task<Message> {
+        if !self.can_open(place) {
+            return Task::none();
+        }
+        self.place = place;
+        match place {
+            Place::Applications => operation::focus(SEARCH_FIELD),
+            Place::Plan => self.start_plan(),
+            Place::Progress | Place::Afterwards => Task::none(),
+        }
+    }
+
+    /// Moves keyboard focus to the next or previous row of the list, and scrolls the list so
+    /// that the row is in view. The toolkit scrolls nothing into view by itself.
+    fn move_in_list(&self, from: &AppId, step: i32) -> Task<Message> {
+        let ids: Vec<&AppId> = self
+            .visible_applications()
+            .into_iter()
+            .map(|application| &application.id)
+            .collect();
+        let Some(position) = ids.iter().position(|id| *id == from) else {
+            return Task::none();
+        };
+        let target = if step >= 0 {
+            (position + 1).min(ids.len() - 1)
+        } else {
+            position.saturating_sub(1)
+        };
+        // Rows are about as tall as one another, so the row's place in the list is its place
+        // in the scrolled content, and a proportional offset always leaves it in view.
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "a list of a few hundred rows is far inside f32's exact integers"
+        )]
+        let fraction = if ids.len() > 1 {
+            target as f32 / (ids.len() - 1) as f32
+        } else {
+            0.0
+        };
+        Task::batch([
+            operation::focus(crate::view_applications::row_id(ids[target])),
+            operation::snap_to(
+                APPLICATIONS_LIST,
+                operation::RelativeOffset {
+                    x: 0.0,
+                    y: fraction,
+                },
+            ),
+        ])
+    }
+
+    fn choose_profile(&mut self, choice: Option<usize>) {
+        match choice {
+            None => self.selection.clear(),
+            Some(index) => {
+                if let Some(profile) = self.profiles.get(index) {
+                    self.selection = profile.selection.iter().cloned().collect();
+                }
+            }
+        }
+    }
+
+    /// Runs `job` off the window thread and turns what it returns into a message.
+    fn background<T: Send + 'static>(
+        &mut self,
+        job: impl FnOnce() -> T + Send + 'static,
+        wrap: impl Fn(T) -> Message + Send + 'static,
+    ) -> Task<Message> {
+        match self.work {
+            Work::Background => Task::future(spawn_blocking(job)).then(move |outcome| {
+                outcome.map_or_else(Task::none, |value| Task::done(wrap(value)))
+            }),
+            Work::Inline | Work::Manual => {
+                let value = job();
+                self.inbox.push_back(wrap(value));
+                Task::none()
+            }
+        }
+    }
+
+    fn start_detection(&mut self) -> Task<Message> {
+        self.detecting = true;
+        let machine = Arc::clone(&self.machine);
+        let catalog = Arc::clone(&self.catalog);
+        self.background(move || machine.detect(&catalog), Message::Detected)
+    }
+
+    fn start_plan(&mut self) -> Task<Message> {
+        self.plan_generation += 1;
+        let generation = self.plan_generation;
+        self.plan = PlanState::Building;
+        let machine = Arc::clone(&self.machine);
+        let catalog = Arc::clone(&self.catalog);
+        let selection: Vec<AppId> = self.selection.iter().cloned().collect();
+        self.background(
+            move || machine.build_plan(&catalog, &selection),
+            move |result| Message::PlanBuilt { generation, result },
+        )
+    }
+
+    fn start_run(&mut self) -> Task<Message> {
+        let PlanState::Ready(plan) = &self.plan else {
+            return Task::none();
+        };
+        let plan = Arc::clone(plan);
+        if plan.operations.is_empty() || self.run.as_ref().is_some_and(RunState::is_running) {
+            return Task::none();
+        }
+        if plan.needs_elevation() && !self.machine.is_elevated() {
+            return self.ask_for_elevation();
+        }
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let rows = plan
+            .operations
+            .iter()
+            .map(|operation| Row {
+                app_id: operation.app_id.clone(),
+                name: operation.app_name.clone(),
+                source: operation.source,
+                state: RowState::Waiting,
+            })
+            .collect();
+        self.run = Some(RunState {
+            plan: Arc::clone(&plan),
+            rows,
+            finished: 0,
+            log: Vec::new(),
+            log_open: false,
+            cancel: Arc::clone(&cancel),
+            cancel_requested: false,
+            end: None,
+        });
+        self.place = Place::Progress;
+        self.notice = None;
+
+        let job = RunJob {
+            catalog: Arc::clone(&self.catalog),
+            plan,
+            receipts_dir: self.paths.receipts.clone(),
+            download: DownloadOptions {
+                work_root: self.paths.downloads.clone(),
+                ..DownloadOptions::default()
+            },
+        };
+        let machine = Arc::clone(&self.machine);
+        match self.work {
+            Work::Background => {
+                let stream = spawn_run(machine, job, cancel).map(Message::Run);
+                Task::stream(stream).chain(Task::done(Message::RunStreamClosed))
+            }
+            Work::Manual => Task::none(),
+            Work::Inline => {
+                let events = Mutex::new(Vec::new());
+                let end = machine.run(&job, &cancel, &|event| {
+                    if let Ok(mut held) = events.lock() {
+                        held.push(event);
+                    }
+                });
+                let events = events.into_inner().unwrap_or_default();
+                self.inbox.extend(events.into_iter().map(Message::Run));
+                self.inbox
+                    .push_back(Message::Run(RunEvent::Ended(Box::new(end))));
+                Task::none()
+            }
+        }
+    }
+
+    /// Hands the selection to an elevated copy of this program, which is the one prompt.
+    fn ask_for_elevation(&mut self) -> Task<Message> {
+        let written = self.write_profile(&self.paths.scratch.clone());
+        let outcome = written.and_then(|file| self.machine.relaunch_elevated(&file));
+        match outcome {
+            Ok(()) => iced::exit(),
+            Err(sentence) => {
+                self.notice = Some(Banner::ElevationFailed(sentence));
+                Task::none()
+            }
+        }
+    }
+
+    fn apply(&mut self, event: RunEvent) {
+        let Some(run) = self.run.as_mut() else {
+            return;
+        };
+        match event {
+            RunEvent::Started { total } => run.log.push(LogLine::Started { total }),
+            RunEvent::Download(event) => apply_download(run, event),
+            RunEvent::Install(event) => apply_install(run, event),
+            RunEvent::Ended(end) => {
+                for row in &mut run.rows {
+                    if end.remaining.contains(&row.app_id) && row.state == RowState::Waiting {
+                        row.state = RowState::NotAttempted;
+                    }
+                }
+                run.log.push(LogLine::Ended(end.kind.clone()));
+                run.end = Some(end);
+                if self.place == Place::Progress {
+                    self.place = Place::Afterwards;
+                }
+            }
+        }
+    }
+
+    /// The run's thread ended. If it never said the run was over, say so.
+    fn close_stream(&mut self) {
+        let Some(run) = self.run.as_mut().filter(|run| run.is_running()) else {
+            return;
+        };
+        let remaining: Vec<AppId> = run
+            .rows
+            .iter()
+            .filter(|row| !matches!(row.state, RowState::Finished(_)))
+            .map(|row| row.app_id.clone())
+            .collect();
+        let end = RunEnd {
+            kind: EndKind::Aborted("the run ended without reporting".to_owned()),
+            receipt: Receipt {
+                format: RECEIPT_FORMAT,
+                plan_id: run.plan.id.clone(),
+                started_at: jiff::Timestamp::now(),
+                finished_at: Some(jiff::Timestamp::now()),
+                entries: Vec::new(),
+            },
+            receipt_path: winforge_engine::receipts::receipt_path(
+                &self.paths.receipts,
+                &run.plan.id,
+            ),
+            remaining,
+            warnings: Vec::new(),
+        };
+        self.apply(RunEvent::Ended(Box::new(end)));
+    }
+
+    fn open(&mut self, path: &Path) -> Task<Message> {
+        if let Err(sentence) = self.machine.open(path) {
+            self.notice = Some(Banner::OpenFailed(sentence));
+        }
+        Task::none()
+    }
+
+    /// Writes the selection as `<folder>/<name>/profile.toml` and returns the file.
+    fn write_profile(&self, folder: &Path) -> Result<PathBuf, String> {
+        let moment = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
+        let name = ProfileName::new(format!("selection-{moment}")).map_err(|e| e.to_string())?;
+        let profile = Profile {
+            name: name.clone(),
+            description: crate::i18n::fl!("profile-saved-description"),
+            inherits: Vec::new(),
+            applications: self
+                .selection
+                .iter()
+                .map(|id| ProfileEntry {
+                    app_id: id.clone(),
+                    selected: true,
+                    priority: None,
+                })
+                .collect(),
+        };
+        let text = winforge_core::catalog::toml_io::profile_to_toml(&profile)
+            .map_err(|error| error.to_string())?;
+        let directory = folder.join(name.as_str());
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("{}: {error}", directory.display()))?;
+        let file = directory.join(PROFILE_FILE);
+        std::fs::write(&file, text).map_err(|error| format!("{}: {error}", file.display()))?;
+        Ok(file)
+    }
+
+    fn save_profile(&mut self) {
+        match self.write_profile(&self.paths.profiles) {
+            Ok(file) => {
+                self.profiles = {
+                    let mut kept: Vec<ProfileChoice> = self
+                        .profiles
+                        .iter()
+                        .filter(|choice| choice.origin != ProfileOrigin::User)
+                        .cloned()
+                        .collect();
+                    kept.extend(user_profiles(&self.catalog, &self.paths.profiles));
+                    kept
+                };
+                self.notice = Some(Banner::ProfileSaved(file));
+            }
+            Err(sentence) => self.notice = Some(Banner::ProfileSaveFailed(sentence)),
+        }
+    }
+
+    /// The window's title.
+    #[must_use]
+    pub fn title(&self) -> String {
+        crate::i18n::fl!("window-title")
+    }
+
+    /// Keyboard shortcuts that act on the whole window.
+    pub fn subscription(&self) -> Subscription<Message> {
+        event::listen_with(shortcut)
+    }
+}
+
+/// Turns a key press into a window-wide message. Tab is taken whatever else saw it first: no
+/// widget uses it, and the toolkit does not move focus on its own.
+fn shortcut(
+    event: iced::Event,
+    _status: event::Status,
+    _window: iced::window::Id,
+) -> Option<Message> {
+    use iced::keyboard::Key;
+    use iced::keyboard::key::Named;
+
+    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        return None;
+    };
+    match key.as_ref() {
+        Key::Named(Named::Tab) => Some(if modifiers.shift() {
+            Message::FocusPrevious
+        } else {
+            Message::FocusNext
+        }),
+        Key::Named(Named::Escape) => Some(Message::Escape),
+        Key::Character(character) if modifiers.command() => match character {
+            "f" | "F" => Some(Message::FocusSearch),
+            "+" | "=" => Some(Message::ZoomIn),
+            "-" => Some(Message::ZoomOut),
+            "0" => Some(Message::ZoomReset),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn apply_download(run: &mut RunState, event: DownloadEvent) {
+    match event {
+        DownloadEvent::Started { app_id, .. } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::Downloading {
+                    done: 0,
+                    total: None,
+                };
+            }
+            run.log.push(LogLine::DownloadStarted { name });
+        }
+        DownloadEvent::Progress {
+            app_id,
+            done,
+            total,
+        } => {
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::Downloading { done, total };
+            }
+        }
+        DownloadEvent::Finished { app_id, bytes, .. } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::Downloaded;
+            }
+            run.log.push(LogLine::DownloadFinished { name, bytes });
+        }
+        DownloadEvent::Failed { app_id, message } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::DownloadFailed(message.clone());
+            }
+            run.log.push(LogLine::DownloadFailed { name, message });
+        }
+    }
+}
+
+fn apply_install(run: &mut RunState, event: ProgressEvent) {
+    match event {
+        ProgressEvent::OperationStarted { app_id, .. } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id)
+                && !matches!(row.state, RowState::DownloadFailed(_))
+            {
+                row.state = RowState::Installing;
+            }
+            run.log.push(LogLine::Installing { name });
+        }
+        ProgressEvent::Retrying {
+            app_id,
+            attempt,
+            of,
+        } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::Retrying { attempt, of };
+            }
+            run.log.push(LogLine::Retrying { name, attempt, of });
+        }
+        ProgressEvent::WaitingForDetection { app_id, attempt } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::Checking { attempt };
+            }
+            run.log.push(LogLine::Checking { name, attempt });
+        }
+        ProgressEvent::Notice { app_id, message } => {
+            let name = run.name_of(&app_id);
+            run.log.push(LogLine::Notice { name, message });
+        }
+        ProgressEvent::OperationFinished {
+            app_id, outcome, ..
+        } => {
+            let name = run.name_of(&app_id);
+            if let Some(row) = run.row_mut(&app_id) {
+                row.state = RowState::Finished(outcome.clone());
+            }
+            run.finished += 1;
+            run.log.push(LogLine::Finished { name, outcome });
+        }
+        ProgressEvent::RunStarted { .. }
+        | ProgressEvent::Stopped { .. }
+        | ProgressEvent::Finished { .. } => {}
+    }
+}

@@ -1,0 +1,139 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The window: the list of places on the left, and the place on show.
+
+use iced::widget::{column, container, row, rule, text};
+use iced::{Element, Length, Theme};
+
+use crate::app::{App, Message, Place};
+use crate::i18n::fl;
+use crate::launch::Banner;
+use crate::model::ProfileProblem;
+use crate::widgets::{Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, action, boxed, heading};
+use crate::{view_afterwards, view_applications, view_plan, view_progress};
+
+impl App {
+    /// The window's content.
+    #[must_use]
+    pub fn view(&self) -> Element<'_, Message> {
+        let page = match self.place {
+            Place::Applications => view_applications::page(self),
+            Place::Plan => view_plan::page(self),
+            Place::Progress => view_progress::page(self),
+            Place::Afterwards => view_afterwards::page(self),
+        };
+        let mut content = column![].spacing(SPACING).width(Length::Fill);
+        if let Some(banner) = &self.notice {
+            content = content.push(banner_view(banner));
+        }
+        content = content.push(page);
+        row![
+            navigation(self),
+            rule::vertical(1),
+            container(content)
+                .padding(PAGE_PADDING)
+                .width(Length::Fill)
+                .height(Length::Fill)
+        ]
+        .into()
+    }
+}
+
+/// The list of the four places, in the order the work goes.
+fn navigation(app: &App) -> Element<'_, Message> {
+    let entry = |place: Place, label: String| {
+        let label = if app.place == place {
+            fl!("nav-current", label = label)
+        } else {
+            label
+        };
+        let message = app.can_open(place).then_some(Message::Navigate(place));
+        let emphasis = if app.place == place {
+            Emphasis::Primary
+        } else {
+            Emphasis::Secondary
+        };
+        action(label, message, emphasis)
+    };
+    container(
+        column![
+            heading(fl!("nav-title")),
+            entry(Place::Applications, fl!("nav-applications")),
+            entry(Place::Plan, fl!("nav-plan")),
+            entry(Place::Progress, fl!("nav-progress")),
+            entry(Place::Afterwards, fl!("nav-afterwards")),
+        ]
+        .spacing(SPACING),
+    )
+    .padding(PAGE_PADDING)
+    .width(NAV_WIDTH)
+    .height(Length::Fill)
+    .into()
+}
+
+/// A message above the page.
+fn banner_view(banner: &Banner) -> Element<'_, Message> {
+    let (sentence, follow_up): (String, Option<Element<'_, Message>>) = match banner {
+        Banner::ProfileRejected { path, problem } => {
+            let file = path.display().to_string();
+            let sentence = match problem {
+                ProfileProblem::Unreadable(detail) | ProfileProblem::Unresolvable(detail) => {
+                    fl!(
+                        "banner-profile-unreadable",
+                        path = file,
+                        detail = detail.as_str()
+                    )
+                }
+                ProfileProblem::Empty => fl!("banner-profile-empty", path = file),
+            };
+            (sentence, None)
+        }
+        Banner::ProfileSaved(path) => {
+            let folder = path.parent().map(std::path::Path::to_path_buf);
+            let show = folder.map(|folder| {
+                action(
+                    fl!("banner-show-folder"),
+                    Some(Message::OpenPath(folder)),
+                    Emphasis::Secondary,
+                )
+            });
+            (
+                fl!("banner-profile-saved", path = path.display().to_string()),
+                show,
+            )
+        }
+        Banner::ProfileSaveFailed(detail) => {
+            (fl!("banner-save-failed", detail = detail.as_str()), None)
+        }
+        Banner::OpenFailed(detail) => (fl!("banner-open-failed", detail = detail.as_str()), None),
+        Banner::ElevationFailed(detail) => (
+            fl!("banner-elevation-failed", detail = detail.as_str()),
+            None,
+        ),
+    };
+    let mut body = column![text(sentence)].spacing(SPACING);
+    if let Some(follow_up) = follow_up {
+        body = body.push(follow_up);
+    }
+    boxed(body)
+}
+
+/// The theme the window is drawn in: light, with the strong contrast the focus ring needs.
+#[must_use]
+pub const fn theme(_app: &App) -> Theme {
+    Theme::Light
+}

@@ -91,11 +91,30 @@ That bar does not drop because the toolkit changed.
 - Nothing conveyed by colour alone; a failure is a word, not a red dot.
 - Text scales with the system setting.
 
-**Known limit to measure, not to assume.** Accessibility support in `iced` goes through
-AccessKit and is not as complete as a native toolkit. Before the interface is called
-finished, it is driven with a screen reader and the result written down, including what
-does not work. If something essential cannot be made accessible, that is a finding to
-report, not a detail to ship around.
+**Measured, 2026-12-03, and worse than this document first assumed.** There is no
+occurrence of `accesskit` anywhere in the `iced` 0.14 sources, and none in this project's
+dependency graph. iced publishes no accessibility tree, so **a screen reader reads nothing
+inside this window**. It is one opaque rectangle.
+
+What was done about it, and what it is worth:
+
+- Every state is a word, never a colour alone, and every reason an application is
+  unavailable is visible text rather than only a tooltip. Someone reading the screen gets
+  the whole truth.
+- Keyboard operation was built by hand, because in iced 0.14 only a text input takes part
+  in focus at all: a focus ring, Tab and Shift+Tab, arrows that scroll a row into view,
+  Space and Enter to activate, Ctrl+F to search, Escape to go back. The profile chooser is
+  a row of buttons rather than a dropdown for the same reason.
+- That makes the window usable without a mouse. It does not make it usable without sight.
+
+So the accessible path is the command line, which a screen reader handles natively and
+which can do everything this window can. That is a statement for the README and the
+release notes, where somebody affected reads it before downloading, not a line in a
+changelog. The choice of whether that is enough, or whether the window moves to a toolkit
+with a real accessibility tree, is recorded as an open decision.
+
+Also measured and not yet addressed: the theme is fixed light, there is no high-contrast
+mode, and text does not follow the system text size (Ctrl+plus and Ctrl+minus zoom).
 
 ## Rendering on a computer with no graphics driver
 

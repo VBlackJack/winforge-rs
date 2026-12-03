@@ -1,0 +1,327 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The sentences the window says about data it was given: what a skip reason means, what an
+//! outcome says, how an application row reads aloud.
+//!
+//! Every sentence here is a Fluent message. The data they describe (application names, the
+//! catalog's descriptions, the engine's `detail` for a failure) is shown as it came, because it
+//! is data and not text of this window.
+
+use winforge_core::app::Application;
+use winforge_core::ids::Category;
+use winforge_core::install::ExitClass;
+use winforge_core::plan::{OperationOutcome, SkipReason};
+use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
+
+use crate::app::{LogLine, RowState};
+use crate::i18n::{LOADER, fl};
+use crate::machine::Presence;
+use crate::model::Availability;
+use crate::worker::EndKind;
+
+/// How a category is called: the translation when there is one, else its identifier read as
+/// words. The set of categories comes from the catalog, never from this code, so a category a
+/// translation does not know yet still shows.
+#[must_use]
+pub fn category_label(category: &Category) -> String {
+    let key = format!("category-name-{category}");
+    if LOADER.has(&key) {
+        return LOADER.get(&key);
+    }
+    let words = category.as_str().replace(['-', '.'], " ");
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+/// How a source is called.
+#[must_use]
+pub fn source_label(source: SourceKind) -> String {
+    match source {
+        SourceKind::Winget => fl!("source-winget"),
+        SourceKind::Chocolatey => fl!("source-chocolatey"),
+        SourceKind::Store => fl!("source-store"),
+        SourceKind::Direct => fl!("source-direct"),
+        SourceKind::WindowsFeature => fl!("source-feature"),
+    }
+}
+
+/// Why an application cannot be ticked freely, as a sentence. `None` when nothing stands in the
+/// way.
+#[must_use]
+pub fn unavailable_reason(availability: &Availability) -> Option<String> {
+    match availability {
+        Availability::Available => None,
+        Availability::CannotBeDetected(_) => Some(fl!("unavailable-cannot-detect")),
+        Availability::ExcludedHere(_) => Some(fl!("unavailable-excluded")),
+        Availability::NoSource => Some(fl!("unavailable-no-source")),
+        Availability::CannotRunSilently(_) => Some(fl!("unavailable-cannot-run-silently")),
+    }
+}
+
+/// What detection found, as a sentence. `None` when there is nothing to say.
+#[must_use]
+pub fn presence_sentence(presence: &Presence) -> Option<String> {
+    match presence {
+        Presence::Present(Some(version)) => Some(fl!(
+            "status-installed-version",
+            version = version_text(version)
+        )),
+        Presence::Present(None) => Some(fl!("status-installed")),
+        Presence::Absent | Presence::Unknown(_) => None,
+    }
+}
+
+/// A version as shown.
+#[must_use]
+pub fn version_text(version: &Version) -> String {
+    version.as_str().to_owned()
+}
+
+/// What a row of the application list says aloud: its name and description, what is known
+/// about it on this computer, why it is unavailable if it is, and whether it is ticked.
+///
+/// `iced` 0.14 has no accessibility tree, so no screen reader reads this today. It is the one
+/// place the sentence is written, shown as the row's tooltip, so that the day the toolkit
+/// exposes names this is the text it is given.
+#[must_use]
+pub fn application_name(
+    application: &Application,
+    presence: Option<&Presence>,
+    availability: &Availability,
+    ticked: bool,
+) -> String {
+    let mut parts = vec![
+        sentence_end(&application.name),
+        sentence_end(&application.description),
+    ];
+    if let Some(sentence) = presence.and_then(presence_sentence) {
+        parts.push(sentence);
+    }
+    if let Some(reason) = unavailable_reason(availability) {
+        parts.push(reason);
+    }
+    parts.push(if ticked {
+        fl!("access-ticked")
+    } else {
+        fl!("access-not-ticked")
+    });
+    parts.join(" ")
+}
+
+fn sentence_end(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.ends_with(['.', '!', '?']) {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}.")
+    }
+}
+
+/// Why an application was left out of a plan, as a sentence.
+#[must_use]
+pub fn skip_reason(reason: &SkipReason) -> String {
+    match reason {
+        SkipReason::AlreadyPresent {
+            version: Some(version),
+        } => fl!(
+            "skip-already-present-version",
+            version = version_text(version)
+        ),
+        SkipReason::AlreadyPresent { version: None } => fl!("skip-already-present"),
+        SkipReason::NoSupportedSource => fl!("skip-no-source"),
+        SkipReason::CannotRunUnattended { .. } => fl!("skip-cannot-run-silently"),
+        SkipReason::DetectionUnsupported { .. } => fl!("skip-cannot-detect"),
+        SkipReason::ExcludedInEnvironment { .. } => fl!("skip-excluded"),
+        SkipReason::NotInCatalog => fl!("skip-not-in-catalog"),
+    }
+}
+
+/// The one word that says how an outcome ended: never a colour alone.
+#[must_use]
+pub fn outcome_word(outcome: &OperationOutcome) -> String {
+    match outcome {
+        OperationOutcome::Installed { .. } => fl!("outcome-installed"),
+        OperationOutcome::AlreadyPresent { .. } => fl!("outcome-already-present"),
+        OperationOutcome::InstalledPendingRestart { .. } => fl!("outcome-restart-needed"),
+        OperationOutcome::ReportedButNotDetected { .. } | OperationOutcome::Failed { .. } => {
+            fl!("outcome-failed")
+        }
+        OperationOutcome::Skipped { .. } => fl!("outcome-skipped"),
+    }
+}
+
+/// What more there is to say about an outcome: the version found, or why it failed.
+#[must_use]
+pub fn outcome_detail(outcome: &OperationOutcome) -> Option<String> {
+    match outcome {
+        OperationOutcome::Installed {
+            version: Some(version),
+        }
+        | OperationOutcome::AlreadyPresent {
+            version: Some(version),
+        }
+        | OperationOutcome::InstalledPendingRestart {
+            version: Some(version),
+        } => Some(fl!("outcome-version", version = version_text(version))),
+        OperationOutcome::Installed { version: None }
+        | OperationOutcome::AlreadyPresent { version: None }
+        | OperationOutcome::InstalledPendingRestart { version: None } => None,
+        OperationOutcome::ReportedButNotDetected { exit_code } => {
+            Some(fl!("failure-not-detected", code = (*exit_code)))
+        }
+        OperationOutcome::Failed {
+            class,
+            exit_code,
+            detail,
+        } => {
+            let cause = failure_class(*class);
+            Some(match exit_code {
+                Some(code) => fl!(
+                    "failure-with-code",
+                    cause = cause,
+                    code = (*code),
+                    detail = detail.as_str()
+                ),
+                None => fl!("failure-no-code", cause = cause, detail = detail.as_str()),
+            })
+        }
+        OperationOutcome::Skipped { reason } => Some(skip_reason(reason)),
+    }
+}
+
+fn failure_class(class: ExitClass) -> String {
+    match class {
+        ExitClass::RebootInitiated => fl!("failure-class-restart-started"),
+        ExitClass::AlreadyRunning => fl!("failure-class-already-running"),
+        ExitClass::UserCancelled => fl!("failure-class-closed"),
+        ExitClass::AnotherVersionPresent => fl!("failure-class-another-version"),
+        ExitClass::Reported | ExitClass::RebootRequired | ExitClass::Failed => {
+            fl!("failure-class-error")
+        }
+    }
+}
+
+/// How the run shows one application's state: a word, never a colour alone.
+#[must_use]
+pub fn state_word(state: &RowState) -> String {
+    match state {
+        RowState::Waiting => fl!("state-waiting"),
+        RowState::Downloading { .. } => fl!("state-downloading"),
+        RowState::Downloaded => fl!("state-downloaded"),
+        RowState::Installing => fl!("state-installing"),
+        RowState::Retrying { attempt, of } => {
+            fl!("state-retrying", attempt = (*attempt), of = (*of))
+        }
+        RowState::Checking { .. } => fl!("state-checking"),
+        RowState::Finished(outcome) => outcome_word(outcome),
+        RowState::DownloadFailed(_) => fl!("state-download-failed"),
+        RowState::NotAttempted => fl!("state-not-attempted"),
+    }
+}
+
+/// The size of a download as the person reads it.
+#[must_use]
+pub fn size_text(bytes: u64) -> String {
+    const KIBI: f64 = 1024.0;
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a size shown with one decimal needs no more precision than f64 gives"
+    )]
+    let value = bytes as f64;
+    if value < KIBI {
+        fl!("size-bytes", value = bytes.to_string())
+    } else if value < KIBI * KIBI {
+        fl!("size-kilobytes", value = format!("{:.1}", value / KIBI))
+    } else if value < KIBI * KIBI * KIBI {
+        fl!(
+            "size-megabytes",
+            value = format!("{:.1}", value / (KIBI * KIBI))
+        )
+    } else {
+        fl!(
+            "size-gigabytes",
+            value = format!("{:.1}", value / (KIBI * KIBI * KIBI))
+        )
+    }
+}
+
+/// What a download says about how far it is, when it is measurable.
+#[must_use]
+pub fn download_progress(done: u64, total: Option<u64>) -> String {
+    match total {
+        Some(total) => fl!(
+            "download-of",
+            done = size_text(done),
+            total = size_text(total)
+        ),
+        None => fl!("download-unknown-size", done = size_text(done)),
+    }
+}
+
+/// A line of the log, written in the language shown.
+#[must_use]
+pub fn log_line(line: &LogLine) -> String {
+    match line {
+        LogLine::Started { total } => fl!("log-started", total = (*total)),
+        LogLine::DownloadStarted { name } => fl!("log-download-started", name = name.as_str()),
+        LogLine::DownloadFinished { name, bytes } => fl!(
+            "log-download-finished",
+            name = name.as_str(),
+            size = size_text(*bytes)
+        ),
+        LogLine::DownloadFailed { name, message } => fl!(
+            "log-download-failed",
+            name = name.as_str(),
+            detail = message.as_str()
+        ),
+        LogLine::Installing { name } => fl!("log-installing", name = name.as_str()),
+        LogLine::Retrying { name, attempt, of } => fl!(
+            "log-retrying",
+            name = name.as_str(),
+            attempt = (*attempt),
+            of = (*of)
+        ),
+        LogLine::Checking { name, attempt } => {
+            fl!("log-checking", name = name.as_str(), attempt = (*attempt))
+        }
+        LogLine::Notice { name, message } => {
+            fl!(
+                "log-notice",
+                name = name.as_str(),
+                detail = message.as_str()
+            )
+        }
+        LogLine::Finished { name, outcome } => {
+            let detail = outcome_detail(outcome).unwrap_or_default();
+            fl!(
+                "log-finished",
+                name = name.as_str(),
+                word = outcome_word(outcome),
+                detail = detail
+            )
+        }
+        LogLine::Ended(kind) => match kind {
+            EndKind::Completed => fl!("log-ended-completed"),
+            EndKind::Cancelled => fl!("log-ended-cancelled"),
+            EndKind::RestartStarted { .. } => fl!("log-ended-restart"),
+            EndKind::Aborted(detail) => fl!("log-ended-aborted", detail = detail.as_str()),
+        },
+    }
+}

@@ -36,6 +36,12 @@ These are deliberate limits, written down so nobody has to discover them.
   was installed. That is all it claims.
 - **Installing is not running.** Detection decides whether an application ended up on the
   computer; an installer exit code only explains a failure.
+- **A screen reader cannot read the window.** The toolkit it is built with publishes no
+  accessibility tree, so the window is one opaque rectangle to assistive software. The
+  window is fully operable from the keyboard and every state is a word rather than a
+  colour, but if you use a screen reader, use `winforge` on the command line instead: it
+  is a console program, your reader handles it natively, and it can do everything the
+  window can.
 
 ## How it works
 

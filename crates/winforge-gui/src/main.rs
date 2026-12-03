@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
-//! The winforge-rs window. Scaffold.
+//! The winforge-rs window.
 
-fn main() {
-    eprintln!("winforge-gui: not implemented yet");
-    std::process::exit(70);
+// No console window behind a release build on Windows: this is a program people double click.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() -> iced::Result {
+    winforge_gui::run()
 }

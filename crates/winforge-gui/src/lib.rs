@@ -1,0 +1,107 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The `WinForge` window: choose applications, read the plan, watch it run, see what it left.
+//!
+//! The window is one `iced` application with four places in a list on the left. When a
+//! `profile.toml` sits beside the executable it opens on the plan instead, which is the
+//! gesture the product is sold on: receive a folder, double click, see what is about to be
+//! installed, press one button.
+//!
+//! Everything the window does to the outside world goes through [`machine::Machine`], so the
+//! whole interface can be driven in a test with a fake inventory and a fake installer.
+
+pub mod app;
+pub mod focus;
+pub mod i18n;
+pub mod launch;
+pub mod machine;
+pub mod model;
+pub mod system;
+pub mod texts;
+pub mod view;
+pub mod view_afterwards;
+pub mod view_applications;
+pub mod view_plan;
+pub mod view_progress;
+pub mod widgets;
+pub mod worker;
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use iced::{Size, window};
+use winforge_core::catalog::embedded::shipped_catalog;
+
+use crate::app::{App, Config, Paths, Work};
+use crate::machine::SystemMachine;
+use crate::system::PROFILE_OPTION;
+
+/// How large the window opens, in logical pixels.
+const WINDOW_SIZE: Size = Size::new(1100.0, 760.0);
+/// The smallest the window can be made.
+const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
+
+/// The profile named by `--profile <file>` on the command line, if there is one.
+#[must_use]
+pub fn profile_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
+    let mut arguments = arguments.into_iter();
+    while let Some(argument) = arguments.next() {
+        if argument == PROFILE_OPTION {
+            return arguments.next().map(PathBuf::from);
+        }
+    }
+    None
+}
+
+/// Opens the window and runs it until it is closed.
+///
+/// # Errors
+///
+/// Returns an error when the shipped catalog cannot be read or the window cannot be shown.
+pub fn run() -> iced::Result {
+    i18n::init();
+    let catalog = shipped_catalog().map_err(|error| {
+        log::error!("the shipped catalog cannot be read: {error}");
+        iced::Error::WindowCreationFailed(Box::new(error))
+    })?;
+    // The one place the process is asked where its executable is: everything below takes the
+    // folder as an argument, so a test can give it a folder of its own.
+    let executable_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
+    let config = Config {
+        machine: Arc::new(SystemMachine),
+        catalog: Arc::new(catalog),
+        paths: Paths::system(),
+        executable_dir,
+        profile_argument: profile_argument(std::env::args_os().skip(1)),
+        work: Work::Background,
+    };
+
+    iced::application(move || App::new(config.clone()), App::update, App::view)
+        .title(App::title)
+        .subscription(App::subscription)
+        .theme(view::theme)
+        .scale_factor(App::scale)
+        .window(window::Settings {
+            size: WINDOW_SIZE,
+            min_size: Some(MIN_WINDOW_SIZE),
+            ..window::Settings::default()
+        })
+        .run()
+}

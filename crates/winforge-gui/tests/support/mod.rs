@@ -1,0 +1,393 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Shared test support: a fake computer, a fake installer, and a window to draw in.
+//!
+//! Nothing here installs software, reads `HKLM` or reaches the network. The fake inventory
+//! answers from a table of what is "installed", the fake driver changes that table when it is
+//! asked to install, and the executor then looks at the table exactly as it would look at the
+//! registry.
+
+#![allow(
+    dead_code,
+    reason = "each integration test uses a different part of this module"
+)]
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::{Deref, DerefMut};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use iced::{Element, Settings, Size};
+use iced_test::simulator::Simulator;
+use winforge_core::app::{Application, Dependency, DependencyKind, Environment};
+use winforge_core::catalog::Catalog;
+use winforge_core::detection::{
+    DetectionOutcome, DetectionRule, FileCandidate, InstalledPackage, Inventory, PathRoot,
+};
+use winforge_core::ids::{AppId, Category, Priority};
+use winforge_core::install::{ExitClass, InstallSpec};
+use winforge_core::plan::Plan;
+use winforge_core::source::SourceSpec;
+use winforge_core::version::Version;
+use winforge_engine::drivers::{
+    DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
+};
+use winforge_engine::error::Result as EngineResult;
+use winforge_engine::executor::ExecutorOptions;
+use winforge_gui::app::{App, Config, Message, Paths, Work};
+use winforge_gui::machine::{Machine, Presence, RunJob, detect_all, plan_with};
+use winforge_gui::worker::{self, RunEnd, RunEvent};
+
+/// The text of an application's key in the fake computer: its detection rule, however it is
+/// written.
+pub fn key_of(rule: &DetectionRule) -> String {
+    format!("{rule:?}")
+}
+
+#[derive(Default)]
+pub struct Computer {
+    /// What is installed, by detection key, with the version.
+    pub installed: HashMap<String, Option<Version>>,
+}
+
+/// A computer whose answers are written in advance. See the module documentation.
+pub struct FakeMachine {
+    pub elevated: bool,
+    computer: Arc<Mutex<Computer>>,
+    failing: Mutex<HashSet<AppId>>,
+    restart_on: Mutex<Option<AppId>>,
+    pub opened: Mutex<Vec<PathBuf>>,
+    pub relaunched: Mutex<Vec<PathBuf>>,
+    pub open_error: Mutex<Option<String>>,
+}
+
+impl FakeMachine {
+    pub fn new() -> Self {
+        Self {
+            elevated: true,
+            computer: Arc::new(Mutex::new(Computer::default())),
+            failing: Mutex::new(HashSet::new()),
+            restart_on: Mutex::new(None),
+            opened: Mutex::new(Vec::new()),
+            relaunched: Mutex::new(Vec::new()),
+            open_error: Mutex::new(None),
+        }
+    }
+
+    /// Declares `application` installed, at `version`.
+    pub fn install(&self, application: &Application, version: &str) {
+        self.computer.lock().unwrap().installed.insert(
+            key_of(&application.detection),
+            Some(Version::parse(version)),
+        );
+    }
+
+    /// Makes the installer of `id` fail.
+    pub fn fail(&self, id: &str) {
+        self.failing.lock().unwrap().insert(app_id(id));
+    }
+
+    /// Makes the installer of `id` start a restart.
+    pub fn restart_on(&self, id: &str) {
+        *self.restart_on.lock().unwrap() = Some(app_id(id));
+    }
+
+    fn inventory(&self) -> FakeInventory {
+        FakeInventory {
+            computer: Arc::clone(&self.computer),
+        }
+    }
+
+    fn drivers(&self) -> DriverSet {
+        let mut drivers = DriverSet::new();
+        drivers.push(Box::new(FakeDriver {
+            computer: Arc::clone(&self.computer),
+            failing: self.failing.lock().unwrap().clone(),
+            restart_on: self.restart_on.lock().unwrap().clone(),
+        }));
+        drivers
+    }
+
+    pub fn options(&self) -> ExecutorOptions {
+        ExecutorOptions {
+            elevated: self.elevated,
+            install_timeout: Duration::from_secs(1),
+            detection_timeout: Duration::from_millis(20),
+            detection_interval: Duration::from_millis(1),
+            already_running_retries: 0,
+            already_running_delay: Duration::ZERO,
+        }
+    }
+}
+
+impl Machine for FakeMachine {
+    fn environment(&self) -> Environment {
+        Environment::PhysicalMachine
+    }
+
+    fn is_elevated(&self) -> bool {
+        self.elevated
+    }
+
+    fn detect(&self, catalog: &Catalog) -> BTreeMap<AppId, Presence> {
+        detect_all(catalog, &self.inventory())
+    }
+
+    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, String> {
+        plan_with(catalog, selection, &self.inventory(), self.environment())
+    }
+
+    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
+        worker::execute(
+            &self.inventory(),
+            &self.drivers(),
+            &self.options(),
+            job,
+            cancel,
+            emit,
+        )
+    }
+
+    fn open(&self, path: &Path) -> Result<(), String> {
+        if let Some(error) = self.open_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        self.opened.lock().unwrap().push(path.to_path_buf());
+        Ok(())
+    }
+
+    fn relaunch_elevated(&self, profile: &Path) -> Result<(), String> {
+        self.relaunched.lock().unwrap().push(profile.to_path_buf());
+        Ok(())
+    }
+}
+
+pub struct FakeInventory {
+    computer: Arc<Mutex<Computer>>,
+}
+
+impl Inventory for FakeInventory {
+    type Error = std::io::Error;
+
+    fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+        if let Some(obstacle) = rule.obstacle() {
+            return Ok(DetectionOutcome::Unsupported {
+                reason: obstacle.to_owned(),
+            });
+        }
+        let computer = self.computer.lock().unwrap();
+        Ok(computer
+            .installed
+            .get(&key_of(rule))
+            .map_or(DetectionOutcome::Absent, |version| {
+                DetectionOutcome::Present {
+                    version: version.clone(),
+                }
+            }))
+    }
+
+    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+        Ok(Vec::new())
+    }
+}
+
+pub struct FakeDriver {
+    computer: Arc<Mutex<Computer>>,
+    failing: HashSet<AppId>,
+    restart_on: Option<AppId>,
+}
+
+impl InstallDriver for FakeDriver {
+    fn handles(&self, _source: winforge_core::source::SourceKind) -> bool {
+        true
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        let id = &request.operation.app_id;
+        if self.failing.contains(id) {
+            return Ok(DriverReport {
+                exit_code: Some(1603),
+                class: ExitClass::Failed,
+                message: "fake installer failed".to_owned(),
+            });
+        }
+        self.computer.lock().unwrap().installed.insert(
+            key_of(&request.application.detection),
+            Some(Version::parse("1.0.0")),
+        );
+        if self.restart_on.as_ref() == Some(id) {
+            return Ok(DriverReport {
+                exit_code: Some(1641),
+                class: ExitClass::RebootInitiated,
+                message: "fake installer started a restart".to_owned(),
+            });
+        }
+        Ok(DriverReport {
+            exit_code: Some(0),
+            class: ExitClass::Reported,
+            message: "fake installer exited with 0".to_owned(),
+        })
+    }
+
+    fn uninstall(&self, _request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        Ok(DriverReport {
+            exit_code: Some(0),
+            class: ExitClass::Reported,
+            message: "fake uninstall".to_owned(),
+        })
+    }
+}
+
+pub fn app_id(id: &str) -> AppId {
+    AppId::new(id).unwrap()
+}
+
+/// An application with one winget source, detected by one file.
+pub fn application(id: &str, name: &str, category: &str, priority: u16) -> Application {
+    Application {
+        id: app_id(id),
+        name: name.to_owned(),
+        category: Category::new(category).unwrap(),
+        description: format!("The {name} application"),
+        homepage: None,
+        sources: vec![SourceSpec::Winget {
+            id: format!("Example.{id}"),
+        }],
+        detection: DetectionRule::File {
+            candidates: vec![FileCandidate {
+                root: PathRoot::ProgramFiles,
+                path: format!("{id}\\{id}.exe"),
+                read_version: true,
+            }],
+        },
+        install: InstallSpec::default(),
+        priority: Priority::new(priority).unwrap(),
+        default_required: false,
+        tags: Vec::new(),
+        dependencies: Vec::new(),
+        environment_restrictions: Vec::new(),
+        known_issues: Vec::new(),
+        maintainer_notes: Vec::new(),
+        preferred_update_source: None,
+        last_verified: None,
+        verified: false,
+    }
+}
+
+/// Makes `application` need `other`, for `reason`.
+pub fn requires(application: &mut Application, other: &str, reason: &str) {
+    application.dependencies.push(Dependency {
+        app_id: app_id(other),
+        kind: DependencyKind::Required,
+        min_version: None,
+        reason: reason.to_owned(),
+    });
+}
+
+/// A catalog of exactly `applications`.
+pub fn catalog_of(applications: Vec<Application>) -> Catalog {
+    let mut catalog = Catalog::new("test");
+    for application in applications {
+        catalog.insert_application(application).unwrap();
+    }
+    catalog
+}
+
+/// The window's configuration over `catalog`, with every folder under `root`.
+pub fn config(
+    machine: Arc<FakeMachine>,
+    catalog: Catalog,
+    root: &Path,
+    executable_dir: Option<PathBuf>,
+    work: Work,
+) -> Config {
+    Config {
+        machine,
+        catalog: Arc::new(catalog),
+        paths: Paths::under(root),
+        executable_dir,
+        profile_argument: None,
+        work,
+    }
+}
+
+/// Starts the window in English: the texts these tests look for are English.
+pub fn app_with(config: Config) -> App {
+    winforge_gui::i18n::use_language("en");
+    let (app, _task) = App::new(config);
+    app
+}
+
+/// Feeds `messages` to `app`, one after another.
+pub fn feed(app: &mut App, messages: impl IntoIterator<Item = Message>) {
+    for message in messages {
+        let _task = app.update(message);
+    }
+}
+
+/// One test at a time renders in a test binary: renderers made on several test threads at once
+/// have ended whole test binaries in other projects of this author.
+static RENDERING: Mutex<()> = Mutex::new(());
+
+/// A simulator holding the turn to render until it is dropped.
+pub struct Drawn<'a> {
+    // Declared first: dropped, with its renderer, before the turn is given back.
+    ui: Simulator<'a, Message>,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl<'a> Deref for Drawn<'a> {
+    type Target = Simulator<'a, Message>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.ui
+    }
+}
+
+impl DerefMut for Drawn<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.ui
+    }
+}
+
+impl Drawn<'_> {
+    /// The messages the window sent, the turn given back.
+    pub fn into_messages(self) -> Vec<Message> {
+        let Drawn { ui, _turn } = self;
+        ui.into_messages().collect()
+    }
+}
+
+/// The window of `app`, drawn at `size`.
+pub fn draw(app: &App, size: Size) -> Drawn<'_> {
+    let turn = RENDERING.lock().unwrap_or_else(PoisonError::into_inner);
+    let element: Element<'_, Message> = app.view();
+    Drawn {
+        ui: Simulator::with_size(Settings::default(), size, element),
+        _turn: turn,
+    }
+}
+
+/// A window tall and wide enough for a long list.
+pub const WINDOW: Size = Size::new(1100.0, 900.0);
+
+/// Whether the text `label` is drawn anywhere in the window.
+pub fn shows(ui: &mut Drawn<'_>, label: &str) -> bool {
+    ui.find(label).is_ok()
+}

@@ -1,0 +1,276 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Running a plan on a worker thread: the cancel that waits for the installation in progress,
+//! and the events that reach the window from another thread.
+
+mod support;
+
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use iced::futures::StreamExt;
+use tempfile::TempDir;
+use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
+use winforge_core::install::ExitClass;
+use winforge_core::plan::OperationOutcome;
+use winforge_engine::download::DownloadOptions;
+use winforge_engine::drivers::{
+    DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
+};
+use winforge_engine::error::Result as EngineResult;
+use winforge_engine::executor::{ExecutorOptions, ProgressEvent};
+use winforge_engine::planner::{PlanOptions, build_plan};
+use winforge_gui::machine::{Machine, RunJob};
+use winforge_gui::worker::{EndKind, RunEvent, execute, spawn_blocking, spawn_run};
+
+use support::{FakeMachine, app_id, application, catalog_of, key_of};
+
+/// An inventory that says an application is there once its installer has run.
+struct Ledger {
+    done: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Inventory for Ledger {
+    type Error = std::io::Error;
+
+    fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+        Ok(if self.done.lock().unwrap().contains(&key_of(rule)) {
+            DetectionOutcome::Present { version: None }
+        } else {
+            DetectionOutcome::Absent
+        })
+    }
+
+    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+        Ok(Vec::new())
+    }
+}
+
+/// An installer that asks for cancellation while it installs one application, as a person
+/// pressing the button would, and records what it was asked to install.
+struct CancellingDriver {
+    done: Arc<Mutex<HashSet<String>>>,
+    cancel: Arc<AtomicBool>,
+    cancel_during: &'static str,
+    installed: Arc<Mutex<Vec<String>>>,
+}
+
+impl InstallDriver for CancellingDriver {
+    fn handles(&self, _source: winforge_core::source::SourceKind) -> bool {
+        true
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        let id = request.operation.app_id.to_string();
+        if id == self.cancel_during {
+            self.cancel.store(true, Ordering::SeqCst);
+        }
+        self.installed.lock().unwrap().push(id);
+        self.done
+            .lock()
+            .unwrap()
+            .insert(key_of(&request.application.detection));
+        Ok(DriverReport {
+            exit_code: Some(0),
+            class: ExitClass::Reported,
+            message: "fake installer exited with 0".to_owned(),
+        })
+    }
+
+    fn uninstall(&self, _request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        Err(winforge_engine::EngineError::Inventory(
+            "not used here".to_owned(),
+        ))
+    }
+}
+
+fn options() -> ExecutorOptions {
+    ExecutorOptions {
+        elevated: true,
+        install_timeout: Duration::from_secs(1),
+        detection_timeout: Duration::from_millis(20),
+        detection_interval: Duration::from_millis(1),
+        already_running_retries: 0,
+        already_running_delay: Duration::ZERO,
+    }
+}
+
+#[test]
+fn cancel_stops_after_the_installation_in_progress_and_keeps_the_receipt_whole() {
+    let catalog = Arc::new(catalog_of(vec![
+        application("one", "One", "utility", 10),
+        application("two", "Two", "utility", 20),
+        application("three", "Three", "utility", 30),
+    ]));
+    let done = Arc::new(Mutex::new(HashSet::new()));
+    let inventory = Ledger {
+        done: Arc::clone(&done),
+    };
+    let selection = [app_id("one"), app_id("two"), app_id("three")];
+    let plan = build_plan(
+        &catalog,
+        &selection,
+        &inventory,
+        winforge_core::app::Environment::PhysicalMachine,
+        &PlanOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(plan.operations.len(), 3);
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    let installed = Arc::new(Mutex::new(Vec::new()));
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(CancellingDriver {
+        done: Arc::clone(&done),
+        cancel: Arc::clone(&cancel),
+        cancel_during: "two",
+        installed: Arc::clone(&installed),
+    }));
+    let receipts = TempDir::new().unwrap();
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+    };
+    let events = Mutex::new(Vec::new());
+    let end = execute(&inventory, &drivers, &options(), &job, &cancel, &|event| {
+        events.lock().unwrap().push(event);
+    });
+
+    assert_eq!(end.kind, EndKind::Cancelled);
+    assert_eq!(
+        *installed.lock().unwrap(),
+        ["one", "two"],
+        "the installation in progress finished, and the next never started"
+    );
+    assert_eq!(end.receipt.entries.len(), 2);
+    assert!(
+        end.receipt
+            .entries
+            .iter()
+            .all(|entry| matches!(entry.outcome, OperationOutcome::Installed { .. }))
+    );
+    assert_eq!(end.remaining, vec![app_id("three")]);
+    assert!(end.receipt.finished_at.is_some());
+
+    let on_disk = winforge_engine::receipts::read_receipt(&end.receipt_path).unwrap();
+    assert_eq!(
+        on_disk, end.receipt,
+        "the receipt on disk holds both, not the last one only"
+    );
+
+    // The events carry the position in the whole plan, not in the one-operation plan the
+    // worker ran.
+    let events = events.into_inner().unwrap();
+    let started: Vec<(usize, usize)> = events
+        .iter()
+        .filter_map(|event| match event {
+            RunEvent::Install(ProgressEvent::OperationStarted { index, total, .. }) => {
+                Some((*index, *total))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(started, [(0, 3), (1, 3)]);
+    assert!(
+        !events.iter().any(|event| matches!(
+            event,
+            RunEvent::Install(
+                ProgressEvent::RunStarted { .. }
+                    | ProgressEvent::Finished { .. }
+                    | ProgressEvent::Stopped { .. }
+            )
+        )),
+        "the start and the end of a one-operation run are not the whole run's"
+    );
+    assert!(matches!(
+        events.first(),
+        Some(RunEvent::Started { total: 3 })
+    ));
+}
+
+#[test]
+fn a_cancel_asked_before_anything_installs_installs_nothing() {
+    let machine = FakeMachine::new();
+    let catalog = Arc::new(catalog_of(vec![application("one", "One", "utility", 10)]));
+    let plan = machine.build_plan(&catalog, &[app_id("one")]).unwrap();
+    let receipts = TempDir::new().unwrap();
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+    };
+    let cancel = AtomicBool::new(true);
+    let end = machine.run(&job, &cancel, &|_event| {});
+    assert_eq!(end.kind, EndKind::Cancelled);
+    assert!(end.receipt.entries.is_empty());
+    assert_eq!(end.remaining, vec![app_id("one")]);
+}
+
+#[test]
+fn a_run_on_its_own_thread_reports_to_the_window_through_a_stream_and_ends_with_the_end() {
+    let machine: Arc<dyn Machine> = Arc::new(FakeMachine::new());
+    let catalog = Arc::new(catalog_of(vec![
+        application("one", "One", "utility", 10),
+        application("two", "Two", "utility", 20),
+    ]));
+    let plan = machine
+        .build_plan(&catalog, &[app_id("one"), app_id("two")])
+        .unwrap();
+    let receipts = TempDir::new().unwrap();
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+    };
+    let stream = spawn_run(machine, job, Arc::new(AtomicBool::new(false)));
+    let events: Vec<RunEvent> = iced::futures::executor::block_on(stream.collect());
+
+    assert!(matches!(
+        events.first(),
+        Some(RunEvent::Started { total: 2 })
+    ));
+    let Some(RunEvent::Ended(end)) = events.last() else {
+        panic!("the last event is the end: {events:?}");
+    };
+    assert_eq!(end.kind, EndKind::Completed);
+    assert_eq!(end.receipt.succeeded(), 2);
+    let finished = events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                RunEvent::Install(ProgressEvent::OperationFinished { .. })
+            )
+        })
+        .count();
+    assert_eq!(finished, 2);
+}
+
+#[test]
+fn blocking_work_comes_back_as_a_future_without_blocking_the_caller() {
+    let value = iced::futures::executor::block_on(spawn_blocking(|| {
+        std::thread::sleep(Duration::from_millis(5));
+        41 + 1
+    }));
+    assert_eq!(value, Some(42));
+}

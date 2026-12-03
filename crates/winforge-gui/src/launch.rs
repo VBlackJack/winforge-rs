@@ -1,0 +1,92 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! How the window opens: on the plan, when it was handed a profile; on the applications
+//! otherwise.
+//!
+//! This is the gesture the product is sold on. Somebody receives a folder holding
+//! `winforge.exe` and `profile.toml`, double clicks the executable, and sees what is about to be
+//! installed. The profile is read with [`winforge_core::catalog::toml_io::read_profile`], the
+//! core function that does not require the file's name to match the name it declares: the file
+//! is always called `profile.toml` and declares whatever its author called the selection.
+//!
+//! # The seam
+//!
+//! The folder to look in is an argument, never read from the process here. [`Launch::read`]
+//! takes `Option<&Path>`; the real executable's folder is read once, in [`crate::run`], and a
+//! test passes a folder of its own. A profile named on the command line with
+//! [`crate::system::PROFILE_OPTION`] takes the same road, which is how the copy of the program
+//! restarted with administrator permission receives the selection.
+
+use std::path::{Path, PathBuf};
+
+use winforge_core::catalog::Catalog;
+
+use crate::model::{PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, read_profile_file};
+
+/// What there was to open on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// No profile was handed over: open on the applications.
+    Absent,
+    /// A profile was handed over and is usable: open on its plan.
+    Portable(ProfileChoice),
+    /// A profile was there and could not be used. Open on the applications and say why: a
+    /// profile that is silently ignored looks like a program that does nothing.
+    Rejected(Banner),
+}
+
+impl Launch {
+    /// Looks for a profile: the one named by `argument`, else `profile.toml` in `directory`.
+    #[must_use]
+    pub fn read(directory: Option<&Path>, argument: Option<&Path>, catalog: &Catalog) -> Self {
+        let path = match (argument, directory) {
+            (Some(path), _) => path.to_path_buf(),
+            (None, Some(directory)) => {
+                let beside = directory.join(PROFILE_FILE);
+                if !beside.is_file() {
+                    return Self::Absent;
+                }
+                beside
+            }
+            (None, None) => return Self::Absent,
+        };
+        match read_profile_file(&path, catalog, ProfileOrigin::Portable) {
+            Ok(choice) => Self::Portable(choice),
+            Err(problem) => Self::Rejected(Banner::ProfileRejected { path, problem }),
+        }
+    }
+}
+
+/// A message above the page, which stays until the person leaves the place it concerns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Banner {
+    /// The profile handed over could not be used.
+    ProfileRejected {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        problem: ProfileProblem,
+    },
+    /// The selection was saved to this file.
+    ProfileSaved(PathBuf),
+    /// The selection could not be saved, in the system's words.
+    ProfileSaveFailed(String),
+    /// A file or a folder could not be opened, in the system's words.
+    OpenFailed(String),
+    /// The administrator prompt was declined or could not be shown, in the system's words.
+    ElevationFailed(String),
+}
