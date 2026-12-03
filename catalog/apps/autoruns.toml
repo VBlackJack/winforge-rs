@@ -14,7 +14,8 @@ tags = [
     "sysinternals",
     "microsoft",
 ]
-last_verified = "2025-10-03"
+maintainer_notes = ["2026-12-03: the winget package is portable, so it unpacks under AppData\\Local\\Microsoft\\WinGet\\Packages rather than into Program Files. The Program Files candidate is kept for a manual Sysinternals extract. A chocolatey install is not covered by either candidate and has not been measured."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -31,6 +32,11 @@ kind = "file"
 [[detection.candidates]]
 root = "program_files"
 path = 'Sysinternals\Autoruns64.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\Microsoft.Sysinternals.Autoruns_Microsoft.Winget.Source_*\Autoruns64.exe'
 read_version = true
 
 [install]

@@ -16,8 +16,8 @@ tags = [
     "proton",
     "privacy",
 ]
-maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation."]
-last_verified = "2026-01-16"
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation.", "2026-12-03: the rule named an uninstall key called Proton Drive, which does not exist. The product registers two MSI ProductCode GUIDs, per-machine and per-user, and a ProductCode changes with every version, so the install path is the only stable key."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -25,13 +25,12 @@ kind = "winget"
 id = "Proton.ProtonDrive"
 
 [detection]
-kind = "registry"
-version_key = "DisplayVersion"
+kind = "file"
 
-[detection.path]
-hive = "current_user"
-path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Proton Drive'
-view = "both"
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Proton\Drive\ProtonDrive.exe'
+read_version = true
 
 [install]
 family = "package_managed"

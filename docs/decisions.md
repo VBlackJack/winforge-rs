@@ -489,3 +489,66 @@ disappears from both halves of `list`, and an unattended caller reading only an 
 cannot tell "nothing to do" from "could not decide". Both predate this change: 33 entries are
 already invisible to `list` today. Both are in the gaps of `docs/roadmap.md`, because each is
 a decision about the command line's contract rather than part of this repair.
+
+## 2026-12-03 - A detection rule names files, not uninstall records
+
+A sixth rule kind was designed, approved in principle, challenged, measured and dropped. The
+entry records why, because the proposal will look attractive again.
+
+**What was proposed.** `uninstall_entry { display_name }`: sweep the three uninstall roots
+that `installed_packages` already walks, compare each record's `DisplayName` against a string
+the catalog entry declares, and answer from its `DisplayVersion`. The string would be declared
+rather than taken from the entry's `name` field, so that the field the interface shows does
+not quietly acquire a second role as a detection key.
+
+**Why it looked right.** Six of the 195 shipped entries were not conclusive on this machine,
+and all six had an uninstall record whose display name matched. Thirty-four entries in all
+have a name equal to a record here, so the mechanism reaches far further than the six.
+
+**What killed it, in order of weight.**
+
+Every one of the five convertible entries is already expressible with the `File` kind, and
+the file is the better evidence. The paths were measured:
+
+| Entry | The rule named | What is actually there |
+|---|---|---|
+| `autoruns` | `program_files\Sysinternals\Autoruns64.exe` | the winget portable directory, the shape 14 sibling entries already use |
+| `onedrive` | `app_data_local\Microsoft\OneDrive\OneDrive.exe` | `program_files\Microsoft OneDrive\OneDrive.exe`, beside the versioned sub-directories, not inside one |
+| `proton-drive` | an uninstall key called `Proton Drive` | `app_data_local\Programs\Proton\Drive\ProtonDrive.exe` |
+
+Each file's own version resource reports a version equal to or more precise than the record's:
+`14.11`, `26.212.1029.0006`, `3.1.0.0`. So the new kind would have bought nothing these three
+did not already have.
+
+The second reason is this repository's own doctrine, written the same day. An uninstall record
+can outlive the files it describes, measured twice in 195, which is why `winget list` reporting
+an application installed is not evidence that it is present. A rule kind keyed on records would
+have promoted that non-evidence to a catalog primitive.
+
+The third reason is a trap in the code it would have reused. `installed_packages` returns `Ok`
+with a partial result when one of its three roots fails to open, because the receipt path it
+was built for must not fail an installation that already happened. For detection that is a
+refusal to look reported as a confident absence, the one answer this module's doctrine forbids,
+and reusing it would have reintroduced hours later the exact defect closed that morning in the
+wildcard branch.
+
+**What it would have newly decided.** Only `git` and `nodejs`, and for both it answers a
+different question from the one the entry asks. Both are `Command` rules today, so both report
+"cannot be checked". A rule keyed on a record, or on a path, answers "absent" for a developer
+running Node through nvm, fnm or scoop, and the engine then installs a second Node. One
+declared gap is worth more than one wrong answer, which is the same trade `microsoft-teams`
+took that morning, so both entries keep their `Command` rules and stay declared.
+
+**Result.** Three rules corrected with the kind that already exists, no model change, no serde
+contract change, no gap total moved: 71 of 195 applications detected, up from 68.
+
+**One measurement worth keeping even though the design was dropped.** Had the rule been
+written, exact-case comparison would have been wrong. Of the 34 entries whose name equals a
+record here, five records are spelled in a case nobody would guess: `EA app`, `GOG GALAXY`,
+`paint.net`, `VLC media player`, `Winaero Tweaker`. Any future name matching in this project
+folds case, and folds it with Unicode lowercasing rather than the ASCII-only comparison, since
+display names on this machine carry accents.
+
+**What stays open, and is a product decision.** Whether detection may run a program. That is
+the only mechanism that answers the question `git` and `nodejs` actually ask, and it is the
+reason those two were written as `Command` rules in the first place.

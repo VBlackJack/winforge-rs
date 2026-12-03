@@ -14,8 +14,8 @@ tags = [
     "microsoft",
     "sync",
 ]
-maintainer_notes = ["Usually preinstalled on Windows 11"]
-last_verified = "2026-01-15"
+maintainer_notes = ["Usually preinstalled on Windows 11", "2026-12-03: measured per-machine at Program Files\\Microsoft OneDrive\\OneDrive.exe, with the executable beside the versioned sub-directories rather than inside one. The per-user candidate is kept for the older layout."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -28,6 +28,11 @@ package = "onedrive"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Microsoft OneDrive\OneDrive.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"

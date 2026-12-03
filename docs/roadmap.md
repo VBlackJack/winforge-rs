@@ -161,14 +161,14 @@ Each of these is real, reachable by a user, and written down rather than discove
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 18 entries that use a wildcard, not by all 143 file rules as
+  install. It was reached by the 18 entries that use a wildcard, not by all 144 file rules as
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all 18.**
 - **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what
   is present and `--available` keeps what is absent and installable, so an application whose
   detection could not decide appears under neither, with no third bucket and no reason
-  column. Measured 2026-12-03: 68 present plus 94 available is 162 of 195, so **33 entries
+  column. Measured 2026-12-03: 71 present plus 91 available is 162 of 195, so **33 entries
   are invisible to both halves of `list` today**, the 32 whose rule is unsupported and one
   absent entry nothing can install. This predates the work of that day and is not a
   consequence of it, but it is the failure mode this project's own detection doctrine singles
@@ -250,11 +250,20 @@ Each of these is real, reachable by a user, and written down rather than discove
   them is written down and tested against 13 measured files, but it is a rule of thumb, and
   an application that ships a stale resource will report a stale version. Detection by
   registry reads the vendor's own `DisplayVersion` and does not have this problem.
-- **3 of the 68 applications detected on the development machine still show no version**,
-  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 68 the
-  same day when the 15 wrong rules were corrected. The three are `epic-games-launcher`,
+- **3 of the 71 applications detected on the development machine still show no version**,
+  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 71 that
+  same day, first when the 15 wrong rules were corrected and then when three more were
+  repointed at the files that are really there. The three are `epic-games-launcher`,
   `office365` and `ultimaker-cura`, whose files carry no version resource at all, which no
   reader can fix.
+- **One detected version carries build metadata and reads as 44 characters.**
+  `proton-drive` reports `3.1.0+01410603a462352fe2ba092bf91a7655fb784fc4`, because
+  `ProtonDrive.exe` puts a commit hash in its product version string and the reader prefers
+  the product version over the fixed file version, which is `3.1.0.0`. Measured 2026-12-03:
+  it is the only one of the 71 in that state, and it is cosmetic, since an update verdict
+  compares winget's own two columns and never this number. Changing which of the two
+  resources wins would touch all 144 file rules, so it needs its own measurement across the
+  13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashes about one run in six when its tests share threads.**
   Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out
   of 10 on a single thread. It is a `STATUS_ACCESS_VIOLATION` inside the test binary, not
@@ -264,6 +273,40 @@ Each of these is real, reachable by a user, and written down rather than discove
   tests on one thread, which costs nothing because the mutex already serialised the slow
   part, but that is a workaround and not a diagnosis. Whether the same fault can reach the
   real window is unknown, and will stay unknown until somebody opens one.
+
+- **The uninstall sweep reports a partial result as a complete one.**
+  `installed_packages` opens three roots and returns `Ok` with whatever it gathered if any
+  one of them opened, logging the others as warnings. That is deliberate and right for the
+  caller it was built for: a receipt must not fail an installation that already happened.
+  It is a trap for any future use in detection, where an unreadable HKCU would turn a
+  per-user install into a confident "absent", which is the one answer the detection doctrine
+  forbids. Read in the code on 2026-12-03. Whoever uses this sweep for detection needs a
+  variant that returns its failures, as the wildcard branch now does.
+- **`DetectionRule::is_supported()` lists its supported kinds instead of asking
+  `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
+  would make it answer "unsupported" while `obstacle()` answers `None`, breaking the
+  documented invariant that the two agree. Verified 2026-12-03: nothing outside its own
+  tests calls it, so nothing is wrong today. The fix, when a kind is next added, is to
+  define it as `self.obstacle().is_none()` so one place owns the invariant.
+- **The command line's test inventory labels every unimplemented rule "command".** Its
+  `evaluate` has a catch-all arm returning that obstacle for anything that is not a registry
+  or file rule, and the suite loads the real shipped catalog. A newly added rule kind would
+  silently become "cannot be checked by running a command" in every CLI test, and the
+  assertions that exist would not notice. Read on 2026-12-03, latent today.
+- **Two values that hide a record from Installed apps are not read.** The sweep drops a
+  record with `SystemComponent` set to 1, which is 327 of the 684 named records here, but
+  reads neither `ParentKeyName` nor `ReleaseType`, which Windows also uses to hide updates
+  and child entries. Measured 2026-12-03: one record each on this machine, so the effect is
+  real and small. It matters for anything that claims to show what the user can see.
+- **A chocolatey install of `autoruns` is detected by neither candidate.** The entry
+  declares a chocolatey source, and the two file candidates name the manual Sysinternals
+  layout and the winget portable directory. Chocolatey's own layout for this package has
+  not been measured, so no third candidate was guessed. Stated unverified on 2026-12-03.
+- **Detection reads the running user's hive, which elevation can change.** The per-user
+  uninstall root is `HKEY_CURRENT_USER`, so if the process is relaunched elevated under a
+  different administrator account, per-user records belong to that account and a per-user
+  install reads as absent. Reasoned from the code on 2026-12-03 and not measured; which
+  elevation path the command line actually takes was not established.
 
 ## Not planned
 
