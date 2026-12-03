@@ -16,16 +16,21 @@
 
 //! The read-only commands: `list`, `search` and `status`.
 
+use std::collections::BTreeSet;
+
 use i18n_embed_fl::fl;
 use serde::{Deserialize, Serialize};
 use winforge_core::Application;
 use winforge_core::detection::{DetectionOutcome, Inventory};
 use winforge_core::ids::{AppId, Category};
+use winforge_engine::{Offers, UpdateOutcome, outcome_for, winget_identifier};
 
 use crate::cli::{ListArgs, SearchArgs, StatusArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
-use crate::render::{detection_text, table};
+use crate::render::{
+    detection_text, table, update_check_error_text, update_not_checked_text, update_text,
+};
 use crate::session::Session;
 
 /// One application in a listing, as `--json` prints it.
@@ -53,6 +58,62 @@ pub struct StatusEntry {
     /// What detection found, or nothing when the catalog does not have the application.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detection: Option<DetectionOutcome>,
+    /// The version winget reads as installed, when `--updates` asked and winget listed
+    /// exactly one row for the application.
+    ///
+    /// It is winget's own reading, from the registry, and not the version detection read:
+    /// the two come from different places and are not shown as one change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub winget_installed: Option<String>,
+    /// The version winget offers, when `--updates` asked and winget listed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub winget_available: Option<String>,
+    /// What winget reported, when `--updates` asked and the check could run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<UpdateOutcome>,
+    /// `true` when `--updates` asked and the check could not run at all, so that `update`
+    /// is empty for every application. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_check_failed: Option<bool>,
+}
+
+/// What `--updates` found for one application, before it is put in a row.
+struct UpdateCells {
+    winget_installed: Option<String>,
+    winget_available: Option<String>,
+    update: Option<UpdateOutcome>,
+}
+
+impl UpdateCells {
+    /// The cells for an application, from what winget offered.
+    fn of(application: &Application, offers: &Offers) -> Self {
+        let outcome = outcome_for(application, offers);
+        // The two versions winget compared sit together, because they are the pair the
+        // verdict is about. The version detection read stays in the status column.
+        let (installed, available) = match &outcome {
+            UpdateOutcome::WingetOffersNewer {
+                installed,
+                available,
+            } => (Some(installed.to_string()), Some(available.to_string())),
+            UpdateOutcome::InstalledVersionUnreadable { available } => {
+                (None, Some(available.to_string()))
+            }
+            _ => (None, None),
+        };
+        Self {
+            winget_installed: installed,
+            winget_available: available,
+            update: Some(outcome),
+        }
+    }
+
+    const fn none() -> Self {
+        Self {
+            winget_installed: None,
+            winget_available: None,
+            update: None,
+        }
+    }
 }
 
 /// Parses what a person typed as an application name. Case does not matter to them, so it
@@ -196,45 +257,171 @@ impl<I: Inventory> Session<'_, I> {
                 .collect::<Result<_, _>>()?
         };
 
+        let check = if args.updates {
+            let applications: Vec<&Application> = ids
+                .iter()
+                .filter_map(|id| catalog.application(id))
+                .collect();
+            self.ask_for_updates(&applications)?
+        } else {
+            UpdateCheck::NotAsked
+        };
+
         let entries: Vec<StatusEntry> = ids
             .into_iter()
             .map(|id| match catalog.application(&id) {
-                Some(application) => StatusEntry {
-                    name: Some(application.name.clone()),
-                    detection: Some(self.detect(application)),
-                    app_id: id,
-                },
+                Some(application) => {
+                    let cells = match &check {
+                        UpdateCheck::Offers(offers) => UpdateCells::of(application, offers),
+                        UpdateCheck::NotAsked | UpdateCheck::Failed => UpdateCells::none(),
+                    };
+                    StatusEntry {
+                        name: Some(application.name.clone()),
+                        detection: Some(self.detect(application)),
+                        app_id: id,
+                        winget_installed: cells.winget_installed,
+                        winget_available: cells.winget_available,
+                        update: cells.update,
+                        update_check_failed: matches!(check, UpdateCheck::Failed).then_some(true),
+                    }
+                }
                 None => StatusEntry {
                     app_id: id,
                     name: None,
                     detection: None,
+                    winget_installed: None,
+                    winget_available: None,
+                    update: None,
+                    update_check_failed: None,
                 },
             })
             .collect();
 
+        // A check that could not run was already explained on the error stream, once. The
+        // exit code says so too, so that a script does not mistake the rows for an answer.
+        let exit = if matches!(check, UpdateCheck::Failed) {
+            Exit::Failure
+        } else {
+            Exit::Success
+        };
         if self.options.json {
             self.json(&entries)?;
-            return Ok(Exit::Success);
+            return Ok(exit);
         }
-        let mut rows = vec![vec![
+        let with_updates = !matches!(check, UpdateCheck::NotAsked);
+        for line in table(&self.status_rows(&entries, with_updates)) {
+            self.term.data(&line)?;
+        }
+        if with_updates {
+            self.print_update_counts(&entries)?;
+        }
+        Ok(exit)
+    }
+
+    /// Asks the update source once, for the whole run, and says why when it cannot answer.
+    fn ask_for_updates(&mut self, applications: &[&Application]) -> Result<UpdateCheck, CliError> {
+        let wanted: BTreeSet<String> = applications
+            .iter()
+            .filter_map(|application| winget_identifier(application))
+            .map(str::to_owned)
+            .collect();
+        // Nothing to ask winget, and a table that matched nothing would read as a failure.
+        if wanted.is_empty() {
+            return Ok(UpdateCheck::Offers(Offers::default()));
+        }
+        // `Terminal::say` itself does not look at `--quiet`: each command decides.
+        if !self.options.quiet {
+            let text = fl!(self.loader, "updates-asking");
+            self.term.say(&text)?;
+        }
+        match self.services.updates.offers(&wanted) {
+            Ok(offers) => Ok(UpdateCheck::Offers(offers)),
+            Err(error) => {
+                log::debug!("update check failed: {error:?}");
+                // Once, here, and not in every row.
+                let text = update_check_error_text(&self.loader, &error);
+                self.term.problem(&text)?;
+                Ok(UpdateCheck::Failed)
+            }
+        }
+    }
+
+    /// The table of `status`, with the three columns of the update check when it was asked.
+    fn status_rows(&self, entries: &[StatusEntry], with_updates: bool) -> Vec<Vec<String>> {
+        let mut header = vec![
             fl!(self.loader, "table-header-id"),
             fl!(self.loader, "table-header-name"),
             fl!(self.loader, "table-header-status"),
-        ]];
-        for entry in &entries {
+        ];
+        if with_updates {
+            header.push(fl!(self.loader, "table-header-winget-installed"));
+            header.push(fl!(self.loader, "table-header-winget-available"));
+            header.push(fl!(self.loader, "table-header-update"));
+        }
+        let mut rows = vec![header];
+        for entry in entries {
             let state = match &entry.detection {
                 Some(outcome) => detection_text(&self.loader, outcome),
                 None => fl!(self.loader, "status-not-in-catalog"),
             };
-            rows.push(vec![
+            let mut row = vec![
                 entry.app_id.to_string(),
                 entry.name.clone().unwrap_or_default(),
                 state,
-            ]);
+            ];
+            if with_updates {
+                row.push(entry.winget_installed.clone().unwrap_or_default());
+                row.push(entry.winget_available.clone().unwrap_or_default());
+                row.push(match &entry.update {
+                    Some(outcome) => update_text(&self.loader, outcome),
+                    None if entry.update_check_failed == Some(true) => {
+                        update_not_checked_text(&self.loader)
+                    }
+                    None => String::new(),
+                });
+            }
+            rows.push(row);
         }
-        for line in table(&rows) {
-            self.term.data(&line)?;
-        }
-        Ok(Exit::Success)
+        rows
     }
+
+    /// Two counts under the table: what winget offers something newer for, and what could
+    /// not be checked. An application winget did not list is counted as not checked, because
+    /// that silence does not show it is current.
+    fn print_update_counts(&mut self, entries: &[StatusEntry]) -> Result<(), CliError> {
+        let offering = entries
+            .iter()
+            .filter(|entry| matches!(entry.update, Some(UpdateOutcome::WingetOffersNewer { .. })))
+            .count();
+        let unchecked = entries
+            .iter()
+            .filter(|entry| {
+                entry.detection.is_some()
+                    && !matches!(entry.update, Some(UpdateOutcome::WingetOffersNewer { .. }))
+            })
+            .count();
+        let offers_line = if offering == 0 {
+            fl!(self.loader, "updates-offers-none")
+        } else {
+            fl!(self.loader, "updates-offers-count", count = offering)
+        };
+        let unchecked_line = if unchecked == 0 {
+            fl!(self.loader, "updates-unchecked-none")
+        } else {
+            fl!(self.loader, "updates-unchecked-count", count = unchecked)
+        };
+        self.term.data("")?;
+        self.term.data(&offers_line)?;
+        self.term.data(&unchecked_line)
+    }
+}
+
+/// What asking for updates came to.
+enum UpdateCheck {
+    /// `--updates` was not given.
+    NotAsked,
+    /// The source could not answer at all.
+    Failed,
+    /// The source answered.
+    Offers(Offers),
 }

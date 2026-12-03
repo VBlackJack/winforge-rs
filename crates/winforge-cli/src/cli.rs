@@ -105,6 +105,9 @@ pub struct SearchArgs {
 /// `winforge status`.
 #[derive(Debug, Args)]
 pub struct StatusArgs {
+    /// Also ask winget which applications have a newer version.
+    #[arg(long)]
+    pub updates: bool,
     /// The applications, or all of them.
     pub apps: Vec<String>,
 }
@@ -344,6 +347,7 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("list", "available") => fl!(loader, "cli-arg-list-available"),
         ("search", "text") => fl!(loader, "cli-arg-search-text"),
         ("status", "apps") => fl!(loader, "cli-arg-status-apps"),
+        ("status", "updates") => fl!(loader, "cli-arg-status-updates"),
         ("plan" | "install" | "save-profile", "profile") => fl!(loader, "cli-arg-profile"),
         ("plan" | "install" | "save-profile", "apps") => fl!(loader, "cli-arg-selection-apps"),
         ("save-profile", "destination") => fl!(loader, "cli-arg-save-destination"),

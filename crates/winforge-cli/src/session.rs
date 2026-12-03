@@ -29,7 +29,7 @@ use i18n_embed_fl::fl;
 use serde::Serialize;
 use winforge_core::detection::{DetectionFailure, DetectionOutcome, Inventory};
 use winforge_detect::WindowsInventory;
-use winforge_engine::{DriverSet, is_elevated};
+use winforge_engine::{DriverSet, UpdateSource, WingetUpdateSource, is_elevated};
 
 use crate::cli::{CatalogAction, Command, ReceiptsAction};
 use crate::data::{LoadedCatalog, Locations, load_catalog};
@@ -45,6 +45,9 @@ pub struct Services<I: Inventory> {
     pub inventory: I,
     /// Runs installers and uninstallers.
     pub drivers: DriverSet,
+    /// Says which applications have a newer version. A test supplies
+    /// [`winforge_engine::NoUpdateSource`], which knows nothing.
+    pub updates: Box<dyn UpdateSource>,
     /// Whether this process holds administrator rights.
     pub elevated: bool,
     /// The folder the executable is in, where a `profile.toml` is looked for.
@@ -63,6 +66,7 @@ impl Services<WindowsInventory> {
         Ok(Self {
             inventory: WindowsInventory::new(),
             drivers: DriverSet::system(),
+            updates: Box::new(WingetUpdateSource),
             elevated: is_elevated(),
             executable_dir: executable_dir(),
             locations: Locations::system()?,

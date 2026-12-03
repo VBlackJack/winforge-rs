@@ -48,8 +48,10 @@ use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeReason, ResumeSt
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
-use winforge_engine::DriverSet;
 use winforge_engine::receipts::{write_receipt, write_resume};
+use winforge_engine::{
+    DriverSet, NoUpdateSource, Offer, Offers, UpdateCheckError, UpdateOutcome, UpdateSource,
+};
 
 /// The command a person would have to run to remove the application of the receipt the
 /// tests write by hand.
@@ -98,11 +100,22 @@ struct Outcome {
     err: String,
 }
 
+/// An update source that answers what it was given, whatever is asked.
+#[derive(Clone)]
+struct FakeUpdates(Result<Offers, UpdateCheckError>);
+
+impl UpdateSource for FakeUpdates {
+    fn offers(&self, _wanted: &BTreeSet<String>) -> Result<Offers, UpdateCheckError> {
+        self.0.clone()
+    }
+}
+
 struct Harness {
     root: TempDir,
     executable_dir: Option<PathBuf>,
     elevated: bool,
     present: BTreeSet<&'static str>,
+    updates: Option<FakeUpdates>,
 }
 
 impl Harness {
@@ -112,6 +125,7 @@ impl Harness {
             executable_dir: None,
             elevated: true,
             present: BTreeSet::new(),
+            updates: None,
         }
     }
 
@@ -131,6 +145,10 @@ impl Harness {
                 present: self.present.clone(),
             },
             drivers: DriverSet::new(),
+            updates: match &self.updates {
+                Some(fake) => Box::new(fake.clone()),
+                None => Box::new(NoUpdateSource),
+            },
             elevated: self.elevated,
             executable_dir: self.executable_dir.clone(),
             locations: self.locations(),
@@ -405,6 +423,7 @@ fn the_plan_speaks_french_when_asked() {
     let services = Services {
         inventory: FakeInventory::default(),
         drivers: DriverSet::new(),
+        updates: Box::new(NoUpdateSource),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -674,6 +693,7 @@ fn resume_in_french_speaks_french() {
     let services = Services {
         inventory: FakeInventory::default(),
         drivers: DriverSet::new(),
+        updates: Box::new(NoUpdateSource),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -918,6 +938,145 @@ fn status_in_json_parses_back_and_names_an_unknown_application() {
     assert_eq!(entries[1].detection, Some(DetectionOutcome::Absent));
     assert_eq!(entries[2].detection, None);
     assert_eq!(entries[2].name, None);
+}
+
+fn winget_offer(installed: &str, available: &str) -> Offer {
+    Offer {
+        installed: Version::parse(installed),
+        available: Version::parse(available),
+        from_winget_source: true,
+    }
+}
+
+fn harness_offering_7zip() -> Harness {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    harness.updates = Some(FakeUpdates(Ok(
+        Offers::default().with_offer("7zip.7zip", winget_offer("26.01", "26.06"))
+    )));
+    harness
+}
+
+#[test]
+fn status_without_the_flag_prints_no_update_field_and_asks_nobody() {
+    let harness = harness_offering_7zip();
+    let json = harness.run(&["--json", "status", "7-zip"], "");
+    assert!(!json.out.contains("winget"), "{}", json.out);
+    assert!(!json.out.contains("update"), "{}", json.out);
+    assert!(json.err.is_empty(), "{}", json.err);
+    let text = harness.run(&["status", "7-zip"], "");
+    assert!(!text.out.contains("winget"), "{}", text.out);
+}
+
+#[test]
+fn status_updates_in_json_carries_winget_versions_and_the_outcome() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run(&["--json", "status", "--updates", "7-zip", "vlc"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    let entries: Vec<StatusEntry> = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(entries[0].winget_installed.as_deref(), Some("26.01"));
+    assert_eq!(entries[0].winget_available.as_deref(), Some("26.06"));
+    assert!(matches!(
+        entries[0].update,
+        Some(UpdateOutcome::WingetOffersNewer { .. })
+    ));
+    assert_eq!(entries[1].update, Some(UpdateOutcome::NotListed));
+    assert_eq!(entries[1].winget_installed, None);
+    // The narration goes to the error stream in this mode, so the array stands alone.
+    assert!(outcome.err.contains("twenty seconds"), "{}", outcome.err);
+}
+
+#[test]
+fn status_updates_attributes_the_offer_and_keeps_our_version_out_of_it() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run(&["status", "--updates", "7-zip", "vlc"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome.out.contains("winget offers 26.06"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("not listed by winget"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("winget offers a newer version for 1 application."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("1 application could not be checked against winget."),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("->"), "{}", outcome.out);
+    assert!(!outcome.out.contains("up to date"), "{}", outcome.out);
+    let quiet = harness.run(&["--quiet", "status", "--updates", "7-zip"], "");
+    assert!(!quiet.out.contains("twenty seconds"), "{}", quiet.out);
+}
+
+#[test]
+fn status_updates_speaks_french_when_asked() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run_in("fr", &["status", "--updates", "7-zip"], "");
+    assert!(
+        outcome.out.contains("winget propose 26.06"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("environ vingt secondes"),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("à jour"), "{}", outcome.out);
+}
+
+#[test]
+fn a_catalog_entry_that_prefers_another_source_is_not_answered_from_winget() {
+    let mut harness = harness_offering_7zip();
+    harness.updates = Some(FakeUpdates(Ok(
+        Offers::default().with_offer("Chocolatey.Chocolatey", winget_offer("2.6.0.0", "2.7.5.0"))
+    )));
+    let outcome = harness.run(&["status", "--updates", "chocolatey"], "");
+    assert!(
+        outcome
+            .out
+            .contains("updated through chocolatey, not checked"),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("2.7.5.0"), "{}", outcome.out);
+}
+
+#[test]
+fn a_check_that_cannot_run_is_explained_once_and_every_row_says_not_checked() {
+    let mut harness = Harness::new();
+    harness.updates = Some(FakeUpdates(Err(UpdateCheckError::WingetMissing)));
+    let outcome = harness.run(&["status", "--updates", "7-zip", "vlc"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert_eq!(
+        outcome.err.matches("winget is not installed").count(),
+        1,
+        "{}",
+        outcome.err
+    );
+    assert_eq!(
+        outcome.out.matches("not checked").count(),
+        2,
+        "{}",
+        outcome.out
+    );
+    let json = harness.run(&["--json", "status", "--updates", "7-zip"], "");
+    let entries: Vec<StatusEntry> = serde_json::from_str(&json.out).unwrap();
+    assert_eq!(entries[0].update_check_failed, Some(true));
+    assert_eq!(entries[0].update, None);
 }
 
 #[test]

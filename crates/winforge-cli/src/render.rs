@@ -42,7 +42,7 @@ use winforge_core::plan::{
     Operation, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState, SkipReason,
 };
 use winforge_core::receipt::{Receipt, ReceiptEntry};
-use winforge_engine::{DownloadEvent, ProgressEvent, RunReport};
+use winforge_engine::{DownloadEvent, ProgressEvent, RunReport, UpdateCheckError, UpdateOutcome};
 
 use crate::error::{CliError, chain};
 
@@ -578,6 +578,67 @@ pub fn detection_text(loader: &FluentLanguageLoader, outcome: &DetectionOutcome)
     }
 }
 
+/// What winget reports about one application, as a clause for a table cell.
+///
+/// It attributes and never asserts: winget's installed version comes from the registry,
+/// where the vendor's installer wrote it, and its available version from a manifest that a
+/// community repository wrote. The two are different authorities and diverge for badly
+/// maintained packages, which is why some packages come back in `winget upgrade` on every
+/// run. So the text says "winget offers", never that an update is available. It never says
+/// an application is current either, because for an application detected by file nothing is
+/// registered for winget to match, and silence from winget proves nothing.
+#[must_use]
+pub fn update_text(loader: &FluentLanguageLoader, outcome: &UpdateOutcome) -> String {
+    match outcome {
+        UpdateOutcome::WingetOffersNewer { available, .. } => {
+            fl!(
+                loader,
+                "update-offers-newer",
+                available = available.to_string()
+            )
+        }
+        UpdateOutcome::NotListed => fl!(loader, "update-not-listed"),
+        UpdateOutcome::InstalledVersionUnreadable { available } => {
+            fl!(
+                loader,
+                "update-installed-unreadable",
+                available = available.to_string()
+            )
+        }
+        UpdateOutcome::SeveralInstalls => fl!(loader, "update-several-installs"),
+        UpdateOutcome::RowUnreadable => fl!(loader, "update-row-unreadable"),
+        UpdateOutcome::StoreSource => fl!(loader, "update-store-source"),
+        UpdateOutcome::NoWingetSource => fl!(loader, "update-no-winget-source"),
+        UpdateOutcome::PrefersAnotherSource(kind) => {
+            fl!(loader, "update-prefers-source", source = kind.to_string())
+        }
+    }
+}
+
+/// The cell of an application when the whole update check could not run.
+#[must_use]
+pub fn update_not_checked_text(loader: &FluentLanguageLoader) -> String {
+    fl!(loader, "update-not-checked")
+}
+
+/// Why the whole update check could not run, said once for the run.
+#[must_use]
+pub fn update_check_error_text(loader: &FluentLanguageLoader, error: &UpdateCheckError) -> String {
+    match error {
+        UpdateCheckError::WingetMissing => fl!(loader, "update-failed-winget-missing"),
+        UpdateCheckError::SourceFailed { exit_code } => {
+            fl!(
+                loader,
+                "update-failed-source",
+                exit_code = exit_code.to_string()
+            )
+        }
+        UpdateCheckError::Run { detail } => {
+            fl!(loader, "update-failed-run", detail = detail.as_str())
+        }
+    }
+}
+
 fn moment_text(loader: &FluentLanguageLoader, moment: &jiff::Timestamp) -> String {
     fl!(
         loader,
@@ -918,15 +979,19 @@ mod tests {
     use std::collections::BTreeSet;
 
     use i18n_embed::fluent::FluentLanguageLoader;
+    use winforge_core::Version;
     use winforge_core::detection::{
         DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome,
     };
     use winforge_core::install::UnattendedObstacle;
     use winforge_core::plan::SkipReason;
+    use winforge_core::source::SourceKind;
+    use winforge_engine::{UpdateCheckError, UpdateOutcome};
 
     use super::{
         detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
-        skip_text, stop_lines, table, unattended_obstacle_text,
+        skip_text, stop_lines, table, unattended_obstacle_text, update_check_error_text,
+        update_not_checked_text, update_text,
     };
     use crate::locale::{Language, build_loader};
 
@@ -1193,8 +1258,125 @@ mod tests {
         }
     }
 
+    /// One value of every [`UpdateOutcome`] variant.
+    fn every_update_outcome() -> Vec<UpdateOutcome> {
+        vec![
+            UpdateOutcome::WingetOffersNewer {
+                installed: Version::parse("1.0"),
+                available: Version::parse("1.1"),
+            },
+            UpdateOutcome::NotListed,
+            UpdateOutcome::InstalledVersionUnreadable {
+                available: Version::parse("1.1"),
+            },
+            UpdateOutcome::SeveralInstalls,
+            UpdateOutcome::RowUnreadable,
+            UpdateOutcome::StoreSource,
+            UpdateOutcome::NoWingetSource,
+            UpdateOutcome::PrefersAnotherSource(SourceKind::Chocolatey),
+        ]
+    }
+
+    #[test]
+    fn every_update_outcome_has_a_message_in_both_languages() {
+        let (en, fr) = loaders();
+        for outcome in every_update_outcome() {
+            let variant = format!("{outcome:?}");
+            let name = variant
+                .split([' ', '{', '('])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            assert_rendered(
+                &update_text(&en, &outcome),
+                &update_text(&fr, &outcome),
+                &name,
+            );
+        }
+        assert_rendered(
+            &update_not_checked_text(&en),
+            &update_not_checked_text(&fr),
+            "NotChecked",
+        );
+    }
+
+    #[test]
+    fn an_offer_names_what_winget_offers_and_never_claims_a_state() {
+        let (en, fr) = loaders();
+        let outcome = UpdateOutcome::WingetOffersNewer {
+            installed: Version::parse("1.0"),
+            available: Version::parse("26.06"),
+        };
+        assert_eq!(update_text(&en, &outcome), "winget offers 26.06");
+        assert_eq!(update_text(&fr, &outcome), "winget propose 26.06");
+        for outcome in every_update_outcome() {
+            for loader in [&en, &fr] {
+                // "mise à jour" is the French for an update and is fine; "à jour" alone is
+                // the claim of being current.
+                let text = update_text(loader, &outcome)
+                    .to_lowercase()
+                    .replace("mise à jour", "");
+                assert!(!text.contains("up to date"), "{text}");
+                assert!(!text.contains("à jour"), "{text}");
+                assert!(!text.contains("update is available"), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_update_check_error_has_a_message_in_both_languages() {
+        let (en, fr) = loaders();
+        let errors = [
+            UpdateCheckError::WingetMissing,
+            UpdateCheckError::SourceFailed { exit_code: 20 },
+            UpdateCheckError::Run {
+                detail: "a detail".to_owned(),
+            },
+        ];
+        for error in &errors {
+            let variant = format!("{error:?}");
+            let name = variant
+                .split([' ', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            assert_rendered(
+                &update_check_error_text(&en, error),
+                &update_check_error_text(&fr, error),
+                &name,
+            );
+        }
+    }
+
+    #[test]
+    fn a_french_update_text_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        let mut texts: Vec<String> = every_update_outcome()
+            .iter()
+            .map(|outcome| update_text(&fr, outcome))
+            .collect();
+        texts.push(update_not_checked_text(&fr));
+        texts.push(update_check_error_text(
+            &fr,
+            &UpdateCheckError::WingetMissing,
+        ));
+        texts.push(update_check_error_text(
+            &fr,
+            &UpdateCheckError::SourceFailed { exit_code: 20 },
+        ));
+        for text in &texts {
+            for word in ENGLISH_WORDS {
+                assert!(!text.contains(word), "{word:?} left in {text:?}");
+            }
+        }
+    }
+
     /// Words of the English messages that must not survive into a French sentence.
-    const ENGLISH_WORDS: [&str; 10] = [
+    const ENGLISH_WORDS: [&str; 14] = [
+        "not listed",
+        "newer",
+        "several",
+        "no update",
         "cannot",
         "not implemented",
         "needs",

@@ -67,11 +67,17 @@ disconnected.
 
 ## v0.4 - updates and what Windows ships with
 
-- What is installed, what has a newer version, and updating a selection. The installed
-  version is read, since 2026-12-03, out of the file's own `VS_VERSIONINFO` resource, and
-  `Version::is_newer_than` is what answers whether one version is a newer release. What is
-  still missing is the other side of that comparison: an `Application` carries no version,
-  so there is nothing to compare the installed one against.
+- What has a newer version: done 2026-12-03, as `winforge status --updates`. One
+  `winget upgrade` call asks winget, and the verdict is winget's own, attributed to it and
+  never asserted as a fact about the world. Measured on the development machine: winget
+  offers a newer version for 54 of 195 applications and 141 could not be checked.
+- Updating a selection: not started. It is a plan of install operations, with the twist
+  that some packages need `--id` targeting, which winget prints in a second table.
+- The installed version is read out of the file's own `VS_VERSIONINFO` resource, and
+  `Version::is_newer_than` answers whether one version is a newer release. Neither decides
+  the update verdict, on purpose: the version we read and the version winget offers are
+  often two different schemes for one product, and comparing them would be a wrong answer
+  dressed as a number.
 - Windows settings and the startup list, carried over from the product being replaced,
   which already has the data for both.
 
@@ -125,6 +131,48 @@ Each of these is real, reachable by a user, and written down rather than discove
   why `Version::is_newer_than` exists and is the only honest way to decide an update.
   Decided 2026-12-03. The gap that remains is that a future caller can still write `>` and
   get a wrong answer: the type cannot refuse it, and there is no lint for it.
+- **Detection says "not installed" for 15 applications that winget sees installed.** Found
+  2026-12-03 by the update check, which put the two authorities side by side for the first
+  time. Verified on one of the 15: KeePassXC is on the disk at
+  `C:\Program Files\KeePassXC\KeePassXC.exe`, `winget list` reports it installed at 2.7.11,
+  and the registry key the catalog names for it,
+  `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\KeePassXC`, does not exist in any of
+  the three uninstall locations. So a detection rule that names an uninstall key by a
+  guessed product name misses a product that registers under its installer's own identifier.
+  The other 14 are `bluescreenview`, `glary-utilities`, `google-antigravity-ide`,
+  `google-chrome`, `microsoft-teams`, `mp3tag`, `mpc-hc`, `obsidian`,
+  `proton-mail-bridge`, `proton-pass`, `winaero-tweaker`, `windirstat`,
+  `windows-firewall-control` and `zoom`, each of them to be checked one at a time rather
+  than assumed to have the same cause. The rows are left contradictory on purpose: showing
+  both authorities is what made the defect visible.
+- **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
+  considers upgradable, so an application missing from its table is either current, or
+  unknown to winget, or known but unmatched to any installed entry. 139 of the 195 entries
+  are detected by file and register nothing for winget to match, so for most of the catalog
+  "no row" is not evidence of anything. The command therefore reports "winget offers X",
+  "not listed by winget" and the named reasons, and counts what it could not check.
+- **The update check cannot be stopped for as long as it runs.** `run_process` polls every
+  100 ms and consults no stop signal, so the first Ctrl+C during the single
+  `winget upgrade` call is only read when the call returns, up to 21 seconds later. A
+  second Ctrl+C ends the process, as everywhere else. Wiring `StopSignal` into the runner
+  would touch the code path that runs installers and is its own lot.
+- **A version cell holding a space is never matched.** winget prints the installed version
+  it read from the registry, and 7 of the 648 versions on the development machine contain
+  one, such as `08/26/2008 2.00.0000.54090` on driver packages. Such a row shifts the field
+  count and is refused, so the application reports "not listed by winget" rather than a
+  wrong number. Honest, and it loses a real update when it happens to a package this
+  catalog carries. No shipped entry is known to be affected.
+- **A pre-release outranks the release that supersedes it.** `Version` harvests every run of
+  digits, so `4.0.0-rc.2` becomes `[4, 0, 0, 2]` and the released `4.0.0` becomes
+  `[4, 0, 0]`. The release candidate therefore compares as the newer of the two, and
+  `is_newer_than` answers `false` for the upgrade that should happen. The same mechanism is
+  already visible in a passing test, `2.43.0.windows.1` giving `[2, 43, 0, 1]`. The type has
+  no notion of a pre-release and cannot acquire one without a third answer, since
+  `is_newer_than` returns a `bool` and has no way to say "cannot tell". Found 2026-12-03 by
+  review, not by a failure. It is harmless while the update check attributes its verdict to
+  winget rather than computing it, and it becomes a wrong answer the moment anything compares
+  a version of ours against a version of ours. `windows-terminal-preview` is the entry in the
+  shipped catalog that would meet it first.
 - **A dependency's `min_version` is read and never enforced.** The catalog can declare the
   lowest version of a dependency that satisfies it, the legacy importer fills it from
   `MinVersion`, and no code in the workspace ever looks at it afterwards. No shipped entry

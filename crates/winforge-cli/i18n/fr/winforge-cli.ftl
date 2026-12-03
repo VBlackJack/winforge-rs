@@ -47,6 +47,7 @@ cli-arg-list-installed = Seulement ce qui est installé.
 cli-arg-list-available = Seulement ce qui n'est pas installé et pourrait l'être.
 cli-arg-search-text = Les mots à chercher.
 cli-arg-status-apps = Les applications à vérifier. Par défaut : toutes.
+cli-arg-status-updates = Demande aussi à winget pour quelles applications il propose une version plus récente. Cela prend environ vingt secondes.
 cli-arg-profile = Un nom de profil fourni (voir "winforge profiles") ou un fichier de profil dont prendre la sélection. Une valeur avec une barre oblique ou inverse, finissant par .toml, ou nommant un fichier existant est un fichier.
 cli-arg-selection-apps = Des applications à ajouter à celles du profil.
 cli-arg-save-destination = Le fichier à écrire, ou un dossier où écrire profile.toml. Une valeur finissant par une barre oblique ou inverse est un dossier, comme celle qui existe en tant que dossier.
@@ -101,6 +102,9 @@ table-header-left = Reste
 table-header-profile = Profil
 table-header-description = Description
 table-header-applications = Applications
+table-header-winget-installed = winget installée
+table-header-winget-available = winget disponible
+table-header-update = Vérification
 
 list-none = Aucune application à afficher.
 list-count =
@@ -127,6 +131,36 @@ status-absent = non installée
 status-unsupported = impossible de le savoir ({ $reason })
 status-failed = vérification impossible ({ $reason })
 status-not-in-catalog = absente du catalogue
+
+## Ce que winget dit des versions plus récentes (status --updates)
+# Ces phrases attribuent : elles disent ce que winget rapporte, jamais qu'une application
+# est ou n'est pas à jour.
+
+updates-asking = Interrogation de winget sur les applications qui ont une version plus récente. Cela prend environ vingt secondes.
+updates-offers-none = winget ne propose de version plus récente pour aucune application.
+updates-offers-count =
+    { $count ->
+        [one] winget propose une version plus récente pour { $count } application.
+       *[other] winget propose une version plus récente pour { $count } applications.
+    }
+updates-unchecked-none = Toutes les applications ont été comparées avec winget.
+updates-unchecked-count =
+    { $count ->
+        [one] { $count } application n'a pas pu être vérifiée auprès de winget.
+       *[other] { $count } applications n'ont pas pu être vérifiées auprès de winget.
+    }
+update-offers-newer = winget propose { $available }
+update-not-listed = absente de la liste de winget
+update-installed-unreadable = winget propose { $available } mais ne lit pas la version installée
+update-several-installs = winget liste plusieurs installations, non comparées
+update-row-unreadable = la ligne de winget n'a pas pu être lue
+update-store-source = listée par la source Store, non comparée
+update-no-winget-source = aucune source winget dans le catalogue
+update-prefers-source = mise à jour par { $source }, non vérifiée
+update-not-checked = non vérifiée
+update-failed-winget-missing = winget n'est pas installé ou ne peut pas démarrer, aucune mise à jour n'a donc été vérifiée.
+update-failed-source = winget s'est terminé avec le code de sortie { $exit_code }, aucune mise à jour n'a donc été vérifiée.
+update-failed-run = winget n'a pas pu être exécuté ({ $detail }), aucune mise à jour n'a donc été vérifiée.
 
 ## Pourquoi la détection ne peut pas décider, et pourquoi un installeur ne peut pas s'exécuter sans fenêtre
 

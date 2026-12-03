@@ -316,3 +316,57 @@ two operations.
 rather than treating a missing number as zero. `beta` is not older than `1.0`; it is a
 version this program cannot compare, and `Version::is_comparable` is how a caller tells
 "not newer" from "cannot tell" before showing either to somebody.
+
+## 2026-12-03 - The update verdict is winget's, attributed to winget, and asked once
+
+**Decided.** `winforge status --updates` asks winget what it offers, in one
+`winget upgrade` call for the whole run, and reports winget's own comparison. It is a check
+only; running an upgrade is a later lot.
+
+**Why one call and never one per application.** Measured: eight parallel
+`winget show --versions` calls took 9553 ms against about 12000 ms serial, so winget
+serialises on its own source index and concurrency buys nothing. Worse, one of the eight
+exited 1 and answered nothing while the same call alone exits 0, so parallel calls would
+report "cannot tell" for a different application on every run. One `winget upgrade` call
+takes 21.5 s, is deterministic, and returns the installed and the available version for
+everything winget considers upgradable.
+
+**Why the verdict is winget's and not ours.** The version this program reads and the version
+winget offers are often two different schemes for one product. Measured on the development
+machine: K-Lite reads as `1940` here and as `19.4.0` to winget; HWiNFO64 reads as `8.40-5900`
+and as `8.40`; CPU-Z reads as `2.2.0.0` and as `2.20`. Comparing our number against winget's
+would be a wrong answer dressed up as a number. winget compares its own two columns, which
+are at least the same kind of thing, so the verdict is its own and the output says so:
+"winget offers 26.06", never "an update is available". The version this program detected
+stays in its own column and never appears in the arrow.
+
+**What the wording buys, and what it admits.** winget's installed column comes from the
+registry, written by the vendor's installer, and its available column comes from a manifest
+written by a community repository. They diverge for badly maintained packages, which is the
+mechanism behind packages that reappear in `winget upgrade` on every run forever. Attributing
+the claim is the only honest way to ship that: the user is told what winget says, not what is
+true.
+
+**The parse is anchored on what this program already knows.** The table is fixed-width with
+localised headers, and winget prints a second table under a sentence for packages that need
+explicit targeting. So nothing is read from the header or from the dashes line: a row is
+found by the catalog's own winget identifier, matched as a whole field and never as a prefix,
+in the one position that is followed by exactly the installed version, the available version
+and the source. The reasons are measured, one per rule: four identifier pairs in this catalog
+are prefixes of one another, a free text name can hold a word equal to an identifier, 7 of
+648 registry versions on this machine contain a space, and the same identifier appears on two
+rows when a product is installed both 32-bit and 64-bit.
+
+**Two things this deliberately does not do.** It does not say "up to date", which cannot be
+shown for the 139 entries that register nothing for winget to match. And matching nothing is
+not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
+a run where nothing is upgradable looks exactly like a run whose output could not be read,
+and a run-wide failure that can be wrong is worth less than the count of unchecked
+applications the command already prints. An earlier draft of this lot reported a failure
+there; it was removed before the first commit.
+
+**What it found immediately.** Putting the two authorities side by side showed 15
+applications this program reports as not installed while winget sees them installed and
+upgradable. KeePassXC is the verified case and the registry key the catalog names for it does
+not exist on this machine. That is written down in the gaps of `docs/roadmap.md` as its own
+defect.
