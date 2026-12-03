@@ -22,11 +22,10 @@ use winforge_core::detection::{
 };
 
 use crate::error::DetectError;
-use crate::files::{
-    EnvironmentRoots, FileVersionReader, NoFileVersion, RootResolver, evaluate_candidates,
-};
+use crate::files::{EnvironmentRoots, FileVersionReader, RootResolver, evaluate_candidates};
 use crate::registry::{self, Bitness};
 use crate::uninstall::build_package;
+use crate::version_resource::ResourceVersion;
 
 const UNINSTALL_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 
@@ -60,13 +59,13 @@ pub struct WindowsInventory {
 }
 
 impl WindowsInventory {
-    /// An inventory that resolves known folders from the environment and reads no file
-    /// version.
+    /// An inventory that resolves known folders from the environment and reads the version
+    /// of a file from its `VS_VERSIONINFO` resource.
     #[must_use]
     pub fn new() -> Self {
         Self {
             roots: Box::new(EnvironmentRoots::new()),
-            versions: Box::new(NoFileVersion),
+            versions: Box::new(ResourceVersion),
         }
     }
 

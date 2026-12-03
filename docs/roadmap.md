@@ -67,9 +67,11 @@ disconnected.
 
 ## v0.4 - updates and what Windows ships with
 
-- What is installed, what has a newer version, and updating a selection. This needs the
-  version of an installed application, which for the 143 file-detected entries needs the
-  PE version reader that is an open decision.
+- What is installed, what has a newer version, and updating a selection. The installed
+  version is read, since 2026-12-03, out of the file's own `VS_VERSIONINFO` resource. Two
+  things are still missing and neither is the reader: an `Application` carries no version,
+  so there is nothing to compare the installed one against, and comparing two versions is
+  wrong today for the common case (see the gaps below).
 - Windows settings and the startup list, carried over from the product being replaced,
   which already has the data for both.
 
@@ -117,9 +119,25 @@ Each of these is real, reachable by a user, and written down rather than discove
   or a package manager said and is open-ended, the detail of `DetectionFailure::Other`,
   and the operating system messages inside the other detection failures. Catalog content
   (descriptions, dependency reasons) is authored English and is a separate decision.
-- **45 of the 57 applications detected on a test machine show no version**, because reading
-  a version out of a file needs a PE version reader that has not been chosen yet. The
-  seam for it exists.
+- **Comparing two versions gives the wrong answer for the commonest case, and a test
+  demands it.** `Version` pads the shorter side with zeros, so `3.0.20.0` and `3.0.20` are
+  equal on every numeric part, and the comparison then falls back to the raw text, where
+  the longer string wins. So `3.0.20.0 > 3.0.20`, which an update check would read as "a
+  newer version is available" for every application whose only difference is a trailing
+  zero. The reader now produces four-part strings (`9.11.0.0` for Calibre), so the first
+  caller would arm it. Harmless today: `Ord` has no production caller, only its own tests,
+  and one of them requires the current behaviour. Recorded as an open decision because
+  changing it means rewriting that test, which is not a decision this project makes on its
+  own.
+- **A version read from a file is the version of a file, not of a product.** Two of the
+  three sources inside one resource routinely disagree: `explorer.exe` carries the fixed
+  number `6.2.26100.9974` and the string `10.0.26100.9949`. The rule that picks between
+  them is written down and tested against 13 measured files, but it is a rule of thumb, and
+  an application that ships a stale resource will report a stale version. Detection by
+  registry reads the vendor's own `DisplayVersion` and does not have this problem.
+- **3 of the 55 applications detected on the development machine still show no version**,
+  down from 45 of 57 before 2026-12-03. Their files carry no version resource at all, which
+  no reader can fix.
 - **The interface test binary crashes about one run in six when its tests share threads.**
   Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out
   of 10 on a single thread. It is a `STATUS_ACCESS_VIOLATION` inside the test binary, not

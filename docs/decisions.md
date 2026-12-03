@@ -251,3 +251,43 @@ the window's worker, which the engine knew nothing about. It is now a seam the e
 and checks between operations, never inside one, and a stopped run writes the same resume
 state an installer-initiated restart does. The window passes its existing flag through
 instead of carrying the mechanism.
+
+## 2026-12-03 - The installed version comes from the file's own resource, through a crate that is already in the graph
+
+**Decided.** Detection by file now reports a version, read from the file's `VS_VERSIONINFO`
+resource through `winsafe`, whose `version` feature was switched on. 52 of the 55
+applications detected on the development machine report a version where 45 of 57 reported
+none.
+
+**A crate was approved for this and then measured out.** `pelite`, a pure-Rust PE parser,
+was the approved answer. Its default features pull `winapi 0.3`, which `deny.toml` refuses
+by name on the grounds that this workspace keeps a single Windows binding family. So the
+approved dependency could not have passed the project's own gate without
+`default-features = false`, a deviation from what was approved, plus four crates and three
+licences nobody had checked. `winsafe` was already approved and already in the graph; its
+`version` feature needs only its `kernel` feature, which `advapi` already enables, and
+`winsafe` has no dependencies of its own. The graph did not change by one line.
+
+**Why the choice of which number to believe is the real work.** A version resource holds
+three candidates and they disagree on shipped Microsoft binaries: `explorer.exe` carries the
+fixed number `6.2.26100.9974` and the string `10.0.26100.9949`. Measured across 22 real
+binaries, the strings beat the fixed number, except that a string is sometimes prose
+(`pwsh.exe` puts a git commit hash in `ProductVersion`) or written in the old comma form
+(`13, 791, 0, 6304` for EA App, which reads as a thousands separator). So the rule is: the
+first candidate that is already a plain token wins, else a repaired one, else the fixed
+number. It is a pure function, tested on any host against 13 measured files, while the
+reading itself is Windows-only.
+
+**What landing this forced, and it was not optional.** A version makes a silent wrong answer
+visible. The wildcard candidates (`Discord\app-*\Discord.exe` and three others) returned the
+first directory the file system happened to list, and this machine holds four Discord
+folders where the first by text is two releases stale. Reporting presence from an arbitrary
+one of several was invisible; reporting a version from it would have put a wrong number in a
+receipt, which is a file the user keeps. The greatest version now wins, compared on numeric
+parts rather than on text.
+
+**What this does not do.** It does not make updates possible. An `Application` carries no
+version, so there is nothing to compare the installed one against, and comparing two
+versions is wrong today for the commonest case. Both are written down in the gaps of
+`docs/roadmap.md`, and the comparison is an open decision because fixing it means rewriting
+a test that demands the current behaviour.

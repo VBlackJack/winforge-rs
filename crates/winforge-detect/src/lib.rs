@@ -22,9 +22,12 @@
 //! checks anywhere while only being useful on Windows.
 //!
 //! Three rule kinds are not evaluated here and report `Unsupported` rather than
-//! `Absent`: running a command, a Store package and a Windows optional feature. Reading
-//! the version of a file out of its PE resource is not done either, see
-//! [`files::FileVersionReader`].
+//! `Absent`: running a command, a Store package and a Windows optional feature.
+//!
+//! The version of a file comes from its `VS_VERSIONINFO` resource, read through `winsafe`
+//! on Windows. [`NoFileVersion`] remains the seam tests use, see
+//! [`files::FileVersionReader`]. The reading itself is Windows-only, while the choice of
+//! which string to believe is a pure function tested on any host.
 
 mod error;
 pub mod files;
@@ -33,6 +36,7 @@ mod registry;
 pub mod uninstall;
 #[cfg(not(windows))]
 mod unsupported;
+mod version_resource;
 #[cfg(windows)]
 mod windows;
 
@@ -40,5 +44,7 @@ pub use error::DetectError;
 pub use files::{EnvironmentRoots, FileVersionReader, NoFileVersion, RootResolver};
 #[cfg(not(windows))]
 pub use unsupported::WindowsInventory;
+#[cfg(windows)]
+pub use version_resource::ResourceVersion;
 #[cfg(windows)]
 pub use windows::WindowsInventory;

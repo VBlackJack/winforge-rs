@@ -22,10 +22,10 @@
 //! - [`RootResolver`] turns a [`PathRoot`] into a folder. The default,
 //!   [`EnvironmentRoots`], reads the environment; a test or another front end supplies its
 //!   own, so that no test depends on the machine it runs on.
-//! - [`FileVersionReader`] reads the version of a file that was found. The default,
-//!   [`NoFileVersion`], reads nothing: the PE version resource needs either `unsafe` or a
-//!   dependency that has not been approved, and that decision is the product owner's.
-//!   A reader can be plugged in later without changing any caller.
+//! - [`FileVersionReader`] reads the version of a file that was found. On Windows the
+//!   default reads the file's `VS_VERSIONINFO` resource through `winsafe`; the reading is
+//!   Windows-only, while the choice of which string to believe is a pure function tested on
+//!   any host. [`NoFileVersion`] reads nothing and remains the seam tests plug in.
 
 use std::ffi::OsString;
 use std::io::ErrorKind;
@@ -148,7 +148,7 @@ pub trait FileVersionReader: Send + Sync {
     fn read(&self, file: &Path) -> Option<Version>;
 }
 
-/// Reads no version. The default until a PE version reader is approved.
+/// Reads no version. The seam tests use; the Windows inventory defaults to a real reader.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoFileVersion;
 
@@ -253,9 +253,15 @@ fn find_candidate(
     }
 }
 
-/// Reads `directory` once and returns the first entry matching `pattern` under which `rest`
+/// Reads `directory` once and returns the entry matching `pattern` under which `rest`
 /// exists. A directory that is not there is a plain miss; one that exists but cannot be
 /// read is logged and also a miss.
+///
+/// Several entries can match and coexist: Discord keeps old `app-x.y.z` folders beside the
+/// current one. The one whose name holds the greatest [`Version`] wins, because the newest
+/// folder is the install that runs and the version read from it is the one to report. The
+/// comparison is on numeric parts, so `app-1.0.10` beats `app-1.0.9`, which the directory
+/// order (by text) would get backwards.
 fn find_under_wildcard(directory: &Path, pattern: &str, rest: &[&str]) -> Option<PathBuf> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
@@ -269,17 +275,25 @@ fn find_under_wildcard(directory: &Path, pattern: &str, rest: &[&str]) -> Option
             return None;
         }
     };
+    let mut best: Option<(Version, PathBuf)> = None;
     for entry in entries.flatten() {
-        let name = entry.file_name();
-        if !wildcard_matches(pattern, &name.to_string_lossy()) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !wildcard_matches(pattern, &name) {
             continue;
         }
         let path = rest.iter().fold(entry.path(), |path, part| path.join(part));
-        if rest.is_empty() || path.try_exists().unwrap_or(false) {
-            return Some(path);
+        if !(rest.is_empty() || path.try_exists().unwrap_or(false)) {
+            continue;
+        }
+        let version = Version::parse(name);
+        if best
+            .as_ref()
+            .is_none_or(|(greatest, _)| version > *greatest)
+        {
+            best = Some((version, path));
         }
     }
-    None
+    best.map(|(_, path)| path)
 }
 
 /// Whether `name` fits `pattern`, which holds one `*` standing for any run of characters,
@@ -482,6 +496,20 @@ mod tests {
             outcome_for(&dir, "Discord\\zzz-*\\Discord.exe"),
             DetectionOutcome::Absent
         );
+    }
+
+    #[test]
+    fn the_greatest_matching_folder_wins_on_its_numbers_not_its_text() {
+        let dir = TempDir::new().unwrap();
+        make(&dir, "Discord/app-1.0.9/Discord.exe");
+        make(&dir, "Discord/app-1.0.10/Discord.exe");
+        let chosen = find_under_wildcard(&dir.path().join("Discord"), "app-*", &["Discord.exe"]);
+        let expected = dir
+            .path()
+            .join("Discord")
+            .join("app-1.0.10")
+            .join("Discord.exe");
+        assert_eq!(chosen, Some(expected));
     }
 
     #[test]

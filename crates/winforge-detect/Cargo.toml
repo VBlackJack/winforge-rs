@@ -19,6 +19,7 @@ thiserror.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-registry.workspace = true
+winsafe.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

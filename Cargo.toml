@@ -52,7 +52,12 @@ ureq = { version = "3.4.2", default-features = false, features = [
 windows-registry = "0.100.0"
 # winsafe: safe wrappers with no dependency of its own. advapi for the elevation check,
 # shell for relaunching elevated through ShellExecuteEx "runas".
-winsafe = { version = "0.0.29", features = ["advapi", "shell"] }
+# "version" reads the VS_VERSIONINFO resource of a file detection found. It costs no new
+# crate: winsafe has no dependencies of its own and this feature only requires its
+# "kernel" feature, which "advapi" already enables. pelite was approved for this job on
+# 2026-12-03 and then measured out: its default features pull winapi 0.3, which
+# deny.toml refuses by name.
+winsafe = { version = "0.0.29", features = ["advapi", "shell", "version"] }
 # i18n-embed, i18n-embed-fl, fluent-syntax: user-facing text as Fluent messages, resolved by
 # the fl! macro against the calling crate's i18n.toml.
 i18n-embed = { version = "0.16.0", features = ["fluent-system", "desktop-requester"] }
