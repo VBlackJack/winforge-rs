@@ -34,7 +34,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_engine::{
     DownloadEvent, DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan,
-    download_plan,
+    download_plan, latest_resume,
 };
 
 use crate::cli::{InstallArgs, PlanArgs};
@@ -47,7 +47,25 @@ use crate::session::Session;
 
 /// The computer the plan is built for. Nothing in the workspace detects a virtual machine
 /// or a sandbox yet, so every run assumes a physical one, which restricts nothing.
-const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine;
+pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine;
+
+/// Whether a plan was carried out, or stopped before anything was installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Started {
+    /// The plan was carried out and ended like this.
+    Yes(Exit),
+    /// Nothing was installed: the plan needs rights it has not got, or the user declined.
+    No(Exit),
+}
+
+impl Started {
+    /// How the command ends.
+    pub(crate) const fn exit(self) -> Exit {
+        match self {
+            Self::Yes(exit) | Self::No(exit) => exit,
+        }
+    }
+}
 
 /// What was asked to be installed, and the catalog to install it from.
 #[derive(Debug)]
@@ -214,6 +232,7 @@ impl<I: Inventory> Session<'_, I> {
     }
 
     pub(crate) fn install(&mut self, args: &InstallArgs) -> Result<Exit, CliError> {
+        self.warn_about_waiting_resume()?;
         let loaded = self.load_catalog()?;
         let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let plan = plan_for(&selection, &self.services.inventory)?;
@@ -238,6 +257,20 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Exit::Success);
         }
 
+        let started =
+            self.confirm_and_run(&plan, &selection.catalog, &loaded.extra_hosts, args.yes)?;
+        Ok(started.exit())
+    }
+
+    /// The steps every run of a plan goes through, after the plan has been shown and found
+    /// not empty: elevation, the question, then the download and the installation.
+    pub(crate) fn confirm_and_run(
+        &mut self,
+        plan: &Plan,
+        catalog: &Catalog,
+        extra_hosts: &[winforge_core::catalog::hosts::DownloadHost],
+        yes: bool,
+    ) -> Result<Started, CliError> {
         // Elevation is checked before anything is downloaded or installed, so that a plan
         // never stops half way for lack of rights.
         //
@@ -248,7 +281,7 @@ impl<I: Inventory> Session<'_, I> {
         // profile, so the person at the keyboard would get nothing and detection would then
         // report a failure.
         if plan.needs_elevation() && !self.services.elevated {
-            let names = elevation_names(&plan);
+            let names = elevation_names(plan);
             let text = fl!(
                 self.loader,
                 "install-needs-elevation",
@@ -256,16 +289,40 @@ impl<I: Inventory> Session<'_, I> {
                 apps = names.join(", ")
             );
             self.term.problem(&text)?;
-            return Ok(Exit::NeedsElevation);
+            return Ok(Started::No(Exit::NeedsElevation));
         }
 
-        if !args.yes && !self.confirm(plan.operations.len())? {
+        if !yes && !self.confirm(plan.operations.len())? {
             let text = fl!(self.loader, "install-declined");
             self.term.say(&text)?;
-            return Ok(Exit::Declined);
+            return Ok(Started::No(Exit::Declined));
         }
 
-        self.carry_out(&plan, &selection.catalog, &loaded.extra_hosts)
+        self.carry_out(plan, catalog, extra_hosts).map(Started::Yes)
+    }
+
+    /// Says that a run interrupted by a restart is waiting, before a new plan is built, so
+    /// that starting again does not lose it unseen. It is only named: acting on it is the
+    /// user's call, with `winforge resume`. Failing to look is not worth stopping for.
+    fn warn_about_waiting_resume(&mut self) -> Result<(), CliError> {
+        let latest = match latest_resume(&self.services.locations.receipts) {
+            Ok(latest) => latest,
+            Err(error) => {
+                log::warn!("cannot look for a resume state: {error}");
+                None
+            }
+        };
+        if let Some(state) = latest {
+            let text = fl!(
+                self.loader,
+                "install-resume-waiting",
+                count = state.remaining.len(),
+                id = state.plan_id.to_string()
+            );
+            self.term.say(&text)?;
+            self.term.say("")?;
+        }
+        Ok(())
     }
 
     /// Installs the selection of the profile at `path`, as `install --profile` does, asking
@@ -303,7 +360,7 @@ impl<I: Inventory> Session<'_, I> {
         }))
     }
 
-    fn carry_out(
+    pub(crate) fn carry_out(
         &mut self,
         plan: &Plan,
         catalog: &Catalog,

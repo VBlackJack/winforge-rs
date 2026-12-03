@@ -34,6 +34,7 @@
 use std::path::{Path, PathBuf};
 
 use winforge_core::catalog::Catalog;
+use winforge_core::plan::PlanId;
 
 use crate::model::{PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, read_profile_file};
 
@@ -80,6 +81,13 @@ pub enum Banner {
         path: PathBuf,
         /// Why.
         problem: ProfileProblem,
+    },
+    /// A run that a restart interrupted is waiting to be picked up.
+    ResumeAvailable {
+        /// The plan that was interrupted.
+        plan_id: PlanId,
+        /// How many applications are left.
+        count: usize,
     },
     /// The selection was saved to this file.
     ProfileSaved(PathBuf),

@@ -187,7 +187,7 @@ after-restart-started =
         [0] Il ne restait rien à faire.
         [one] Il reste 1 application à installer.
        *[other] Il reste { $count } applications à installer.
-    } Relancez WinForge après le redémarrage et choisissez-les à nouveau : ce qui est déjà installé est ignoré.
+    } Relancez WinForge après le redémarrage : il propose ce qui reste, et ce qui est déjà installé est ignoré.
 after-aborted =
     L'exécution n'a pas pu continuer : { $detail } { $count ->
         [one] 1 application n'a
@@ -207,6 +207,13 @@ after-start-over = Choisir d'autres applications
 banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail }. Choisissez plutôt des applications ci-dessous.
 banner-profile-empty = Le profil { $path } ne coche aucune application. Choisissez plutôt des applications ci-dessous.
 banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté du programme et transmettez le dossier.
+banner-resume-interrupted =
+    { $count ->
+        [one] Une exécution a été interrompue par un redémarrage. 1 application reste à installer.
+       *[other] Une exécution a été interrompue par un redémarrage. { $count } applications restent à installer.
+    }
+banner-resume-open = Ouvrir le plan pour elles
+banner-resume-dismiss = Plus tard
 banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }

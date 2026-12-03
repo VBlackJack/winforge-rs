@@ -29,6 +29,7 @@ cli-command-search = Search the applications by name, description or tag.
 cli-command-status = Show whether applications are installed.
 cli-command-plan = Show what an installation would do, and what it would not, without doing it.
 cli-command-install = Install applications, after showing the plan and asking.
+cli-command-resume = Pick up what a restart interrupted: show the plan for what is left, ask, then install it.
 cli-command-receipts = Show what past installations did.
 cli-command-receipts-list = List the receipts.
 cli-command-receipts-show = Show one receipt.
@@ -46,6 +47,9 @@ cli-arg-profile = A profile file to take the selection from.
 cli-arg-selection-apps = Applications to add to the profile's.
 cli-arg-install-yes = Do not ask for confirmation.
 cli-arg-install-dry-run = Show the plan and stop.
+cli-arg-resume-yes = Do not ask for confirmation.
+cli-arg-resume-dry-run = Show the plan and stop.
+cli-arg-resume-list = List the interrupted runs and stop.
 cli-arg-receipts-plan-id = The plan identifier, as "receipts list" shows it.
 cli-arg-uninstall-apps = The applications to remove.
 cli-arg-uninstall-yes = Do not ask for confirmation.
@@ -80,6 +84,9 @@ table-header-status = Status
 table-header-plan = Plan
 table-header-started = Started
 table-header-result = Result
+table-header-stopped = Stopped
+table-header-reason = Why
+table-header-left = Left
 
 list-none = No application to show.
 list-count =
@@ -173,6 +180,11 @@ install-warning = Warning: { $detail }
 install-summary = { $succeeded } succeeded, { $failed } failed.
 install-receipt-saved = The receipt was saved in { $path }.
 install-restart-pending = Restart the computer to finish installing.
+install-resume-waiting =
+    { $count ->
+        [one] A run that a restart interrupted is waiting: { $count } application is left (plan { $id }). It stays saved if you start a new plan. To pick it up instead, run "winforge resume".
+       *[other] A run that a restart interrupted is waiting: { $count } applications are left (plan { $id }). It stays saved if you start a new plan. To pick it up instead, run "winforge resume".
+    }
 
 download-started = Downloading { $name }...
 download-progress-percent = { $name }: { $percent }% ({ $done } of { $total })
@@ -214,6 +226,7 @@ uninstall-failed = Could not remove { $name }: { $detail }
 uninstall-by-hand = { $name } was not removed: { $reason }
 uninstall-by-hand-command = Run this command yourself to remove it:
 uninstall-by-hand-none = { $name } publishes no command to run: use Windows Settings, Installed apps.
+uninstall-already-removed = { $name } was already removed ({ $moment } UTC): nothing to do.
 
 ## Catalog
 
@@ -257,3 +270,26 @@ error-output = Cannot write the output: { $detail }
 error-json = Cannot produce JSON: { $detail }
 error-no-home-directory = Cannot find your user folders.
 error-import = The legacy catalog could not be imported: { $detail }
+
+## Resuming
+
+resume-none = Nothing to pick up: no run was interrupted by a restart.
+resume-unreadable = Cannot read the saved state { $path }: { $detail }
+resume-intro =
+    { $count ->
+        [one] Picking up plan { $id }, which stopped { $stopped } because { $reason }. { $count } application was left. What the restart finished is checked again below.
+       *[other] Picking up plan { $id }, which stopped { $stopped } because { $reason }. { $count } applications were left. What the restart finished is checked again below.
+    }
+resume-reason-restart = the installer of { $name } restarted the computer
+resume-reason-interrupted = the run was interrupted
+resume-row-left =
+    { $count ->
+        [one] { $count } application
+       *[other] { $count } applications
+    }
+resume-others-waiting =
+    { $count ->
+        [one] { $count } older interrupted run is also waiting. "winforge resume --list" shows them all.
+       *[other] { $count } older interrupted runs are also waiting. "winforge resume --list" shows them all.
+    }
+resume-nothing-left = Everything that was left is installed already, so there is nothing to do.

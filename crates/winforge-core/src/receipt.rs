@@ -98,7 +98,10 @@ impl Receipt {
     /// The entries that were installed and whose removal needs the user to run a command.
     pub fn removable_by_hand(&self) -> impl Iterator<Item = &ReceiptEntry> {
         self.entries.iter().filter(|entry| {
-            entry.outcome.is_success() && !entry.is_removable() && entry.uninstall.is_some()
+            entry.outcome.is_success()
+                && entry.removed_at.is_none()
+                && !entry.is_removable()
+                && entry.uninstall.is_some()
         })
     }
 
@@ -151,6 +154,10 @@ pub struct ReceiptEntry {
     /// `false`.
     #[serde(default)]
     pub digest_verified: bool,
+    /// When this program removed the application, or nothing while it is still there.
+    /// A removal that is recorded here is not tried again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed_at: Option<Timestamp>,
 }
 
 impl ReceiptEntry {
@@ -158,6 +165,7 @@ impl ReceiptEntry {
     #[must_use]
     pub fn is_removable(&self) -> bool {
         self.outcome.is_success()
+            && self.removed_at.is_none()
             && self
                 .uninstall
                 .as_ref()
@@ -213,6 +221,7 @@ mod tests {
             log: None,
             artifact_sha256: None,
             digest_verified: false,
+            removed_at: None,
         }
     }
 

@@ -28,7 +28,7 @@ use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::receipts::{
-    RemovalOutcome, read_receipt, receipt_path, remove_entry, write_receipt,
+    RemovalOutcome, mark_removed, read_receipt, receipt_path, remove_entry, write_receipt,
 };
 
 use support::{FakeDriver, app_id, boxed};
@@ -59,6 +59,7 @@ fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -
         log: Some(format!("logs/20261202T210000Z/{id}.log")),
         artifact_sha256: None,
         digest_verified: false,
+        removed_at: None,
     }
 }
 
@@ -283,4 +284,62 @@ fn a_receipt_written_before_the_digest_fields_still_reads() {
 
     assert_eq!(read.entries[0].artifact_sha256, None);
     assert!(!read.entries[0].digest_verified);
+}
+
+#[test]
+fn an_entry_recorded_as_removed_is_refused_and_says_so() {
+    let mut removed = entry(
+        "tool",
+        installed(),
+        Some(UninstallMethod::WindowsInstaller {
+            product_code: "{12345678-1234-1234-1234-123456789ABC}".to_owned(),
+        }),
+    );
+    removed.removed_at = Some(ts("2026-12-03T10:00:00Z"));
+
+    assert_eq!(
+        remove_entry(&removed, &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::AlreadyRemoved {
+            removed_at: ts("2026-12-03T10:00:00Z")
+        }
+    );
+    assert!(!removed.is_removable());
+}
+
+#[test]
+fn recording_a_removal_marks_the_entry_on_disk() {
+    let directory = tempfile::tempdir().unwrap();
+    let receipt = receipt_of(vec![entry(
+        "tool",
+        installed(),
+        Some(UninstallMethod::QuietCommand {
+            command: "unins000.exe /silent".to_owned(),
+        }),
+    )]);
+    write_receipt(directory.path(), &receipt).unwrap();
+
+    let marked = mark_removed(
+        directory.path(),
+        &receipt.plan_id,
+        &app_id("tool"),
+        ts("2026-12-03T10:00:00Z"),
+    )
+    .unwrap();
+    assert!(marked);
+    let read = read_receipt(&receipt_path(directory.path(), &receipt.plan_id)).unwrap();
+    assert_eq!(read.entries[0].removed_at, Some(ts("2026-12-03T10:00:00Z")));
+    assert_eq!(read.removable().count(), 0);
+    assert!(matches!(
+        remove_entry(&read.entries[0], &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::AlreadyRemoved { .. }
+    ));
+    assert!(
+        !mark_removed(
+            directory.path(),
+            &receipt.plan_id,
+            &app_id("other"),
+            ts("2026-12-03T10:00:00Z")
+        )
+        .unwrap()
+    );
 }

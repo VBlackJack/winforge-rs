@@ -66,6 +66,8 @@ pub enum Command {
     Plan(PlanArgs),
     /// Install applications.
     Install(InstallArgs),
+    /// Pick up what a restart interrupted.
+    Resume(ResumeArgs),
     /// Show what past installations did.
     Receipts(ReceiptsArgs),
     /// Remove applications this program installed.
@@ -127,6 +129,20 @@ pub struct InstallArgs {
     /// Show the plan and stop.
     #[arg(long)]
     pub dry_run: bool,
+}
+
+/// `winforge resume`.
+#[derive(Debug, Args)]
+pub struct ResumeArgs {
+    /// Do not ask for confirmation.
+    #[arg(long, conflicts_with_all = ["dry_run", "list"])]
+    pub yes: bool,
+    /// Show the plan and stop.
+    #[arg(long, conflicts_with = "list")]
+    pub dry_run: bool,
+    /// List the interrupted runs and stop.
+    #[arg(long)]
+    pub list: bool,
 }
 
 /// `winforge receipts`.
@@ -269,6 +285,7 @@ fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
         "status" => fl!(loader, "cli-command-status"),
         "plan" => fl!(loader, "cli-command-plan"),
         "install" => fl!(loader, "cli-command-install"),
+        "resume" => fl!(loader, "cli-command-resume"),
         "receipts" => fl!(loader, "cli-command-receipts"),
         "receipts list" => fl!(loader, "cli-command-receipts-list"),
         "receipts show" => fl!(loader, "cli-command-receipts-show"),
@@ -298,6 +315,9 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("plan" | "install", "apps") => fl!(loader, "cli-arg-selection-apps"),
         ("install", "yes") => fl!(loader, "cli-arg-install-yes"),
         ("install", "dry_run") => fl!(loader, "cli-arg-install-dry-run"),
+        ("resume", "yes") => fl!(loader, "cli-arg-resume-yes"),
+        ("resume", "dry_run") => fl!(loader, "cli-arg-resume-dry-run"),
+        ("resume", "list") => fl!(loader, "cli-arg-resume-list"),
         ("receipts show", "plan_id") => fl!(loader, "cli-arg-receipts-plan-id"),
         ("uninstall", "apps") => fl!(loader, "cli-arg-uninstall-apps"),
         ("uninstall", "yes") => fl!(loader, "cli-arg-uninstall-yes"),
@@ -422,6 +442,26 @@ mod tests {
         assert!(args.dry_run && !args.yes);
         let error = parse(&["install", "vlc", "--yes", "--dry-run"]).unwrap_err();
         assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn resume_takes_yes_dry_run_or_list_but_not_together() {
+        let Command::Resume(bare) = parse(&["resume"]).unwrap().command.unwrap() else {
+            panic!("expected resume");
+        };
+        assert!(!bare.yes && !bare.dry_run && !bare.list);
+        let Command::Resume(list) = parse(&["resume", "--list"]).unwrap().command.unwrap() else {
+            panic!("expected resume");
+        };
+        assert!(list.list);
+        for pair in [
+            ["--yes", "--dry-run"],
+            ["--yes", "--list"],
+            ["--dry-run", "--list"],
+        ] {
+            let error = parse(&["resume", pair[0], pair[1]]).unwrap_err();
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
     }
 
     #[test]

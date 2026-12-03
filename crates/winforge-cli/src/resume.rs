@@ -1,0 +1,156 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! `resume`: pick up what a restart interrupted.
+//!
+//! The engine writes a resume state when an installer starts a restart. This command reads
+//! it back, builds a new plan from what was left against the computer as it is now, shows it
+//! exactly as `plan` does, asks, and runs it. The old plan is never replayed: the
+//! application whose installer restarted the computer may have finished installing, and
+//! detection then leaves it out of the new plan, with the reason.
+//!
+//! The state is marked as taken up only once the run has ended, so a resume that is itself
+//! interrupted loses nothing.
+
+use i18n_embed_fl::fl;
+use winforge_core::detection::Inventory;
+use winforge_core::plan::ResumeState;
+use winforge_engine::{PlanOptions, mark_resume_taken_up, resume_plan, scan_resumes};
+
+use crate::cli::ResumeArgs;
+use crate::error::CliError;
+use crate::error::chain;
+use crate::exit::Exit;
+use crate::install::{ASSUMED_ENVIRONMENT, Started};
+use crate::render::{plan_report, resume_intro, resume_row, table};
+use crate::session::Session;
+
+impl<I: Inventory> Session<'_, I> {
+    pub(crate) fn resume(&mut self, args: &ResumeArgs) -> Result<Exit, CliError> {
+        let directory = self.services.locations.receipts.clone();
+        let scan = scan_resumes(&directory)?;
+        for unreadable in &scan.unreadable {
+            let text = fl!(
+                self.loader,
+                "resume-unreadable",
+                path = unreadable.path.display().to_string(),
+                detail = chain(&unreadable.error)
+            );
+            self.term.problem(&text)?;
+        }
+
+        if args.list {
+            return self.resume_list(&scan.pending);
+        }
+        let Some(state) = scan.pending.last().cloned() else {
+            let text = fl!(self.loader, "resume-none");
+            self.term.say(&text)?;
+            return Ok(Exit::Success);
+        };
+
+        let loaded = self.load_catalog()?;
+        let plan = resume_plan(
+            &loaded.catalog,
+            &state,
+            &self.services.inventory,
+            ASSUMED_ENVIRONMENT,
+            &PlanOptions::default(),
+        )?;
+
+        let intro = resume_intro(&self.loader, &state, &loaded.catalog);
+        self.term.say(&intro)?;
+        if scan.pending.len() > 1 {
+            let text = fl!(
+                self.loader,
+                "resume-others-waiting",
+                count = (scan.pending.len() - 1)
+            );
+            self.term.say(&text)?;
+        }
+        self.term.say("")?;
+
+        if args.dry_run {
+            if self.options.json {
+                self.json(&plan)?;
+            } else {
+                let report = plan_report(&self.loader, &plan, &loaded.catalog);
+                self.term.data(&report)?;
+            }
+            return Ok(Exit::Success);
+        }
+
+        let report = plan_report(&self.loader, &plan, &loaded.catalog);
+        self.term.say(&report)?;
+        self.term.say("")?;
+
+        if plan.is_empty() {
+            // Everything that was left is on the computer already, so there is no work
+            // to offer again.
+            let text = fl!(self.loader, "resume-nothing-left");
+            self.term.say(&text)?;
+            self.mark_taken_up(&state)?;
+            return Ok(Exit::Success);
+        }
+
+        let started =
+            self.confirm_and_run(&plan, &loaded.catalog, &loaded.extra_hosts, args.yes)?;
+        if matches!(started, Started::Yes(_)) {
+            self.mark_taken_up(&state)?;
+        }
+        Ok(started.exit())
+    }
+
+    fn resume_list(&mut self, pending: &[ResumeState]) -> Result<Exit, CliError> {
+        if self.options.json {
+            self.json(&pending)?;
+            return Ok(Exit::Success);
+        }
+        if pending.is_empty() {
+            let text = fl!(self.loader, "resume-none");
+            self.term.say(&text)?;
+            return Ok(Exit::Success);
+        }
+        let loaded = self.load_catalog()?;
+        let mut rows = vec![vec![
+            fl!(self.loader, "table-header-plan"),
+            fl!(self.loader, "table-header-stopped"),
+            fl!(self.loader, "table-header-reason"),
+            fl!(self.loader, "table-header-left"),
+        ]];
+        rows.extend(
+            pending
+                .iter()
+                .rev()
+                .map(|state| resume_row(&self.loader, state, &loaded.catalog)),
+        );
+        for line in table(&rows) {
+            self.term.data(&line)?;
+        }
+        Ok(Exit::Success)
+    }
+
+    /// Marks the state as taken up. The run is over by now, so failing to mark it is a
+    /// warning and not a failure of the command: the worst outcome is that it is offered
+    /// once more, and then every application in it is already installed.
+    fn mark_taken_up(&mut self, state: &ResumeState) -> Result<(), CliError> {
+        let directory = self.services.locations.receipts.clone();
+        if let Err(error) = mark_resume_taken_up(&directory, &state.plan_id) {
+            let text = fl!(self.loader, "install-warning", detail = chain(&error));
+            self.term.problem(&text)?;
+        }
+        Ok(())
+    }
+}

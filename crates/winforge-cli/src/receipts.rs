@@ -28,7 +28,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
 use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
-use winforge_engine::receipts::{read_receipt, receipt_path};
+use winforge_engine::receipts::{mark_removed, read_receipt, receipt_path};
 use winforge_engine::{RemovalOutcome, remove_entry};
 
 use crate::cli::UninstallArgs;
@@ -49,6 +49,8 @@ pub enum RemovalStatus {
     Failed,
     /// Nothing was run: the person has to do it.
     ByHand,
+    /// Nothing was run: the receipt records it as removed already.
+    AlreadyRemoved,
 }
 
 /// One application's removal, as `--json` prints it.
@@ -154,15 +156,20 @@ impl<I: Inventory> Session<'_, I> {
         // The most recent receipt that records the application as installed is the one
         // that says how to remove it. Every name is resolved before anything is removed,
         // so one unknown name stops the run instead of half of it.
-        let mut entries: Vec<ReceiptEntry> = Vec::new();
+        let mut entries: Vec<(PlanId, ReceiptEntry)> = Vec::new();
         for id in &ids {
             let found = stored
                 .iter()
                 .rev()
                 .filter_map(|item| item.receipt.as_ref().ok())
-                .find_map(|receipt| receipt.entry(id).filter(|entry| entry.outcome.is_success()));
+                .find_map(|receipt| {
+                    receipt
+                        .entry(id)
+                        .filter(|entry| entry.outcome.is_success())
+                        .map(|entry| (receipt.plan_id.clone(), entry))
+                });
             match found {
-                Some(entry) => entries.push(entry.clone()),
+                Some((plan_id, entry)) => entries.push((plan_id, entry.clone())),
                 None => return Err(CliError::NoReceiptFor(id.to_string())),
             }
         }
@@ -182,8 +189,19 @@ impl<I: Inventory> Session<'_, I> {
         }
 
         let mut reports = Vec::with_capacity(entries.len());
-        for entry in &entries {
+        for (plan_id, entry) in &entries {
             let outcome = remove_entry(entry, &self.services.drivers, DEFAULT_INSTALL_TIMEOUT);
+            if matches!(outcome, RemovalOutcome::Removed { .. }) {
+                // Recorded on the receipt so that a second `uninstall` does not try again.
+                // The removal happened, so failing to write it down is a warning.
+                let directory = self.services.locations.receipts.clone();
+                if let Err(error) =
+                    mark_removed(&directory, plan_id, &entry.app_id, jiff::Timestamp::now())
+                {
+                    let text = fl!(self.loader, "install-warning", detail = chain(&error));
+                    self.term.problem(&text)?;
+                }
+            }
             reports.push(self.describe_removal(entry, outcome)?);
         }
         if self.options.json {
@@ -229,6 +247,22 @@ impl<I: Inventory> Session<'_, I> {
                     command: None,
                     message: None,
                     restart_pending,
+                })
+            }
+            RemovalOutcome::AlreadyRemoved { removed_at } => {
+                let text = fl!(
+                    self.loader,
+                    "uninstall-already-removed",
+                    name = name,
+                    moment = removed_at.strftime("%Y-%m-%d %H:%M:%S").to_string()
+                );
+                self.term.say(&text)?;
+                Ok(RemovalReport {
+                    app_id: entry.app_id.clone(),
+                    status: RemovalStatus::AlreadyRemoved,
+                    command: None,
+                    message: None,
+                    restart_pending: false,
                 })
             }
             RemovalOutcome::Failed { message, .. } => {

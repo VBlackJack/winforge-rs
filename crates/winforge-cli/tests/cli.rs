@@ -38,12 +38,12 @@ use winforge_core::detection::UninstallMethod;
 use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
-use winforge_core::plan::{OperationOutcome, Plan, PlanId, SkipReason};
+use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::DriverSet;
-use winforge_engine::receipts::write_receipt;
+use winforge_engine::receipts::{write_receipt, write_resume};
 
 /// The command a person would have to run to remove the application of the receipt the
 /// tests write by hand.
@@ -208,6 +208,7 @@ fn manual_receipt() -> Receipt {
             log: None,
             artifact_sha256: None,
             digest_verified: false,
+            removed_at: None,
         }],
     }
 }
@@ -409,6 +410,278 @@ fn the_plan_speaks_french_when_asked() {
         text.contains("demande les droits d'administrateur"),
         "{text}"
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// Resuming after a restart
+// ---------------------------------------------------------------------------------------
+
+/// A resume state as a run stopped by the restart of 7-Zip's installer leaves it.
+fn resume_state(plan: &str, stopped: &str, remaining: &[&str]) -> ResumeState {
+    ResumeState {
+        plan_id: PlanId::from_text(plan),
+        stopped_at: stopped.parse().unwrap(),
+        reason: ResumeReason::RestartStarted {
+            app_id: id("7-zip"),
+        },
+        completed: Vec::new(),
+        remaining: remaining.iter().map(|text| id(text)).collect(),
+    }
+}
+
+#[test]
+fn resume_with_nothing_to_resume_says_so_in_one_sentence_and_succeeds() {
+    let harness = Harness::new();
+    for arguments in [
+        &["resume"][..],
+        &["resume", "--dry-run"],
+        &["resume", "--list"],
+    ] {
+        let outcome = harness.run(arguments, "");
+        assert_eq!(
+            outcome.exit,
+            Exit::Success,
+            "{arguments:?}: {}",
+            outcome.err
+        );
+        assert_eq!(
+            outcome.out.trim(),
+            "Nothing to pick up: no run was interrupted by a restart.",
+            "{arguments:?}"
+        );
+        assert!(outcome.err.is_empty(), "{}", outcome.err);
+    }
+}
+
+#[test]
+fn resume_list_shows_each_state_with_its_plan_when_it_stopped_why_and_how_many_are_left() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T090000Z", "2026-12-03T09:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(
+            "20261203T100000Z",
+            "2026-12-03T10:05:00Z",
+            &["vlc", "mozilla-firefox"],
+        ),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--list"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let lines: Vec<&str> = outcome.out.lines().collect();
+    assert_eq!(lines.len(), 3, "{}", outcome.out);
+    assert!(
+        lines[0].contains("Plan") && lines[0].contains("Left"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[1].contains("20261203T100000Z")
+            && lines[1].contains("2026-12-03 10:05:00 UTC")
+            && lines[1].contains("the installer of 7-Zip restarted the computer")
+            && lines[1].contains("2 applications"),
+        "newest first: {}",
+        lines[1]
+    );
+    assert!(
+        lines[2].contains("20261203T090000Z") && lines[2].contains("1 application"),
+        "{}",
+        lines[2]
+    );
+}
+
+#[test]
+fn resume_dry_run_prints_the_plan_and_skips_what_the_restart_finished() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(
+            "20261203T100000Z",
+            "2026-12-03T10:05:00Z",
+            &["7-zip", "mozilla-firefox"],
+        ),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let text = &outcome.out;
+    assert!(text.contains("Picking up plan 20261203T100000Z"), "{text}");
+    assert!(text.contains("1. Mozilla Firefox"), "{text}");
+    assert!(
+        text.contains("7-Zip (7-zip): already installed (version 24.8)"),
+        "the application that restarted the computer was installed after all: {text}"
+    );
+    assert!(
+        !harness
+            .receipts_dir()
+            .join("20261203T100000Z.resume.json.done")
+            .exists(),
+        "a dry run takes nothing up"
+    );
+    assert!(
+        harness
+            .receipts_dir()
+            .join("20261203T100000Z.resume.json")
+            .exists()
+    );
+}
+
+#[test]
+fn resume_asks_first_and_declining_leaves_the_state_waiting() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(
+            "20261203T100000Z",
+            "2026-12-03T10:05:00Z",
+            &["mozilla-firefox"],
+        ),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume"], "n\n");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("Install 1 application now?"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        harness
+            .receipts_dir()
+            .join("20261203T100000Z.resume.json")
+            .exists()
+    );
+}
+
+#[test]
+fn resume_with_everything_already_installed_takes_the_state_up_and_does_not_offer_it_again() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+
+    let first = harness.run(&["resume"], "");
+    assert_eq!(first.exit, Exit::Success, "{}", first.err);
+    assert!(
+        first
+            .out
+            .contains("is installed already, so there is nothing to do"),
+        "{}",
+        first.out
+    );
+
+    let second = harness.run(&["resume"], "");
+    assert_eq!(second.exit, Exit::Success);
+    assert!(second.out.contains("Nothing to pick up"), "{}", second.out);
+}
+
+#[test]
+fn resume_in_french_speaks_french() {
+    let harness = Harness::new();
+    let args: Vec<OsString> = ["winforge", "--language", "fr", "resume"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    let services = Services {
+        inventory: FakeInventory::default(),
+        drivers: DriverSet::new(),
+        elevated: true,
+        executable_dir: None,
+        locations: harness.locations(),
+    };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut input = Cursor::new(Vec::new());
+    let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut input);
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(exit, Exit::Success);
+    assert!(text.contains("Rien à reprendre"), "{text}");
+}
+
+#[test]
+fn install_names_a_waiting_resume_state_and_the_command_before_building_a_new_plan() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(
+            "20261203T100000Z",
+            "2026-12-03T10:05:00Z",
+            &["vlc", "mozilla-firefox"],
+        ),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["install", "7-zip", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let warning = outcome
+        .out
+        .find("winforge resume")
+        .expect("the command is named");
+    let plan = outcome.out.find("Plan ").expect("the plan is shown");
+    assert!(
+        warning < plan,
+        "the warning comes before the plan: {}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("2 applications are left (plan 20261203T100000Z)"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        harness
+            .receipts_dir()
+            .join("20261203T100000Z.resume.json")
+            .exists(),
+        "install does not act on it"
+    );
+
+    let without = Harness::new().run(&["install", "7-zip", "--dry-run"], "");
+    assert!(!without.out.contains("winforge resume"), "{}", without.out);
+}
+
+#[test]
+fn a_second_uninstall_of_an_application_already_recorded_as_removed_says_so() {
+    let harness = Harness::new();
+    let mut receipt = manual_receipt();
+    receipt.entries[0].removed_at = Some("2026-12-03T11:00:00Z".parse().unwrap());
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip was already removed (2026-12-03 11:00:00 UTC)"),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains(MANUAL_COMMAND), "{}", outcome.out);
 }
 
 // ---------------------------------------------------------------------------------------

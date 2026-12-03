@@ -29,6 +29,7 @@ cli-command-search = Cherche des applications par nom, description ou étiquette
 cli-command-status = Indique si des applications sont installées.
 cli-command-plan = Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
 cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
+cli-command-resume = Reprend ce qu'un redémarrage a interrompu : montre le plan de ce qui reste, demande, puis l'installe.
 cli-command-receipts = Montre ce que les installations passées ont fait.
 cli-command-receipts-list = Liste les reçus.
 cli-command-receipts-show = Montre un reçu.
@@ -46,6 +47,9 @@ cli-arg-profile = Un fichier de profil dont prendre la sélection.
 cli-arg-selection-apps = Des applications à ajouter à celles du profil.
 cli-arg-install-yes = Ne demande pas de confirmation.
 cli-arg-install-dry-run = Montre le plan puis s'arrête.
+cli-arg-resume-yes = Ne demande pas de confirmation.
+cli-arg-resume-dry-run = Montre le plan puis s'arrête.
+cli-arg-resume-list = Liste les exécutions interrompues puis s'arrête.
 cli-arg-receipts-plan-id = L'identifiant du plan, tel que "receipts list" l'affiche.
 cli-arg-uninstall-apps = Les applications à retirer.
 cli-arg-uninstall-yes = Ne demande pas de confirmation.
@@ -80,6 +84,9 @@ table-header-status = État
 table-header-plan = Plan
 table-header-started = Début
 table-header-result = Résultat
+table-header-stopped = Arrêtée
+table-header-reason = Raison
+table-header-left = Reste
 
 list-none = Aucune application à afficher.
 list-count =
@@ -173,6 +180,11 @@ install-warning = Avertissement : { $detail }
 install-summary = { $succeeded } réussie(s), { $failed } en échec.
 install-receipt-saved = Le reçu a été enregistré dans { $path }.
 install-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
+install-resume-waiting =
+    { $count ->
+        [one] Une exécution interrompue par un redémarrage attend : { $count } application reste (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. Pour la reprendre à la place, lancez "winforge resume".
+       *[other] Une exécution interrompue par un redémarrage attend : { $count } applications restent (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. Pour la reprendre à la place, lancez "winforge resume".
+    }
 
 download-started = Téléchargement de { $name }...
 download-progress-percent = { $name } : { $percent } % ({ $done } sur { $total })
@@ -214,6 +226,7 @@ uninstall-failed = Impossible de retirer { $name } : { $detail }
 uninstall-by-hand = { $name } n'a pas été retirée : { $reason }
 uninstall-by-hand-command = Lancez vous-même cette commande pour la retirer :
 uninstall-by-hand-none = { $name } ne publie aucune commande à lancer : utilisez Paramètres Windows, Applications installées.
+uninstall-already-removed = { $name } a déjà été retirée ({ $moment } UTC) : rien à faire.
 
 ## Catalogue
 
@@ -257,3 +270,26 @@ error-output = Impossible d'écrire la sortie : { $detail }
 error-json = Impossible de produire du JSON : { $detail }
 error-no-home-directory = Impossible de trouver vos dossiers d'utilisateur.
 error-import = Le catalogue de l'ancien produit n'a pas pu être importé : { $detail }
+
+## Reprise
+
+resume-none = Rien à reprendre : aucune exécution n'a été interrompue par un redémarrage.
+resume-unreadable = Impossible de lire l'état enregistré { $path } : { $detail }
+resume-intro =
+    { $count ->
+        [one] Reprise du plan { $id }, arrêté { $stopped } parce que { $reason }. { $count } application restait. Ce que le redémarrage a terminé est revérifié ci-dessous.
+       *[other] Reprise du plan { $id }, arrêté { $stopped } parce que { $reason }. { $count } applications restaient. Ce que le redémarrage a terminé est revérifié ci-dessous.
+    }
+resume-reason-restart = l'installeur de { $name } a redémarré l'ordinateur
+resume-reason-interrupted = l'exécution a été interrompue
+resume-row-left =
+    { $count ->
+        [one] { $count } application
+       *[other] { $count } applications
+    }
+resume-others-waiting =
+    { $count ->
+        [one] { $count } exécution interrompue plus ancienne attend aussi. "winforge resume --list" les montre toutes.
+       *[other] { $count } exécutions interrompues plus anciennes attendent aussi. "winforge resume --list" les montre toutes.
+    }
+resume-nothing-left = Tout ce qui restait est déjà installé : il n'y a rien à faire.

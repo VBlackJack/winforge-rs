@@ -102,6 +102,25 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             };
             (sentence, None)
         }
+        Banner::ResumeAvailable { count, .. } => {
+            let buttons = row![
+                action(
+                    fl!("banner-resume-open"),
+                    Some(Message::OpenResume),
+                    Emphasis::Primary,
+                ),
+                action(
+                    fl!("banner-resume-dismiss"),
+                    Some(Message::DismissNotice),
+                    Emphasis::Secondary,
+                ),
+            ]
+            .spacing(SPACING);
+            (
+                fl!("banner-resume-interrupted", count = (*count)),
+                Some(buttons.into()),
+            )
+        }
         Banner::ProfileSaved(path) => {
             let folder = path.parent().map(std::path::Path::to_path_buf);
             let show = folder.map(|folder| {

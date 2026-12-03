@@ -29,11 +29,11 @@ use tempfile::TempDir;
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::OperationOutcome;
+use winforge_core::plan::{OperationOutcome, PlanId, ResumeReason, ResumeState, SkipReason};
 use winforge_core::profile::{Profile, ProfileEntry};
 use winforge_engine::download::DownloadEvent;
 use winforge_engine::executor::ProgressEvent;
-use winforge_engine::receipts::read_receipt;
+use winforge_engine::receipts::{read_receipt, write_resume};
 use winforge_gui::app::{Message, Place, PlanState, RowState, Work};
 use winforge_gui::launch::Banner;
 use winforge_gui::model::{Availability, ProfileProblem};
@@ -598,6 +598,199 @@ fn a_profile_named_on_the_command_line_takes_the_same_road() {
     );
 }
 
+// ---- Picking up what a restart interrupted ---------------------------------------------
+
+/// Saves the state an interrupted run leaves, in the folder the window reads.
+fn save_resume(state_dir: &TempDir, remaining: &[&str]) -> ResumeState {
+    let state = ResumeState {
+        plan_id: PlanId::from_text("20261203T100000Z"),
+        stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
+        reason: ResumeReason::RestartStarted {
+            app_id: app_id("alpha"),
+        },
+        completed: Vec::new(),
+        remaining: remaining.iter().map(|id| app_id(id)).collect(),
+    };
+    write_resume(&state_dir.path().join("receipts"), &state).unwrap();
+    state
+}
+
+fn resume_file(state_dir: &TempDir) -> std::path::PathBuf {
+    state_dir
+        .path()
+        .join("receipts")
+        .join("20261203T100000Z.resume.json")
+}
+
+#[test]
+fn an_interrupted_run_is_offered_above_the_applications_with_one_button_for_its_plan() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    assert_eq!(
+        app.place(),
+        Place::Applications,
+        "it opens on the applications"
+    );
+    assert_eq!(
+        app.notice(),
+        Some(&Banner::ResumeAvailable {
+            plan_id: PlanId::from_text("20261203T100000Z"),
+            count: 2
+        })
+    );
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(
+            &mut ui,
+            "A run was interrupted by a restart. 2 applications are left to install."
+        ));
+        assert!(shows(&mut ui, "Open the plan for them"));
+        assert!(shows(&mut ui, "Not now"));
+    }
+
+    feed(&mut app, [Message::OpenResume]);
+
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(*app.selection(), ids(&["alpha", "beta"]));
+    assert!(app.notice().is_none(), "the banner is gone once it is used");
+    let PlanState::Ready(plan) = app.plan() else {
+        panic!("the plan was built: {:?}", app.plan());
+    };
+    let order: Vec<&str> = plan.operations.iter().map(|o| o.app_id.as_str()).collect();
+    assert_eq!(order, ["alpha", "beta"]);
+}
+
+#[test]
+fn with_no_interrupted_run_there_is_no_banner() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let app = small_app(&machine, &dir, Work::Inline);
+    assert!(app.notice().is_none());
+    assert_eq!(app.place(), Place::Applications);
+}
+
+#[test]
+fn the_banner_can_be_dismissed_and_the_saved_run_stays_for_later() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    assert!(app.notice().is_some());
+
+    feed(&mut app, [Message::DismissNotice]);
+
+    assert!(app.notice().is_none());
+    assert_eq!(app.place(), Place::Applications);
+    assert!(resume_file(&dir).is_file(), "dismissing deletes nothing");
+    let again = small_app(&machine, &dir, Work::Inline);
+    assert!(again.notice().is_some(), "it is offered again next time");
+}
+
+#[test]
+fn a_portable_profile_still_comes_first_when_an_interrupted_run_is_waiting_too() {
+    let beside = TempDir::new().unwrap();
+    std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+    let state = TempDir::new().unwrap();
+    save_resume(&state, &["alpha", "beta"]);
+    let app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    ));
+
+    assert_eq!(
+        app.place(),
+        Place::Plan,
+        "the handed-over profile is a fresh start"
+    );
+    assert_eq!(*app.selection(), ids(&["vlc", "mozilla-firefox"]));
+    assert!(app.notice().is_none(), "no banner: {:?}", app.notice());
+    assert!(resume_file(&state).is_file(), "the saved run is left alone");
+}
+
+#[test]
+fn what_the_restart_finished_is_left_out_of_the_plan_not_installed_twice() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    machine.install(
+        small_catalog().application(&app_id("alpha")).unwrap(),
+        "1.0",
+    );
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    feed(&mut app, [Message::OpenResume]);
+
+    let PlanState::Ready(plan) = app.plan() else {
+        panic!("the plan was built: {:?}", app.plan());
+    };
+    let order: Vec<&str> = plan.operations.iter().map(|o| o.app_id.as_str()).collect();
+    assert_eq!(order, ["beta"]);
+    assert!(plan.skipped.iter().any(|skipped| {
+        skipped.app_id == app_id("alpha")
+            && matches!(skipped.reason, SkipReason::AlreadyPresent { .. })
+    }));
+}
+
+#[test]
+fn a_resumed_run_that_finishes_takes_the_saved_state_up_so_it_is_not_offered_again() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    feed(&mut app, [Message::OpenResume, Message::StartRun]);
+
+    let end = app.run().unwrap().end.as_ref().unwrap().clone();
+    assert_eq!(end.kind, EndKind::Completed);
+    assert!(!resume_file(&dir).exists(), "it is not offered again");
+    assert!(
+        resume_file(&dir).with_extension("json.done").is_file(),
+        "the list is kept, marked as done"
+    );
+    let next = small_app(&machine, &dir, Work::Inline);
+    assert!(next.notice().is_none());
+}
+
+#[test]
+fn a_resumed_run_that_is_cancelled_keeps_the_saved_list() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Manual);
+    feed(
+        &mut app,
+        [Message::OpenResume, Message::StartRun, Message::Cancel],
+    );
+    feed(
+        &mut app,
+        [Message::Run(RunEvent::Ended(Box::new(
+            winforge_gui::worker::RunEnd {
+                kind: EndKind::Cancelled,
+                receipt: winforge_core::receipt::Receipt {
+                    format: winforge_core::receipt::RECEIPT_FORMAT,
+                    plan_id: PlanId::from_text("20261203T110000Z"),
+                    started_at: jiff::Timestamp::now(),
+                    finished_at: None,
+                    entries: Vec::new(),
+                },
+                receipt_path: dir.path().join("receipts").join("x.json"),
+                remaining: vec![app_id("alpha"), app_id("beta")],
+                warnings: Vec::new(),
+            },
+        )))],
+    );
+    assert!(
+        resume_file(&dir).is_file(),
+        "nothing was carried out, so the list stays"
+    );
+}
+
 // ---- Progress ---------------------------------------------------------------------------
 
 /// A window half way through a run of Alpha, Beta and Gamma, with the events fed by hand.
@@ -845,7 +1038,7 @@ fn an_installer_that_starts_a_restart_stops_the_run_and_the_window_says_what_is_
     assert_eq!(resume_files.len(), 1, "what is left was saved");
 
     let expected = format!(
-        "An installer started a restart, so the run stopped. {} Start WinForge again after the restart and choose them again: what is already installed is skipped.",
+        "An installer started a restart, so the run stopped. {} Start WinForge again after the restart: it offers what is left, and what is already installed is skipped.",
         if end.remaining.len() == 1 {
             "1 application is left to do.".to_owned()
         } else {

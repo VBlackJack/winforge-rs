@@ -32,21 +32,29 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use winforge_core::app::Application;
+use winforge_core::app::{Application, Environment};
+use winforge_core::catalog::Catalog;
 use winforge_core::detection::{InstalledPackage, Inventory, UninstallMethod};
+use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
-use winforge_core::plan::{PlanId, ResumeState};
+use winforge_core::plan::{Plan, PlanId, ResumeState};
 use winforge_core::receipt::{Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 
 use crate::drivers::{DriverSet, UninstallRequest};
 use crate::error::{EngineError, Result};
+use crate::planner::{PlanOptions, build_plan};
 use crate::runner::{ProcessSpec, run_tool, split_command_line};
 
 const MSIEXEC: &str = "msiexec.exe";
 const WINGET_MANAGER: &str = "winget";
 const CHOCOLATEY_MANAGER: &str = "chocolatey";
 const MIN_PARTIAL_NAME: usize = 4;
+/// What ends the name of a resume state that is waiting to be picked up.
+const RESUME_SUFFIX: &str = ".resume.json";
+/// What ends the name of a resume state that has been picked up. It does not end in
+/// `.json`, so neither the receipts listing nor the resume search ever reads it again.
+const TAKEN_UP_SUFFIX: &str = ".resume.json.done";
 
 /// The file a plan's receipt is written to.
 #[must_use]
@@ -104,6 +112,192 @@ pub fn write_resume(directory: &Path, state: &ResumeState) -> Result<PathBuf> {
 /// Returns an error when the file cannot be read or is not a resume state.
 pub fn read_resume(path: &Path) -> Result<ResumeState> {
     read_json(path)
+}
+
+/// A resume state file that could not be read.
+#[derive(Debug)]
+pub struct UnreadableResume {
+    /// The file.
+    pub path: PathBuf,
+    /// Why it could not be read.
+    pub error: EngineError,
+}
+
+/// Every resume state waiting in a receipts folder.
+#[derive(Debug, Default)]
+pub struct ResumeScan {
+    /// The states that still have work, oldest first.
+    pub pending: Vec<ResumeState>,
+    /// The files that could not be read. They are reported rather than skipped, so that a
+    /// damaged file is not mistaken for nothing to pick up.
+    pub unreadable: Vec<UnreadableResume>,
+}
+
+/// Finds the resume states waiting under `directory`.
+///
+/// A state with nothing left in it, and one that was already picked up, are not waiting.
+/// A folder that does not exist, or that holds none, is the normal case and gives an empty
+/// scan, not an error.
+///
+/// # Errors
+///
+/// Returns an error when the folder exists and cannot be listed.
+pub fn scan_resumes(directory: &Path) -> Result<ResumeScan> {
+    let io_error = |error: std::io::Error| {
+        EngineError::io(format!("cannot list {}", directory.display()), error)
+    };
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ResumeScan::default());
+        }
+        Err(error) => return Err(io_error(error)),
+    };
+    let mut scan = ResumeScan::default();
+    for entry in entries {
+        let path = entry.map_err(io_error)?.path();
+        let waiting = path.is_file()
+            && path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(RESUME_SUFFIX));
+        if !waiting {
+            continue;
+        }
+        match read_resume(&path) {
+            Ok(state) if state.has_work() => scan.pending.push(state),
+            Ok(_) => {}
+            Err(error) => scan.unreadable.push(UnreadableResume { path, error }),
+        }
+    }
+    scan.pending.sort_by(|left, right| {
+        (left.stopped_at, &left.plan_id).cmp(&(right.stopped_at, &right.plan_id))
+    });
+    scan.unreadable
+        .sort_by(|left, right| left.path.cmp(&right.path));
+    Ok(scan)
+}
+
+/// The most recent resume state that is still waiting, or nothing.
+///
+/// # Errors
+///
+/// Returns an error when the folder exists and cannot be listed.
+pub fn latest_resume(directory: &Path) -> Result<Option<ResumeState>> {
+    Ok(scan_resumes(directory)?.pending.pop())
+}
+
+/// The resume state of one plan, or nothing when it has none or it was already picked up.
+///
+/// # Errors
+///
+/// Returns an error when the file exists and cannot be read.
+pub fn find_resume(directory: &Path, plan_id: &PlanId) -> Result<Option<ResumeState>> {
+    let path = resume_path(directory, plan_id);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    read_resume(&path).map(Some)
+}
+
+/// Builds a new plan from what a stopped run left, against the computer as it is now.
+///
+/// The old plan is not replayed. Between the restart and now the application whose
+/// installer restarted the computer may have finished installing, and anything present is
+/// left out of the new plan with the reason, exactly as for any other plan. The saved
+/// `remaining` list decides what is considered and in which order; detection decides what
+/// is done.
+///
+/// The order is kept by giving each remaining application its place in the list as its
+/// priority on a copy of the catalog. A dependency that is not in the list is pulled in as
+/// usual and goes first.
+///
+/// # Errors
+///
+/// Returns [`EngineError::Core`] when a required dependency is unknown or the dependencies
+/// form a cycle.
+pub fn resume_plan<I: Inventory>(
+    catalog: &Catalog,
+    state: &ResumeState,
+    inventory: &I,
+    environment: Environment,
+    options: &PlanOptions,
+) -> Result<Plan> {
+    let ordered = catalog_in_saved_order(catalog, state);
+    build_plan(&ordered, &state.remaining, inventory, environment, options)
+}
+
+/// A copy of `catalog` in which each application of the saved `remaining` list has its place
+/// in that list as its priority, so that a plan built from the copy keeps the saved order.
+/// A caller that builds the plan itself, through its own planner seam, uses this and
+/// [`ResumeState::remaining`]; [`resume_plan`] does both.
+#[must_use]
+pub fn catalog_in_saved_order(catalog: &Catalog, state: &ResumeState) -> Catalog {
+    let mut ordered = catalog.clone();
+    for (position, id) in state.remaining.iter().enumerate() {
+        let Some(application) = catalog.application(id) else {
+            continue;
+        };
+        let number = u16::try_from(position + 1)
+            .unwrap_or(PRIORITY_MAX)
+            .min(PRIORITY_MAX);
+        if let Ok(priority) = Priority::new(number) {
+            let mut moved = application.clone();
+            moved.priority = priority;
+            ordered.overlay_application(moved);
+        }
+    }
+    ordered
+}
+
+/// Records that a resume state has been taken up, so it is not offered again.
+///
+/// The file is renamed, not deleted. A rename is one atomic step and keeps the saved list
+/// for anybody who needs to see what was left; a deletion would erase it. Call this only
+/// after the resumed run has ended: until then the state stays where it is, so a resume that
+/// is interrupted (a crash, a second restart, a closed window) loses nothing, and the next
+/// attempt builds its plan again and detection skips whatever the first attempt installed.
+/// A state that is not there, because it was already taken up, is not an error.
+///
+/// # Errors
+///
+/// Returns an error when the file exists and cannot be renamed.
+pub fn mark_resume_taken_up(directory: &Path, plan_id: &PlanId) -> Result<()> {
+    let path = resume_path(directory, plan_id);
+    if !path.is_file() {
+        return Ok(());
+    }
+    let done = directory.join(format!("{plan_id}{TAKEN_UP_SUFFIX}"));
+    fs::rename(&path, &done)
+        .map_err(|error| EngineError::io(format!("cannot mark {} as done", path.display()), error))
+}
+
+/// Records on a receipt that the application of one entry was removed.
+///
+/// Returns whether an entry was found and marked. Afterwards [`remove_entry`] refuses the
+/// entry.
+///
+/// # Errors
+///
+/// Returns an error when the receipt cannot be read or written.
+pub fn mark_removed(
+    directory: &Path,
+    plan_id: &PlanId,
+    app_id: &AppId,
+    removed_at: jiff::Timestamp,
+) -> Result<bool> {
+    let path = receipt_path(directory, plan_id);
+    let mut receipt = read_receipt(&path)?;
+    let Some(entry) = receipt
+        .entries
+        .iter_mut()
+        .find(|entry| entry.app_id == *app_id)
+    else {
+        return Ok(false);
+    };
+    entry.removed_at = Some(removed_at);
+    write_receipt(directory, &receipt)?;
+    Ok(true)
 }
 
 /// Writes through a temporary file so that a crash leaves the previous version whole.
@@ -267,6 +461,11 @@ pub enum RemovalOutcome {
         /// Whether the computer has to restart for the removal to finish.
         restart_pending: bool,
     },
+    /// The receipt already records this application as removed, so nothing was run.
+    AlreadyRemoved {
+        /// When it was removed.
+        removed_at: jiff::Timestamp,
+    },
     /// The removal ran and failed, or could not be started.
     Failed {
         /// What the program returned, when it ran.
@@ -287,13 +486,17 @@ pub enum RemovalOutcome {
 ///
 /// A Windows Installer product code is removed with `msiexec /x <code> /qn /norestart`, a
 /// published quiet command is run as published, and a package manager is asked to remove
-/// what it installed. Everything else comes back as [`RemovalOutcome::ShowToUser`].
+/// what it installed. Everything else comes back as [`RemovalOutcome::ShowToUser`]. An entry
+/// the receipt already records as removed is refused with [`RemovalOutcome::AlreadyRemoved`].
 #[must_use]
 pub fn remove_entry(
     entry: &ReceiptEntry,
     drivers: &DriverSet,
     timeout: Duration,
 ) -> RemovalOutcome {
+    if let Some(removed_at) = entry.removed_at {
+        return RemovalOutcome::AlreadyRemoved { removed_at };
+    }
     if !entry.outcome.is_success() {
         return RemovalOutcome::ShowToUser {
             command: None,

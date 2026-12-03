@@ -411,6 +411,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 .digest
                 .as_ref()
                 .is_some_and(|(_, verified)| *verified),
+            removed_at: None,
         };
         Executed {
             entry,

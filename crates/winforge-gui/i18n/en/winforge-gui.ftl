@@ -186,7 +186,7 @@ after-restart-started =
         [0] Nothing was left to do.
         [one] 1 application is left to do.
        *[other] { $count } applications are left to do.
-    } Start WinForge again after the restart and choose them again: what is already installed is skipped.
+    } Start WinForge again after the restart: it offers what is left, and what is already installed is skipped.
 after-aborted =
     The run could not carry on: { $detail } { $count ->
         [one] 1 application was
@@ -207,6 +207,13 @@ banner-profile-unreadable = The profile { $path } could not be used: { $detail }
 banner-profile-empty = The profile { $path } does not tick any application. Choose applications below instead.
 banner-profile-saved = Saved as { $path }. Put that file next to the program and hand the folder on.
 banner-show-folder = Show the folder
+banner-resume-interrupted =
+    { $count ->
+        [one] A run was interrupted by a restart. 1 application is left to install.
+       *[other] A run was interrupted by a restart. { $count } applications are left to install.
+    }
+banner-resume-open = Open the plan for them
+banner-resume-dismiss = Not now
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
 banner-elevation-failed = Administrator permission was not given: { $detail }. Nothing was installed.

@@ -31,12 +31,13 @@ use iced::{Subscription, Task, event, keyboard};
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{OperationOutcome, Plan};
+use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeState};
 use winforge_core::profile::{Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
+use winforge_engine::receipts::{catalog_in_saved_order, latest_resume, mark_resume_taken_up};
 
 use crate::launch::{Banner, Launch};
 use crate::machine::{Machine, Presence, RunJob};
@@ -382,6 +383,10 @@ pub enum Message {
     OpenPath(PathBuf),
     /// Go back to choosing, keeping the selection, and forget the run.
     StartOver,
+    /// Open the plan for what an interrupted run left.
+    OpenResume,
+    /// Close the message above the page.
+    DismissNotice,
     /// Move keyboard focus on.
     FocusNext,
     /// Move keyboard focus back.
@@ -414,6 +419,11 @@ pub struct App {
     pub(crate) availability: BTreeMap<AppId, Availability>,
     pub(crate) profiles: Vec<ProfileChoice>,
     pub(crate) notice: Option<Banner>,
+    /// The interrupted run the banner offers, until it is opened.
+    resume: Option<ResumeState>,
+    /// The interrupted run whose plan is on screen, so that it is taken up when the run
+    /// that carries that plan out has ended.
+    resuming: Option<PlanId>,
     pub(crate) plan: PlanState,
     plan_generation: u64,
     pub(crate) run: Option<RunState>,
@@ -461,6 +471,8 @@ impl App {
             availability,
             profiles,
             notice: None,
+            resume: None,
+            resuming: None,
             plan: PlanState::None,
             plan_generation: 0,
             run: None,
@@ -469,7 +481,12 @@ impl App {
 
         let mut tasks = vec![app.start_detection()];
         match launch {
-            Launch::Absent => tasks.push(operation::focus(SEARCH_FIELD)),
+            Launch::Absent => {
+                // Only when nothing was handed over: a folder given to somebody is a fresh
+                // start, not the resumption of what happened on another computer.
+                app.offer_resume();
+                tasks.push(operation::focus(SEARCH_FIELD));
+            }
             Launch::Rejected(banner) => {
                 app.notice = Some(banner);
                 tasks.push(operation::focus(SEARCH_FIELD));
@@ -716,9 +733,16 @@ impl App {
                 path.map_or_else(Task::none, |path| self.open(&path))
             }
             Message::OpenPath(path) => self.open(&path),
+            Message::OpenResume => self.open_resume(),
+            Message::DismissNotice => {
+                self.notice = None;
+                self.resume = None;
+                operation::focus(SEARCH_FIELD)
+            }
             Message::StartOver => {
                 if self.run.as_ref().is_none_or(|run| !run.is_running()) {
                     self.run = None;
+                    self.resuming = None;
                     self.plan = PlanState::None;
                     self.place = Place::Applications;
                     self.notice = None;
@@ -840,7 +864,46 @@ impl App {
         self.background(move || machine.detect(&catalog), Message::Detected)
     }
 
+    /// Looks for a run a restart interrupted and, when there is one, says so above the page.
+    fn offer_resume(&mut self) {
+        match latest_resume(&self.paths.receipts) {
+            Ok(Some(state)) => {
+                self.notice = Some(Banner::ResumeAvailable {
+                    plan_id: state.plan_id.clone(),
+                    count: state.remaining.len(),
+                });
+                self.resume = Some(state);
+            }
+            Ok(None) => {}
+            Err(error) => log::warn!("cannot look for an interrupted run: {error}"),
+        }
+    }
+
+    /// Opens the plan for what the interrupted run left. The plan is built afresh by the
+    /// planner, in the order that was saved: what the restart finished is detected and left
+    /// out, not installed twice.
+    fn open_resume(&mut self) -> Task<Message> {
+        let Some(state) = self.resume.take() else {
+            return Task::none();
+        };
+        self.notice = None;
+        self.selection = state.remaining.iter().cloned().collect();
+        self.place = Place::Plan;
+        self.plan_generation += 1;
+        let generation = self.plan_generation;
+        self.plan = PlanState::Building;
+        self.resuming = Some(state.plan_id.clone());
+        let machine = Arc::clone(&self.machine);
+        let ordered = catalog_in_saved_order(&self.catalog, &state);
+        self.background(
+            move || machine.build_plan(&ordered, &state.remaining),
+            move |result| Message::PlanBuilt { generation, result },
+        )
+    }
+
     fn start_plan(&mut self) -> Task<Message> {
+        // A plan built from the selection is not the resumption of anything.
+        self.resuming = None;
         self.plan_generation += 1;
         let generation = self.plan_generation;
         self.plan = PlanState::Building;
@@ -949,7 +1012,21 @@ impl App {
                     }
                 }
                 run.log.push(LogLine::Ended(end.kind.clone()));
+                // A cancelled or aborted run did not carry the list out, and a cancelled one
+                // writes no state of its own: the saved list must stay. A completed run
+                // finished it, and one that restarted again saved what is left under its own
+                // identifier.
+                let carried_out = matches!(
+                    end.kind,
+                    EndKind::Completed | EndKind::RestartStarted { .. }
+                );
                 run.end = Some(end);
+                if let Some(plan_id) = self.resuming.take()
+                    && carried_out
+                    && let Err(error) = mark_resume_taken_up(&self.paths.receipts, &plan_id)
+                {
+                    log::warn!("cannot mark the resume state as done: {error}");
+                }
                 if self.place == Place::Progress {
                     self.place = Place::Afterwards;
                 }

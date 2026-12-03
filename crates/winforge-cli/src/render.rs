@@ -34,7 +34,7 @@ use winforge_core::catalog::CatalogGaps;
 use winforge_core::detection::{DetectionOutcome, UninstallMethod};
 use winforge_core::ids::AppId;
 use winforge_core::plan::{
-    Operation, OperationOutcome, OperationReason, Plan, ResumeReason, SkipReason,
+    Operation, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState, SkipReason,
 };
 use winforge_core::receipt::{Receipt, ReceiptEntry};
 use winforge_engine::{DownloadEvent, ProgressEvent};
@@ -568,6 +568,55 @@ pub fn receipt_row(loader: &FluentLanguageLoader, receipt: &Receipt) -> Vec<Stri
             succeeded = receipt.succeeded(),
             failed = receipt.failed()
         ),
+    ]
+}
+
+/// Why a run stopped, as a clause.
+fn resume_reason_text(
+    loader: &FluentLanguageLoader,
+    reason: &ResumeReason,
+    catalog: &Catalog,
+) -> String {
+    match reason {
+        ResumeReason::RestartStarted { app_id } => fl!(
+            loader,
+            "resume-reason-restart",
+            name = display_name(catalog, app_id)
+        ),
+        ResumeReason::Interrupted => fl!(loader, "resume-reason-interrupted"),
+    }
+}
+
+/// The sentence that opens `resume`: which run it picks up, when it stopped, why, and how
+/// many applications it left.
+#[must_use]
+pub fn resume_intro(
+    loader: &FluentLanguageLoader,
+    state: &ResumeState,
+    catalog: &Catalog,
+) -> String {
+    fl!(
+        loader,
+        "resume-intro",
+        id = state.plan_id.to_string(),
+        stopped = moment_text(loader, &state.stopped_at),
+        reason = resume_reason_text(loader, &state.reason, catalog),
+        count = state.remaining.len()
+    )
+}
+
+/// One row per resume state, for `resume --list`.
+#[must_use]
+pub fn resume_row(
+    loader: &FluentLanguageLoader,
+    state: &ResumeState,
+    catalog: &Catalog,
+) -> Vec<String> {
+    vec![
+        state.plan_id.to_string(),
+        moment_text(loader, &state.stopped_at),
+        resume_reason_text(loader, &state.reason, catalog),
+        fl!(loader, "resume-row-left", count = state.remaining.len()),
     ]
 }
 
