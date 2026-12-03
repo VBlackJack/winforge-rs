@@ -64,6 +64,8 @@ pub enum Command {
     Status(StatusArgs),
     /// List the shipped profiles, the names `--profile` accepts.
     Profiles,
+    /// Write a selection as a profile file.
+    SaveProfile(SaveProfileArgs),
     /// Show what an installation would do, without doing it.
     Plan(PlanArgs),
     /// Install applications.
@@ -115,6 +117,29 @@ pub struct PlanArgs {
     /// anything else is a shipped profile name, matched without regard to case.
     #[arg(long)]
     pub profile: Option<PathBuf>,
+    /// Applications to add to the profile's.
+    pub apps: Vec<String>,
+}
+
+/// `winforge save-profile`.
+#[derive(Debug, Args)]
+pub struct SaveProfileArgs {
+    /// The file to write, or a folder to write `profile.toml` in.
+    pub destination: PathBuf,
+    /// A shipped profile name or a profile file. A value with a path separator (`/` or
+    /// `\`), ending in `.toml` (any case), or naming a file that exists, is a path;
+    /// anything else is a shipped profile name, matched without regard to case.
+    #[arg(long)]
+    pub profile: Option<PathBuf>,
+    /// The name declared in the file. Default: the shipped profile named by `--profile`.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// The line on who the profile is for.
+    #[arg(long)]
+    pub description: Option<String>,
+    /// Replace the file when it already exists.
+    #[arg(long)]
+    pub force: bool,
     /// Applications to add to the profile's.
     pub apps: Vec<String>,
 }
@@ -290,6 +315,7 @@ fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
         "search" => fl!(loader, "cli-command-search"),
         "status" => fl!(loader, "cli-command-status"),
         "profiles" => fl!(loader, "cli-command-profiles"),
+        "save-profile" => fl!(loader, "cli-command-save-profile"),
         "plan" => fl!(loader, "cli-command-plan"),
         "install" => fl!(loader, "cli-command-install"),
         "resume" => fl!(loader, "cli-command-resume"),
@@ -318,8 +344,12 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("list", "available") => fl!(loader, "cli-arg-list-available"),
         ("search", "text") => fl!(loader, "cli-arg-search-text"),
         ("status", "apps") => fl!(loader, "cli-arg-status-apps"),
-        ("plan" | "install", "profile") => fl!(loader, "cli-arg-profile"),
-        ("plan" | "install", "apps") => fl!(loader, "cli-arg-selection-apps"),
+        ("plan" | "install" | "save-profile", "profile") => fl!(loader, "cli-arg-profile"),
+        ("plan" | "install" | "save-profile", "apps") => fl!(loader, "cli-arg-selection-apps"),
+        ("save-profile", "destination") => fl!(loader, "cli-arg-save-destination"),
+        ("save-profile", "name") => fl!(loader, "cli-arg-save-name"),
+        ("save-profile", "description") => fl!(loader, "cli-arg-save-description"),
+        ("save-profile", "force") => fl!(loader, "cli-arg-save-force"),
         ("install", "yes") => fl!(loader, "cli-arg-install-yes"),
         ("install", "dry_run") => fl!(loader, "cli-arg-install-dry-run"),
         ("resume", "yes") => fl!(loader, "cli-arg-resume-yes"),
@@ -343,6 +373,9 @@ fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
         "apps" => fl!(loader, "cli-value-app"),
         "profile" => fl!(loader, "cli-value-profile"),
         "plan_id" => fl!(loader, "cli-value-plan-id"),
+        "destination" => fl!(loader, "cli-value-destination"),
+        "name" => fl!(loader, "cli-value-name"),
+        "description" => fl!(loader, "cli-value-description"),
         _ => return None,
     })
 }

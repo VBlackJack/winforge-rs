@@ -58,7 +58,9 @@ in the window that the command line cannot perform.
 - The portable bundle: executable plus profile, handed over as a folder.
 - An offline archive: the artifacts of a profile fetched once, verified, and installed on
   a machine with no network. This is the thing none of the competitors do.
-- Saving a selection as a profile from the interface.
+- Saving a selection as a profile. Done in both front ends: the window's Save button and
+  `winforge save-profile`, which refuses to write an application the catalog does not have,
+  because the file is meant to be handed to somebody else.
 
 **Done when** a profile is installed on a virtual machine with its network adapter
 disconnected.
@@ -95,9 +97,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   could only be handed as a file path; saving the current selection as a `profile.toml`,
   which is how the portable bundle is produced and which only the window can do; and
   stopping a run after the installation in progress, which the window offers as a button
-  and the command line does not offer at all, because interrupt handling needs either a
-  dependency or an exception to the ban on `unsafe`. The first is closed, the second is
-  work, the third is an open decision. Everything else the window does has a command.
+  and the command line did not offer at all. **All three are closed**: `--profile` takes a
+  shipped profile name and `winforge profiles` lists them, `winforge save-profile` writes
+  the file the portable bundle is built around, and Ctrl+C asks a run to stop after the
+  installation in progress through the `ctrlc` crate rather than an exception to the ban on
+  `unsafe`. Everything else the window does has a command. The audit is worth repeating
+  whenever the window gains a gesture, because the obligation is now permanent.
+- **A removal cannot be stopped.** `uninstall` runs one application at a time with no seam
+  to stop between them, so Ctrl+C there would be heard by a handler that nobody reads.
+  Found while building the stop seam for installations, 2026-12-03, and left rather than
+  half done.
 - **The window has never been opened.** Everything about it is covered by windowless tests
   and by reading its code. There is no Windows virtual machine on the development machine,
   so the first time a person sees this window will be the first time anybody does.

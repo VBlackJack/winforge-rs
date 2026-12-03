@@ -30,7 +30,8 @@ cli-command-list = List the applications in the catalog.
 cli-command-search = Search the applications by name, description or tag.
 cli-command-status = Show whether applications are installed.
 cli-command-profiles = List the shipped profiles: the names that --profile accepts, what each is for and how many applications it selects.
-cli-command-plan = Show what an installation would do, and what it would not, without doing it.
+cli-command-save-profile = Write a selection as a profile file: the file that goes next to this program so that a double click installs it. The selection is built as for "plan" and "install".
+cli-command-plan =Show what an installation would do, and what it would not, without doing it.
 cli-command-install = Install applications, after showing the plan and asking.
 cli-command-resume = Pick up what a restart interrupted: show the plan for what is left, ask, then install it.
 cli-command-receipts = Show what past installations did.
@@ -48,7 +49,11 @@ cli-arg-search-text = The words to look for.
 cli-arg-status-apps = The applications to check. Default: all of them.
 cli-arg-profile = A shipped profile name (see "winforge profiles") or a profile file to take the selection from. A value with a slash or a backslash, ending in .toml, or naming an existing file is a file.
 cli-arg-selection-apps = Applications to add to the profile's.
-cli-arg-install-yes = Do not ask for confirmation.
+cli-arg-save-destination = The file to write, or a folder to write profile.toml in. A value ending in a slash or a backslash is a folder, and so is one that exists as a folder.
+cli-arg-save-name = The name declared in the file. Default: the shipped profile named by --profile. Lower case letters, digits, hyphens and dots only.
+cli-arg-save-description = The line on who the profile is for. Default: none.
+cli-arg-save-force = Replace the file when it already exists.
+cli-arg-install-yes =Do not ask for confirmation.
 cli-arg-install-dry-run = Show the plan and stop.
 cli-arg-resume-yes = Do not ask for confirmation.
 cli-arg-resume-dry-run = Show the plan and stop.
@@ -62,6 +67,9 @@ cli-value-app = APP
 cli-value-category = CATEGORY
 cli-value-profile = PROFILE
 cli-value-folder = FOLDER
+cli-value-destination = DESTINATION
+cli-value-name = NAME
+cli-value-description = TEXT
 cli-value-language = LANGUAGE
 cli-value-plan-id = PLAN_ID
 cli-value-text = TEXT
@@ -106,7 +114,12 @@ profiles-count =
         [one] { $count } profile.
        *[other] { $count } profiles.
     }
-search-none = No application matches "{ $text }".
+save-profile-written =
+    { $count ->
+        [one] Wrote { $path }: the profile { $name } holds { $count } application. Put that file next to winforge and hand the folder on.
+       *[other] Wrote { $path }: the profile { $name } holds { $count } applications. Put that file next to winforge and hand the folder on.
+    }
+search-none =No application matches "{ $text }".
 
 status-installed = installed
 status-installed-version = installed (version { $version })
@@ -295,9 +308,18 @@ error-engine = Something went wrong: { $detail }
 error-profile = The profile { $path } could not be read: { $detail }
 error-profile-file-missing = The profile file { $path } does not exist.
 error-profile-unknown = "{ $value }" is neither a profile this program has nor a file that exists. Profiles: { $known }. "winforge profiles" lists them.
-error-catalog-directory-missing = The catalog folder { $path } does not exist.
+error-profile-exists = The file { $path } already exists. Pass --force to replace it, or give another destination.
+error-profile-name-missing = No profile name to write in the file: pass --name, or name a shipped profile with --profile to reuse its name.
+error-profile-name-invalid = "{ $value }" is not a profile name: { $detail }. A name may hold lower case ASCII letters, digits, hyphens and dots, up to 64 characters, and may not start or end with a hyphen or a dot.
+error-profile-serialize = The profile could not be turned into a file: { $detail }
+error-catalog-directory-missing =The catalog folder { $path } does not exist.
 error-invalid-application = "{ $value }" is not an application name: { $detail }
 error-invalid-category = "{ $value }" is not a category name: { $detail }
+error-applications-not-in-catalog =
+    { $count ->
+        [one] { $apps } is not in the catalog, so nothing was written: a file handed to somebody else must not name an application this program does not have. Check the spelling, or find it with "winforge search".
+       *[other] { $apps } are not in the catalog, so nothing was written: a file handed to somebody else must not name applications this program does not have. Check the spelling, or find them with "winforge search".
+    }
 error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a profile name or a file.
 error-no-such-category = No application is in the category "{ $category }". Categories: { $known }.
 error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.

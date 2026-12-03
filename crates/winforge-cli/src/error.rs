@@ -24,6 +24,7 @@ use std::path::PathBuf;
 
 use winforge_core::CoreError;
 use winforge_core::catalog::legacy::ImportError;
+use winforge_core::catalog::toml_io::CatalogWriteError;
 use winforge_engine::EngineError;
 
 /// Anything that ends a command without it having done its work.
@@ -55,6 +56,25 @@ pub enum CliError {
         /// The profiles the catalog has, to name in the message.
         known: Vec<String>,
     },
+    /// `save-profile` was asked to write a file that is already there, without `--force`.
+    #[error("profile file exists: {0:?}")]
+    ProfileExists(PathBuf),
+    /// `save-profile` has no name to declare: none was given and no shipped profile was
+    /// named.
+    #[error("no profile name to declare")]
+    ProfileNameMissing,
+    /// The name given with `--name` is not a valid profile name.
+    #[error("invalid profile name: {value:?}")]
+    ProfileNameInvalid {
+        /// What was typed.
+        value: String,
+        /// Why it is not a name.
+        #[source]
+        source: CoreError,
+    },
+    /// The profile could not be turned into TOML.
+    #[error("cannot serialise the profile")]
+    ProfileSerialize(#[source] CatalogWriteError),
     /// The directory given with `--catalog` does not exist.
     #[error("catalog directory missing: {0:?}")]
     CatalogDirectoryMissing(PathBuf),
@@ -67,6 +87,10 @@ pub enum CliError {
         #[source]
         source: CoreError,
     },
+    /// Applications named on the command line that the catalog does not have, when the
+    /// command writes a file for somebody else.
+    #[error("applications not in the catalog: {0:?}")]
+    ApplicationsNotInCatalog(Vec<String>),
     /// Neither a profile nor an application was named.
     #[error("nothing selected")]
     NothingSelected,

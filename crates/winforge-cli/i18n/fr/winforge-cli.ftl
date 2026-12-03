@@ -30,7 +30,8 @@ cli-command-list = Liste les applications du catalogue.
 cli-command-search = Cherche des applications par nom, description ou étiquette.
 cli-command-status = Indique si des applications sont installées.
 cli-command-profiles = Liste les profils fournis : les noms que --profile accepte, à qui chacun s'adresse et combien d'applications il sélectionne.
-cli-command-plan = Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
+cli-command-save-profile = Écrit une sélection dans un fichier de profil : le fichier qui se place à côté de ce programme pour qu'un double clic l'installe. La sélection se construit comme pour "plan" et "install".
+cli-command-plan =Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
 cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
 cli-command-resume = Reprend ce qu'un redémarrage a interrompu : montre le plan de ce qui reste, demande, puis l'installe.
 cli-command-receipts = Montre ce que les installations passées ont fait.
@@ -48,7 +49,11 @@ cli-arg-search-text = Les mots à chercher.
 cli-arg-status-apps = Les applications à vérifier. Par défaut : toutes.
 cli-arg-profile = Un nom de profil fourni (voir "winforge profiles") ou un fichier de profil dont prendre la sélection. Une valeur avec une barre oblique ou inverse, finissant par .toml, ou nommant un fichier existant est un fichier.
 cli-arg-selection-apps = Des applications à ajouter à celles du profil.
-cli-arg-install-yes = Ne demande pas de confirmation.
+cli-arg-save-destination = Le fichier à écrire, ou un dossier où écrire profile.toml. Une valeur finissant par une barre oblique ou inverse est un dossier, comme celle qui existe en tant que dossier.
+cli-arg-save-name = Le nom déclaré dans le fichier. Par défaut : le profil fourni que --profile désigne. Lettres minuscules, chiffres, traits d'union et points seulement.
+cli-arg-save-description = La ligne qui dit à qui s'adresse le profil. Par défaut : aucune.
+cli-arg-save-force = Remplace le fichier s'il existe déjà.
+cli-arg-install-yes =Ne demande pas de confirmation.
 cli-arg-install-dry-run = Montre le plan puis s'arrête.
 cli-arg-resume-yes = Ne demande pas de confirmation.
 cli-arg-resume-dry-run = Montre le plan puis s'arrête.
@@ -62,6 +67,9 @@ cli-value-app = APPLICATION
 cli-value-category = CATÉGORIE
 cli-value-profile = PROFIL
 cli-value-folder = DOSSIER
+cli-value-destination = DESTINATION
+cli-value-name = NOM
+cli-value-description = TEXTE
 cli-value-language = LANGUE
 cli-value-plan-id = ID_PLAN
 cli-value-text = TEXTE
@@ -106,7 +114,12 @@ profiles-count =
         [one] { $count } profil.
        *[other] { $count } profils.
     }
-search-none = Aucune application ne correspond à "{ $text }".
+save-profile-written =
+    { $count ->
+        [one] { $path } écrit : le profil { $name } contient { $count } application. Placez ce fichier à côté de winforge et transmettez le dossier.
+       *[other] { $path } écrit : le profil { $name } contient { $count } applications. Placez ce fichier à côté de winforge et transmettez le dossier.
+    }
+search-none =Aucune application ne correspond à "{ $text }".
 
 status-installed = installée
 status-installed-version = installée (version { $version })
@@ -322,9 +335,18 @@ error-engine = Un problème est survenu : { $detail }
 error-profile = Le profil { $path } n'a pas pu être lu : { $detail }
 error-profile-file-missing = Le fichier de profil { $path } n'existe pas.
 error-profile-unknown = "{ $value }" n'est ni un profil connu de ce programme ni un fichier existant. Profils : { $known }. "winforge profiles" les liste.
-error-catalog-directory-missing = Le dossier de catalogue { $path } n'existe pas.
+error-profile-exists = Le fichier { $path } existe déjà. Passez --force pour le remplacer, ou donnez une autre destination.
+error-profile-name-missing = Aucun nom de profil à écrire dans le fichier : passez --name, ou désignez un profil fourni avec --profile pour reprendre son nom.
+error-profile-name-invalid = "{ $value }" n'est pas un nom de profil : { $detail }. Un nom peut contenir des lettres ASCII minuscules, des chiffres, des traits d'union et des points, jusqu'à 64 caractères, et ne peut ni commencer ni finir par un trait d'union ou un point.
+error-profile-serialize = Le profil n'a pas pu être transformé en fichier : { $detail }
+error-catalog-directory-missing =Le dossier de catalogue { $path } n'existe pas.
 error-invalid-application = "{ $value }" n'est pas un nom d'application : { $detail }
 error-invalid-category = "{ $value }" n'est pas un nom de catégorie : { $detail }
+error-applications-not-in-catalog =
+    { $count ->
+        [one] { $apps } n'est pas dans le catalogue, donc rien n'a été écrit : un fichier transmis à quelqu'un d'autre ne doit pas nommer une application que ce programme n'a pas. Vérifiez l'orthographe, ou cherchez-la avec "winforge search".
+       *[other] { $apps } ne sont pas dans le catalogue, donc rien n'a été écrit : un fichier transmis à quelqu'un d'autre ne doit pas nommer des applications que ce programme n'a pas. Vérifiez l'orthographe, ou cherchez-les avec "winforge search".
+    }
 error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un nom de profil ou un fichier.
 error-no-such-category = Aucune application n'est dans la catégorie "{ $category }". Catégories : { $known }.
 error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.

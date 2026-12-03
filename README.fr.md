@@ -7,7 +7,8 @@ faire.**
 
 winforge-rs est un exécutable portable unique qui installe et met à jour des applications
 Windows depuis un catalogue qui vous appartient. Posez-le dans un dossier avec un fichier
-`profile.toml`, donnez le dossier à quelqu'un, et un double-clic installe la sélection.
+`profile.toml`, donnez le dossier à quelqu'un, et un double-clic installe la sélection. La
+fenêtre écrit ce fichier, et `winforge save-profile` aussi.
 
 État : **en développement, aucune version publiée.** Rien de ce qui suit n'est une
 promesse sur une version publiée ; ce qui fonctionne est ce que les tests couvrent.

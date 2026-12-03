@@ -853,6 +853,21 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             value = value.clone(),
             known = known.join(", ")
         ),
+        CliError::ProfileExists(path) => fl!(
+            loader,
+            "error-profile-exists",
+            path = path.display().to_string()
+        ),
+        CliError::ProfileNameMissing => fl!(loader, "error-profile-name-missing"),
+        CliError::ProfileNameInvalid { value, source } => fl!(
+            loader,
+            "error-profile-name-invalid",
+            value = value.clone(),
+            detail = chain(source)
+        ),
+        CliError::ProfileSerialize(source) => {
+            fl!(loader, "error-profile-serialize", detail = chain(source))
+        }
         CliError::CatalogDirectoryMissing(path) => fl!(
             loader,
             "error-catalog-directory-missing",
@@ -863,6 +878,12 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             "error-invalid-application",
             value = value.clone(),
             detail = chain(source)
+        ),
+        CliError::ApplicationsNotInCatalog(apps) => fl!(
+            loader,
+            "error-applications-not-in-catalog",
+            count = apps.len(),
+            apps = apps.join(", ")
         ),
         CliError::NothingSelected => fl!(loader, "error-nothing-selected"),
         CliError::NoSuchCategory { category, known } => fl!(

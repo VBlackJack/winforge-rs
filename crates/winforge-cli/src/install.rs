@@ -89,7 +89,7 @@ pub enum ProfileSource {
 }
 
 /// The separators that make a `--profile` value a path.
-const PATH_SEPARATORS: [char; 2] = ['/', '\\'];
+pub(crate) const PATH_SEPARATORS: [char; 2] = ['/', '\\'];
 
 /// The ending that makes a `--profile` value a path, compared without case.
 const PROFILE_FILE_ENDING: &str = ".toml";
