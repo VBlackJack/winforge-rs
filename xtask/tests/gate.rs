@@ -24,10 +24,41 @@ fn the_gate_runs_in_the_documented_order() {
         [
             "cargo fmt --all --check",
             "cargo clippy --workspace --all-targets -- -D warnings",
-            "cargo test --workspace",
+            "cargo test --workspace --exclude winforge-gui",
+            "cargo test -p winforge-gui -- --test-threads=1",
             "cargo deny check",
             "typography guard",
         ]
+    );
+}
+
+#[test]
+fn the_interface_tests_are_run_on_one_thread_and_nothing_else_is() {
+    // Not a style choice: the interface test binary crashes about one run in six when its
+    // tests share threads, and the reason is below this project. See the comment in
+    // gate.rs and the entry in docs/roadmap.md.
+    let single_threaded: Vec<&str> = plan(false)
+        .iter()
+        .filter_map(|step| match &step.action {
+            Action::Cargo(arguments) if arguments.contains(&"--test-threads=1") => Some(step.name),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        single_threaded,
+        ["cargo test -p winforge-gui -- --test-threads=1"]
+    );
+
+    let excludes_the_interface = plan(false).iter().any(|step| match &step.action {
+        Action::Cargo(arguments) => {
+            arguments.contains(&"--workspace") && arguments.contains(&"winforge-gui")
+        }
+        _ => false,
+    });
+    assert!(
+        excludes_the_interface,
+        "the workspace test step must leave the interface out, or its tests run twice and \
+         the flaky run comes back"
     );
 }
 

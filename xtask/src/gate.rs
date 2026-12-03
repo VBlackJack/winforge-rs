@@ -84,9 +84,27 @@ pub fn plan(ci: bool) -> Vec<Step> {
                 "warnings",
             ]),
         },
+        // The interface tests run on one thread, and the rest of the workspace does not.
+        //
+        // Measured 2026-12-03 on the interface test binary: 1 crash in 6 runs with the
+        // default thread count, a STATUS_ACCESS_VIOLATION inside the test binary rather
+        // than a failed assertion, and 10 runs out of 10 clean on one thread. The support
+        // module already holds a mutex so that only one renderer exists at a time, and it
+        // is not enough, so the fault is below us, in the renderer or in the test harness
+        // of the toolkit. It is a workaround and the cause is unexplained; it is recorded
+        // as a known defect in docs/roadmap.md.
+        //
+        // Nothing is lost by it: the same runs took 47 to 107 seconds on one thread
+        // against 51 to 96 with threads, because that mutex already serialised the slow
+        // part. A gate that fails one run in six is worth less than a minute of wall
+        // clock.
         Step {
-            name: "cargo test --workspace",
-            action: Action::Cargo(vec!["test", "--workspace"]),
+            name: "cargo test --workspace --exclude winforge-gui",
+            action: Action::Cargo(vec!["test", "--workspace", "--exclude", "winforge-gui"]),
+        },
+        Step {
+            name: "cargo test -p winforge-gui -- --test-threads=1",
+            action: Action::Cargo(vec!["test", "-p", "winforge-gui", "--", "--test-threads=1"]),
         },
         Step {
             name: "cargo deny check",

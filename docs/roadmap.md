@@ -97,6 +97,15 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **45 of the 57 applications detected on a test machine show no version**, because reading
   a version out of a file needs a PE version reader that has not been chosen yet. The
   seam for it exists.
+- **The interface test binary crashes about one run in six when its tests share threads.**
+  Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out
+  of 10 on a single thread. It is a `STATUS_ACCESS_VIOLATION` inside the test binary, not
+  a failed assertion, and the test support already holds a mutex so that only one renderer
+  exists at a time, which is not enough. So the fault is below this project, in the
+  renderer or in the toolkit's test harness, and it is **unexplained**. The gate runs those
+  tests on one thread, which costs nothing because the mutex already serialised the slow
+  part, but that is a workaround and not a diagnosis. Whether the same fault can reach the
+  real window is unknown, and will stay unknown until somebody opens one.
 
 ## Not planned
 
