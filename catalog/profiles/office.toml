@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "office"
-description = "Professional productivity profile - Base + office and collaboration tools (v3.7.2 - Database Mode)"
+description = "Base, plus office and collaboration tools."
 inherits = ["base"]
 
 [[applications]]

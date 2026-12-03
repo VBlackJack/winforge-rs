@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "enterprise"
-description = "Enterprise security profile with compliance tools, hardened configuration, and IT management utilities (v3.7.2)"
+description = "Base, plus compliance tools, a hardened configuration and IT management utilities."
 inherits = ["base"]
 
 [[applications]]
