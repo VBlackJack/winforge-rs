@@ -244,46 +244,88 @@ fn find_candidate(
             let directory = parts[..index]
                 .iter()
                 .fold(base, |path, part| path.join(part));
-            Ok(find_under_wildcard(
-                &directory,
-                parts[index],
-                &parts[index + 1..],
-            ))
+            find_under_wildcard(&directory, parts[index], &parts[index + 1..])
         }
     }
 }
 
+/// Whether `error` means there is nothing at a path, rather than that it could not be read.
+///
+/// This is what keeps the two branches of [`find_candidate`] in step. The branch without a
+/// wildcard asks `Path::try_exists`, which answers `Ok(false)` rather than an error for the
+/// cases forgiven here, so the branch with a wildcard has to forgive exactly the same ones.
+/// Measured 2026-12-03 on Windows 11 with rustc 1.97.1, running `read_dir` and `try_exists`
+/// against the same paths: an absent folder, an unmounted drive letter and an unreachable
+/// network host all answer `NotFound` to `read_dir` and `Ok(false)` to `try_exists`; a path
+/// component that exists as a file answers `NotADirectory` to `read_dir`, while the full path
+/// beneath it answers `Ok(false)`, so both branches call it a miss. A refused folder and an
+/// invalid file name are errors to both branches and so are failures to both.
+fn is_a_miss(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+}
+
 /// Reads `directory` once and returns the entry matching `pattern` under which `rest`
-/// exists. A directory that is not there is a plain miss; one that exists but cannot be
-/// read is logged and also a miss.
+/// exists.
+///
+/// A directory that is not there is a plain miss. One that exists and cannot be read is a
+/// failure and never a miss: answering "absent" for a folder nobody was allowed to look at
+/// would make the engine install something that is already installed. That is why this
+/// returns a `Result` rather than an `Option`. [`is_a_miss`] draws the line, and draws it
+/// where the branch without a wildcard already draws it.
 ///
 /// Several entries can match and coexist: Discord keeps old `app-x.y.z` folders beside the
 /// current one. The one whose name holds the greatest [`Version`] wins, because the newest
 /// folder is the install that runs and the version read from it is the one to report. The
 /// comparison is on numeric parts, so `app-1.0.10` beats `app-1.0.9`, which the directory
 /// order (by text) would get backwards.
-fn find_under_wildcard(directory: &Path, pattern: &str, rest: &[&str]) -> Option<PathBuf> {
+///
+/// An error met while looking at one entry does not sink the whole answer: it is kept, and
+/// returned only if no entry matched at all. A sibling that did match is a real install, and
+/// turning that into a failure would throw away an answer this function already holds. The
+/// cost of that choice is stated rather than hidden: if the error fell on the entry holding
+/// the greatest version, the version reported is an older sibling's, which is the defect the
+/// greatest-version rule exists to prevent. So a kept error is logged even when it is not
+/// returned. That path has no test of its own, because `rest` is the same for every entry,
+/// so no test can make one entry's probe fail on its own without adding a seam to production
+/// code for the test's sake.
+fn find_under_wildcard(
+    directory: &Path,
+    pattern: &str,
+    rest: &[&str],
+) -> Result<Option<PathBuf>, DetectionFailure> {
+    let unreadable = |error: &std::io::Error| DetectionFailure::PathUnreadable {
+        path: directory.display().to_string(),
+        detail: format!("while matching {pattern}: {error}"),
+    };
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
-        Err(error) => {
-            if error.kind() != ErrorKind::NotFound {
-                log::warn!(
-                    "cannot read {} to match {pattern}: {error}",
-                    directory.display()
-                );
-            }
-            return None;
-        }
+        Err(error) if is_a_miss(&error) => return Ok(None),
+        Err(error) => return Err(unreadable(&error)),
     };
     let mut best: Option<(Version, PathBuf)> = None;
-    for entry in entries.flatten() {
+    let mut kept: Option<std::io::Error> = None;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                kept.get_or_insert(error);
+                continue;
+            }
+        };
         let name = entry.file_name().to_string_lossy().into_owned();
         if !wildcard_matches(pattern, &name) {
             continue;
         }
         let path = rest.iter().fold(entry.path(), |path, part| path.join(part));
-        if !(rest.is_empty() || path.try_exists().unwrap_or(false)) {
-            continue;
+        if !rest.is_empty() {
+            match path.try_exists() {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(error) => {
+                    kept.get_or_insert(error);
+                    continue;
+                }
+            }
         }
         let version = Version::parse(name);
         if best
@@ -293,7 +335,19 @@ fn find_under_wildcard(directory: &Path, pattern: &str, rest: &[&str]) -> Option
             best = Some((version, path));
         }
     }
-    best.map(|(_, path)| path)
+    if let Some((_, path)) = best {
+        if let Some(error) = kept {
+            log::debug!(
+                "ignored while matching {pattern} in {}: {error}",
+                directory.display()
+            );
+        }
+        return Ok(Some(path));
+    }
+    match kept {
+        Some(error) if !is_a_miss(&error) => Err(unreadable(&error)),
+        _ => Ok(None),
+    }
 }
 
 /// Whether `name` fits `pattern`, which holds one `*` standing for any run of characters,
@@ -509,7 +563,7 @@ mod tests {
             .join("Discord")
             .join("app-1.0.10")
             .join("Discord.exe");
-        assert_eq!(chosen, Some(expected));
+        assert_eq!(chosen, Ok(Some(expected)));
     }
 
     #[test]
@@ -562,6 +616,61 @@ mod tests {
             outcome_for(&dir, "Nowhere\\app-*\\x.exe"),
             DetectionOutcome::Absent
         );
+    }
+
+    /// The two branches of a candidate path must agree, and this is the case that pins them.
+    ///
+    /// A path component that exists as a file is not a folder anybody could look in. Without
+    /// a wildcard the probe of the full path answers `Ok(false)`, so the answer is "absent";
+    /// with a wildcard `read_dir` answers `NotADirectory`, which [`is_a_miss`] forgives for
+    /// exactly that reason. If the two ever disagree, this test says so.
+    #[test]
+    fn a_path_component_that_is_a_file_is_absent_in_both_branches() {
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join("Vendor"), b"not a folder").unwrap();
+        assert_eq!(outcome_for(&dir, "Vendor\\x.exe"), DetectionOutcome::Absent);
+        assert_eq!(
+            outcome_for(&dir, "Vendor\\app-*\\x.exe"),
+            DetectionOutcome::Absent
+        );
+    }
+
+    /// A folder that exists and cannot be read must not read as "not installed".
+    ///
+    /// Windows only, because it needs an error that is neither "not there" nor "not a
+    /// folder", and an invalid file name gives one on Windows, where `|` is refused in a
+    /// path, while on Unix it is an ordinary character and the path is merely absent. A
+    /// folder refused by an access list is the truer case and is not used here: making one
+    /// means changing an access list, and a test that panicked between setting and clearing
+    /// it would leave a folder behind that the suite cannot delete.
+    #[cfg(windows)]
+    #[test]
+    fn a_wildcard_whose_parent_cannot_be_read_is_a_failure_not_absence() {
+        let dir = TempDir::new().unwrap();
+        match outcome_for(&dir, "in|valid\\app-*\\x.exe") {
+            DetectionOutcome::Failed {
+                reason: DetectionFailure::PathUnreadable { path, detail },
+            } => {
+                assert!(path.ends_with("in|valid"), "{path}");
+                assert!(detail.contains("app-*"), "{detail}");
+            }
+            other => panic!("expected a failure, got {other:?}"),
+        }
+    }
+
+    /// The same rule one level down: when the only entry that matched could not be probed,
+    /// nothing is known, so the answer is a failure rather than absence.
+    #[cfg(windows)]
+    #[test]
+    fn a_wildcard_whose_only_match_cannot_be_probed_is_a_failure_not_absence() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join("Vendor").join("app-1.0")).unwrap();
+        match outcome_for(&dir, "Vendor\\app-*\\in|valid.exe") {
+            DetectionOutcome::Failed {
+                reason: DetectionFailure::PathUnreadable { .. },
+            } => {}
+            other => panic!("expected a failure, got {other:?}"),
+        }
     }
 
     #[test]

@@ -148,14 +148,40 @@ Each of these is real, reachable by a user, and written down rather than discove
   destroyed in place, its removal command pointing at a `unins000.exe` that is gone. Any
   future comparison against a package manager has to treat its "installed" as a claim, the
   way the update check already treats its "newer version available".
-- **A wildcard file candidate turns a permission refusal into "absent".** The non-wildcard
-  branch of file detection reports `PathUnreadable`, which reads as a failure, but the
-  wildcard branch logs a warning and returns nothing, which reads as absence. Found
-  2026-12-03 while settling how to detect Teams: a full path inside
+- **A wildcard file candidate turned a permission refusal into "absent". Closed
+  2026-12-03.** The branch without a wildcard reported `PathUnreadable`, which reads as a
+  failure, while the branch with one logged a warning and returned nothing, which reads as
+  confident absence. Found while settling how to detect Teams: a full path inside
   `C:\Program Files\WindowsApps` probes fine, while listing that folder is refused, so a
-  wildcard there answers "not installed" with confidence. Teams itself is now a `store_app`
-  rule and no longer affected, but the branch is shared by all 143 file rules and any of
-  them whose wildcard parent becomes unreadable lies the same way.
+  wildcard there answered "not installed" for an installed application. The two branches now
+  forgive the same error kinds through one shared rule, and the line between a miss and a
+  failure was measured rather than chosen: an absent folder, an unmounted drive letter and an
+  unreachable network host all answer `NotFound` to `read_dir`, a path component that exists
+  as a file answers `NotADirectory` while the path beneath it probes as simply absent, and a
+  refused folder or an invalid name is an error to both branches. The two further swallows in
+  the same function, a discarded per-entry error and a discarded probe error, are kept and
+  reported only when no entry matched at all, because a sibling that did match is a real
+  install. It was reached by the 18 entries that use a wildcard, not by all 143 file rules as
+  an earlier version of this line said. **The invariant to watch is not "no parent is
+  ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
+  2026-12-03 as true for all 18.**
+- **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what
+  is present and `--available` keeps what is absent and installable, so an application whose
+  detection could not decide appears under neither, with no third bucket and no reason
+  column. Measured 2026-12-03: 68 present plus 94 available is 162 of 195, so **33 entries
+  are invisible to both halves of `list` today**, the 32 whose rule is unsupported and one
+  absent entry nothing can install. This predates the work of that day and is not a
+  consequence of it, but it is the failure mode this project's own detection doctrine singles
+  out as the worst, applied to its own output: a silent omission rather than a stated
+  limitation.
+- **An unattended caller cannot tell "already installed" from "could not decide".** A plan
+  with nothing to do prints that it has nothing to do and exits 0, and a non-conclusive
+  detection becomes a skip rather than an error, so `winforge install <app>` on a machine
+  where that application's detection failed exits 0 having installed nothing. The skip is in
+  the report with its typed reason, so a person reading the output is told; a script reading
+  only the exit code is not. Found 2026-12-03 while weighing what turning a wrong "absent"
+  into a failure costs. Giving a skipped-because-undecided plan its own exit code is a
+  decision about the command line's contract and is not taken here.
 - **A registry rule can name only one hive, so it cannot say "per-machine or per-user".**
   `DetectionRule::Registry` carries one path where `File` carries a list of candidates. Per
   user installs of the same product write to `current_user`, so a rule written for

@@ -430,3 +430,62 @@ collisions such as KeePass against KeePassXC; Proton Mail Bridge registers the s
 name twice; and it would inherit catalog-wide the failure mode above, where a record outlives
 its files. That is a change to what the catalog's detection model is, so it is queued rather
 than taken.
+
+## 2026-12-03 - A refusal to look is not an absence, and the line between them is measured
+
+Two branches decide whether a file candidate is there. The one without a wildcard probes a
+full path and reports three outcomes: found, not found, or could not be read. The one with a
+wildcard listed a directory and reported two, because it returned an `Option`: a refusal to
+list the directory was logged and then reported as "this application is not installed". The
+same refusal therefore read as a failure in one branch and as confident absence in the other,
+which is the one answer the detection module's own doctrine forbids, since it makes the engine
+install something that is already present.
+
+**What made it visible** was the Teams rule. A full path inside `C:\Program Files\WindowsApps`
+probes fine while listing that folder is refused, so a wildcard rule there answered "absent"
+for an installed application. Teams moved to a Store-package rule for its own reasons, which
+left the branch defective and no longer exercised.
+
+**The fix is a `Result`, and one shared rule for what counts as a miss.** The interesting part
+is not the plumbing but where the line sits, and it was measured rather than chosen. The
+branch without a wildcard forgives whatever `Path::try_exists` forgives, so the question was
+which `read_dir` error kinds that corresponds to. Measured on Windows 11 with rustc 1.97.1,
+running both calls against the same paths:
+
+| Path | `try_exists` | `read_dir` | Verdict |
+|---|---|---|---|
+| Absent folder | `Ok(false)` | `NotFound` | miss |
+| Unmounted drive letter | `Ok(false)` | `NotFound` | miss |
+| Unreachable network host | `Ok(false)` | `NotFound` | miss |
+| Component that exists as a file | `Ok(false)` beneath it | `NotADirectory` | miss |
+| Folder refused by an access list | `Err(PermissionDenied)` | `Err(PermissionDenied)` | failure |
+| Invalid file name | `Err(InvalidFilename)` | `Err(InvalidFilename)` | failure |
+
+That table is the whole decision. It also refutes the objection that worried this change most,
+that a laptop off its network would start printing failures: an unmounted drive and an
+unreachable host both answer `NotFound`, so they stay misses. And it settles the one genuine
+divergence, a path component that is a file, as a miss, because the sibling branch already
+calls it one. A test pins the two branches to the same answer for that case, so the claim that
+they agree is checked by the gate rather than asserted in a comment.
+
+**An error on one entry does not sink the whole answer.** Several folders can match one
+pattern, and Discord really does keep four `app-*` folders of which two hold no executable.
+So an error met while looking at one entry is kept and returned only if no entry matched at
+all: a sibling that did match is a real install, and failing there would throw away an answer
+already in hand. The cost is written where the choice is made rather than left implied. If the
+error falls on the entry holding the greatest version, the version reported is an older
+sibling's, which is exactly the defect the greatest-version rule exists to prevent, so a kept
+error is logged even when it is not returned.
+
+**What this is worth, stated honestly.** No answer changes on the development machine: all 18
+wildcard parents either list cleanly or are genuinely not there. It is a latent defect made
+safe, not a visible bug fixed, and the invariant worth watching is not "no parent is
+ACL-locked" but "no parent yields an error kind neither branch forgives". From now on a
+machine condition that makes a wildcard parent unreadable turns the shipped-catalog test red
+with no code change. That is the correct behaviour and it is an accepted cost, not a surprise.
+
+**Two consequences examined and deliberately left alone.** A non-conclusive application
+disappears from both halves of `list`, and an unattended caller reading only an exit code
+cannot tell "nothing to do" from "could not decide". Both predate this change: 33 entries are
+already invisible to `list` today. Both are in the gaps of `docs/roadmap.md`, because each is
+a decision about the command line's contract rather than part of this repair.

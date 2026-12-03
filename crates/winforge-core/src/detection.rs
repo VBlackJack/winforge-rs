@@ -20,7 +20,7 @@
 //!
 //! A [`DetectionRule`] answers "is this one application present", per application, the way
 //! the catalog describes it. The shipped catalog detects 143 of its applications by a
-//! file, 21 by a registry key, 16 by running a command, 13 as a Store package and 2 as a
+//! file, 20 by a registry key, 16 by running a command, 14 as a Store package and 2 as a
 //! Windows optional feature. The last three need a subsystem of their own, so they parse
 //! and report [`DetectionOutcome::Unsupported`] rather than silently answering "absent",
 //! which would make the engine install something that is already there.
