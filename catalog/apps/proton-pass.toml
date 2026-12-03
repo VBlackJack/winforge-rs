@@ -15,8 +15,8 @@ tags = [
     "proton",
     "privacy",
 ]
-maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation.", 'detection 2026-12-03: the key name has no space. The rule asked for Proton Pass; the measured key is ProtonPass, DisplayVersion 1.32.2, install folder C:\Users\<user>\AppData\Local\ProtonPass.']
-last_verified = "2026-01-16"
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation.", 'detection 2026-12-03: the key name has no space. The rule asked for Proton Pass; the measured key is ProtonPass, DisplayVersion 1.32.2, install folder C:\Users\<user>\AppData\Local\ProtonPass.', "2026-12-03: searches both install scopes. The key path is an uninstall registration, whose name Windows defines and which is identical in either scope, so a per-user install of the same product registers the same name under HKCU. Measured: this changes no answer on the development machine."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -28,7 +28,7 @@ kind = "registry"
 version_key = "DisplayVersion"
 
 [detection.path]
-hive = "current_user"
+hive = "machine_and_user"
 path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ProtonPass'
 view = "both"
 

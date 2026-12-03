@@ -588,3 +588,100 @@ it: those 15 came from winget's upgrade list, and Signal was already at the vers
 offers, so it never appeared there. `winget list` did show it installed all along, which is
 the reminder that the two winget lists answer different questions. The entries still
 unmeasured are the ones nobody has installed, plus the ones that are installed and current.
+
+## 2026-12-03 - A registry rule says which install scopes it searches, and the word is not "both"
+
+`view = "both"` has always resolved into a list of views, while the hive was a single value.
+That asymmetry is now closed, but narrowly and on purpose.
+
+**What justifies it.** Not "latent robustness" in general. Of the 18 registry rules,
+`proton-pass` lives in `HKEY_CURRENT_USER` and the other 17 name `HKEY_LOCAL_MACHINE`. One in
+eighteen, and nothing in the model recorded that fact except a hand-written line an author had
+to get right by having measured. The install scope varies per product, and the rule should be
+able to say so.
+
+**The shape.** `Hive` keeps its three variants and stays the single concrete hive a key is
+opened in, because `UNINSTALL_ROOTS` pairs it with an `InstallScope` and `registry::root` maps
+it to exactly one Windows key handle. A fourth `Hive::Both` would have forced `root` to either
+panic or return an `Option`, which converts a type invariant into a runtime fault in the one
+function that must not have them, and `UNINSTALL_ROOTS` would have accepted the illegal value
+in a `const` table with no diagnostic. So the selector is a separate `HiveScope`, resolved by
+`hives_of` exactly as `Bitness::of` resolves a view. A `Vec<Hive>` was rejected for a sharper
+reason than code size: it makes the empty list representable, and an empty list falls through
+both loops to `Absent` with no failure kept, which is a wrong "absent" from a typo. This
+project already paid for that defect class once, which is why `DetectionFailure::NoCandidate`
+exists.
+
+**The name is `machine_and_user`, not `both`.** "Both" is honest for a view, because there are
+exactly two views and that is a closed fact of WOW64. There are three hives, so "both" would
+have had to mean "both of the two that happen to be install scopes", and a maintainer's first
+reading would be "all of them", wrong in a direction nothing would test since no entry uses
+`HKEY_CLASSES_ROOT`. The value says what it does, in the order it does it.
+
+**`hive` stays required, and the reason is polarity, not census.** `view` defaults to `Both`,
+which looks in more places, so a forgotten `view` costs a wasted key open. A default `hive`
+would naturally be the local machine, which looks in fewer places, so a forgotten `hive` would
+narrow the search silently and could produce a wrong "absent".
+
+**Which rules were converted: 9 of 18, and the test is a contract, not a shape.** A rule is
+converted only if the path lies inside a subtree whose meaning Windows itself defines as an
+installation registration, today exactly `...\CurrentVersion\Uninstall\<name>`; the per-user
+registration uses the identical key name, which that subtree guarantees by construction; the
+path bakes no view into itself; and the `version_key` is published in both scopes, which
+`DisplayVersion` is. A path under `SOFTWARE\<Vendor>\<Product>` means whatever the vendor
+decided, which is usually settings.
+
+**The nine that were refused, for three different reasons, which must not be collapsed into
+one.**
+
+A wrong "present", measured: `office365`, `directx`, and by the same shape `mozilla-firefox`,
+`thunderbird`, `vlc`. The rule answers `Present` the moment the key opens, and the version is
+a best-effort read afterwards. `HKCU\SOFTWARE\Microsoft\Office` exists on this machine holding
+subkeys `15.0`, `16.0`, `8.0`, `ClickToRun`, `Excel` and `Outlook`, for Office versions that
+are not installed, and carrying no values at all. So on a machine with no Office at all, a
+two-scope search would have answered "installed, version unknown" from a settings key, and the
+engine would have skipped the install. `HKCU\SOFTWARE\Microsoft\DirectX` is the same shape,
+holding only `GraphicsSettings` and `UserGpuPreferences`.
+
+Inert, not dangerous: `dotnet-framework48` and `vcredist`. There is no per-user .NET Framework
+and no per-user Visual C++ runtime registration under those paths, so the search would simply
+never find anything new. Stated separately because a reviewer who believes these were refused
+to avoid a wrong "present" will mis-generalise.
+
+A view baked into the path: `steam` and `k-lite-codecs`, which name
+`SOFTWARE\WOW6432Node\...` while also declaring `view = "both"`. Converting `steam` would be
+inert, and an inert `machine_and_user` is worse than none, because it discharges the obligation
+to think about the entry while covering nothing: a per-user Steam would register at
+`HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam`, without the `WOW6432Node`
+segment, and the rule would still miss it. The repair is to the path, and it is a separate
+change. One claim examined and rejected along the way: that those opens cannot succeed because
+`HKCU\SOFTWARE\WOW6432Node` does not exist. Measured, it does exist, and so does
+`HKLM\SOFTWARE\WOW6432Node\WOW6432Node`. The conclusion stands on the path, not on the hive.
+
+**Two behaviours written down rather than discovered later.**
+
+The first hive that holds the key answers, so a product installed in both scopes at different
+versions reports the machine one. That is deliberate: the machine install is the one every user
+of the computer sees. It is also deliberately inconsistent with the wildcard file branch, which
+prefers the greatest version among its candidates, and a reader who knows that branch would
+otherwise assume this one matches.
+
+A key found in the second hive after the first refused to be read discards a kept failure from
+the answer. For an uninstall registration that is right, since the hit is real evidence of a
+real install, but the refusal must not vanish, so it is logged. This is not the
+absence-versus-refusal rule settled earlier today; it is present-versus-refusal, which that
+rule does not cover.
+
+**What this does not fix, and what it cannot.** Detection's registry reader is now scrupulous
+across both hives and both views, while `installed_packages`, which the receipt path uses,
+still returns a partial result when one of its three roots fails to open. The discipline is
+symmetric in detection and still absent from the inventory. And `HKEY_CURRENT_USER` is the
+calling token's hive: a standard user who elevates with an administrator's credentials gets
+that administrator's hive, so a per-user install of the logged-on user reads as absent. The
+engine already documents that it never changes the identity a process runs under and that the
+relaunch is the caller's decision, and `proton-pass` has read `HKCU` since before this change,
+so the exposure is not new. It now reaches nine rules instead of one.
+
+**Measured result: no answer changes.** 72 of 195 detected, before and after, and each of the
+nine keeps its outcome, `proton-pass` included, which still answers from the user hive with the
+machine hive tried first.

@@ -54,6 +54,38 @@ pub enum Hive {
     ClassesRoot,
 }
 
+/// Which hives a detection rule searches, which is not the same question as which hive a
+/// key lives in.
+///
+/// A product's install scope varies per product, so a rule must be able to name more than
+/// one. [`Hive`] stays the single concrete hive a key is opened in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HiveScope {
+    /// `HKEY_LOCAL_MACHINE` only.
+    LocalMachine,
+    /// `HKEY_CURRENT_USER` only.
+    CurrentUser,
+    /// `HKEY_CLASSES_ROOT` only. No shipped entry uses it; the legacy importer can produce
+    /// it, which is why it exists.
+    ClassesRoot,
+    /// The local machine first, then the current user. Never classes root, which is not an
+    /// install scope. The first hive that holds the key answers, so a product installed in
+    /// both scopes at different versions reports the machine one: that is the install every
+    /// user of the computer sees.
+    MachineAndUser,
+}
+
+impl HiveScope {
+    /// Every variant, so that a new one cannot be forgotten by the code that maps them.
+    pub const ALL: [Self; 4] = [
+        Self::LocalMachine,
+        Self::CurrentUser,
+        Self::ClassesRoot,
+        Self::MachineAndUser,
+    ];
+}
+
 /// Which of the two registry views a 64-bit Windows presents a key through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,8 +102,8 @@ pub enum RegistryView {
 /// A registry key a detection rule reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RegistryPath {
-    /// The hive the key is in.
-    pub hive: Hive,
+    /// Which hive or hives to look in.
+    pub hive: HiveScope,
     /// The key path inside the hive, with backslashes and no hive prefix.
     pub path: String,
     /// Which view to look through.
@@ -82,9 +114,10 @@ pub struct RegistryPath {
 impl fmt::Display for RegistryPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let hive = match self.hive {
-            Hive::LocalMachine => "HKLM",
-            Hive::CurrentUser => "HKCU",
-            Hive::ClassesRoot => "HKCR",
+            HiveScope::LocalMachine => "HKLM",
+            HiveScope::CurrentUser => "HKCU",
+            HiveScope::ClassesRoot => "HKCR",
+            HiveScope::MachineAndUser => "HKLM+HKCU",
         };
         write!(f, "{hive}\\{}", self.path)
     }
@@ -516,7 +549,7 @@ pub trait Inventory {
 mod tests {
     use super::{
         DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
-        Hive, InstallScope, InstalledPackage, RegistryPath, RegistryView, UninstallMethod,
+        HiveScope, InstallScope, InstalledPackage, RegistryPath, RegistryView, UninstallMethod,
     };
     use crate::version::Version;
 
@@ -593,6 +626,21 @@ mod tests {
                 obstacle: DetectionObstacle::StoreApp
             })
         );
+    }
+
+    #[test]
+    fn every_hive_scope_resolves_and_every_hive_is_reachable() {
+        // A variant added to HiveScope without being added to ALL fails this exhaustive
+        // match at compile time.
+        for scope in HiveScope::ALL {
+            match scope {
+                HiveScope::LocalMachine
+                | HiveScope::CurrentUser
+                | HiveScope::ClassesRoot
+                | HiveScope::MachineAndUser => {}
+            }
+        }
+        assert_eq!(HiveScope::ALL.len(), 4);
     }
 
     #[test]
@@ -730,7 +778,7 @@ mod tests {
     fn a_registry_rule_is_supported_and_prints_with_its_hive() {
         let rule = DetectionRule::Registry {
             path: RegistryPath {
-                hive: Hive::LocalMachine,
+                hive: HiveScope::LocalMachine,
                 path: "SOFTWARE\\Google\\Chrome\\BLBeacon".to_owned(),
                 view: RegistryView::Both,
             },

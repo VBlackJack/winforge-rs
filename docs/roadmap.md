@@ -308,6 +308,40 @@ Each of these is real, reachable by a user, and written down rather than discove
   install reads as absent. Reasoned from the code on 2026-12-03 and not measured; which
   elevation path the command line actually takes was not established.
 
+- **Two registry rules bake a view into the path and declare a view as well.** `steam` names
+  `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam` and
+  `k-lite-codecs` names `SOFTWARE\WOW6432Node\KLCodecPack`, both with `view = "both"`. Each
+  finds its key today through the 64-bit view by literal path, so the declared view does
+  nothing. The consequence that matters: neither can be given `hive = "machine_and_user"`
+  until the path is repaired, because a per-user install registers without the
+  `WOW6432Node` segment and the rule would miss it anyway. Read in the entries on
+  2026-12-03. The repair is to drop the segment and let `view` do its job.
+- **Three rules are blind to a per-user install, and the hive is the wrong tool for them.**
+  `mozilla-firefox`, `thunderbird` and `vlc` name a vendor path, which the same vendors also
+  write under `HKEY_CURRENT_USER` for settings and which can survive an uninstall, so
+  searching both scopes would risk answering "installed" from leftover configuration. The
+  per-user blindness is real all the same: Firefox and VLC both support a per-user install.
+  The fix is a file candidate beside the registry rule, the way `autoruns`, `onedrive`,
+  `proton-drive` and `signal-desktop` were repaired. Not done on 2026-12-03 because all
+  three are installed per-machine here, so the per-user layout could not be measured, and
+  guessing a path would claim knowledge this project does not have.
+- **A per-user install reads as absent when the process was elevated with another account's
+  credentials.** `HKEY_CURRENT_USER` is the calling token's hive. An administrator with a
+  filtered token who accepts the consent prompt stays the same user, so the ordinary case is
+  safe; a standard user who elevates by entering an administrator's credentials gets that
+  administrator's hive. The engine documents that it never changes the identity a process
+  runs under and that relaunching elevated is the caller's decision. Reasoned from
+  `elevation.rs` and the GUI's `ShellExecuteEx` relaunch on 2026-12-03, not measured.
+  `proton-pass` has read the user hive since before that date, so this is not new, but it
+  now reaches the nine rules that search both scopes.
+- **The registry reader and the file reader disagree about which version wins, on purpose.**
+  A registry rule reports the first hive that holds the key, machine before user, because the
+  machine install is the one every user sees. The wildcard file branch reports the greatest
+  version among its candidates. Both choices are defensible and they are not the same choice,
+  so a reader who knows one will guess wrong about the other. Written down on 2026-12-03
+  rather than reconciled, because reconciling them would change answers for no measured
+  reason.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary

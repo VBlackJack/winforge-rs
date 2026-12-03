@@ -19,7 +19,7 @@
 use windows_registry::{CLASSES_ROOT, CURRENT_USER, Key, LOCAL_MACHINE, Type};
 use winforge_core::Version;
 use winforge_core::detection::{
-    DetectionFailure, DetectionOutcome, Hive, RegistryPath, RegistryView,
+    DetectionFailure, DetectionOutcome, Hive, HiveScope, RegistryPath, RegistryView,
 };
 
 use crate::error::DetectError;
@@ -47,6 +47,16 @@ impl Bitness {
             RegistryView::Bits64 => &[Self::Bits64],
             RegistryView::Bits32 => &[Self::Bits32],
         }
+    }
+}
+
+/// The hives a rule asks for, in the order they are tried.
+pub const fn hives_of(scope: HiveScope) -> &'static [Hive] {
+    match scope {
+        HiveScope::LocalMachine => &[Hive::LocalMachine],
+        HiveScope::CurrentUser => &[Hive::CurrentUser],
+        HiveScope::ClassesRoot => &[Hive::ClassesRoot],
+        HiveScope::MachineAndUser => &[Hive::LocalMachine, Hive::CurrentUser],
     }
 }
 
@@ -110,22 +120,53 @@ pub fn read_entry(key: &Key) -> RawEntry {
 /// Evaluates a registry detection rule.
 pub fn evaluate(path: &RegistryPath, version_key: Option<&str>) -> DetectionOutcome {
     let mut first_failure: Option<DetectionFailure> = None;
-    for &bitness in Bitness::of(path.view) {
-        match open(path.hive, &path.path, bitness) {
-            Ok(Some(key)) => {
-                let version = version_key
-                    .and_then(|name| read_text(&key, name))
-                    .map(Version::parse);
-                return DetectionOutcome::Present { version };
-            }
-            Ok(None) => {}
-            Err(error) => {
-                first_failure.get_or_insert(DetectionFailure::from(&error));
+    for &hive in hives_of(path.hive) {
+        for &bitness in Bitness::of(path.view) {
+            match open(hive, &path.path, bitness) {
+                Ok(Some(key)) => {
+                    let version = version_key
+                        .and_then(|name| read_text(&key, name))
+                        .map(Version::parse);
+                    if let Some(reason) = &first_failure {
+                        log::warn!(
+                            "{} answered from {hive:?} while another hive refused to be read: {reason}",
+                            path.path
+                        );
+                    }
+                    return DetectionOutcome::Present { version };
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    first_failure.get_or_insert(DetectionFailure::from(&error));
+                }
             }
         }
     }
     match first_failure {
         Some(reason) => DetectionOutcome::Failed { reason },
         None => DetectionOutcome::Absent,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Hive, HiveScope, hives_of};
+
+    #[test]
+    fn machine_and_user_tries_the_machine_first_and_covers_every_hive() {
+        assert_eq!(
+            hives_of(HiveScope::MachineAndUser),
+            &[Hive::LocalMachine, Hive::CurrentUser]
+        );
+        let reachable: Vec<Hive> = HiveScope::ALL
+            .iter()
+            .flat_map(|scope| hives_of(*scope).iter().copied())
+            .collect();
+        for hive in [Hive::LocalMachine, Hive::CurrentUser, Hive::ClassesRoot] {
+            assert!(
+                reachable.contains(&hive),
+                "{hive:?} is reachable from no scope"
+            );
+        }
     }
 }

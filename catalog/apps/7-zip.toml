@@ -14,8 +14,8 @@ tags = [
     "essential",
     "open-source",
 ]
-maintainer_notes = ['source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T18:31:21Z; Environment={"OS":"Windows 11 Pro 25H2","Scope":"Install 24.09, update to 26.02.00.0, uninstall","Virtualization":"VMware Workstation"}; Identifier=7zip.7zip; InstallationTestedAt=2026-09-07T18:31:21Z; PackageFoundAt=2026-09-07T18:31:21Z']
-last_verified = "2025-10-03"
+maintainer_notes = ['source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T18:31:21Z; Environment={"OS":"Windows 11 Pro 25H2","Scope":"Install 24.09, update to 26.02.00.0, uninstall","Virtualization":"VMware Workstation"}; Identifier=7zip.7zip; InstallationTestedAt=2026-09-07T18:31:21Z; PackageFoundAt=2026-09-07T18:31:21Z', "2026-12-03: searches both install scopes. The key path is an uninstall registration, whose name Windows defines and which is identical in either scope, so a per-user install of the same product registers the same name under HKCU. Measured: this changes no answer on the development machine."]
+last_verified = "2026-12-03"
 verified = true
 
 [[sources]]
@@ -31,7 +31,7 @@ kind = "registry"
 version_key = "DisplayVersion"
 
 [detection.path]
-hive = "local_machine"
+hive = "machine_and_user"
 path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\7-Zip'
 view = "both"
 

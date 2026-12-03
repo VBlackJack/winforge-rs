@@ -37,7 +37,9 @@ use serde_json::{Map, Value};
 use crate::app::{Application, Dependency, DependencyKind, Environment, EnvironmentRestriction};
 use crate::catalog::Catalog;
 use crate::catalog::toml_io::{CatalogWriteError, write_application, write_profile};
-use crate::detection::{DetectionRule, FileCandidate, Hive, PathRoot, RegistryPath, RegistryView};
+use crate::detection::{
+    DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath, RegistryView,
+};
 use crate::error::CoreError;
 use crate::ids::{AppId, Category, Priority, ProfileName};
 use crate::install::{InstallSpec, InstallerFamily};
@@ -1633,9 +1635,9 @@ fn digest_of(key: &str, text: &str) -> Result<Sha256Digest, ImportError> {
 fn registry_rule(key: &str, detection: &Map<String, Value>) -> Result<DetectionRule, ImportError> {
     let path = required(key, detection, "Path")?;
     let (hive, rest) = [
-        ("HKLM:", Hive::LocalMachine),
-        ("HKCU:", Hive::CurrentUser),
-        ("HKCR:", Hive::ClassesRoot),
+        ("HKLM:", HiveScope::LocalMachine),
+        ("HKCU:", HiveScope::CurrentUser),
+        ("HKCR:", HiveScope::ClassesRoot),
     ]
     .iter()
     .find_map(|(prefix, hive)| path.strip_prefix(prefix).map(|rest| (*hive, rest)))
@@ -2041,7 +2043,7 @@ mod tests {
         kebab_case, looks_version_pinned, run_import, split_arguments,
     };
     use crate::app::{DependencyKind, Environment, EnvironmentRestriction};
-    use crate::detection::{DetectionRule, Hive, PathRoot};
+    use crate::detection::{DetectionRule, HiveScope, PathRoot};
     use crate::ids::{AppId, ProfileName};
     use crate::install::InstallerFamily;
     use crate::source::{SourceKind, SourceSpec, UrlResolver};
@@ -2267,7 +2269,7 @@ mod tests {
         );
         match &find(&imported, "sample").detection {
             DetectionRule::Registry { path, version_key } => {
-                assert_eq!(path.hive, Hive::CurrentUser);
+                assert_eq!(path.hive, HiveScope::CurrentUser);
                 assert_eq!(path.path, "SOFTWARE\\Example");
                 assert_eq!(version_key.as_deref(), Some("DisplayVersion"));
             }

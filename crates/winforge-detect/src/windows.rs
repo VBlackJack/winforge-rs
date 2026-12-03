@@ -175,7 +175,9 @@ mod tests {
     use tempfile::TempDir;
     use windows_registry::CURRENT_USER;
     use winforge_core::Version;
-    use winforge_core::detection::{FileCandidate, PathRoot, RegistryPath, UninstallMethod};
+    use winforge_core::detection::{
+        FileCandidate, HiveScope, PathRoot, RegistryPath, UninstallMethod,
+    };
 
     use super::*;
 
@@ -209,7 +211,7 @@ mod tests {
         fn rule(&self, version_key: Option<&str>) -> DetectionRule {
             DetectionRule::Registry {
                 path: RegistryPath {
-                    hive: Hive::CurrentUser,
+                    hive: HiveScope::CurrentUser,
                     path: self.path.clone(),
                     view: RegistryView::Both,
                 },
@@ -275,7 +277,7 @@ mod tests {
         for view in [RegistryView::Bits64, RegistryView::Bits32] {
             let rule = DetectionRule::Registry {
                 path: RegistryPath {
-                    hive: Hive::CurrentUser,
+                    hive: HiveScope::CurrentUser,
                     path: test.path.clone(),
                     view,
                 },

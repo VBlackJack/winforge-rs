@@ -360,7 +360,7 @@ mod tests {
     };
     use crate::catalog::Catalog;
     use crate::detection::{
-        DetectionRule, FileCandidate, Hive, PathRoot, RegistryPath, RegistryView,
+        DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath, RegistryView,
     };
     use crate::error::CoreError;
     use crate::ids::{AppId, Category, Priority, ProfileName};
@@ -409,7 +409,7 @@ mod tests {
             ],
             detection: DetectionRule::Registry {
                 path: RegistryPath {
-                    hive: Hive::CurrentUser,
+                    hive: HiveScope::CurrentUser,
                     path: "SOFTWARE\\Example".to_owned(),
                     view: RegistryView::Bits64,
                 },
@@ -484,6 +484,24 @@ mod tests {
             ],
         };
         let path = write_application(directory.path(), &original).unwrap();
+        assert_eq!(read_application(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn a_registry_detection_over_both_install_scopes_survives_a_round_trip() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut original = full_application();
+        original.detection = DetectionRule::Registry {
+            path: RegistryPath {
+                hive: HiveScope::MachineAndUser,
+                path: "SOFTWARE\\Example".to_owned(),
+                view: RegistryView::Both,
+            },
+            version_key: Some("Version".to_owned()),
+        };
+        let path = write_application(directory.path(), &original).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("hive = \"machine_and_user\""));
         assert_eq!(read_application(&path).unwrap(), original);
     }
 

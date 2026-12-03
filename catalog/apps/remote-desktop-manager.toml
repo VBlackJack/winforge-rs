@@ -15,6 +15,7 @@ tags = [
     "enterprise",
     "it-admin",
 ]
+maintainer_notes = ["2026-12-03: searches both install scopes. The key path is an uninstall registration, whose name Windows defines and which is identical in either scope, so a per-user install of the same product registers the same name under HKCU. Measured: this changes no answer on the development machine."]
 last_verified = "2026-01-21"
 verified = true
 
@@ -31,7 +32,7 @@ kind = "registry"
 version_key = "DisplayVersion"
 
 [detection.path]
-hive = "local_machine"
+hive = "machine_and_user"
 path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Remote Desktop Manager'
 view = "both"
 
