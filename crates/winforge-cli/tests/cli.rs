@@ -29,8 +29,10 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use winforge_cli::data::Locations;
+use winforge_cli::error::CliError;
 use winforge_cli::exit::Exit;
-use winforge_cli::install::{plan_for, select};
+use winforge_cli::install::{FileProbe, ProfileSource, plan_for, resolve_profile_source, select};
+use winforge_cli::profiles::ProfileListEntry;
 use winforge_cli::query::StatusEntry;
 use winforge_cli::session::Services;
 use winforge_core::catalog::embedded::shipped_catalog;
@@ -38,7 +40,7 @@ use winforge_core::detection::UninstallMethod;
 use winforge_core::detection::{
     DetectionObstacle, DetectionOutcome, DetectionRule, InstalledPackage, Inventory,
 };
-use winforge_core::ids::AppId;
+use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
@@ -1034,6 +1036,199 @@ fn a_catalog_folder_that_is_not_there_is_named() {
 // ---------------------------------------------------------------------------------------
 // Text
 // ---------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------
+// Choosing a shipped profile by name
+// ---------------------------------------------------------------------------------------
+
+const SHIPPED_PROFILES: [&str; 5] = ["base", "enterprise", "gaming", "office", "personnel"];
+
+/// The applications a shipped profile ticks, as the catalog itself resolves it.
+fn ticked_by(profile: &str) -> Vec<String> {
+    let catalog = shipped_catalog().unwrap();
+    let name = ProfileName::new(profile).unwrap();
+    catalog
+        .resolve_profile(&name)
+        .unwrap()
+        .selected()
+        .map(|entry| entry.app_id.to_string())
+        .collect()
+}
+
+fn selected_ids(value: &str) -> Vec<String> {
+    let catalog = shipped_catalog().unwrap();
+    select(&catalog, Some(Path::new(value)), &[])
+        .unwrap()
+        .ids
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// A file system where exactly the named paths are there.
+///
+/// The alternative is writing a file named `gaming` into the working directory the whole
+/// test binary shares, which leaves it behind when a run is interrupted and would then
+/// decide another test's answer. The seam exists so this does not happen.
+struct FakeFiles(&'static [&'static str]);
+
+impl FileProbe for FakeFiles {
+    fn exists(&self, path: &Path) -> bool {
+        self.0.iter().any(|name| Path::new(name) == path)
+    }
+}
+
+/// Nothing is on the disk.
+const NO_FILES: FakeFiles = FakeFiles(&[]);
+
+#[test]
+fn a_bare_word_selects_the_shipped_profile_of_that_name() {
+    let ids = selected_ids("office");
+    assert!(!ids.is_empty());
+    assert_eq!(ids, ticked_by("office"));
+}
+
+#[test]
+fn a_shipped_profile_name_is_matched_without_regard_to_case() {
+    assert_eq!(selected_ids("OFFICE"), ticked_by("office"));
+    assert_eq!(selected_ids("Office"), ticked_by("office"));
+}
+
+#[test]
+fn a_value_ending_in_toml_is_a_path_even_when_a_profile_has_that_name() {
+    let harness = Harness::new();
+    for value in ["office.toml", "OFFICE.TOML"] {
+        let outcome = harness.run(&["plan", "--profile", value], "");
+        assert_eq!(outcome.exit, Exit::Failure, "{value}");
+        assert!(
+            outcome.err.contains("does not exist"),
+            "{value}: {}",
+            outcome.err
+        );
+        assert!(!outcome.err.contains("Profiles:"), "{}", outcome.err);
+    }
+}
+
+#[test]
+fn a_value_with_a_separator_is_a_path_even_when_a_profile_has_that_name() {
+    let harness = Harness::new();
+    for value in ["./office", ".\\office", "nowhere/office"] {
+        let outcome = harness.run(&["plan", "--profile", value], "");
+        assert_eq!(outcome.exit, Exit::Failure, "{value}");
+        assert!(
+            outcome.err.contains("does not exist"),
+            "{value}: {}",
+            outcome.err
+        );
+    }
+}
+
+#[test]
+fn a_path_to_a_profile_file_with_any_case_of_extension_is_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mine.TOML");
+    fs::write(&path, PROFILE).unwrap();
+    let catalog = shipped_catalog().unwrap();
+    let selection = select(&catalog, Some(&path), &[]).unwrap();
+    assert!(selection.ids.contains(&id("7-zip")));
+}
+
+#[test]
+fn an_existing_file_without_an_extension_is_a_path_and_not_a_name() {
+    let catalog = shipped_catalog().unwrap();
+    let value = Path::new("winforge-profile-without-extension");
+    let files = FakeFiles(&["winforge-profile-without-extension"]);
+    let source = resolve_profile_source(&catalog, value, &files).unwrap();
+    assert_eq!(source, ProfileSource::File(value.to_path_buf()));
+}
+
+#[test]
+fn an_existing_file_wins_over_a_shipped_profile_of_the_same_name() {
+    let catalog = shipped_catalog().unwrap();
+    let value = Path::new("gaming");
+    let files = FakeFiles(&["gaming"]);
+    assert_eq!(
+        resolve_profile_source(&catalog, value, &files).unwrap(),
+        ProfileSource::File(value.to_path_buf()),
+        "a file of that name is there, so it is the file"
+    );
+    assert_eq!(
+        resolve_profile_source(&catalog, value, &NO_FILES).unwrap(),
+        ProfileSource::Shipped(ProfileName::new("gaming").unwrap()),
+        "no such file, so the same word is the shipped profile"
+    );
+}
+
+#[test]
+fn a_bare_word_that_is_neither_a_profile_nor_a_file_names_both_readings_and_the_profiles() {
+    let catalog = shipped_catalog().unwrap();
+    let error = select(&catalog, Some(Path::new("nosuchprofile")), &[]).unwrap_err();
+    assert!(
+        matches!(&error, CliError::UnknownProfile { known, .. }
+            if SHIPPED_PROFILES.iter().all(|name| known.iter().any(|k| k == name))),
+        "{error:?}"
+    );
+
+    let harness = Harness::new();
+    let outcome = harness.run(&["plan", "--profile", "nosuchprofile"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(outcome.err.contains("neither"), "{}", outcome.err);
+    assert!(outcome.err.contains("nosuchprofile"), "{}", outcome.err);
+    for name in SHIPPED_PROFILES {
+        assert!(outcome.err.contains(name), "{name}: {}", outcome.err);
+    }
+
+    let french = harness.run_in("fr", &["plan", "--profile", "nosuchprofile"], "");
+    assert!(french.err.contains("n'est ni"), "{}", french.err);
+    for name in SHIPPED_PROFILES {
+        assert!(french.err.contains(name), "{name}: {}", french.err);
+    }
+}
+
+#[test]
+fn install_dry_run_accepts_a_profile_name_too() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["install", "--dry-run", "--profile", "base"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(outcome.out.contains("To install"), "{}", outcome.out);
+}
+
+#[test]
+fn profiles_lists_the_five_shipped_profiles_with_their_counts() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["profiles"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    for name in SHIPPED_PROFILES {
+        assert!(
+            outcome.out.lines().any(|line| line.starts_with(name)),
+            "{name}: {}",
+            outcome.out
+        );
+    }
+    assert!(outcome.out.contains("5 profiles."), "{}", outcome.out);
+
+    let french = harness.run_in("fr", &["profiles"], "");
+    assert!(french.out.contains("5 profils."), "{}", french.out);
+}
+
+#[test]
+fn profiles_in_json_parses_back_and_counts_what_each_profile_ticks() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["--json", "profiles"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let entries: Vec<ProfileListEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, SHIPPED_PROFILES);
+    for entry in &entries {
+        assert!(!entry.description.is_empty());
+        assert_eq!(
+            entry.applications,
+            ticked_by(entry.name.as_str()).len(),
+            "{}",
+            entry.name
+        );
+    }
+}
 
 #[test]
 fn every_message_exists_in_every_language_with_the_same_variables() {

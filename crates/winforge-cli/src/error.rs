@@ -44,6 +44,17 @@ pub enum CliError {
         #[source]
         source: CoreError,
     },
+    /// A `--profile` value that reads as a path names a file that does not exist.
+    #[error("profile file missing: {0:?}")]
+    ProfileFileMissing(PathBuf),
+    /// A `--profile` value that reads as a name is not a shipped profile.
+    #[error("unknown profile: {value:?}")]
+    UnknownProfile {
+        /// What was typed.
+        value: String,
+        /// The profiles the catalog has, to name in the message.
+        known: Vec<String>,
+    },
     /// The directory given with `--catalog` does not exist.
     #[error("catalog directory missing: {0:?}")]
     CatalogDirectoryMissing(PathBuf),

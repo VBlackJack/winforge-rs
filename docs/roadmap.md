@@ -43,9 +43,15 @@ What makes this a product rather than a tool. Specified in `docs/interface.md`.
 - The software renderer enabled and the window proved to open on a machine with no
   graphics driver, which is exactly the machine this is for.
 - Driven with a screen reader, and the result written down including what does not work.
+  Done, and the answer was that the toolkit publishes no accessibility tree at all.
+  Decided 2026-12-03: it ships, the limitation is in both READMEs, and the command line is
+  the accessible path.
+- Because of that decision, anything the window can do the command line can do too, which
+  is now a test obligation rather than a claim.
 
 **Done when** somebody who has never seen it can install five applications without being
-told how, and the accessibility result is published rather than assumed.
+told how, the accessibility result is published rather than assumed, and no gesture exists
+in the window that the command line cannot perform.
 
 ## v0.3 - portable and offline
 
@@ -82,11 +88,19 @@ Each of these is real, reachable by a user, and written down rather than discove
   machine or Windows Sandbox yet, so the 24 environment restrictions in the catalog never
   trigger. On a physical machine the answer happens to be right; inside Sandbox or a guest
   it is wrong, and 17 applications that should be kept out would be offered.
-- **A restart leaves work that nothing picks up.** The engine writes a resume state when an
-  installer starts a restart, and no command reads it back. The run says what is left and
-  where the state was saved, which is honest but not finished.
-- **A receipt is not marked when an application is removed**, so a second removal of the
-  same application tries again.
+- **The command line is the accessible path and does not yet reach everything the window
+  does.** Audited 2026-12-03 by walking every gesture the window can perform and looking
+  for its equivalent command. Three holes, in order of how early a person meets them:
+  picking one of the five shipped profiles, which the window lists and the command line
+  could only be handed as a file path; saving the current selection as a `profile.toml`,
+  which is how the portable bundle is produced and which only the window can do; and
+  stopping a run after the installation in progress, which the window offers as a button
+  and the command line does not offer at all, because interrupt handling needs either a
+  dependency or an exception to the ban on `unsafe`. The first is closed, the second is
+  work, the third is an open decision. Everything else the window does has a command.
+- **The window has never been opened.** Everything about it is covered by windowless tests
+  and by reading its code. There is no Windows virtual machine on the development machine,
+  so the first time a person sees this window will be the first time anybody does.
 - **French output can still carry English in a few details.** The causes the core reports
   are typed (`DetectionObstacle`, `DetectionFailure`, `UnattendedObstacle`) and each has a
   message in English and French, in the command line and in the window. What remains is

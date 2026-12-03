@@ -29,6 +29,7 @@ cli-arg-catalog = A folder of catalog entries that adds to and overrides the shi
 cli-command-list = List the applications in the catalog.
 cli-command-search = Search the applications by name, description or tag.
 cli-command-status = Show whether applications are installed.
+cli-command-profiles = List the shipped profiles: the names that --profile accepts, what each is for and how many applications it selects.
 cli-command-plan = Show what an installation would do, and what it would not, without doing it.
 cli-command-install = Install applications, after showing the plan and asking.
 cli-command-resume = Pick up what a restart interrupted: show the plan for what is left, ask, then install it.
@@ -45,7 +46,7 @@ cli-arg-list-installed = Only what is installed.
 cli-arg-list-available = Only what is not installed and could be.
 cli-arg-search-text = The words to look for.
 cli-arg-status-apps = The applications to check. Default: all of them.
-cli-arg-profile = A profile file to take the selection from.
+cli-arg-profile = A shipped profile name (see "winforge profiles") or a profile file to take the selection from. A value with a slash or a backslash, ending in .toml, or naming an existing file is a file.
 cli-arg-selection-apps = Applications to add to the profile's.
 cli-arg-install-yes = Do not ask for confirmation.
 cli-arg-install-dry-run = Show the plan and stop.
@@ -59,7 +60,7 @@ cli-arg-import-root = The folder of the old product.
 
 cli-value-app = APP
 cli-value-category = CATEGORY
-cli-value-file = FILE
+cli-value-profile = PROFILE
 cli-value-folder = FOLDER
 cli-value-language = LANGUAGE
 cli-value-plan-id = PLAN_ID
@@ -89,12 +90,21 @@ table-header-result = Result
 table-header-stopped = Stopped
 table-header-reason = Why
 table-header-left = Left
+table-header-profile = Profile
+table-header-description = Description
+table-header-applications = Applications
 
 list-none = No application to show.
 list-count =
     { $count ->
         [one] { $count } application.
        *[other] { $count } applications.
+    }
+profiles-none = No profile to show.
+profiles-count =
+    { $count ->
+        [one] { $count } profile.
+       *[other] { $count } profiles.
     }
 search-none = No application matches "{ $text }".
 
@@ -277,10 +287,12 @@ portable-press-enter = Press Enter to close this window.
 error-catalog = The catalog could not be loaded: { $detail }
 error-engine = Something went wrong: { $detail }
 error-profile = The profile { $path } could not be read: { $detail }
+error-profile-file-missing = The profile file { $path } does not exist.
+error-profile-unknown = "{ $value }" is neither a profile this program has nor a file that exists. Profiles: { $known }. "winforge profiles" lists them.
 error-catalog-directory-missing = The catalog folder { $path } does not exist.
 error-invalid-application = "{ $value }" is not an application name: { $detail }
 error-invalid-category = "{ $value }" is not a category name: { $detail }
-error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a file.
+error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a profile name or a file.
 error-no-such-category = No application is in the category "{ $category }". Categories: { $known }.
 error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.
 error-no-receipt-for = No receipt shows that winforge installed { $id }, so it will not remove it.

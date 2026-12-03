@@ -29,6 +29,7 @@ cli-arg-catalog = Un dossier d'entrées de catalogue qui complète et remplace c
 cli-command-list = Liste les applications du catalogue.
 cli-command-search = Cherche des applications par nom, description ou étiquette.
 cli-command-status = Indique si des applications sont installées.
+cli-command-profiles = Liste les profils fournis : les noms que --profile accepte, à qui chacun s'adresse et combien d'applications il sélectionne.
 cli-command-plan = Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
 cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
 cli-command-resume = Reprend ce qu'un redémarrage a interrompu : montre le plan de ce qui reste, demande, puis l'installe.
@@ -45,7 +46,7 @@ cli-arg-list-installed = Seulement ce qui est installé.
 cli-arg-list-available = Seulement ce qui n'est pas installé et pourrait l'être.
 cli-arg-search-text = Les mots à chercher.
 cli-arg-status-apps = Les applications à vérifier. Par défaut : toutes.
-cli-arg-profile = Un fichier de profil dont prendre la sélection.
+cli-arg-profile = Un nom de profil fourni (voir "winforge profiles") ou un fichier de profil dont prendre la sélection. Une valeur avec une barre oblique ou inverse, finissant par .toml, ou nommant un fichier existant est un fichier.
 cli-arg-selection-apps = Des applications à ajouter à celles du profil.
 cli-arg-install-yes = Ne demande pas de confirmation.
 cli-arg-install-dry-run = Montre le plan puis s'arrête.
@@ -59,7 +60,7 @@ cli-arg-import-root = Le dossier de l'ancien produit.
 
 cli-value-app = APPLICATION
 cli-value-category = CATÉGORIE
-cli-value-file = FICHIER
+cli-value-profile = PROFIL
 cli-value-folder = DOSSIER
 cli-value-language = LANGUE
 cli-value-plan-id = ID_PLAN
@@ -89,12 +90,21 @@ table-header-result = Résultat
 table-header-stopped = Arrêtée
 table-header-reason = Raison
 table-header-left = Reste
+table-header-profile = Profil
+table-header-description = Description
+table-header-applications = Applications
 
 list-none = Aucune application à afficher.
 list-count =
     { $count ->
         [one] { $count } application.
        *[other] { $count } applications.
+    }
+profiles-none = Aucun profil à afficher.
+profiles-count =
+    { $count ->
+        [one] { $count } profil.
+       *[other] { $count } profils.
     }
 search-none = Aucune application ne correspond à "{ $text }".
 
@@ -304,10 +314,12 @@ portable-press-enter = Appuyez sur Entrée pour fermer cette fenêtre.
 error-catalog = Le catalogue n'a pas pu être chargé : { $detail }
 error-engine = Un problème est survenu : { $detail }
 error-profile = Le profil { $path } n'a pas pu être lu : { $detail }
+error-profile-file-missing = Le fichier de profil { $path } n'existe pas.
+error-profile-unknown = "{ $value }" n'est ni un profil connu de ce programme ni un fichier existant. Profils : { $known }. "winforge profiles" les liste.
 error-catalog-directory-missing = Le dossier de catalogue { $path } n'existe pas.
 error-invalid-application = "{ $value }" n'est pas un nom d'application : { $detail }
 error-invalid-category = "{ $value }" n'est pas un nom de catégorie : { $detail }
-error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un fichier.
+error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un nom de profil ou un fichier.
 error-no-such-category = Aucune application n'est dans la catégorie "{ $category }". Catégories : { $known }.
 error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.
 error-no-receipt-for = Aucun reçu n'indique que winforge a installé { $id }, donc il ne le retirera pas.

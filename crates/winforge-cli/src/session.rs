@@ -137,6 +137,7 @@ impl<'a, I: Inventory> Session<'a, I> {
             Some(Command::List(args)) => self.list(args),
             Some(Command::Search(args)) => self.search(args),
             Some(Command::Status(args)) => self.status(args),
+            Some(Command::Profiles) => self.profiles(),
             Some(Command::Plan(args)) => self.plan(args),
             Some(Command::Install(args)) => self.install(args),
             Some(Command::Resume(args)) => self.resume(args),

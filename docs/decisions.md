@@ -198,3 +198,34 @@ is scheduled right after the engine rather than after the command line is finish
 Basic Display Adapter until a vendor driver arrives, which is exactly the computer this is
 meant for, and the hardware backends of the renderer can fail there. The software fallback
 has to be enabled and tested before the interface is called finished.
+
+## 2026-12-03 - The window is not readable by a screen reader, and that ships
+
+**Decided.** The window is released as it is, and the limitation is stated where somebody
+affected reads it before downloading: both READMEs, and the release notes when there are
+any. The command line is the accessible path.
+
+**Measured, and worse than `docs/interface.md` first assumed.** There is no occurrence of
+`accesskit` anywhere in the `iced` 0.14 sources and none in this project's dependency
+graph. The toolkit publishes no accessibility tree, so assistive software sees one opaque
+rectangle. This is a regression against the product being replaced, which published a
+screen-reader validation report.
+
+**What was kept.** Keyboard operation was built by hand, because in iced 0.14 only a text
+input takes part in focus at all: a focus ring, Tab and Shift+Tab, arrows, Space and
+Enter, Ctrl+F, Escape. Every state is a word rather than a colour alone and every reason
+an application is unavailable is visible text. The window is usable without a mouse. It is
+not usable without sight.
+
+**The two alternatives and why they lost.** Waiting for the toolkit is not a plan with a
+date: upstream support has been an open request for years with nothing shipped. Moving the
+window to a WebView2 interface would get the browser accessibility tree, which is the real
+fix, and costs weeks, the window that exists, the toolkit convention shared with the other
+Rust project of this author, and a runtime requirement. It stays available as a later
+choice, not as a blocker for this version.
+
+**What the decision obliges.** The command line now has to be able to do everything the
+window can, or the accessible path is a smaller product rather than a different one. That
+is checked by tests of the command line, not asserted here. The first hole it found: the
+window lists the shipped profiles and lets you pick one, and `--profile` took only a file
+path.

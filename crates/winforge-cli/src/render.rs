@@ -806,6 +806,17 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             path = path.display().to_string(),
             detail = chain(source)
         ),
+        CliError::ProfileFileMissing(path) => fl!(
+            loader,
+            "error-profile-file-missing",
+            path = path.display().to_string()
+        ),
+        CliError::UnknownProfile { value, known } => fl!(
+            loader,
+            "error-profile-unknown",
+            value = value.clone(),
+            known = known.join(", ")
+        ),
         CliError::CatalogDirectoryMissing(path) => fl!(
             loader,
             "error-catalog-directory-missing",

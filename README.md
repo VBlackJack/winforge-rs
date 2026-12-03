@@ -41,7 +41,8 @@ These are deliberate limits, written down so nobody has to discover them.
   window is fully operable from the keyboard and every state is a word rather than a
   colour, but if you use a screen reader, use `winforge` on the command line instead: it
   is a console program, your reader handles it natively, and it can do everything the
-  window can.
+  window can. `winforge profiles` lists the selections the window offers and
+  `winforge install --profile <name>` runs one of them.
 
 ## How it works
 
@@ -76,7 +77,8 @@ what CI runs. The toolchain is pinned in `rust-toolchain.toml`.
 | `winforge-detect` | What is installed, read from the registry and the file system. |
 | `winforge-engine` | Plan building, download, installation, receipts. |
 | `winforge-i18n` | Localisation shared by the crates that show text. |
-| `winforge-cli` | The `winforge` command. |
+| `winforge-cli` | The `winforge` command, which is also the accessible path. |
+| `winforge-gui` | The window. |
 | `xtask` | Developer tooling. |
 
 ## License

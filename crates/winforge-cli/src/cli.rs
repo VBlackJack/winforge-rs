@@ -62,6 +62,8 @@ pub enum Command {
     Search(SearchArgs),
     /// Show whether applications are installed.
     Status(StatusArgs),
+    /// List the shipped profiles, the names `--profile` accepts.
+    Profiles,
     /// Show what an installation would do, without doing it.
     Plan(PlanArgs),
     /// Install applications.
@@ -108,7 +110,9 @@ pub struct StatusArgs {
 /// `winforge plan`.
 #[derive(Debug, Args)]
 pub struct PlanArgs {
-    /// A profile file.
+    /// A shipped profile name or a profile file. A value with a path separator (`/` or
+    /// `\`), ending in `.toml` (any case), or naming a file that exists, is a path;
+    /// anything else is a shipped profile name, matched without regard to case.
     #[arg(long)]
     pub profile: Option<PathBuf>,
     /// Applications to add to the profile's.
@@ -118,7 +122,9 @@ pub struct PlanArgs {
 /// `winforge install`.
 #[derive(Debug, Args)]
 pub struct InstallArgs {
-    /// A profile file.
+    /// A shipped profile name or a profile file. A value with a path separator (`/` or
+    /// `\`), ending in `.toml` (any case), or naming a file that exists, is a path;
+    /// anything else is a shipped profile name, matched without regard to case.
     #[arg(long)]
     pub profile: Option<PathBuf>,
     /// Applications to add to the profile's.
@@ -283,6 +289,7 @@ fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
         "list" => fl!(loader, "cli-command-list"),
         "search" => fl!(loader, "cli-command-search"),
         "status" => fl!(loader, "cli-command-status"),
+        "profiles" => fl!(loader, "cli-command-profiles"),
         "plan" => fl!(loader, "cli-command-plan"),
         "install" => fl!(loader, "cli-command-install"),
         "resume" => fl!(loader, "cli-command-resume"),
@@ -334,7 +341,7 @@ fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
         "category" => fl!(loader, "cli-value-category"),
         "text" => fl!(loader, "cli-value-text"),
         "apps" => fl!(loader, "cli-value-app"),
-        "profile" => fl!(loader, "cli-value-file"),
+        "profile" => fl!(loader, "cli-value-profile"),
         "plan_id" => fl!(loader, "cli-value-plan-id"),
         _ => return None,
     })

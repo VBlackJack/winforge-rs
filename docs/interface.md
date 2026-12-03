@@ -82,7 +82,9 @@ gets nothing.
 ## Accessibility
 
 The product being replaced was tested with screen readers and the result was published.
-That bar does not drop because the toolkit changed.
+This document first said that bar does not drop because the toolkit changed. It did drop,
+and the rest of this section is what was measured rather than what was intended. What was
+asked for was all four of these:
 
 - Every control reachable and operable from the keyboard, in a sensible order, with a
   visible focus ring.
@@ -90,6 +92,9 @@ That bar does not drop because the toolkit changed.
   including the reason an application is unavailable.
 - Nothing conveyed by colour alone; a failure is a word, not a red dot.
 - Text scales with the system setting.
+
+The first and the third were built. The second is not possible in this toolkit at all, and
+the fourth is not done.
 
 **Measured, 2026-12-03, and worse than this document first assumed.** There is no
 occurrence of `accesskit` anywhere in the `iced` 0.14 sources, and none in this project's
@@ -107,11 +112,19 @@ What was done about it, and what it is worth:
   a row of buttons rather than a dropdown for the same reason.
 - That makes the window usable without a mouse. It does not make it usable without sight.
 
-So the accessible path is the command line, which a screen reader handles natively and
-which can do everything this window can. That is a statement for the README and the
-release notes, where somebody affected reads it before downloading, not a line in a
-changelog. The choice of whether that is enough, or whether the window moves to a toolkit
-with a real accessibility tree, is recorded as an open decision.
+**Decided 2026-12-03: this ships, and it is stated plainly.** The accessible path is the
+command line, which a screen reader handles natively. The limitation belongs in the README
+and in the release notes, where somebody affected reads it before downloading, and not in a
+changelog; it is in both READMEs now. The alternative, a window on a toolkit with a real
+accessibility tree, was priced at weeks and rejected for this version. It can be
+reconsidered; waiting for iced cannot, because upstream support has been requested for
+years with nothing shipped and no date.
+
+That decision puts a load on the command line that it did not carry before: **anything the
+window can do, `winforge` has to be able to do**, or the accessible path is a smaller
+product rather than a different one. That is now a test obligation, not a sentence. The
+first thing it caught: the window lists the shipped profiles and lets you pick one, and the
+command line could only be handed a file path.
 
 Also measured and not yet addressed: the theme is fixed light, there is no high-contrast
 mode, and text does not follow the system text size (Ctrl+plus and Ctrl+minus zoom).

@@ -44,7 +44,8 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
   fenêtre est un rectangle opaque. Elle se pilote entièrement au clavier et chaque état
   s'y lit en mots plutôt qu'en couleur, mais si vous utilisez un lecteur d'écran, passez
   par `winforge` en ligne de commande : c'est un programme console, votre lecteur le gère
-  nativement, et il sait tout ce que la fenêtre sait faire.
+  nativement, et il sait tout ce que la fenêtre sait faire. `winforge profiles` liste les
+  sélections que propose la fenêtre et `winforge install --profile <nom>` en exécute une.
 
 ## Comment il fonctionne
 
@@ -81,7 +82,8 @@ typographique, soit ce que lance la CI. La version de la chaîne d'outils est fi
 | `winforge-detect` | Ce qui est installé, lu dans le registre et le système de fichiers. |
 | `winforge-engine` | Construction du plan, téléchargement, installation, reçus. |
 | `winforge-i18n` | Localisation partagée par les crates qui affichent du texte. |
-| `winforge-cli` | La commande `winforge`. |
+| `winforge-cli` | La commande `winforge`, qui est aussi le chemin accessible. |
+| `winforge-gui` | La fenêtre. |
 | `xtask` | Outillage de développement. |
 
 ## Licence

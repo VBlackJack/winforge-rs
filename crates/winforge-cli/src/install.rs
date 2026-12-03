@@ -21,7 +21,7 @@
 //! installers are downloaded, then they run one at a time.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use i18n_embed::fluent::FluentLanguageLoader;
@@ -30,7 +30,7 @@ use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::Inventory;
-use winforge_core::ids::AppId;
+use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::plan::Plan;
 use winforge_engine::{
     DownloadEvent, DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan,
@@ -76,10 +76,99 @@ pub struct Selection {
     pub ids: Vec<AppId>,
 }
 
-/// Turns a profile file and application names into a selection.
+/// What a `--profile` value points at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileSource {
+    /// A profile file on disk.
+    File(PathBuf),
+    /// A profile the catalog has, by name.
+    Shipped(ProfileName),
+}
+
+/// The separators that make a `--profile` value a path.
+const PATH_SEPARATORS: [char; 2] = ['/', '\\'];
+
+/// The ending that makes a `--profile` value a path, compared without case.
+const PROFILE_FILE_ENDING: &str = ".toml";
+
+/// Whether a `--profile` value names something that is on the disk.
 ///
-/// A profile is read without requiring its file name to match the name it declares: the
-/// file beside a portable executable is called `profile.toml` whatever it is named inside.
+/// This is a seam for one reason: a value with no separator and no extension is a path
+/// only if a file of that name exists in the working directory, and a test that proves
+/// that by creating one writes into the source tree, depends on the working directory
+/// every other test in the binary shares, and leaves the file behind if the run is
+/// interrupted. With this, the rule is a pure function and the tests state what they mean.
+pub trait FileProbe {
+    /// Whether `path` is there.
+    fn exists(&self, path: &Path) -> bool;
+}
+
+/// The real file system, which is what every command uses.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RealFiles;
+
+impl FileProbe for RealFiles {
+    fn exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+}
+
+/// Decides whether a `--profile` value is a file or a shipped profile name.
+///
+/// The rule, in this order:
+///
+/// 1. A value that contains a path separator (`/` or `\`), ends in `.toml` (any case), or
+///    names something that exists on disk, is a **path**. A path that does not exist is
+///    [`CliError::ProfileFileMissing`].
+/// 2. Any other value is a **shipped profile name**, looked up in `catalog` without regard
+///    to case or surrounding spaces, as a person typing it would expect. One the catalog
+///    does not have is [`CliError::UnknownProfile`], which carries the profile names so the
+///    message can say what to type instead.
+///
+/// A file that exists therefore wins over a profile of the same name, and a name never
+/// reads the disk when no such file is there.
+///
+/// # Errors
+///
+/// Returns [`CliError::ProfileFileMissing`] and [`CliError::UnknownProfile`] as above.
+pub fn resolve_profile_source(
+    catalog: &Catalog,
+    value: &Path,
+    files: &dyn FileProbe,
+) -> Result<ProfileSource, CliError> {
+    let on_disk = files.exists(value);
+    let reads_as_path = on_disk
+        || value.to_str().is_none_or(|text| {
+            text.contains(PATH_SEPARATORS)
+                || text.to_ascii_lowercase().ends_with(PROFILE_FILE_ENDING)
+        });
+    if reads_as_path {
+        return if on_disk {
+            Ok(ProfileSource::File(value.to_path_buf()))
+        } else {
+            Err(CliError::ProfileFileMissing(value.to_path_buf()))
+        };
+    }
+
+    let text = value.to_string_lossy();
+    ProfileName::new(text.trim().to_ascii_lowercase())
+        .ok()
+        .filter(|name| catalog.profile(name).is_some())
+        .map(ProfileSource::Shipped)
+        .ok_or_else(|| CliError::UnknownProfile {
+            value: text.into_owned(),
+            known: catalog
+                .profiles()
+                .map(|profile| profile.name.to_string())
+                .collect(),
+        })
+}
+
+/// Turns a profile and application names into a selection.
+///
+/// The profile is a shipped profile name or a file, as [`resolve_profile_source`] decides.
+/// A file is read without requiring its name to match the name it declares: the file beside
+/// a portable executable is called `profile.toml` whatever it is named inside.
 /// It may inherit from the shipped profiles, so it is added to a copy of the catalog and
 /// resolved there. An entry that is not ticked is left out.
 ///
@@ -89,8 +178,9 @@ pub struct Selection {
 ///
 /// # Errors
 ///
-/// Returns [`CliError::Profile`] when the file cannot be read or parsed,
-/// [`CliError::Catalog`] when the profile inherits one that does not exist or loops,
+/// Returns [`CliError::ProfileFileMissing`] and [`CliError::UnknownProfile`] when the value
+/// is neither a file nor a profile, [`CliError::Profile`] when the file cannot be read or
+/// parsed, [`CliError::Catalog`] when the profile inherits one that does not exist or loops,
 /// [`CliError::InvalidApplication`] for a name that is not an identifier, and
 /// [`CliError::NothingSelected`] when there is nothing at all.
 pub fn select(
@@ -106,13 +196,19 @@ pub fn select(
         }
     };
 
-    if let Some(path) = profile {
-        let declared = read_profile(path).map_err(|source| CliError::Profile {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        let name = declared.name.clone();
-        catalog.insert_profile(declared);
+    if let Some(value) = profile {
+        let name = match resolve_profile_source(&catalog, value, &RealFiles)? {
+            ProfileSource::File(path) => {
+                let declared = read_profile(&path).map_err(|source| CliError::Profile {
+                    path: path.clone(),
+                    source,
+                })?;
+                let name = declared.name.clone();
+                catalog.insert_profile(declared);
+                name
+            }
+            ProfileSource::Shipped(name) => name,
+        };
         let resolved = catalog.resolve_profile(&name)?;
         let ticked: Vec<_> = resolved.selected().cloned().collect();
         for entry in ticked {
