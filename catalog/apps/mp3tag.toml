@@ -14,6 +14,7 @@ tags = [
     "metadata",
     "tags",
 ]
+maintainer_notes = ['detection 2026-12-03: measured at C:\Program Files\Mp3tag\Mp3tag.exe, ProductVersion 3.32. The program_files_x86 candidate is the previous rule and is kept rather than deleted: Mp3tag shipped 32-bit only for years and that path is still live on machines carrying the older install. The exe name is the same in both.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -27,6 +28,11 @@ package = "mp3tag"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Mp3tag\Mp3tag.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "program_files_x86"

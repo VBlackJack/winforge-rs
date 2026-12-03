@@ -13,6 +13,7 @@ tags = [
     "password",
     "open-source",
 ]
+maintainer_notes = ['detection 2026-12-03: the rule named an uninstall key KeePassXC that exists in no hive. The real uninstall key is the MSI ProductCode {D6D6D43E-C39C-4518-80DC-2A480473DBF4}, which is not a stable name, so the catalog reads the install folder instead. Measured: C:\Program Files\KeePassXC\KeePassXC.exe, ProductVersion 2.7.11, the same version the uninstall record holds.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -25,13 +26,12 @@ kind = "chocolatey"
 package = "keepassxc"
 
 [detection]
-kind = "registry"
-version_key = "DisplayVersion"
+kind = "file"
 
-[detection.path]
-hive = "local_machine"
-path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\KeePassXC'
-view = "both"
+[[detection.candidates]]
+root = "program_files"
+path = 'KeePassXC\KeePassXC.exe'
+read_version = true
 
 [install]
 family = "package_managed"

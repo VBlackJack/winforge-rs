@@ -370,3 +370,63 @@ applications this program reports as not installed while winget sees them instal
 upgradable. KeePassXC is the verified case and the registry key the catalog names for it does
 not exist on this machine. That is written down in the gaps of `docs/roadmap.md` as its own
 defect.
+
+## 2026-12-03 - A detection rule names something, and what it names has a stability class
+
+The update check put our detection beside winget's and found 15 applications reported as not
+installed that winget saw installed. Every one was measured on the development machine: all
+three uninstall hives in both views, and the real paths on disk. The 15 had five different
+causes, not one, so the one-line diagnosis that opened this work ("a rule that names an
+uninstall key after the product misses a product that registers under its installer's
+identifier") turned out to cover four of them.
+
+| Cause | Entries |
+|---|---|
+| Wrong root: the product is 64-bit now | `mp3tag`, `mpc-hc`, `windirstat` |
+| Wrong folder or a missing path component | `bluescreenview`, `obsidian`, `zoom`, `microsoft-teams` |
+| A version hardcoded in a folder name | `glary-utilities` |
+| Wrong hive, or a key name that was never the real one | `keepassxc`, `proton-pass`, `proton-mail-bridge`, `google-chrome` |
+| Nothing is wrong: the product really is absent | `windows-firewall-control`, `google-antigravity-ide` |
+
+**The rule that replaces the opening diagnosis.** It is not registry against file. A name
+that is a vendor constant is stable, and a name that an installer generated or that carries a
+version is not. Inno Setup `_is1` keys are the `AppId` constant of the vendor's script and
+last a product's lifetime; electron-builder keys are a UUIDv5 of the application id and are
+stable by construction; a plain product key name is stable. An MSI ProductCode is not, and
+neither is `Proton Mail Bridge 3.8.2` or a folder called `Glary Utilities 5`. Install folders
+are usually stable but moved in four measured cases here: clobbered by a sibling installer,
+renamed across a major version, moved by an architecture change, and silently de-spaced.
+So each of the 15 reads whichever name its own vendor keeps constant, which is why the fixes
+go in both directions, three rules moving from registry to file and two the other way.
+
+**The version is read from whichever authority the rest of the system reports.** Measured:
+Glary Utilities' `Integrator.exe` carries `6, 0, 0, 0` in its resource while its uninstall
+record holds `6.36.0.40`; Chrome's `BLBeacon` value holds the last launched version,
+`156.0.8078.80`, not the installed `158.0.8127.91`. Neither wrong number can reach an update
+verdict, because that verdict compares winget's two columns against each other and our version
+never enters it. They would still be shown to a person as the installed version, next to a
+different number from winget, and the right one was free in both cases.
+
+**Two of the 15 were not defects, and that is the more useful finding.** An uninstall record
+can outlive the files it describes. Windows Firewall Control registers a key, a `DisplayVersion`
+and an automatically starting service whose image path is the literal text `-update\wfcs.exe`,
+and no binary of that product exists anywhere on the machine. Google ships three Antigravity
+packages, two of which install to one folder; the electron one cleared that folder and
+destroyed the Inno one in place, leaving a record whose removal command points at a
+`unins000.exe` that is gone. `winget list` matches both records by display name, so **winget
+reporting an application as installed is not evidence that it is present**, and a catalog entry
+that answers "absent" there is right. The two were settled in opposite directions on purpose:
+Windows Firewall Control now reads the record, because that is what winget, Windows Settings
+and every other tool report and a version is better than nothing; Antigravity IDE keeps
+answering absent, because its sibling entry already detects what is actually in that folder and
+agreeing with winget would mean two entries claiming one install.
+
+**What was deliberately not built.** Adding a sixth rule kind, "an uninstall entry whose
+display name is X exists", would dissolve most of this class at once: hive-agnostic,
+view-agnostic, immune to generated key names, and returning the same `DisplayVersion` winget
+prints. It is not free. Measured display names drift (`Glary Utilities 6.36`,
+`Zoom Workplace (64-bit)`, `Mp3tag v3.32`), so it needs prefix matching, which brings back
+collisions such as KeePass against KeePassXC; Proton Mail Bridge registers the same display
+name twice; and it would inherit catalog-wide the failure mode above, where a record outlives
+its files. That is a change to what the catalog's detection model is, so it is queued rather
+than taken.

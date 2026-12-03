@@ -13,6 +13,7 @@ tags = [
     "customization",
     "utility",
 ]
+maintainer_notes = ['detection 2026-12-03: the executable name has no space. Measured at C:\Program Files\Winaero Tweaker\WinaeroTweaker.exe; the rule asked for WinAero Tweaker.exe. The folder is also spelled Winaero rather than WinAero, which changes nothing because Windows paths ignore case, so the space was the break.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -29,7 +30,7 @@ kind = "file"
 
 [[detection.candidates]]
 root = "program_files"
-path = 'WinAero Tweaker\WinAero Tweaker.exe'
+path = 'Winaero Tweaker\WinaeroTweaker.exe'
 read_version = true
 
 [install]

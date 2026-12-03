@@ -14,6 +14,7 @@ tags = [
     "conferencing",
     "popular",
 ]
+maintainer_notes = ['detection 2026-12-03: Zoom ships two installers and both paths are real. The MSI, which is what the winget source of this entry installs, lands at C:\Program Files\Zoom\bin\Zoom.exe, measured. The per-user client lands under app_data_roaming, which was the previous rule and is kept rather than deleted. The uninstall record reads 6.4.64378 and the file resource 6.4.10.64378, two spellings of one build; the update check compares winget against itself, so the difference does not reach a verdict.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -27,6 +28,11 @@ package = "zoom"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Zoom\bin\Zoom.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_roaming"

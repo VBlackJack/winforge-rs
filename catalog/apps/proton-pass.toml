@@ -15,7 +15,7 @@ tags = [
     "proton",
     "privacy",
 ]
-maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation."]
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation.", 'detection 2026-12-03: the key name has no space. The rule asked for Proton Pass; the measured key is ProtonPass, DisplayVersion 1.32.2, install folder C:\Users\<user>\AppData\Local\ProtonPass.']
 last_verified = "2026-01-16"
 verified = true
 
@@ -29,7 +29,7 @@ version_key = "DisplayVersion"
 
 [detection.path]
 hive = "current_user"
-path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Proton Pass'
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ProtonPass'
 view = "both"
 
 [install]

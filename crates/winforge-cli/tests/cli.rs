@@ -1132,9 +1132,13 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     for name in ["battle-net", "fluent-cleaner", "windows-sandbox"] {
         assert!(text.contains(name), "{name} missing: {text}");
     }
-    assert!(text.contains("cannot be checked (31)"), "{text}");
+    // 32 and 45 rather than 31 and 44 since 2026-12-03: microsoft-teams moved from a file
+    // rule pointing at classic Teams, which answered "absent" with confidence and wrongly,
+    // to a store_app rule, which answers that it cannot tell. That is one more declared gap
+    // and one fewer wrong answer. Counts, not ceilings: they follow the catalog.
+    assert!(text.contains("cannot be checked (32)"), "{text}");
     assert!(text.contains("cannot run without a window (14)"), "{text}");
-    assert!(text.contains("44 of 195 applications"), "{text}");
+    assert!(text.contains("45 of 195 applications"), "{text}");
 }
 
 #[test]
@@ -1144,7 +1148,7 @@ fn validate_in_json_carries_the_same_numbers() {
     assert_eq!(outcome.exit, Exit::Success);
     let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
     assert_eq!(value["applications"], 195);
-    assert_eq!(value["gaps"]["affected_applications"], 44);
+    assert_eq!(value["gaps"]["affected_applications"], 45);
     assert_eq!(
         value["gaps"]["no_supported_source"]
             .as_array()

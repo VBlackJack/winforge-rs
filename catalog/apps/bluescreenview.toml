@@ -13,6 +13,7 @@ tags = [
     "bsod",
     "crash",
 ]
+maintainer_notes = ['detection 2026-12-03: the vendor installer puts it at C:\Program Files (x86)\NirSoft\BlueScreenView\BlueScreenView.exe, measured, ProductVersion 1.55. The WinGet Packages candidate above is kept rather than replaced: it is the layout the winget source of this entry produces, it is live on the development machine for the sibling NirSoft entries, and 12 other NirSoft entries depend on the same shape. Its uninstall record carries an empty DisplayVersion, so the file resource is the only version source.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -30,6 +31,11 @@ kind = "file"
 [[detection.candidates]]
 root = "app_data_local"
 path = 'Microsoft\WinGet\Packages\NirSoft.BlueScreenView_Microsoft.Winget.Source_*\BlueScreenView.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'NirSoft\BlueScreenView\BlueScreenView.exe'
 read_version = true
 
 [install]

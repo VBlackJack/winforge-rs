@@ -131,20 +131,53 @@ Each of these is real, reachable by a user, and written down rather than discove
   why `Version::is_newer_than` exists and is the only honest way to decide an update.
   Decided 2026-12-03. The gap that remains is that a future caller can still write `>` and
   get a wrong answer: the type cannot refuse it, and there is no lint for it.
-- **Detection says "not installed" for 15 applications that winget sees installed.** Found
-  2026-12-03 by the update check, which put the two authorities side by side for the first
-  time. Verified on one of the 15: KeePassXC is on the disk at
-  `C:\Program Files\KeePassXC\KeePassXC.exe`, `winget list` reports it installed at 2.7.11,
-  and the registry key the catalog names for it,
-  `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\KeePassXC`, does not exist in any of
-  the three uninstall locations. So a detection rule that names an uninstall key by a
-  guessed product name misses a product that registers under its installer's own identifier.
-  The other 14 are `bluescreenview`, `glary-utilities`, `google-antigravity-ide`,
-  `google-chrome`, `microsoft-teams`, `mp3tag`, `mpc-hc`, `obsidian`,
-  `proton-mail-bridge`, `proton-pass`, `winaero-tweaker`, `windirstat`,
-  `windows-firewall-control` and `zoom`, each of them to be checked one at a time rather
-  than assumed to have the same cause. The rows are left contradictory on purpose: showing
-  both authorities is what made the defect visible.
+- **Detection said "not installed" for 15 applications that winget saw installed. Closed
+  2026-12-03**, each of the 15 measured one at a time against all three uninstall hives in
+  both views and against the real paths on disk. They had five different causes, the
+  opening diagnosis covered four of them, and 14 rules were corrected; the reasoning and the
+  stability rule that replaces that diagnosis are in `docs/decisions.md`. Two of the 15 were
+  not defects: `windows-firewall-control` and `google-antigravity-ide` are genuinely absent
+  and winget is matching an uninstall record that outlived its files. What remains open is
+  the general shape rather than this list, in the three gaps below.
+- **`winget list` reporting an application installed is not evidence that it is present.**
+  It matches uninstall records by display name, and a record can outlive everything it
+  describes. Measured twice in one catalog of 195: Windows Firewall Control has a key, a
+  version and an automatically starting service whose image path is the literal text
+  `-update\wfcs.exe`, with no binary of that product anywhere on the machine; and the
+  Antigravity IDE record survives an install that a sibling package of the same vendor
+  destroyed in place, its removal command pointing at a `unins000.exe` that is gone. Any
+  future comparison against a package manager has to treat its "installed" as a claim, the
+  way the update check already treats its "newer version available".
+- **A wildcard file candidate turns a permission refusal into "absent".** The non-wildcard
+  branch of file detection reports `PathUnreadable`, which reads as a failure, but the
+  wildcard branch logs a warning and returns nothing, which reads as absence. Found
+  2026-12-03 while settling how to detect Teams: a full path inside
+  `C:\Program Files\WindowsApps` probes fine, while listing that folder is refused, so a
+  wildcard there answers "not installed" with confidence. Teams itself is now a `store_app`
+  rule and no longer affected, but the branch is shared by all 143 file rules and any of
+  them whose wildcard parent becomes unreadable lies the same way.
+- **A registry rule can name only one hive, so it cannot say "per-machine or per-user".**
+  `DetectionRule::Registry` carries one path where `File` carries a list of candidates. Per
+  user installs of the same product write to `current_user`, so a rule written for
+  `local_machine` reports absent for them. Chrome, the catalog's `priority = 1` entry, is why
+  this was found: it was moved to a file rule with one candidate per scope, which the model
+  does allow. The asymmetry stands for every entry that has to be a registry rule.
+- **A version hardcoded in a folder name is still in the catalog once more.** `gimp` looks
+  for `GIMP 2\bin\gimp-2.10.exe`, so it cannot see GIMP 3, which has shipped. Found
+  2026-12-03 by looking for the shape of the `glary-utilities` defect rather than by
+  measurement, since GIMP is not installed on the development machine, which is also why no
+  replacement path was guessed. `keepass` carries `KeePass Password Safe 2` and is fine: that
+  `2` is permanent, the 1.x line used a different folder.
+- **Three corrected entries have a second install shape that was not measured.** `mpc-hc`
+  still ships a 32-bit build whose executable is named differently, `windirstat` 2.x offers a
+  per-user install, and `google-antigravity-ide` has no measurable path at all while the
+  vendor's other package occupies the folder it would use. No candidate was invented for any
+  of them, so each stays undetected in that shape; the measured facts are in the entries'
+  `maintainer_notes`.
+- **Catalog and code disagree in writing about registry views.** Every `current_user` rule in
+  the catalog declares `view = "both"` while the detection code documents that the per-user
+  hive has one view only, so the second pass is a no-op. Harmless today, and one of the two
+  statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
   unknown to winget, or known but unmatched to any installed entry. 139 of the 195 entries
@@ -186,9 +219,11 @@ Each of these is real, reachable by a user, and written down rather than discove
   them is written down and tested against 13 measured files, but it is a rule of thumb, and
   an application that ships a stale resource will report a stale version. Detection by
   registry reads the vendor's own `DisplayVersion` and does not have this problem.
-- **3 of the 55 applications detected on the development machine still show no version**,
-  down from 45 of 57 before 2026-12-03. Their files carry no version resource at all, which
-  no reader can fix.
+- **3 of the 68 applications detected on the development machine still show no version**,
+  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 68 the
+  same day when the 15 wrong rules were corrected. The three are `epic-games-launcher`,
+  `office365` and `ultimaker-cura`, whose files carry no version resource at all, which no
+  reader can fix.
 - **The interface test binary crashes about one run in six when its tests share threads.**
   Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out
   of 10 on a single thread. It is a `STATUS_ACCESS_VIOLATION` inside the test binary, not

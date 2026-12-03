@@ -14,6 +14,7 @@ tags = [
     "collaboration",
     "popular",
 ]
+maintainer_notes = ['detection 2026-12-03: the rule pointed at classic Teams under app_data_local, a product Microsoft has retired. Teams now ships as the MSIX package MSTeams_8wekyb3d8bbwe, measured at version 25332.1210.4188.1171, and registers no uninstall key in any hive.', 'detection 2026-12-03: store_app is parsed and reports its typed obstacle rather than an answer, which is the point. A file rule was considered and refused: a full path inside C:\Program Files\WindowsApps probes fine, but the package folder carries the version in its name, so surviving an update needs a wildcard, and the parent folder cannot be listed. The wildcard search turns that refusal into absence rather than a failure. So this entry moves from a confident wrong absent to cannot tell, joining the store_app entries already in that state, and no plan can install or skip it until store detection exists.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -26,12 +27,8 @@ kind = "chocolatey"
 package = "microsoft-teams"
 
 [detection]
-kind = "file"
-
-[[detection.candidates]]
-root = "app_data_local"
-path = 'Microsoft\Teams\current\Teams.exe'
-read_version = true
+kind = "store_app"
+family_name = "MSTeams_8wekyb3d8bbwe"
 
 [install]
 family = "package_managed"

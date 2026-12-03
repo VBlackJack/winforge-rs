@@ -13,7 +13,7 @@ tags = [
     "popular",
     "essential",
 ]
-maintainer_notes = ["download-sources note: Google Chrome enterprise MSI installer (standalone 64-bit)"]
+maintainer_notes = ["download-sources note: Google Chrome enterprise MSI installer (standalone 64-bit)", 'detection 2026-12-03: the rule read SOFTWARE\Google\Chrome\BLBeacon under local_machine. Measured: that key exists in neither registry view under local_machine, and the copy under current_user holds the last launched version, 156.0.8078.80, not the installed one, 158.0.8127.91. chrome.exe reports ProductVersion 158.0.8127.91 exactly, so the file is the better source. Two candidates because Google ships a per-machine MSI, which is the direct source of this entry and the measured case, and a per-user installer that lands under app_data_local, which is not measured here.']
 last_verified = "2026-02-11"
 verified = true
 
@@ -34,13 +34,17 @@ expected_publisher = "Google LLC"
 kind = "static"
 
 [detection]
-kind = "registry"
-version_key = "Version"
+kind = "file"
 
-[detection.path]
-hive = "local_machine"
-path = 'SOFTWARE\Google\Chrome\BLBeacon'
-view = "both"
+[[detection.candidates]]
+root = "program_files"
+path = 'Google\Chrome\Application\chrome.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Google\Chrome\Application\chrome.exe'
+read_version = true
 
 [install]
 family = "msi"

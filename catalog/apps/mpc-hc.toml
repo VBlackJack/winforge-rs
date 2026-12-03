@@ -13,6 +13,7 @@ tags = [
     "video",
     "lightweight",
 ]
+maintainer_notes = ['detection 2026-12-03: measured at C:\Program Files\MPC-HC\mpc-hc64.exe. The previous rule paired program_files_x86 with the 64-bit exe name, a combination that cannot exist. The vendor still ships a 32-bit build whose executable is named mpc-hc.exe; its install path is not measured here, so no candidate is guessed for it.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -28,7 +29,7 @@ package = "mpc-hc"
 kind = "file"
 
 [[detection.candidates]]
-root = "program_files_x86"
+root = "program_files"
 path = 'MPC-HC\mpc-hc64.exe'
 read_version = true
 

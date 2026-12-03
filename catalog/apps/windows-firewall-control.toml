@@ -13,6 +13,7 @@ tags = [
     "firewall",
     "network",
 ]
+maintainer_notes = ['detection 2026-12-03: the product now ships as Malwarebytes Windows Firewall Control, publisher BiniSoft.org. The name field of this entry is the pre-acquisition one.', 'detection 2026-12-03: the install on the development machine is damaged, and the rule was verified against it. UninstallString, DisplayIcon and InstallationPath all hold the literal relative text -update\wfcUI.exe, the wfcs service ImagePath holds -update\wfcs.exe while the service is set to start automatically as LocalSystem, and no Windows Firewall Control binary exists under Program Files, Program Files (x86) or ProgramData. The uninstall key is the only sound record, and it is what winget and Windows Settings report, so the catalog reads it. Do not move this back to a file rule without measuring a healthy install first.', 'detection 2026-12-03: consequence of the above, accepted deliberately. Because the entry is now detected as present, the removal command offered for it is the one the uninstall record holds, which on a damaged install is the unusable relative path.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -25,12 +26,13 @@ kind = "chocolatey"
 package = "windowsfirewallcontrol"
 
 [detection]
-kind = "file"
+kind = "registry"
+version_key = "DisplayVersion"
 
-[[detection.candidates]]
-root = "program_files"
-path = 'Windows Firewall Control\wfc.exe'
-read_version = true
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Windows Firewall Control'
+view = "both"
 
 [install]
 family = "package_managed"

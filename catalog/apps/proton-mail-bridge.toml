@@ -15,7 +15,7 @@ tags = [
     "proton",
     "privacy",
 ]
-maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Chocolatey fallback added for hash mismatch resilience."]
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Chocolatey fallback added for hash mismatch resilience.", 'detection 2026-12-03: the rule looked under current_user for a key named Proton Mail Bridge. Measured: it registers under local_machine, and under two keys at once, one of them carrying the version in its name. The install folder is stable, so the catalog reads C:\Program Files\Proton AG\Proton Mail Bridge\bridge.exe, ProductVersion 3.8.2, the same as the uninstall record. bridge.exe rather than bridge-gui.exe because a headless deployment has the former.']
 last_verified = "2026-02-11"
 verified = true
 
@@ -28,13 +28,12 @@ kind = "chocolatey"
 package = "protonmailbridge"
 
 [detection]
-kind = "registry"
-version_key = "DisplayVersion"
+kind = "file"
 
-[detection.path]
-hive = "current_user"
-path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Proton Mail Bridge'
-view = "both"
+[[detection.candidates]]
+root = "program_files"
+path = 'Proton AG\Proton Mail Bridge\bridge.exe'
+read_version = true
 
 [install]
 family = "package_managed"

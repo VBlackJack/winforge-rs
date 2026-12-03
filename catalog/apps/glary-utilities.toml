@@ -13,6 +13,7 @@ tags = [
     "optimization",
     "cleanup",
 ]
+maintainer_notes = ['detection 2026-12-03: the rule named a folder Glary Utilities 5; the installed folder carries no version at all, C:\Program Files (x86)\Glary Utilities. A file rule is still refused, because Integrator.exe reports ProductVersion 6, 0, 0, 0 while the uninstall record holds 6.36.0.40, so only the registry gives the version every other tool reports. A wildcard folder is refused too: the wildcard search picks the greatest version among the matches, an unversioned folder name has no numeric parts, so a leftover Glary Utilities 5 folder would outrank the live one.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -25,12 +26,13 @@ kind = "chocolatey"
 package = "glaryutilities-free"
 
 [detection]
-kind = "file"
+kind = "registry"
+version_key = "DisplayVersion"
 
-[[detection.candidates]]
-root = "program_files_x86"
-path = 'Glary Utilities 5\Integrator.exe'
-read_version = true
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Glary Utilities'
+view = "both"
 
 [install]
 family = "package_managed"

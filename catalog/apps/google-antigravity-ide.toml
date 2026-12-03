@@ -17,6 +17,7 @@ tags = [
     "google",
     "ide",
 ]
+maintainer_notes = ['detection 2026-12-03: this entry reporting absent on the development machine is correct, and winget reporting it installed is not evidence. Google ships three packages, Google.Antigravity, Google.AntigravityIDE and Google.AntigravityCLI, and the first two install to the same folder. That folder, AppData\Local\Programs\antigravity, was measured as an electron-builder tree at version 2.37.0, which is Google.Antigravity, already detected by the google-antigravity entry. The uninstall record of the IDE survives but points its removal command at unins000.exe, which no longer exists: the electron installer cleared the folder and destroyed the IDE install in place. winget matches that orphaned record by name.', 'detection 2026-12-03: the candidate below is therefore unverified. The install path of the IDE could not be measured, because no IDE install exists here to measure. Two packages of this vendor overwrite each other in one folder, which is worth knowing before either entry is trusted.']
 last_verified = "2026-05-29"
 verified = true
 

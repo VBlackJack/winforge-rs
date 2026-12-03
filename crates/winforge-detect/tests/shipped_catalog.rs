@@ -93,13 +93,17 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
         failed.join("; ")
     );
 
-    // 16 detections by command, 13 by Store package and 2 by Windows feature, which are
+    // 16 detections by command, 14 by Store package and 2 by Windows feature, which are
     // declared unimplemented rather than answered. If this number moves, either the
     // catalog changed or one of them was implemented; both deserve a look.
+    //
+    // 32 rather than 31 since 2026-12-03: microsoft-teams moved to a Store package rule.
+    // Its file rule named classic Teams, a retired product, so it answered "absent" for an
+    // installed application. One more declared gap, one fewer wrong answer.
     let unsupported_total: usize = unsupported.values().sum();
     assert_eq!(
-        unsupported_total, 31,
-        "expected 31 rules to be unimplemented, found {unsupported_total}"
+        unsupported_total, 32,
+        "expected 32 rules to be unimplemented, found {unsupported_total}"
     );
 
     assert_eq!(

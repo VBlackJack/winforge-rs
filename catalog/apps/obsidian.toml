@@ -14,6 +14,7 @@ tags = [
     "knowledge-base",
     "markdown",
 ]
+maintainer_notes = ['detection 2026-12-03: the rule was missing the Programs component and pointed at the Obsidian data folder rather than its program folder. Measured at C:\Users\<user>\AppData\Local\Programs\Obsidian\Obsidian.exe, ProductVersion 1.12.7.0 against an uninstall record of 1.12.7, which compares equal. Obsidian ships one per-user installer, so there is no second candidate to add.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -30,7 +31,7 @@ kind = "file"
 
 [[detection.candidates]]
 root = "app_data_local"
-path = 'Obsidian\Obsidian.exe'
+path = 'Programs\Obsidian\Obsidian.exe'
 read_version = true
 
 [install]

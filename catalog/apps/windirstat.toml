@@ -14,6 +14,7 @@ tags = [
     "storage",
     "open-source",
 ]
+maintainer_notes = ['detection 2026-12-03: measured at C:\Program Files\WinDirStat\WinDirStat.exe, ProductVersion 2.2.2, matching the uninstall record. The rule looked under program_files_x86. The 2.x installer also offers a per-user install under app_data_local Programs, which is not measured here, so no candidate is guessed for it.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -29,8 +30,8 @@ package = "windirstat"
 kind = "file"
 
 [[detection.candidates]]
-root = "program_files_x86"
-path = 'WinDirStat\windirstat.exe'
+root = "program_files"
+path = 'WinDirStat\WinDirStat.exe'
 read_version = true
 
 [install]
