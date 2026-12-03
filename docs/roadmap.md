@@ -188,12 +188,17 @@ Each of these is real, reachable by a user, and written down rather than discove
   `local_machine` reports absent for them. Chrome, the catalog's `priority = 1` entry, is why
   this was found: it was moved to a file rule with one candidate per scope, which the model
   does allow. The asymmetry stands for every entry that has to be a registry rule.
-- **A version hardcoded in a folder name is still in the catalog once more.** `gimp` looks
-  for `GIMP 2\bin\gimp-2.10.exe`, so it cannot see GIMP 3, which has shipped. Found
-  2026-12-03 by looking for the shape of the `glary-utilities` defect rather than by
-  measurement, since GIMP is not installed on the development machine, which is also why no
-  replacement path was guessed. `keepass` carries `KeePass Password Safe 2` and is fine: that
-  `2` is permanent, the 1.x line used a different folder.
+- **A version hardcoded in a folder name is still in the catalog once more, and it is an
+  active defect rather than a latent one.** `gimp` looks for `GIMP 2\bin\gimp-2.10.exe`, so
+  it cannot see GIMP 3, which has shipped. An earlier version of this line said GIMP was not
+  installed on the development machine and that no replacement path could therefore be
+  measured. **That was wrong**, and the error came from probing only `C:\Program Files`:
+  GIMP 3.0.4 is installed per user, registered in the per-user hive, at
+  `C:\Users\<user>\AppData\Local\Programs\GIMP 3\bin\gimp-3.0.exe`. So this entry reports a
+  wrong "not installed" today, and its fix is measurable. It is left for the catalog
+  arbitration it belongs to rather than taken here, now with the measurement attached.
+  `keepass` carries `KeePass Password Safe 2` and is fine: that `2` is permanent, the 1.x
+  line used a different folder.
 - **Three corrected entries have a second install shape that was not measured.** `mpc-hc`
   still ships a 32-bit build whose executable is named differently, `windirstat` 2.x offers a
   per-user install, and `google-antigravity-ide` has no measurable path at all while the
