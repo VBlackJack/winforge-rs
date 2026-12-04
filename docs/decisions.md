@@ -1113,6 +1113,17 @@ which is not installable, so its refusal blocked nothing. `wsl2` has two support
 its refusal was blocking a working installation path. The entry that looked harmless was the
 one being fixed first, and the harmful one was the one being left alone.
 
+**Both rules were then confirmed on a clean installation, with the feature state read
+directly.** The measurements above come from one machine with both features enabled and from
+an installation image. A Windows 11 25H2 virtual machine installed from that image, with
+nothing enabled, reports `Containers-DisposableClientVM` and `Microsoft-Windows-Subsystem-Linux`
+both disabled, and on it `WindowsSandbox.exe` and `WindowsSandboxClient.exe` are absent and
+`C:/Program Files/WSL/wsl.exe` is absent, while the machine with both features enabled has all
+three. That is each direction of the correlation measured on a running system whose feature
+state was read rather than inferred, which is what the earlier reasoning lacked. The same
+reading also confirms the trap: on the machine with WSL disabled, `System32/wsl.exe` is present
+anyway, so the rule that was refused would indeed have answered "present" with the feature off.
+
 **What is still refused, and now for the right reason.** `DetectionRule::WindowsFeature` stays
 unimplemented. Not because the state cannot be read, which was the false reason, but because
 reading it from this workspace needs a CIM client, and this workspace forbids unsafe code, so
