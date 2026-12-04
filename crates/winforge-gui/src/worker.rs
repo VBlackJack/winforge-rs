@@ -45,6 +45,7 @@ use winforge_core::detection::Inventory;
 use winforge_core::ids::AppId;
 use winforge_core::plan::{Operation, Plan, ResumeReason, ResumeState};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
+use winforge_engine::EngineCause;
 use winforge_engine::download::{DownloadEvent, DownloadSet, download_plan};
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::{Executor, ExecutorOptions, ProgressEvent};
@@ -80,8 +81,39 @@ pub enum EndKind {
         /// The application whose installer did it.
         app_id: AppId,
     },
-    /// Something prevented the run from carrying on, in the engine's words.
-    Aborted(String),
+    /// Something prevented the run from carrying on.
+    Aborted(AbortCause),
+}
+
+/// Why a run could not carry on, as data: the window words it, in the language it shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AbortCause {
+    /// The engine refused or failed.
+    Engine(EngineCause),
+    /// The run's thread ended without reporting how it ended.
+    EndedWithoutReport,
+}
+
+/// A problem beside a run that otherwise finished, as data. None of them undoes what was
+/// installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunWarning {
+    /// A receipt could not be written.
+    ReceiptNotSaved {
+        /// Why.
+        cause: EngineCause,
+    },
+    /// The state needed to resume a stopped run could not be written.
+    ResumeStateNotSaved {
+        /// Why.
+        cause: EngineCause,
+    },
+    /// A warning the engine worded itself, in English. The engine's report carries these as
+    /// text, so they are shown as they came until it reports them as data.
+    Engine {
+        /// The engine's sentence.
+        detail: String,
+    },
 }
 
 /// What a run produced.
@@ -96,7 +128,7 @@ pub struct RunEnd {
     /// The applications that were not attempted, in plan order.
     pub remaining: Vec<AppId>,
     /// Problems writing receipts or resume states. They do not undo what was installed.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<RunWarning>,
 }
 
 /// Runs `job` against `inventory` and `drivers`, one operation at a time.
@@ -130,7 +162,7 @@ pub fn execute<I: Inventory>(
         Ok(set) => set,
         // A plan the engine refuses whole is not started: nothing is done.
         Err(error) => {
-            kind = EndKind::Aborted(error.to_string());
+            kind = EndKind::Aborted(AbortCause::Engine(error.cause()));
             remaining = ids_from(&plan.operations);
             DownloadSet::empty()
         }
@@ -165,12 +197,12 @@ pub fn execute<I: Inventory>(
         let report = match outcome {
             Ok(report) => report,
             Err(error) => {
-                kind = EndKind::Aborted(error.to_string());
+                kind = EndKind::Aborted(AbortCause::Engine(error.cause()));
                 remaining = ids_from(&plan.operations[index..]);
                 break;
             }
         };
-        warnings.extend(report.warnings);
+        warnings.extend(engine_warnings(report.warnings));
         let restarted = report.resume.is_some();
         let unconfirmed = report
             .receipt
@@ -197,7 +229,9 @@ pub fn execute<I: Inventory>(
                 kind: winforge_engine::plan_kind(plan).unwrap_or_default(),
             };
             if let Err(error) = write_resume(&job.receipts_dir, &state) {
-                warnings.push(format!("cannot write the resume state: {error}"));
+                warnings.push(RunWarning::ResumeStateNotSaved {
+                    cause: error.cause(),
+                });
             }
             kind = EndKind::RestartStarted {
                 app_id: operation.app_id.clone(),
@@ -216,6 +250,13 @@ pub fn execute<I: Inventory>(
         remaining,
         warnings,
     }
+}
+
+/// The engine's own warnings, which it words in English and reports as text.
+fn engine_warnings(texts: Vec<String>) -> impl Iterator<Item = RunWarning> {
+    texts
+        .into_iter()
+        .map(|detail| RunWarning::Engine { detail })
 }
 
 fn fetch_downloads(
@@ -281,12 +322,14 @@ fn forward(event: &ProgressEvent, index: usize, total: usize, emit: &(dyn Fn(Run
     emit(RunEvent::Install(mapped));
 }
 
-fn save(directory: &std::path::Path, receipt: &Receipt, warnings: &mut Vec<String>) {
+fn save(directory: &std::path::Path, receipt: &Receipt, warnings: &mut Vec<RunWarning>) {
     if let Err(error) = write_receipt(directory, receipt) {
         log::warn!("cannot write the receipt: {error}");
-        let sentence = format!("cannot write the receipt: {error}");
-        if !warnings.contains(&sentence) {
-            warnings.push(sentence);
+        let warning = RunWarning::ReceiptNotSaved {
+            cause: error.cause(),
+        };
+        if !warnings.contains(&warning) {
+            warnings.push(warning);
         }
     }
 }

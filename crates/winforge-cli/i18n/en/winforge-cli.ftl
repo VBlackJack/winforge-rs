@@ -189,7 +189,7 @@ detection-failure-other = { $detail }
 unattended-obstacle-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 unattended-obstacle-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
 unattended-obstacle-family-not-recorded = the catalog does not record which installer family this is
-unattended-obstacle-needs-window = the installer cannot be run without a window
+unattended-obstacle-needs-window = no more precise reason is recorded
 
 ## The plan
 
@@ -364,7 +364,7 @@ receipts-none = No receipt yet.
 receipts-row-counts = { $succeeded } succeeded, { $failed } failed
 receipts-row-counts-update = { $updated } updated, { $unverified } not verified, { $failed } failed
 receipts-row-counts-unverified = { $succeeded } succeeded, { $unverified } not verified, { $failed } failed
-receipts-unreadable = Cannot read the receipt { $path }: { $detail }
+receipts-unreadable = This receipt could not be read: { $detail }
 
 receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, started { $started }
@@ -424,9 +424,7 @@ portable-press-enter = Press Enter to close this window.
 
 ## Errors
 
-error-catalog = The catalog could not be loaded: { $detail }
-error-engine = Something went wrong: { $detail }
-error-profile = The profile { $path } could not be read: { $detail }
+error-profile = This profile could not be used: { $detail }
 error-profile-file-missing = The profile file { $path } does not exist.
 error-profile-unknown = "{ $value }" is neither a profile this program has nor a file that exists. Profiles: { $known }. "winforge profiles" lists them.
 error-profile-exists = The file { $path } already exists. Pass --force to replace it, or give another destination.
@@ -450,6 +448,118 @@ error-output = Cannot write the output: { $detail }
 error-json = Cannot produce JSON: { $detail }
 error-no-home-directory = Cannot find your user folders.
 error-import = The legacy catalog could not be imported: { $detail }
+
+## Errors: what the catalog reports. Each key is a whole sentence.
+
+core-error-invalid-identifier = "{ $value }" is not { $kind }: { $reason }.
+core-error-priority-out-of-range = The priority { $value } is outside the allowed range.
+core-error-read = Cannot read { $path }: { $detail }
+core-error-read-not-found = Cannot read { $path }: the path was not found.
+core-error-read-denied = Cannot read { $path }: access is denied.
+core-error-parse = The file { $path } could not be loaded: { $detail }
+core-error-duplicate-application = Two files declare the application { $app_id }.
+core-error-unknown-application = The catalog has no application { $app_id }.
+core-error-unknown-profile = The catalog has no profile { $name }.
+core-error-profile-cycle = Profile inheritance forms a cycle: { $profiles }, then back to { $first }.
+core-error-dependency-order-impossible = No installation order was found for the selected applications and their dependencies. Applications that could not be placed, in alphabetical order: { $unorderable }. This list is not a cycle: it holds every application still waiting when none could be placed, which can include applications that are on no cycle.
+core-error-missing-embedded-file = The catalog built into this program is missing the file { $name }.
+
+identifier-kind-application = an application name
+identifier-kind-category = a category name
+identifier-kind-profile = a profile name
+
+identifier-refusal-empty = it is empty
+identifier-refusal-too-long = it is too long
+identifier-refusal-forbidden-character = it may only contain lower case ASCII letters, digits, hyphens and dots
+identifier-refusal-edge-separator = it may not start or end with a hyphen or a dot
+
+## Errors: what the engine reports. Each key is a whole sentence.
+
+io-action-create = Cannot create { $path }
+io-action-save = Cannot save { $path }
+io-action-write = Cannot write { $path }
+io-action-list = Cannot list the contents of { $path }
+io-action-mark-done = Cannot mark { $path } as done
+io-action-read = Cannot read { $path }
+io-action-share = Cannot share { $path } between two streams
+io-action-open = Cannot open { $path }
+
+engine-error-io = { $action }: { $detail }
+engine-error-io-not-found = { $action }: the path was not found.
+engine-error-io-denied = { $action }: access is denied.
+engine-error-json = Cannot process { $path }: { $detail }
+engine-error-json-at = Cannot process { $path }, at line { $line }, column { $column }: { $detail }
+engine-error-invalid-url = The download address "{ $url }" was refused: { $reason }.
+engine-error-host-not-allowed = The download was refused: the host { $host } is not on the list of allowed hosts (from { $url }).
+engine-error-insecure-url = The download was refused: { $url } is not an HTTPS address.
+engine-error-too-many-redirects =
+    { $limit ->
+        [0] Download refused: { $url } redirected, and no redirect is followed.
+        [one] Download refused: { $url } redirected more than once.
+       *[other] Download refused: { $url } redirected more than { $limit } times.
+    }
+engine-error-http-status = The server answered HTTP { $status } for { $url }.
+engine-error-network = The request to { $url } failed: { $detail }
+engine-error-not-an-installer = The download from { $url } was refused: { $reason }.
+engine-error-too-large = The download from { $url } was refused: it is larger than { $limit }, the most that is allowed.
+engine-error-digest-mismatch = The file from { $url } does not match the SHA256 digest the catalog pins: expected { $expected }, received { $actual }.
+engine-error-tool-missing = { $tool } is not installed or is not on the PATH.
+engine-error-spawn = Cannot start { $program }: { $detail }
+engine-error-spawn-not-found = Cannot start { $program }: it was not found.
+engine-error-spawn-denied = Cannot start { $program }: access is denied.
+engine-error-timeout =
+    { $seconds ->
+        [one] { $program } was stopped after running for more than { $seconds } second.
+       *[other] { $program } was stopped after running for more than { $seconds } seconds.
+    }
+engine-error-cannot-run-unattended = The installer of { $app_id } cannot run without a window: { $obstacle }.
+engine-error-receipt-format = The receipt { $path } is in format { $found }, and this version reads format { $expected }.
+engine-error-no-driver = This program cannot install from { $source_kind }.
+engine-error-missing-artifact = There is no downloaded file for { $app_id }, which needs one.
+engine-error-upgrade-not-supported = This program cannot update an application through { $source_kind }.
+engine-error-mixed-operation-kinds = The plan mixes kinds of operation, so nothing was run: the operation for { $app_id } is not the same kind as the first one.
+engine-error-update-source-not-winget = Only winget can update, and the update for { $app_id } names another source.
+engine-error-inventory = Cannot read what is installed: { $detail }
+
+url-refusal-no-scheme = it has no scheme such as https://
+url-refusal-unsupported-scheme = only http and https are supported
+url-refusal-user-info = a user name in the address is not accepted
+url-refusal-ipv6-host = an IPv6 address is not accepted
+url-refusal-invalid-port = the port is not a number from 0 to 65535
+url-refusal-no-host = it has no host
+
+required-tool-winget = winget
+required-tool-choco = choco
+required-tool-uninstaller = The uninstall program recorded in the receipt
+
+installer-refusal-declared-web-page = the server answered with a web page (Content-Type: { $media }), not an installer
+installer-refusal-declared-text = the server answered with text (Content-Type: { $media }), not an installer
+installer-refusal-wrong-kind =
+    { $count ->
+        [0] the file is { $found }, which is not what was expected
+       *[other] the file is { $found }, which is not what was expected ({ $expected })
+    }
+installer-refusal-wrong-kind-declared = { $reason }; the server's Content-Type was { $media }
+
+content-kind-portable-executable = a Windows executable
+content-kind-windows-installer-package = a Windows Installer package
+content-kind-html = a web page
+content-kind-archive = a ZIP archive
+content-kind-unrecognised = something that is not recognised
+
+source-kind-winget = winget
+source-kind-chocolatey = Chocolatey
+source-kind-store = the Microsoft Store
+source-kind-direct = a direct download from the vendor
+source-kind-windows-feature = the optional features of Windows
+
+## Where an application came from, in the compact line of a receipt
+
+receipt-source-winget = winget
+receipt-source-chocolatey = Chocolatey
+receipt-source-store = Microsoft Store
+receipt-source-direct = direct download
+receipt-source-windows-feature = Windows feature
 
 ## Updating
 
@@ -485,7 +595,7 @@ update-resume-waiting =
 ## Resuming
 
 resume-none = Nothing to pick up: no run stopped before the end of its plan.
-resume-unreadable = Cannot read the saved state { $path }: { $detail }
+resume-unreadable = This saved state could not be read: { $detail }
 resume-intro =
     { $count ->
         [one] Picking up plan { $id }, which stopped { $stopped } because { $reason }. { $count } application was left. What the restart finished is checked again below.

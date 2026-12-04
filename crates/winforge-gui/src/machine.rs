@@ -38,6 +38,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::version::Version;
 use winforge_detect::WindowsInventory;
+use winforge_engine::EngineCause;
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::ExecutorOptions;
@@ -118,7 +119,7 @@ pub trait Machine: Send + Sync + 'static {
     ///
     /// Returns the engine's sentence when a required dependency is unknown or the dependencies
     /// loop.
-    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, String>;
+    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause>;
 
     /// Carries a plan out, one installation at a time, reporting through `emit`. Blocking.
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd;
@@ -128,7 +129,7 @@ pub trait Machine: Send + Sync + 'static {
     /// # Errors
     ///
     /// Returns a sentence when nothing could be started.
-    fn open(&self, path: &Path) -> Result<(), String>;
+    fn open(&self, path: &Path) -> Result<(), ShellFailure>;
 
     /// Starts this program again with administrator permission, asking the computer for it
     /// once, and gives it the profile at `profile` as its selection.
@@ -136,7 +137,7 @@ pub trait Machine: Send + Sync + 'static {
     /// # Errors
     ///
     /// Returns a sentence when the request was refused or could not be made.
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), String>;
+    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure>;
 }
 
 /// The real computer: the registry, winget, Chocolatey, downloaded installers.
@@ -156,7 +157,7 @@ impl Machine for SystemMachine {
         detect_all(catalog, &WindowsInventory::new())
     }
 
-    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, String> {
+    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause> {
         plan_with(
             catalog,
             selection,
@@ -176,11 +177,11 @@ impl Machine for SystemMachine {
         )
     }
 
-    fn open(&self, path: &Path) -> Result<(), String> {
+    fn open(&self, path: &Path) -> Result<(), ShellFailure> {
         crate::system::open_path(path)
     }
 
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), String> {
+    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure> {
         crate::system::relaunch_elevated(profile)
     }
 }
@@ -201,17 +202,35 @@ pub fn detect_all<I: Inventory>(catalog: &Catalog, inventory: &I) -> BTreeMap<Ap
         .collect()
 }
 
+/// Why the shell could not open a file or start this program again, as data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShellFailure {
+    /// The shell refused, or no program is associated. `detail` is the system's own message,
+    /// worded by Windows and shown as it came.
+    Refused {
+        /// The system's message.
+        detail: String,
+    },
+    /// This program's own executable could not be located, so it cannot start itself again.
+    ExecutableUnknown {
+        /// The system's message.
+        detail: String,
+    },
+    /// This is not Windows: there is no shell to drive.
+    NotWindows,
+}
+
 /// Builds a plan through the engine's planner with its default source order.
 ///
 /// # Errors
 ///
-/// Returns the engine's sentence when the plan cannot be ordered.
+/// Returns the engine's cause when the plan cannot be built.
 pub fn plan_with<I: Inventory>(
     catalog: &Catalog,
     selection: &[AppId],
     inventory: &I,
     environment: Environment,
-) -> Result<Plan, String> {
+) -> Result<Plan, EngineCause> {
     build_plan(
         catalog,
         selection,
@@ -219,5 +238,5 @@ pub fn plan_with<I: Inventory>(
         environment,
         &PlanOptions::default(),
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.cause())
 }

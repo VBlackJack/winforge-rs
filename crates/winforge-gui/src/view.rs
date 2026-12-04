@@ -21,8 +21,9 @@ use iced::{Element, Length, Theme};
 
 use crate::app::{App, Message, Place};
 use crate::i18n::fl;
-use crate::launch::Banner;
+use crate::launch::{Banner, ElevationFailure};
 use crate::model::ProfileProblem;
+use crate::texts;
 use crate::widgets::{Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, action, boxed, heading};
 use crate::{view_afterwards, view_applications, view_plan, view_progress};
 
@@ -91,11 +92,11 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
         Banner::ProfileRejected { path, problem } => {
             let file = path.display().to_string();
             let sentence = match problem {
-                ProfileProblem::Unreadable(detail) | ProfileProblem::Unresolvable(detail) => {
+                ProfileProblem::Unreadable(cause) | ProfileProblem::Unresolvable(cause) => {
                     fl!(
                         "banner-profile-unreadable",
                         path = file,
-                        detail = detail.as_str()
+                        detail = texts::core_cause(cause)
                     )
                 }
                 ProfileProblem::Empty => fl!("banner-profile-empty", path = file),
@@ -150,14 +151,26 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
                 show,
             )
         }
-        Banner::ProfileSaveFailed(detail) => {
-            (fl!("banner-save-failed", detail = detail.as_str()), None)
-        }
-        Banner::OpenFailed(detail) => (fl!("banner-open-failed", detail = detail.as_str()), None),
-        Banner::ElevationFailed(detail) => (
-            fl!("banner-elevation-failed", detail = detail.as_str()),
+        Banner::ProfileSaveFailed(failure) => (
+            fl!("banner-save-failed", detail = texts::save_failure(failure)),
             None,
         ),
+        Banner::OpenFailed(failure) => (
+            fl!("banner-open-failed", detail = texts::shell_failure(failure)),
+            None,
+        ),
+        Banner::ElevationFailed(failure) => {
+            let detail = texts::elevation_failure(failure);
+            // Only the shell ever raises the prompt: when the selection could not be written
+            // the prompt was never asked for, and the banner must not say it was refused.
+            let sentence = match failure {
+                ElevationFailure::Shell(_) => fl!("banner-elevation-failed", detail = detail),
+                ElevationFailure::NotWritten(_) => {
+                    fl!("banner-elevation-not-prepared", detail = detail)
+                }
+            };
+            (sentence, None)
+        }
     };
     let mut body = column![text(sentence)].spacing(SPACING);
     if let Some(follow_up) = follow_up {

@@ -142,3 +142,55 @@ fn no_key_renders_with_a_brace_left_in_any_language() {
     }
     winforge_gui::i18n::use_language("en");
 }
+
+/// Renders every message of every language with every variable stubbed, once as a number and
+/// once as a string, so that a plural selector is exercised both ways and a variant that only
+/// matches numbers cannot hide.
+fn render_every_message(numbers: bool) -> Vec<(String, String, String)> {
+    let mut rendered = Vec::new();
+    for language in SUPPORTED_LANGUAGES {
+        let source = std::fs::read_to_string(i18n_dir().join(language).join("winforge-gui.ftl"))
+            .expect("the Fluent file reads");
+        let keys = message_variables(&source).expect("the Fluent file parses");
+        winforge_gui::i18n::use_language(language);
+        for (key, variables) in &keys {
+            let mut arguments = HashMap::new();
+            for name in variables {
+                if numbers {
+                    arguments.insert(name.as_str(), 2_i64.into());
+                } else {
+                    arguments.insert(name.as_str(), "stub".into());
+                }
+            }
+            let text = winforge_gui::i18n::LOADER.get_args_concrete(key, arguments);
+            rendered.push((language.to_owned(), key.clone(), text));
+        }
+    }
+    rendered
+}
+
+#[test]
+fn no_message_renders_an_unresolved_placeholder_or_a_missing_key() {
+    let _turn = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for numbers in [true, false] {
+        let rendered = render_every_message(numbers);
+        assert!(
+            rendered.len() > 2 * 100,
+            "the sweep reached only {} messages",
+            rendered.len()
+        );
+        for (language, key, text) in rendered {
+            assert!(
+                !text.contains('{') && !text.contains('}'),
+                "{language}/{key} renders an unresolved placeholder: {text}"
+            );
+            assert!(
+                !text.starts_with("No localization"),
+                "{language}/{key} is not found: {text}"
+            );
+        }
+    }
+    winforge_gui::i18n::use_language("en");
+}

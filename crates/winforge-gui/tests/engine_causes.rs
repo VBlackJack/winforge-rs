@@ -1,0 +1,1182 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Every typed cause the engine and the catalog report has a sentence in the window, in both
+//! languages, and none of them is made by formatting an English `Display`.
+
+use std::collections::BTreeSet;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use winforge_core::error::CoreCause;
+use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
+use winforge_core::install::UnattendedObstacle;
+use winforge_core::source::{Sha256Digest, SourceKind};
+use winforge_engine::verify::ContentKind;
+use winforge_engine::{EngineCause, InstallerRefusal, IoAction, RequiredTool, UrlRefusal};
+use winforge_gui::i18n::use_language;
+use winforge_gui::launch::ElevationFailure;
+use winforge_gui::machine::ShellFailure;
+use winforge_gui::model::SaveFailure;
+use winforge_gui::texts::{
+    abort_cause, core_cause, elevation_failure, engine_cause, run_warning, save_failure,
+    shell_failure,
+};
+use winforge_gui::worker::{AbortCause, RunWarning};
+
+/// The language is process-wide state: tests that switch it take turns.
+static LANGUAGE: Mutex<()> = Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// A detail as a foreign program would word it: no word of the lists below.
+const DETAIL: &str = "ERR_STUB_77";
+
+fn app(text: &str) -> AppId {
+    AppId::new(text).expect("a valid identifier")
+}
+
+fn url() -> String {
+    "https://example.com/setup.exe".to_owned()
+}
+
+/// One cause per variant. The match has no wildcard and gives each variant an index, so a
+/// variant added to the enum stops this file from compiling until it is listed here, and the
+/// set check proves nothing was left out.
+fn engine_index(cause: &EngineCause) -> usize {
+    match cause {
+        EngineCause::Core { .. } => 0,
+        EngineCause::Io { .. } => 1,
+        EngineCause::Json { .. } => 2,
+        EngineCause::InvalidUrl { .. } => 3,
+        EngineCause::HostNotAllowed { .. } => 4,
+        EngineCause::InsecureUrl { .. } => 5,
+        EngineCause::TooManyRedirects { .. } => 6,
+        EngineCause::HttpStatus { .. } => 7,
+        EngineCause::Network { .. } => 8,
+        EngineCause::NotAnInstaller { .. } => 9,
+        EngineCause::TooLarge { .. } => 10,
+        EngineCause::DigestMismatch { .. } => 11,
+        EngineCause::ToolMissing { .. } => 12,
+        EngineCause::Spawn { .. } => 13,
+        EngineCause::Timeout { .. } => 14,
+        EngineCause::CannotRunUnattended { .. } => 15,
+        EngineCause::ReceiptFormat { .. } => 16,
+        EngineCause::NoDriver { .. } => 17,
+        EngineCause::MissingArtifact { .. } => 18,
+        EngineCause::UpgradeNotSupported { .. } => 19,
+        EngineCause::MixedOperationKinds { .. } => 20,
+        EngineCause::UpdateSourceNotWinget { .. } => 21,
+        EngineCause::Inventory { .. } => 22,
+    }
+}
+
+fn every_engine_cause() -> Vec<EngineCause> {
+    const VARIANTS: usize = 23;
+    let causes = vec![
+        EngineCause::Core {
+            cause: CoreCause::PriorityOutOfRange { value: 9000 },
+        },
+        EngineCause::Io {
+            action: IoAction::Write,
+            path: PathBuf::from(r"C:\data\x"),
+            kind: ErrorKind::Other,
+            detail: DETAIL.to_owned(),
+        },
+        EngineCause::Json {
+            path: PathBuf::from(r"C:\data\x.json"),
+            line: 3,
+            column: 14,
+            detail: DETAIL.to_owned(),
+        },
+        EngineCause::InvalidUrl {
+            url: "ftp".to_owned(),
+            reason: UrlRefusal::NoScheme,
+        },
+        EngineCause::HostNotAllowed {
+            host: "evil.example".to_owned(),
+            url: url(),
+        },
+        EngineCause::InsecureUrl { url: url() },
+        EngineCause::TooManyRedirects {
+            url: url(),
+            limit: 5,
+        },
+        EngineCause::HttpStatus {
+            url: url(),
+            status: 404,
+        },
+        EngineCause::Network {
+            url: url(),
+            detail: DETAIL.to_owned(),
+        },
+        EngineCause::NotAnInstaller {
+            url: url(),
+            refusal: InstallerRefusal::DeclaredWebPage {
+                media: "text/html".to_owned(),
+            },
+        },
+        EngineCause::TooLarge {
+            url: url(),
+            limit: 4_300_000,
+        },
+        EngineCause::DigestMismatch {
+            url: url(),
+            expected: Sha256Digest::from_bytes([0xAA; 32]),
+            actual: Sha256Digest::from_bytes([0xBB; 32]),
+        },
+        EngineCause::ToolMissing {
+            tool: RequiredTool::Winget,
+        },
+        EngineCause::Spawn {
+            program: "setup.exe".to_owned(),
+            kind: ErrorKind::Other,
+            detail: DETAIL.to_owned(),
+        },
+        EngineCause::Timeout {
+            program: "setup.exe".to_owned(),
+            seconds: 90,
+        },
+        EngineCause::CannotRunUnattended {
+            app_id: app("app-one"),
+            obstacle: UnattendedObstacle::NeedsWindow,
+        },
+        EngineCause::ReceiptFormat {
+            path: PathBuf::from(r"C:\data\receipt.json"),
+            found: 7,
+            expected: 3,
+        },
+        EngineCause::NoDriver {
+            source_kind: SourceKind::Store,
+        },
+        EngineCause::MissingArtifact {
+            app_id: app("app-one"),
+        },
+        EngineCause::UpgradeNotSupported {
+            source_kind: SourceKind::Direct,
+        },
+        EngineCause::MixedOperationKinds {
+            app_id: app("app-two"),
+        },
+        EngineCause::UpdateSourceNotWinget {
+            app_id: app("app-two"),
+        },
+        EngineCause::Inventory {
+            detail: DETAIL.to_owned(),
+        },
+    ];
+    let covered: BTreeSet<usize> = causes.iter().map(engine_index).collect();
+    assert_eq!(covered.len(), VARIANTS);
+    assert_eq!(causes.len(), VARIANTS);
+    causes
+}
+
+/// One cause per variant, checked the same way.
+fn every_core_cause() -> Vec<CoreCause> {
+    const VARIANTS: usize = 10;
+    fn index(cause: &CoreCause) -> usize {
+        match cause {
+            CoreCause::InvalidIdentifier { .. } => 0,
+            CoreCause::PriorityOutOfRange { .. } => 1,
+            CoreCause::Read { .. } => 2,
+            CoreCause::Parse { .. } => 3,
+            CoreCause::DuplicateApplication { .. } => 4,
+            CoreCause::UnknownApplication { .. } => 5,
+            CoreCause::UnknownProfile { .. } => 6,
+            CoreCause::ProfileCycle { .. } => 7,
+            CoreCause::DependencyOrderImpossible { .. } => 8,
+            CoreCause::MissingEmbeddedFile { .. } => 9,
+        }
+    }
+    let causes = vec![
+        CoreCause::InvalidIdentifier {
+            kind: IdentifierKind::Application,
+            value: "Bad Name".to_owned(),
+            reason: IdentifierRefusal::ForbiddenCharacter,
+        },
+        CoreCause::PriorityOutOfRange { value: 9000 },
+        CoreCause::Read {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            kind: ErrorKind::Other,
+            detail: DETAIL.to_owned(),
+        },
+        CoreCause::Parse {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            detail: DETAIL.to_owned(),
+        },
+        CoreCause::DuplicateApplication {
+            app_id: app("app-one"),
+        },
+        CoreCause::UnknownApplication {
+            app_id: app("app-one"),
+        },
+        CoreCause::UnknownProfile {
+            name: "base".to_owned(),
+        },
+        CoreCause::ProfileCycle {
+            chain: vec!["alpha".to_owned(), "beta".to_owned(), "alpha".to_owned()],
+        },
+        CoreCause::DependencyOrderImpossible {
+            unorderable: vec!["app-one".to_owned(), "app-two".to_owned()],
+        },
+        CoreCause::MissingEmbeddedFile {
+            name: "extra.toml".to_owned(),
+        },
+    ];
+    let covered: BTreeSet<usize> = causes.iter().map(index).collect();
+    assert_eq!(covered.len(), VARIANTS);
+    assert_eq!(causes.len(), VARIANTS);
+    causes
+}
+
+/// Words of the English sentences that must not survive into a French one. None of them is a
+/// French word.
+const ENGLISH_WORDS: [&str; 34] = [
+    "cannot",
+    "the",
+    "is",
+    "not",
+    "does",
+    "was",
+    "refused",
+    "download",
+    "expected",
+    "received",
+    "found",
+    "answered",
+    "redirects",
+    "declared",
+    "missing",
+    "loops",
+    "unreadable",
+    "installed",
+    "valid",
+    "identifier",
+    "only",
+    "contain",
+    "hyphens",
+    "dots",
+    "start",
+    "exist",
+    "denied",
+    "server",
+    "catalog",
+    "with",
+    "from",
+    "than",
+    "once",
+    "limit",
+];
+
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphabetic())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+fn assert_no_english_word(french: &str, what: &str) {
+    for word in words(french) {
+        assert!(
+            !ENGLISH_WORDS.contains(&word.as_str()),
+            "{word:?} left in the French text of {what}: {french}"
+        );
+    }
+}
+
+fn assert_a_sentence(text: &str, what: &str) {
+    assert!(!text.trim().is_empty(), "{what} renders as nothing");
+    assert!(
+        !text.contains('{') && !text.contains('$') && !text.starts_with("No localization"),
+        "{what} renders as {text:?}"
+    );
+}
+
+#[test]
+fn every_engine_cause_has_a_sentence_in_both_languages() {
+    let _turn = turn();
+    let mut english = Vec::new();
+    let mut french = Vec::new();
+    for (language, texts) in [("en", &mut english), ("fr", &mut french)] {
+        use_language(language);
+        assert_eq!(winforge_gui::i18n::current_language(), language);
+        for cause in every_engine_cause() {
+            let text = engine_cause(&cause);
+            assert_a_sentence(&text, &format!("{cause:?}"));
+            texts.push((format!("{cause:?}"), text));
+        }
+    }
+    use_language("en");
+    for ((what, english), (_, french)) in english.iter().zip(&french) {
+        assert_ne!(english, french, "{what} is not translated");
+        assert_no_english_word(french, what);
+    }
+}
+
+#[test]
+fn every_core_cause_has_a_sentence_in_both_languages() {
+    let _turn = turn();
+    let mut english = Vec::new();
+    let mut french = Vec::new();
+    for (language, texts) in [("en", &mut english), ("fr", &mut french)] {
+        use_language(language);
+        for cause in every_core_cause() {
+            let text = core_cause(&cause);
+            assert_a_sentence(&text, &format!("{cause:?}"));
+            texts.push((format!("{cause:?}"), text));
+        }
+    }
+    use_language("en");
+    for ((what, english), (_, french)) in english.iter().zip(&french) {
+        assert_ne!(english, french, "{what} is not translated");
+        assert_no_english_word(french, what);
+    }
+}
+
+#[test]
+fn a_core_cause_inside_an_engine_cause_reads_the_same() {
+    let _turn = turn();
+    for language in ["en", "fr"] {
+        use_language(language);
+        for cause in every_core_cause() {
+            assert_eq!(
+                engine_cause(&EngineCause::Core {
+                    cause: cause.clone()
+                }),
+                core_cause(&cause)
+            );
+        }
+    }
+    use_language("en");
+}
+
+#[test]
+fn a_size_limit_and_a_duration_are_pinned_in_both_languages() {
+    let _turn = turn();
+    let too_large = EngineCause::TooLarge {
+        url: url(),
+        limit: 4_300_000,
+    };
+    let timeout = |seconds| EngineCause::Timeout {
+        program: "setup.exe".to_owned(),
+        seconds,
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&too_large),
+        "Download refused: https://example.com/setup.exe is larger than 4.1 MiB."
+    );
+    assert_eq!(
+        engine_cause(&timeout(90)),
+        "setup.exe did not finish within 90 seconds and was stopped."
+    );
+    assert_eq!(
+        engine_cause(&timeout(1)),
+        "setup.exe did not finish within 1 second and was stopped."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&too_large),
+        "Téléchargement refusé : https://example.com/setup.exe dépasse 4,1 Mio."
+    );
+    assert_eq!(
+        engine_cause(&timeout(90)),
+        "setup.exe ne s'est pas terminé en 90 secondes et a été arrêté."
+    );
+    assert_eq!(
+        engine_cause(&timeout(1)),
+        "setup.exe ne s'est pas terminé en 1 seconde et a été arrêté."
+    );
+    use_language("en");
+}
+
+#[test]
+fn only_a_missing_file_and_a_refused_access_have_sentences_of_their_own() {
+    let _turn = turn();
+    let io = |kind| EngineCause::Io {
+        action: IoAction::Read,
+        path: PathBuf::from(r"C:\data\x"),
+        kind,
+        detail: DETAIL.to_owned(),
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&io(ErrorKind::NotFound)),
+        r"Cannot read C:\data\x: it does not exist."
+    );
+    assert_eq!(
+        engine_cause(&io(ErrorKind::PermissionDenied)),
+        r"Cannot read C:\data\x: access is denied."
+    );
+    assert_eq!(
+        engine_cause(&io(ErrorKind::TimedOut)),
+        format!(r"Cannot read C:\data\x: {DETAIL}.")
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&io(ErrorKind::NotFound)),
+        r"Impossible de lire C:\data\x : il n'existe pas."
+    );
+    assert_eq!(
+        engine_cause(&io(ErrorKind::TimedOut)),
+        format!(r"Impossible de lire C:\data\x : {DETAIL}.")
+    );
+    use_language("en");
+}
+
+#[test]
+fn a_json_failure_names_a_position_only_when_it_has_one() {
+    let _turn = turn();
+    let json = |line, column| EngineCause::Json {
+        path: PathBuf::from("x.json"),
+        line,
+        column,
+        detail: DETAIL.to_owned(),
+    };
+    for language in ["en", "fr"] {
+        use_language(language);
+        let without = engine_cause(&json(0, 0));
+        assert!(!without.contains('0'), "{language}: {without}");
+        let with = engine_cause(&json(3, 14));
+        assert!(
+            with.contains('3') && with.contains("14"),
+            "{language}: {with}"
+        );
+    }
+    use_language("en");
+}
+
+#[test]
+fn a_wrong_kind_says_what_was_found_and_what_was_expected_without_calling_it_an_installer() {
+    let _turn = turn();
+    let wrong = |found, expected: Vec<ContentKind>| EngineCause::NotAnInstaller {
+        url: url(),
+        refusal: InstallerRefusal::WrongKind {
+            found,
+            expected,
+            media: None,
+        },
+    };
+    let cause = wrong(
+        ContentKind::PortableExecutable,
+        vec![ContentKind::Archive, ContentKind::Html],
+    );
+    use_language("en");
+    assert_eq!(
+        engine_cause(&cause),
+        "The file from https://example.com/setup.exe was refused: the file is not of the \
+         expected kind (found: Windows executable; expected: ZIP archive or web page)."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&cause),
+        "Le fichier provenant de https://example.com/setup.exe a été refusé : le fichier \
+         n'est pas du type attendu (trouvé : exécutable Windows ; attendu : archive ZIP ou \
+         page web)."
+    );
+    for language in ["en", "fr"] {
+        use_language(language);
+        for kind in [
+            ContentKind::PortableExecutable,
+            ContentKind::WindowsInstallerPackage,
+        ] {
+            let text = engine_cause(&wrong(kind, vec![ContentKind::Archive])).to_lowercase();
+            for claim in [
+                "looks like",
+                "resembles",
+                "ressemble",
+                "did not serve an installer",
+            ] {
+                assert!(!text.contains(claim), "{language}: {text}");
+            }
+        }
+    }
+    use_language("en");
+}
+
+#[test]
+fn an_order_that_cannot_be_found_never_claims_a_cycle_but_a_profile_loop_may() {
+    let _turn = turn();
+    let order = CoreCause::DependencyOrderImpossible {
+        unorderable: vec!["app-one".to_owned()],
+    };
+    let loops = CoreCause::ProfileCycle {
+        chain: vec!["alpha".to_owned(), "beta".to_owned(), "alpha".to_owned()],
+    };
+    for language in ["en", "fr"] {
+        use_language(language);
+        let text = core_cause(&order).to_lowercase();
+        for claim in ["cycle", "boucle", "circular", "circulaire"] {
+            assert!(!text.contains(claim), "{language}: {text}");
+        }
+        assert!(text.contains("app-one"), "{language}: {text}");
+        // The closing name is shown once: the sentence itself says the loop returns.
+        let text = core_cause(&loops);
+        assert!(text.contains("alpha -> beta"), "{language}: {text}");
+        assert!(!text.contains("beta -> alpha"), "{language}: {text}");
+    }
+    use_language("en");
+}
+
+#[test]
+fn an_order_lists_every_name_in_one_sentence() {
+    let _turn = turn();
+    let cause = CoreCause::DependencyOrderImpossible {
+        unorderable: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+    };
+    use_language("en");
+    assert!(core_cause(&cause).contains("a, b and c"));
+    use_language("fr");
+    assert!(core_cause(&cause).contains("a, b et c"));
+    use_language("en");
+}
+
+#[test]
+fn a_run_that_could_not_carry_on_and_its_warnings_are_worded_in_the_language_shown() {
+    let _turn = turn();
+    let missing = EngineCause::ToolMissing {
+        tool: RequiredTool::Winget,
+    };
+    use_language("fr");
+    assert_eq!(
+        abort_cause(&AbortCause::Engine(missing.clone())),
+        "winget n'est pas installé ou n'est pas dans le PATH."
+    );
+    let warning = run_warning(&RunWarning::ReceiptNotSaved {
+        cause: missing.clone(),
+    });
+    assert!(warning.starts_with("Le reçu n'a pas pu être enregistré."));
+    assert_no_english_word(&warning, "the receipt warning");
+    use_language("en");
+    assert_eq!(
+        abort_cause(&AbortCause::Engine(missing)),
+        "winget is not installed or is not on the PATH."
+    );
+    assert_eq!(
+        run_warning(&RunWarning::Engine {
+            detail: "as the engine said it".to_owned()
+        }),
+        "as the engine said it"
+    );
+    assert_eq!(
+        abort_cause(&AbortCause::EndedWithoutReport),
+        "It ended without saying what it did."
+    );
+}
+
+fn shell_index(failure: &ShellFailure) -> usize {
+    match failure {
+        ShellFailure::Refused { .. } => 0,
+        ShellFailure::ExecutableUnknown { .. } => 1,
+        ShellFailure::NotWindows => 2,
+    }
+}
+
+fn every_shell_failure() -> Vec<ShellFailure> {
+    const VARIANTS: usize = 3;
+    let failures = vec![
+        ShellFailure::Refused {
+            detail: DETAIL.to_owned(),
+        },
+        ShellFailure::ExecutableUnknown {
+            detail: DETAIL.to_owned(),
+        },
+        ShellFailure::NotWindows,
+    ];
+    let covered: BTreeSet<usize> = failures.iter().map(shell_index).collect();
+    assert_eq!(covered.len(), VARIANTS);
+    failures
+}
+
+fn save_index(failure: &SaveFailure) -> usize {
+    match failure {
+        SaveFailure::Cause(_) => 0,
+        SaveFailure::Serialize { .. } => 1,
+    }
+}
+
+fn every_save_failure() -> Vec<SaveFailure> {
+    const VARIANTS: usize = 2;
+    let failures = vec![
+        SaveFailure::Cause(EngineCause::Io {
+            action: IoAction::Create,
+            path: PathBuf::from(r"C:\data\x"),
+            kind: ErrorKind::PermissionDenied,
+            detail: DETAIL.to_owned(),
+        }),
+        SaveFailure::Serialize {
+            detail: DETAIL.to_owned(),
+        },
+    ];
+    let covered: BTreeSet<usize> = failures.iter().map(save_index).collect();
+    assert_eq!(covered.len(), VARIANTS);
+    failures
+}
+
+fn elevation_index(failure: &ElevationFailure) -> usize {
+    match failure {
+        ElevationFailure::NotWritten(_) => 0,
+        ElevationFailure::Shell(_) => 1,
+    }
+}
+
+fn every_elevation_failure() -> Vec<ElevationFailure> {
+    const VARIANTS: usize = 2;
+    let mut failures: Vec<ElevationFailure> = every_save_failure()
+        .into_iter()
+        .map(ElevationFailure::NotWritten)
+        .collect();
+    failures.extend(
+        every_shell_failure()
+            .into_iter()
+            .map(ElevationFailure::Shell),
+    );
+    let covered: BTreeSet<usize> = failures.iter().map(elevation_index).collect();
+    assert_eq!(covered.len(), VARIANTS);
+    failures
+}
+
+#[test]
+fn every_shell_save_and_elevation_failure_has_a_sentence_in_both_languages() {
+    let _turn = turn();
+    let mut english: Vec<(String, String)> = Vec::new();
+    let mut french: Vec<(String, String)> = Vec::new();
+    for (language, texts) in [("en", &mut english), ("fr", &mut french)] {
+        use_language(language);
+        for failure in every_shell_failure() {
+            texts.push((format!("{failure:?}"), shell_failure(&failure)));
+        }
+        for failure in every_save_failure() {
+            texts.push((format!("{failure:?}"), save_failure(&failure)));
+        }
+        for failure in every_elevation_failure() {
+            texts.push((format!("{failure:?}"), elevation_failure(&failure)));
+        }
+    }
+    use_language("en");
+    assert_eq!(english.len(), french.len());
+    for ((what, english), (_, french)) in english.iter().zip(&french) {
+        assert_a_sentence(english, what);
+        assert_a_sentence(french, what);
+        assert_no_english_word(french, what);
+        if what.starts_with("Refused") || what.starts_with("Shell(Refused") {
+            // The system's own message, shown as it came.
+            assert!(
+                english.contains(DETAIL) && french.contains(DETAIL),
+                "{what}"
+            );
+        } else {
+            assert_ne!(english, french, "{what} is not translated");
+        }
+    }
+}
+
+#[test]
+fn the_shell_failures_read_as_the_clauses_their_banners_expect() {
+    let _turn = turn();
+    use_language("en");
+    assert_eq!(
+        shell_failure(&ShellFailure::Refused {
+            detail: "no program is associated".to_owned()
+        }),
+        "no program is associated"
+    );
+    assert_eq!(
+        shell_failure(&ShellFailure::NotWindows),
+        "this is not Windows, so there is no shell to ask"
+    );
+    // A banner may go on with a sentence of its own after an elevation failure.
+    for failure in every_elevation_failure() {
+        assert!(elevation_failure(&failure).ends_with('.'), "{failure:?}");
+    }
+    use_language("fr");
+    assert_eq!(
+        shell_failure(&ShellFailure::NotWindows),
+        "ce n'est pas Windows, il n'y a donc pas de shell à solliciter"
+    );
+    use_language("en");
+}
+
+/// A foreign message as Windows words an `io::Error`: it holds a parenthesis and a period.
+const WINDOWS_DETAIL: &str = "Cannot create a file when that file already exists. (os error 183)";
+
+const KINDS: [ErrorKind; 3] = [
+    ErrorKind::NotFound,
+    ErrorKind::PermissionDenied,
+    ErrorKind::Other,
+];
+
+fn file_branches() -> Vec<EngineCause> {
+    const ACTIONS: [IoAction; 8] = [
+        IoAction::Create,
+        IoAction::Save,
+        IoAction::Write,
+        IoAction::List,
+        IoAction::MarkDone,
+        IoAction::Read,
+        IoAction::Share,
+        IoAction::Open,
+    ];
+    let mut causes = Vec::new();
+    for action in ACTIONS {
+        for kind in KINDS {
+            causes.push(EngineCause::Io {
+                action,
+                path: PathBuf::from(r"C:\data\x"),
+                kind,
+                detail: WINDOWS_DETAIL.to_owned(),
+            });
+        }
+    }
+    for kind in KINDS {
+        causes.push(EngineCause::Spawn {
+            program: "setup.exe".to_owned(),
+            kind,
+            detail: WINDOWS_DETAIL.to_owned(),
+        });
+    }
+    causes
+}
+
+/// Every branch of the engine's nested enums, once, each with a foreign message that holds a
+/// parenthesis. The count is explicit: a variant added to a nested enum changes it and the
+/// tests that count fail until the new value is listed here and given a sentence.
+fn engine_branches() -> Vec<EngineCause> {
+    const REFUSALS: [UrlRefusal; 6] = [
+        UrlRefusal::NoScheme,
+        UrlRefusal::UnsupportedScheme,
+        UrlRefusal::UserInfo,
+        UrlRefusal::Ipv6Host,
+        UrlRefusal::InvalidPort,
+        UrlRefusal::NoHost,
+    ];
+    const TOOLS: [RequiredTool; 3] = [
+        RequiredTool::Winget,
+        RequiredTool::Choco,
+        RequiredTool::Uninstaller,
+    ];
+    const FOUND: [ContentKind; 5] = [
+        ContentKind::PortableExecutable,
+        ContentKind::WindowsInstallerPackage,
+        ContentKind::Html,
+        ContentKind::Archive,
+        ContentKind::Unrecognised,
+    ];
+    let detail = || WINDOWS_DETAIL.to_owned();
+    let mut causes = file_branches();
+    causes.push(EngineCause::Json {
+        path: PathBuf::from("x.json"),
+        line: 0,
+        column: 0,
+        detail: detail(),
+    });
+    causes.push(EngineCause::Json {
+        path: PathBuf::from("x.json"),
+        line: 3,
+        column: 14,
+        detail: detail(),
+    });
+    causes.push(EngineCause::Network {
+        url: url(),
+        detail: detail(),
+    });
+    causes.push(EngineCause::Inventory { detail: detail() });
+    for reason in REFUSALS {
+        causes.push(EngineCause::InvalidUrl { url: url(), reason });
+    }
+    for tool in TOOLS {
+        causes.push(EngineCause::ToolMissing { tool });
+    }
+    for obstacle in UnattendedObstacle::ALL {
+        causes.push(EngineCause::CannotRunUnattended {
+            app_id: app("app-one"),
+            obstacle,
+        });
+    }
+    for media in [Some("text/html".to_owned()), None] {
+        for expected in [vec![ContentKind::Archive], Vec::new()] {
+            for found in FOUND {
+                causes.push(EngineCause::NotAnInstaller {
+                    url: url(),
+                    refusal: InstallerRefusal::WrongKind {
+                        found,
+                        expected: expected.clone(),
+                        media: media.clone(),
+                    },
+                });
+            }
+        }
+    }
+    for media in ["text/html", "text/plain"] {
+        causes.push(EngineCause::NotAnInstaller {
+            url: url(),
+            refusal: InstallerRefusal::DeclaredWebPage {
+                media: media.to_owned(),
+            },
+        });
+        causes.push(EngineCause::NotAnInstaller {
+            url: url(),
+            refusal: InstallerRefusal::DeclaredText {
+                media: media.to_owned(),
+            },
+        });
+    }
+    for limit in [0, 1, 5] {
+        causes.push(EngineCause::TooManyRedirects { url: url(), limit });
+    }
+    assert_eq!(
+        causes.len(),
+        ENGINE_BRANCHES,
+        "a branch was added or removed"
+    );
+    causes
+}
+
+/// The number of values [`engine_branches`] lists: 8 actions by 3 kinds, 3 spawn kinds, 2 JSON
+/// shapes, the network and the inventory, 6 URL refusals, 3 tools, 4 obstacles, 2 by 2 by 5
+/// wrong kinds, 4 declared types and 3 redirect limits.
+const ENGINE_BRANCHES: usize = 24 + 3 + 2 + 2 + 6 + 3 + 4 + 20 + 4 + 3;
+
+fn core_branches() -> Vec<CoreCause> {
+    const KINDS_NAMED: [IdentifierKind; 3] = [
+        IdentifierKind::Application,
+        IdentifierKind::Category,
+        IdentifierKind::Profile,
+    ];
+    const REASONS: [IdentifierRefusal; 4] = [
+        IdentifierRefusal::Empty,
+        IdentifierRefusal::TooLong,
+        IdentifierRefusal::ForbiddenCharacter,
+        IdentifierRefusal::EdgeSeparator,
+    ];
+    let mut causes = Vec::new();
+    for kind in KINDS_NAMED {
+        for reason in REASONS {
+            causes.push(CoreCause::InvalidIdentifier {
+                kind,
+                value: "Bad Name".to_owned(),
+                reason,
+            });
+        }
+    }
+    for kind in KINDS {
+        causes.push(CoreCause::Read {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            kind,
+            detail: WINDOWS_DETAIL.to_owned(),
+        });
+    }
+    causes.push(CoreCause::Parse {
+        path: PathBuf::from(r"C:\data\stub.toml"),
+        detail: WINDOWS_DETAIL.to_owned(),
+    });
+    causes.push(CoreCause::DependencyOrderImpossible {
+        unorderable: vec!["a".to_owned()],
+    });
+    causes.push(CoreCause::DependencyOrderImpossible {
+        unorderable: vec!["a".to_owned(), "b".to_owned()],
+    });
+    assert_eq!(causes.len(), CORE_BRANCHES, "a branch was added or removed");
+    causes
+}
+
+/// 3 kinds by 4 reasons, 3 read kinds, the parse failure and 2 unorderable sets.
+const CORE_BRANCHES: usize = 12 + 3 + 1 + 2;
+
+#[test]
+fn every_branch_of_the_nested_enums_is_a_sentence_in_both_languages() {
+    let _turn = turn();
+    let engine = engine_branches();
+    let core = core_branches();
+    for language in ["en", "fr"] {
+        use_language(language);
+        for cause in &engine {
+            assert_a_sentence(&engine_cause(cause), &format!("{cause:?}"));
+        }
+        for cause in &core {
+            assert_a_sentence(&core_cause(cause), &format!("{cause:?}"));
+        }
+    }
+    use_language("fr");
+    for cause in &engine {
+        let what = format!("{cause:?}");
+        // A message from the system stays as it came: take it out before looking for English.
+        let text = engine_cause(cause).replace(WINDOWS_DETAIL, "");
+        assert_no_english_word(&text, &what);
+    }
+    for cause in &core {
+        let text = core_cause(cause).replace(WINDOWS_DETAIL, "");
+        assert_no_english_word(&text, &format!("{cause:?}"));
+    }
+    use_language("en");
+}
+
+#[test]
+fn no_cause_sentence_nests_a_parenthesis_inside_another_or_doubles_a_period() {
+    let _turn = turn();
+    let mut texts = Vec::new();
+    for language in ["en", "fr"] {
+        use_language(language);
+        for cause in engine_branches() {
+            texts.push(engine_cause(&cause));
+        }
+        for cause in core_branches() {
+            texts.push(core_cause(&cause));
+        }
+        for failure in [
+            SaveFailure::Serialize {
+                detail: WINDOWS_DETAIL.to_owned(),
+            },
+            SaveFailure::Cause(EngineCause::Inventory {
+                detail: WINDOWS_DETAIL.to_owned(),
+            }),
+        ] {
+            texts.push(save_failure(&failure));
+            texts.push(elevation_failure(&ElevationFailure::NotWritten(failure)));
+        }
+        texts.push(elevation_failure(&ElevationFailure::Shell(
+            ShellFailure::ExecutableUnknown {
+                detail: WINDOWS_DETAIL.to_owned(),
+            },
+        )));
+    }
+    use_language("en");
+    for text in texts {
+        let mut depth = 0_u32;
+        for character in text.chars() {
+            match character {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            assert!(depth <= 1, "nested parentheses in {text:?}");
+        }
+        assert!(!text.contains(".."), "a doubled period in {text:?}");
+        assert!(
+            !text.contains(".)."),
+            "a period inside a parenthesis in {text:?}"
+        );
+        assert!(text.ends_with('.'), "no final period in {text:?}");
+    }
+}
+
+#[test]
+fn a_redirect_limit_of_zero_does_not_say_there_were_redirects_beyond_the_limit() {
+    let _turn = turn();
+    let limit = |limit| EngineCause::TooManyRedirects { url: url(), limit };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&limit(0)),
+        "Download refused: https://example.com/setup.exe redirects, and no redirect is followed."
+    );
+    assert_eq!(
+        engine_cause(&limit(1)),
+        "Download refused: https://example.com/setup.exe redirects more than once."
+    );
+    assert_eq!(
+        engine_cause(&limit(5)),
+        "Download refused: https://example.com/setup.exe redirects more than 5 times."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&limit(0)),
+        "Téléchargement refusé : https://example.com/setup.exe redirige, et aucune redirection n'est suivie."
+    );
+    assert_eq!(
+        engine_cause(&limit(1)),
+        "Téléchargement refusé : https://example.com/setup.exe redirige plus d'une fois."
+    );
+    assert_eq!(
+        engine_cause(&limit(5)),
+        "Téléchargement refusé : https://example.com/setup.exe redirige plus de 5 fois."
+    );
+    use_language("en");
+}
+
+#[test]
+fn the_unattended_frame_carries_the_application_and_the_obstacle_the_reason() {
+    let _turn = turn();
+    let cause = EngineCause::CannotRunUnattended {
+        app_id: app("app-one"),
+        obstacle: UnattendedObstacle::NeedsWindow,
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&cause),
+        "app-one cannot be installed without a window: no more precise reason is recorded."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&cause),
+        "app-one ne peut pas être installée sans fenêtre : aucune raison plus précise n'est enregistrée."
+    );
+    use_language("en");
+}
+
+#[test]
+fn the_sources_are_named_by_apposition_and_never_as_a_bare_noun() {
+    let _turn = turn();
+    let no_driver = EngineCause::NoDriver {
+        source_kind: SourceKind::Direct,
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&no_driver),
+        "No installer driver handles this source: download from the vendor."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&no_driver),
+        "Aucun pilote d'installation ne gère cette source : téléchargement chez l'éditeur."
+    );
+    use_language("en");
+}
+
+#[test]
+fn the_banner_for_a_selection_that_was_not_written_never_says_a_prompt_was_refused() {
+    let _turn = turn();
+    for language in ["en", "fr"] {
+        use_language(language);
+        let source = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("i18n")
+                .join(language)
+                .join("winforge-gui.ftl"),
+        )
+        .expect("the Fluent file reads");
+        let keys = winforge_i18n::message_variables(&source).expect("the file parses");
+        assert!(keys.contains_key("banner-elevation-failed"), "{language}");
+        assert!(
+            keys.contains_key("banner-elevation-not-prepared"),
+            "{language}"
+        );
+        let rendered = winforge_gui::i18n::LOADER.get_args_concrete(
+            "banner-elevation-not-prepared",
+            std::collections::HashMap::from([("detail", "stub".into())]),
+        );
+        let lower = rendered.to_lowercase();
+        assert!(
+            !lower.contains("not given") && !lower.contains("pas été donnée"),
+            "{language}: {rendered}"
+        );
+    }
+    use_language("en");
+}
+
+/// The branch lists name their values by hand, so a variant added to a nested enum would not
+/// be noticed there. Each match below has no wildcard: it stops compiling when a variant is
+/// added, and the set check proves the list in `engine_branches` holds exactly the variants.
+#[test]
+fn the_branch_lists_hold_every_variant_of_every_nested_enum() {
+    fn action(value: IoAction) -> usize {
+        match value {
+            IoAction::Create => 0,
+            IoAction::Save => 1,
+            IoAction::Write => 2,
+            IoAction::List => 3,
+            IoAction::MarkDone => 4,
+            IoAction::Read => 5,
+            IoAction::Share => 6,
+            IoAction::Open => 7,
+        }
+    }
+    fn refusal(value: UrlRefusal) -> usize {
+        match value {
+            UrlRefusal::NoScheme => 0,
+            UrlRefusal::UnsupportedScheme => 1,
+            UrlRefusal::UserInfo => 2,
+            UrlRefusal::Ipv6Host => 3,
+            UrlRefusal::InvalidPort => 4,
+            UrlRefusal::NoHost => 5,
+        }
+    }
+    fn tool(value: RequiredTool) -> usize {
+        match value {
+            RequiredTool::Winget => 0,
+            RequiredTool::Choco => 1,
+            RequiredTool::Uninstaller => 2,
+        }
+    }
+    fn content(value: ContentKind) -> usize {
+        match value {
+            ContentKind::PortableExecutable => 0,
+            ContentKind::WindowsInstallerPackage => 1,
+            ContentKind::Html => 2,
+            ContentKind::Archive => 3,
+            ContentKind::Unrecognised => 4,
+        }
+    }
+    fn identifier_kind(value: IdentifierKind) -> usize {
+        match value {
+            IdentifierKind::Application => 0,
+            IdentifierKind::Category => 1,
+            IdentifierKind::Profile => 2,
+        }
+    }
+    fn identifier_refusal(value: IdentifierRefusal) -> usize {
+        match value {
+            IdentifierRefusal::Empty => 0,
+            IdentifierRefusal::TooLong => 1,
+            IdentifierRefusal::ForbiddenCharacter => 2,
+            IdentifierRefusal::EdgeSeparator => 3,
+        }
+    }
+    let mut actions = BTreeSet::new();
+    let mut refusals = BTreeSet::new();
+    let mut tools = BTreeSet::new();
+    let mut found = BTreeSet::new();
+    for cause in engine_branches() {
+        match cause {
+            EngineCause::Io { action: value, .. } => {
+                actions.insert(action(value));
+            }
+            EngineCause::InvalidUrl { reason, .. } => {
+                refusals.insert(refusal(reason));
+            }
+            EngineCause::ToolMissing { tool: value } => {
+                tools.insert(tool(value));
+            }
+            EngineCause::NotAnInstaller {
+                refusal: InstallerRefusal::WrongKind { found: value, .. },
+                ..
+            } => {
+                found.insert(content(value));
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(actions.len(), 8);
+    assert_eq!(refusals.len(), 6);
+    assert_eq!(tools.len(), 3);
+    assert_eq!(found.len(), 5);
+    let mut kinds = BTreeSet::new();
+    let mut reasons = BTreeSet::new();
+    for cause in core_branches() {
+        if let CoreCause::InvalidIdentifier { kind, reason, .. } = cause {
+            kinds.insert(identifier_kind(kind));
+            reasons.insert(identifier_refusal(reason));
+        }
+    }
+    assert_eq!(kinds.len(), 3);
+    assert_eq!(reasons.len(), 4);
+    let obstacles: BTreeSet<_> = UnattendedObstacle::ALL.iter().map(|o| *o as u8).collect();
+    assert_eq!(obstacles.len(), 4);
+}

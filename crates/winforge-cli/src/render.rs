@@ -27,6 +27,7 @@
 //! [`DetectionFailure::Other`] or of an operating system error inside a typed failure.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use i18n_embed::fluent::FluentLanguageLoader;
 use i18n_embed_fl::fl;
@@ -36,15 +37,21 @@ use winforge_core::catalog::CatalogGaps;
 use winforge_core::detection::{
     DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, UninstallMethod,
 };
-use winforge_core::ids::AppId;
+use winforge_core::error::{CoreCause, CoreError};
+use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{
     Operation, OperationKind, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState,
     SkipReason, UpdateGap,
 };
 use winforge_core::receipt::{Receipt, ReceiptEntry};
+use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
-use winforge_engine::{DownloadEvent, ProgressEvent, RunReport, UpdateCheckError, UpdateOutcome};
+use winforge_engine::verify::ContentKind;
+use winforge_engine::{
+    DownloadEvent, EngineCause, InstallerRefusal, IoAction, ProgressEvent, RequiredTool, RunReport,
+    UpdateCheckError, UpdateOutcome, UrlRefusal,
+};
 
 use crate::error::{CliError, chain};
 
@@ -138,7 +145,7 @@ impl SizeUnit {
 /// step of 40 ms as no time at all.
 #[must_use]
 pub fn duration_line(loader: &FluentLanguageLoader, entry: &ReceiptEntry) -> String {
-    let source = entry.source.to_string();
+    let source = receipt_source_text(loader, entry.source);
     let identifier = entry.source_identifier.clone();
     if entry.duration_ms < MILLIS_PER_SECOND {
         return fl!(
@@ -342,7 +349,7 @@ pub fn update_gap_text(loader: &FluentLanguageLoader, gap: &UpdateGap) -> String
         UpdateGap::PrefersAnotherSource(source) => fl!(
             loader,
             "update-gap-prefers-another-source",
-            source = source.to_string()
+            source = source_kind_text(loader, *source)
         ),
     }
 }
@@ -369,7 +376,7 @@ fn operation_lines(
         index = index,
         name = operation.app_name.clone(),
         id = operation.app_id.to_string(),
-        source = operation.source.to_string(),
+        source = receipt_source_text(loader, operation.source),
         identifier = operation.source_identifier.clone()
     )];
     if let OperationReason::RequiredBy { app_id, reason } = &operation.reason {
@@ -1072,7 +1079,11 @@ pub fn update_text(loader: &FluentLanguageLoader, outcome: &UpdateOutcome) -> St
         UpdateOutcome::StoreSource => fl!(loader, "update-store-source"),
         UpdateOutcome::NoWingetSource => fl!(loader, "update-no-winget-source"),
         UpdateOutcome::PrefersAnotherSource(kind) => {
-            fl!(loader, "update-prefers-source", source = kind.to_string())
+            fl!(
+                loader,
+                "update-prefers-source",
+                source = receipt_source_text(loader, *kind)
+            )
         }
     }
 }
@@ -1417,17 +1428,531 @@ pub fn gaps_report(loader: &FluentLanguageLoader, catalog: &Catalog, gaps: &Cata
     lines.join("\n")
 }
 
+/// What the catalog was being asked to name, as a noun phrase.
+fn identifier_kind_text(loader: &FluentLanguageLoader, kind: IdentifierKind) -> String {
+    match kind {
+        IdentifierKind::Application => fl!(loader, "identifier-kind-application"),
+        IdentifierKind::Category => fl!(loader, "identifier-kind-category"),
+        IdentifierKind::Profile => fl!(loader, "identifier-kind-profile"),
+    }
+}
+
+/// Why an identifier was refused, as a clause about the text that was refused.
+fn identifier_refusal_text(loader: &FluentLanguageLoader, reason: IdentifierRefusal) -> String {
+    match reason {
+        IdentifierRefusal::Empty => fl!(loader, "identifier-refusal-empty"),
+        IdentifierRefusal::TooLong => fl!(loader, "identifier-refusal-too-long"),
+        IdentifierRefusal::ForbiddenCharacter => {
+            fl!(loader, "identifier-refusal-forbidden-character")
+        }
+        IdentifierRefusal::EdgeSeparator => fl!(loader, "identifier-refusal-edge-separator"),
+    }
+}
+
+/// The profile names of a closed cycle, without the repeated last one, and the name the
+/// cycle comes back to. A chain that is not closed is shown whole.
+fn profile_cycle_parts(chain: &[String]) -> (String, String) {
+    let names = match chain {
+        [first, .., last] if first == last => &chain[..chain.len() - 1],
+        _ => chain,
+    };
+    (names.join(", "), names.first().cloned().unwrap_or_default())
+}
+
+/// What went wrong in the catalog, as a sentence that stands on its own.
+///
+/// The frames `error-profile`, `receipts-unreadable` and `resume-unreadable` no longer name
+/// the file, so a cause that can reach them must name it in its own sentence.
+///
+/// The detail of a read or a parse failure is the file system's or the parser's own
+/// message and is inserted as it came. The names of an unorderable set are listed as the
+/// core reports them and are never described as a cycle: the core does not say they form
+/// one.
+#[must_use]
+pub fn core_cause_text(loader: &FluentLanguageLoader, cause: &CoreCause) -> String {
+    match cause {
+        CoreCause::InvalidIdentifier {
+            kind,
+            value,
+            reason,
+        } => fl!(
+            loader,
+            "core-error-invalid-identifier",
+            value = value.clone(),
+            kind = identifier_kind_text(loader, *kind),
+            reason = identifier_refusal_text(loader, *reason)
+        ),
+        CoreCause::PriorityOutOfRange { value } => {
+            fl!(
+                loader,
+                "core-error-priority-out-of-range",
+                value = u64::from(*value)
+            )
+        }
+        CoreCause::Read { path, kind, detail } => {
+            let path = path.display().to_string();
+            match kind {
+                std::io::ErrorKind::NotFound => {
+                    fl!(loader, "core-error-read-not-found", path = path)
+                }
+                std::io::ErrorKind::PermissionDenied => {
+                    fl!(loader, "core-error-read-denied", path = path)
+                }
+                _ => fl!(
+                    loader,
+                    "core-error-read",
+                    path = path,
+                    detail = detail.clone()
+                ),
+            }
+        }
+        CoreCause::Parse { path, detail } => fl!(
+            loader,
+            "core-error-parse",
+            path = path.display().to_string(),
+            detail = detail.clone()
+        ),
+        CoreCause::DuplicateApplication { app_id } => fl!(
+            loader,
+            "core-error-duplicate-application",
+            app_id = app_id.to_string()
+        ),
+        CoreCause::UnknownApplication { app_id } => fl!(
+            loader,
+            "core-error-unknown-application",
+            app_id = app_id.to_string()
+        ),
+        CoreCause::UnknownProfile { name } => {
+            fl!(loader, "core-error-unknown-profile", name = name.clone())
+        }
+        CoreCause::ProfileCycle { chain } => {
+            let (profiles, first) = profile_cycle_parts(chain);
+            fl!(
+                loader,
+                "core-error-profile-cycle",
+                profiles = profiles,
+                first = first
+            )
+        }
+        CoreCause::DependencyOrderImpossible { unorderable } => fl!(
+            loader,
+            "core-error-dependency-order-impossible",
+            unorderable = unorderable.join(", ")
+        ),
+        CoreCause::MissingEmbeddedFile { name } => {
+            fl!(
+                loader,
+                "core-error-missing-embedded-file",
+                name = name.clone()
+            )
+        }
+    }
+}
+
+/// The detail of a failure inside a sentence that already names the value and the kind of
+/// identifier: for a refused identifier only the reason, so that the value is not said
+/// twice, and for any other cause the whole sentence.
+fn core_detail_text(loader: &FluentLanguageLoader, error: &CoreError) -> String {
+    match error.cause() {
+        CoreCause::InvalidIdentifier { reason, .. } => identifier_refusal_text(loader, reason),
+        cause => core_cause_text(loader, &cause),
+    }
+}
+
+/// What the engine was doing to a path, as the start of a sentence about its failure.
+fn io_action_text(loader: &FluentLanguageLoader, action: IoAction, path: &Path) -> String {
+    let path = path.display().to_string();
+    match action {
+        IoAction::Create => fl!(loader, "io-action-create", path = path),
+        IoAction::Save => fl!(loader, "io-action-save", path = path),
+        IoAction::Write => fl!(loader, "io-action-write", path = path),
+        IoAction::List => fl!(loader, "io-action-list", path = path),
+        IoAction::MarkDone => fl!(loader, "io-action-mark-done", path = path),
+        IoAction::Read => fl!(loader, "io-action-read", path = path),
+        IoAction::Share => fl!(loader, "io-action-share", path = path),
+        IoAction::Open => fl!(loader, "io-action-open", path = path),
+    }
+}
+
+/// Why a download address was refused before any request was made, as a clause.
+fn url_refusal_text(loader: &FluentLanguageLoader, reason: UrlRefusal) -> String {
+    match reason {
+        UrlRefusal::NoScheme => fl!(loader, "url-refusal-no-scheme"),
+        UrlRefusal::UnsupportedScheme => fl!(loader, "url-refusal-unsupported-scheme"),
+        UrlRefusal::UserInfo => fl!(loader, "url-refusal-user-info"),
+        UrlRefusal::Ipv6Host => fl!(loader, "url-refusal-ipv6-host"),
+        UrlRefusal::InvalidPort => fl!(loader, "url-refusal-invalid-port"),
+        UrlRefusal::NoHost => fl!(loader, "url-refusal-no-host"),
+    }
+}
+
+/// Where an application can be installed from, as a noun phrase.
+fn source_kind_text(loader: &FluentLanguageLoader, kind: SourceKind) -> String {
+    match kind {
+        SourceKind::Winget => fl!(loader, "source-kind-winget"),
+        SourceKind::Chocolatey => fl!(loader, "source-kind-chocolatey"),
+        SourceKind::Store => fl!(loader, "source-kind-store"),
+        SourceKind::Direct => fl!(loader, "source-kind-direct"),
+        SourceKind::WindowsFeature => fl!(loader, "source-kind-windows-feature"),
+    }
+}
+
+/// Where an application came from, in the compact line of a receipt: a short name, because
+/// the line also holds an identifier and a duration. A sentence about an error uses
+/// [`source_kind_text`], which reads better on its own.
+fn receipt_source_text(loader: &FluentLanguageLoader, kind: SourceKind) -> String {
+    match kind {
+        SourceKind::Winget => fl!(loader, "receipt-source-winget"),
+        SourceKind::Chocolatey => fl!(loader, "receipt-source-chocolatey"),
+        SourceKind::Store => fl!(loader, "receipt-source-store"),
+        SourceKind::Direct => fl!(loader, "receipt-source-direct"),
+        SourceKind::WindowsFeature => fl!(loader, "receipt-source-windows-feature"),
+    }
+}
+
+/// A program the engine needs, as a noun phrase.
+fn required_tool_text(loader: &FluentLanguageLoader, tool: RequiredTool) -> String {
+    match tool {
+        RequiredTool::Winget => fl!(loader, "required-tool-winget"),
+        RequiredTool::Choco => fl!(loader, "required-tool-choco"),
+        RequiredTool::Uninstaller => fl!(loader, "required-tool-uninstaller"),
+    }
+}
+
+/// What the first bytes of a download say it is, as a noun phrase.
+fn content_kind_text(loader: &FluentLanguageLoader, kind: ContentKind) -> String {
+    match kind {
+        ContentKind::PortableExecutable => fl!(loader, "content-kind-portable-executable"),
+        ContentKind::WindowsInstallerPackage => {
+            fl!(loader, "content-kind-windows-installer-package")
+        }
+        ContentKind::Html => fl!(loader, "content-kind-html"),
+        ContentKind::Archive => fl!(loader, "content-kind-archive"),
+        ContentKind::Unrecognised => fl!(loader, "content-kind-unrecognised"),
+    }
+}
+
+/// Why bytes were refused, as a clause.
+///
+/// A kind that is found and was not expected is said as that and nothing more: the found
+/// kind can itself be an installer, so the clause never says the file looks like one or
+/// does not.
+fn installer_refusal_text(loader: &FluentLanguageLoader, refusal: &InstallerRefusal) -> String {
+    match refusal {
+        InstallerRefusal::DeclaredWebPage { media } => fl!(
+            loader,
+            "installer-refusal-declared-web-page",
+            media = media.clone()
+        ),
+        InstallerRefusal::DeclaredText { media } => fl!(
+            loader,
+            "installer-refusal-declared-text",
+            media = media.clone()
+        ),
+        InstallerRefusal::WrongKind {
+            found,
+            expected,
+            media,
+        } => {
+            let expected_kinds: Vec<String> = expected
+                .iter()
+                .map(|kind| content_kind_text(loader, *kind))
+                .collect();
+            let reason = fl!(
+                loader,
+                "installer-refusal-wrong-kind",
+                count = expected_kinds.len(),
+                found = content_kind_text(loader, *found),
+                expected = expected_kinds.join(", ")
+            );
+            match media {
+                Some(media) => fl!(
+                    loader,
+                    "installer-refusal-wrong-kind-declared",
+                    reason = reason,
+                    media = media.clone()
+                ),
+                None => reason,
+            }
+        }
+    }
+}
+
+/// A failure on a path, in a sentence of its own for the two kinds a person can act on.
+fn io_failure_text(
+    loader: &FluentLanguageLoader,
+    action: IoAction,
+    path: &Path,
+    kind: std::io::ErrorKind,
+    detail: &str,
+) -> String {
+    let action = io_action_text(loader, action, path);
+    match kind {
+        std::io::ErrorKind::NotFound => fl!(loader, "engine-error-io-not-found", action = action),
+        std::io::ErrorKind::PermissionDenied => {
+            fl!(loader, "engine-error-io-denied", action = action)
+        }
+        _ => fl!(
+            loader,
+            "engine-error-io",
+            action = action,
+            detail = detail.to_owned()
+        ),
+    }
+}
+
+/// A JSON failure, naming the line and the column only when the failure is about the text:
+/// both are 0 when it is not.
+fn json_failure_text(
+    loader: &FluentLanguageLoader,
+    path: &Path,
+    line: usize,
+    column: usize,
+    detail: &str,
+) -> String {
+    let path = path.display().to_string();
+    let detail = detail.to_owned();
+    if line == 0 || column == 0 {
+        return fl!(loader, "engine-error-json", path = path, detail = detail);
+    }
+    fl!(
+        loader,
+        "engine-error-json-at",
+        path = path,
+        line = u64::try_from(line).unwrap_or(u64::MAX),
+        column = u64::try_from(column).unwrap_or(u64::MAX),
+        detail = detail
+    )
+}
+
+/// A program that could not be started, in a sentence of its own for the two kinds a
+/// person can act on.
+fn spawn_failure_text(
+    loader: &FluentLanguageLoader,
+    program: &str,
+    kind: std::io::ErrorKind,
+    detail: &str,
+) -> String {
+    let program = program.to_owned();
+    match kind {
+        std::io::ErrorKind::NotFound => {
+            fl!(loader, "engine-error-spawn-not-found", program = program)
+        }
+        std::io::ErrorKind::PermissionDenied => {
+            fl!(loader, "engine-error-spawn-denied", program = program)
+        }
+        _ => fl!(
+            loader,
+            "engine-error-spawn",
+            program = program,
+            detail = detail.to_owned()
+        ),
+    }
+}
+
+/// A program that was stopped for running too long.
+fn timeout_text(loader: &FluentLanguageLoader, program: &str, seconds: u64) -> String {
+    fl!(
+        loader,
+        "engine-error-timeout",
+        program = program.to_owned(),
+        seconds = seconds
+    )
+}
+
+/// A download whose bytes do not have the pinned digest.
+fn digest_mismatch_text(
+    loader: &FluentLanguageLoader,
+    url: &str,
+    expected: &Sha256Digest,
+    actual: &Sha256Digest,
+) -> String {
+    fl!(
+        loader,
+        "engine-error-digest-mismatch",
+        url = url.to_owned(),
+        expected = expected.to_string(),
+        actual = actual.to_string()
+    )
+}
+
+/// A download refused because its address names a host outside the allowlist.
+fn host_not_allowed_text(loader: &FluentLanguageLoader, host: &str, url: &str) -> String {
+    fl!(
+        loader,
+        "engine-error-host-not-allowed",
+        host = host.to_owned(),
+        url = url.to_owned()
+    )
+}
+
+/// A download refused because it redirected too often.
+fn too_many_redirects_text(loader: &FluentLanguageLoader, url: &str, limit: u32) -> String {
+    fl!(
+        loader,
+        "engine-error-too-many-redirects",
+        url = url.to_owned(),
+        limit = u64::from(limit)
+    )
+}
+
+/// A download the server answered with a status that is not a success.
+fn http_status_text(loader: &FluentLanguageLoader, url: &str, status: u16) -> String {
+    fl!(
+        loader,
+        "engine-error-http-status",
+        url = url.to_owned(),
+        status = u64::from(status)
+    )
+}
+
+/// A request that failed in the transport.
+fn network_text(loader: &FluentLanguageLoader, url: &str, detail: &str) -> String {
+    fl!(
+        loader,
+        "engine-error-network",
+        url = url.to_owned(),
+        detail = detail.to_owned()
+    )
+}
+
+/// A receipt written in a format this build does not read.
+fn receipt_format_text(
+    loader: &FluentLanguageLoader,
+    path: &Path,
+    found: u32,
+    expected: u32,
+) -> String {
+    fl!(
+        loader,
+        "engine-error-receipt-format",
+        path = path.display().to_string(),
+        found = u64::from(found),
+        expected = u64::from(expected)
+    )
+}
+
+/// What went wrong in the engine, as a sentence that stands on its own.
+///
+/// The frames `error-profile`, `receipts-unreadable` and `resume-unreadable` no longer name
+/// the file, so a cause that can reach them must name it in its own sentence.
+///
+/// The detail of an operating system, transport or parser failure is that program's own
+/// message and is inserted as it came. Only a not-found and a permission failure get a
+/// sentence of their own: they are the two a person can act on. A byte count goes through
+/// [`size_text`]. Every arm calls a function of its own so that the match stays readable
+/// and has no catch-all: a new variant must be given a sentence here.
+#[must_use]
+pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> String {
+    match cause {
+        EngineCause::Core { cause } => core_cause_text(loader, cause),
+        EngineCause::Io {
+            action,
+            path,
+            kind,
+            detail,
+        } => io_failure_text(loader, *action, path, *kind, detail),
+        EngineCause::Json {
+            path,
+            line,
+            column,
+            detail,
+        } => json_failure_text(loader, path, *line, *column, detail),
+        EngineCause::InvalidUrl { url, reason } => fl!(
+            loader,
+            "engine-error-invalid-url",
+            url = url.clone(),
+            reason = url_refusal_text(loader, *reason)
+        ),
+        EngineCause::HostNotAllowed { host, url } => host_not_allowed_text(loader, host, url),
+        EngineCause::InsecureUrl { url } => {
+            fl!(loader, "engine-error-insecure-url", url = url.clone())
+        }
+        EngineCause::TooManyRedirects { url, limit } => {
+            too_many_redirects_text(loader, url, *limit)
+        }
+        EngineCause::HttpStatus { url, status } => http_status_text(loader, url, *status),
+        EngineCause::Network { url, detail } => network_text(loader, url, detail),
+        EngineCause::NotAnInstaller { url, refusal } => fl!(
+            loader,
+            "engine-error-not-an-installer",
+            url = url.clone(),
+            reason = installer_refusal_text(loader, refusal)
+        ),
+        EngineCause::TooLarge { url, limit } => fl!(
+            loader,
+            "engine-error-too-large",
+            url = url.clone(),
+            limit = size_text(loader, *limit)
+        ),
+        EngineCause::DigestMismatch {
+            url,
+            expected,
+            actual,
+        } => digest_mismatch_text(loader, url, expected, actual),
+        EngineCause::ToolMissing { tool } => fl!(
+            loader,
+            "engine-error-tool-missing",
+            tool = required_tool_text(loader, *tool)
+        ),
+        EngineCause::Spawn {
+            program,
+            kind,
+            detail,
+        } => spawn_failure_text(loader, program, *kind, detail),
+        EngineCause::Timeout { program, seconds } => timeout_text(loader, program, *seconds),
+        EngineCause::CannotRunUnattended { app_id, obstacle } => fl!(
+            loader,
+            "engine-error-cannot-run-unattended",
+            app_id = app_id.to_string(),
+            obstacle = unattended_obstacle_text(loader, *obstacle)
+        ),
+        EngineCause::ReceiptFormat {
+            path,
+            found,
+            expected,
+        } => receipt_format_text(loader, path, *found, *expected),
+        EngineCause::NoDriver { source_kind } => fl!(
+            loader,
+            "engine-error-no-driver",
+            source_kind = source_kind_text(loader, *source_kind)
+        ),
+        EngineCause::MissingArtifact { app_id } => fl!(
+            loader,
+            "engine-error-missing-artifact",
+            app_id = app_id.to_string()
+        ),
+        EngineCause::UpgradeNotSupported { source_kind } => fl!(
+            loader,
+            "engine-error-upgrade-not-supported",
+            source_kind = source_kind_text(loader, *source_kind)
+        ),
+        EngineCause::MixedOperationKinds { app_id } => fl!(
+            loader,
+            "engine-error-mixed-operation-kinds",
+            app_id = app_id.to_string()
+        ),
+        EngineCause::UpdateSourceNotWinget { app_id } => fl!(
+            loader,
+            "engine-error-update-source-not-winget",
+            app_id = app_id.to_string()
+        ),
+        EngineCause::Inventory { detail } => {
+            fl!(loader, "engine-error-inventory", detail = detail.clone())
+        }
+    }
+}
+
 /// What a user is told when a command fails.
 #[must_use]
 pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
     match error {
-        CliError::Catalog(source) => fl!(loader, "error-catalog", detail = chain(source)),
-        CliError::Engine(source) => fl!(loader, "error-engine", detail = chain(source)),
-        CliError::Profile { path, source } => fl!(
+        CliError::Catalog(source) => core_cause_text(loader, &source.cause()),
+        CliError::Engine(source) => engine_cause_text(loader, &source.cause()),
+        CliError::Profile { source, .. } => fl!(
             loader,
             "error-profile",
-            path = path.display().to_string(),
-            detail = chain(source)
+            detail = core_cause_text(loader, &source.cause())
         ),
         CliError::ProfileFileMissing(path) => fl!(
             loader,
@@ -1450,7 +1975,7 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             loader,
             "error-profile-name-invalid",
             value = value.clone(),
-            detail = chain(source)
+            detail = core_detail_text(loader, source)
         ),
         CliError::ProfileSerialize(source) => {
             fl!(loader, "error-profile-serialize", detail = chain(source))
@@ -1464,7 +1989,7 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             loader,
             "error-invalid-application",
             value = value.clone(),
-            detail = chain(source)
+            detail = core_detail_text(loader, source)
         ),
         CliError::ApplicationsNotInCatalog(apps) => fl!(
             loader,
@@ -1483,7 +2008,7 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             loader,
             "error-invalid-category",
             value = value.clone(),
-            detail = chain(source)
+            detail = core_detail_text(loader, source)
         ),
         CliError::ReceiptNotFound(id) => fl!(loader, "error-receipt-not-found", id = id.clone()),
         CliError::NoReceiptFor(id) => fl!(loader, "error-no-receipt-for", id = id.clone()),
@@ -2265,7 +2790,7 @@ mod tests {
         let source = UpdateGap::PrefersAnotherSource(winforge_core::source::SourceKind::Chocolatey);
         for loader in [&en, &fr] {
             assert!(update_gap_text(loader, &version).contains("2.5.1"));
-            assert!(update_gap_text(loader, &source).contains("chocolatey"));
+            assert!(update_gap_text(loader, &source).contains("Chocolatey"));
         }
     }
 
@@ -2296,5 +2821,830 @@ mod tests {
             skip_text(&en, &reasons[1]).contains("does not prove"),
             "the gap must reach the sentence"
         );
+    }
+}
+
+#[cfg(test)]
+mod cause_tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    use i18n_embed::fluent::FluentLanguageLoader;
+    use winforge_core::error::CoreCause;
+    use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
+    use winforge_core::install::UnattendedObstacle;
+    use winforge_core::source::{Sha256Digest, SourceKind};
+    use winforge_engine::verify::ContentKind;
+    use winforge_engine::{EngineCause, InstallerRefusal, IoAction, RequiredTool, UrlRefusal};
+
+    use super::{core_cause_text, engine_cause_text};
+    use crate::locale::{Language, build_loader};
+
+    /// Words of the English cause sentences that must not survive into a French one, in
+    /// lower case: the comparison lowers the text as well, so a sentence that begins with
+    /// one of them is caught like any other.
+    const ENGLISH_CAUSE_WORDS: &[&str] = &[
+        "cannot",
+        "was refused",
+        "download",
+        "the server",
+        "is not",
+        "does not",
+        "no installation order",
+        "could not be placed",
+        "not a cycle",
+        "declare",
+        "inherit",
+        "larger than",
+        "is in format",
+        "the catalog",
+        "no downloaded",
+        "is outside",
+        "is too long",
+        "is empty",
+        "was not found",
+        "access is denied",
+        "was stopped",
+        "the most that",
+        "which needs",
+        "the plan",
+        "could not be loaded",
+        "has no application",
+        "has no profile",
+        "is missing the file",
+        "answered http",
+        "the request to",
+        "cannot run without",
+        "cannot install from",
+        "cannot update",
+        "only winget can update",
+    ];
+
+    /// The first English word found in `text`, whatever its case.
+    fn english_left_in(text: &str) -> Option<&'static str> {
+        let lowered = text.to_lowercase();
+        ENGLISH_CAUSE_WORDS
+            .iter()
+            .copied()
+            .find(|word| lowered.contains(word))
+    }
+
+    /// A placeholder for the words of a foreign program, which stay as they came.
+    const FOREIGN: &str = "message-du-systeme";
+
+    fn app(text: &str) -> AppId {
+        AppId::new(text).unwrap()
+    }
+
+    fn path() -> PathBuf {
+        PathBuf::from("C:\\data\\receipts\\x.json")
+    }
+
+    fn url() -> String {
+        "https://example.com/setup.exe".to_owned()
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// One cause per variant, with the foreign detail as [`FOREIGN`].
+    ///
+    /// The match gives each variant an index and has no wildcard, so a variant added to the
+    /// enum stops this test from compiling until it is listed here, and the set check proves
+    /// nothing was left out.
+    fn every_engine_cause() -> Vec<EngineCause> {
+        const VARIANTS: usize = 23;
+        fn index(cause: &EngineCause) -> usize {
+            match cause {
+                EngineCause::Core { .. } => 0,
+                EngineCause::Io { .. } => 1,
+                EngineCause::Json { .. } => 2,
+                EngineCause::InvalidUrl { .. } => 3,
+                EngineCause::HostNotAllowed { .. } => 4,
+                EngineCause::InsecureUrl { .. } => 5,
+                EngineCause::TooManyRedirects { .. } => 6,
+                EngineCause::HttpStatus { .. } => 7,
+                EngineCause::Network { .. } => 8,
+                EngineCause::NotAnInstaller { .. } => 9,
+                EngineCause::TooLarge { .. } => 10,
+                EngineCause::DigestMismatch { .. } => 11,
+                EngineCause::ToolMissing { .. } => 12,
+                EngineCause::Spawn { .. } => 13,
+                EngineCause::Timeout { .. } => 14,
+                EngineCause::CannotRunUnattended { .. } => 15,
+                EngineCause::ReceiptFormat { .. } => 16,
+                EngineCause::NoDriver { .. } => 17,
+                EngineCause::MissingArtifact { .. } => 18,
+                EngineCause::UpgradeNotSupported { .. } => 19,
+                EngineCause::MixedOperationKinds { .. } => 20,
+                EngineCause::UpdateSourceNotWinget { .. } => 21,
+                EngineCause::Inventory { .. } => 22,
+            }
+        }
+        let causes = vec![
+            EngineCause::Core {
+                cause: CoreCause::UnknownApplication { app_id: app("x") },
+            },
+            EngineCause::Io {
+                action: IoAction::Create,
+                path: path(),
+                kind: std::io::ErrorKind::Other,
+                detail: FOREIGN.to_owned(),
+            },
+            EngineCause::Json {
+                path: path(),
+                line: 3,
+                column: 14,
+                detail: FOREIGN.to_owned(),
+            },
+            EngineCause::ToolMissing {
+                tool: RequiredTool::Winget,
+            },
+            EngineCause::Spawn {
+                program: "winget".to_owned(),
+                kind: std::io::ErrorKind::Other,
+                detail: FOREIGN.to_owned(),
+            },
+            EngineCause::Timeout {
+                program: "setup.exe".to_owned(),
+                seconds: 1800,
+            },
+            EngineCause::CannotRunUnattended {
+                app_id: app("x"),
+                obstacle: UnattendedObstacle::NeedsWindow,
+            },
+            EngineCause::ReceiptFormat {
+                path: path(),
+                found: 9,
+                expected: 1,
+            },
+            EngineCause::NoDriver {
+                source_kind: SourceKind::Direct,
+            },
+            EngineCause::MissingArtifact { app_id: app("x") },
+            EngineCause::UpgradeNotSupported {
+                source_kind: SourceKind::Direct,
+            },
+            EngineCause::MixedOperationKinds { app_id: app("x") },
+            EngineCause::UpdateSourceNotWinget { app_id: app("x") },
+            EngineCause::Inventory {
+                detail: FOREIGN.to_owned(),
+            },
+        ];
+        let mut causes = causes;
+        causes.extend(transfer_causes());
+        let covered: BTreeSet<usize> = causes.iter().map(index).collect();
+        assert_eq!(covered.len(), VARIANTS);
+        assert_eq!(causes.len(), VARIANTS);
+        causes
+    }
+
+    /// One cause per variant of the engine that is about an address or a download.
+    fn transfer_causes() -> Vec<EngineCause> {
+        vec![
+            EngineCause::InvalidUrl {
+                url: "example".to_owned(),
+                reason: UrlRefusal::NoScheme,
+            },
+            EngineCause::HostNotAllowed {
+                host: "evil.example".to_owned(),
+                url: url(),
+            },
+            EngineCause::InsecureUrl { url: url() },
+            EngineCause::TooManyRedirects {
+                url: url(),
+                limit: 5,
+            },
+            EngineCause::HttpStatus {
+                url: url(),
+                status: 404,
+            },
+            EngineCause::Network {
+                url: url(),
+                detail: FOREIGN.to_owned(),
+            },
+            EngineCause::NotAnInstaller {
+                url: url(),
+                refusal: InstallerRefusal::DeclaredWebPage {
+                    media: "text/html".to_owned(),
+                },
+            },
+            EngineCause::TooLarge {
+                url: url(),
+                limit: 2 * 1024 * 1024 * 1024,
+            },
+            EngineCause::DigestMismatch {
+                url: url(),
+                expected: Sha256Digest::from_bytes([0xab; 32]),
+                actual: Sha256Digest::from_bytes([0xcd; 32]),
+            },
+        ]
+    }
+
+    /// One cause per variant of the catalog, with the foreign detail as [`FOREIGN`].
+    fn every_core_cause() -> Vec<CoreCause> {
+        const VARIANTS: usize = 10;
+        fn index(cause: &CoreCause) -> usize {
+            match cause {
+                CoreCause::InvalidIdentifier { .. } => 0,
+                CoreCause::PriorityOutOfRange { .. } => 1,
+                CoreCause::Read { .. } => 2,
+                CoreCause::Parse { .. } => 3,
+                CoreCause::DuplicateApplication { .. } => 4,
+                CoreCause::UnknownApplication { .. } => 5,
+                CoreCause::UnknownProfile { .. } => 6,
+                CoreCause::ProfileCycle { .. } => 7,
+                CoreCause::DependencyOrderImpossible { .. } => 8,
+                CoreCause::MissingEmbeddedFile { .. } => 9,
+            }
+        }
+        let causes = vec![
+            CoreCause::InvalidIdentifier {
+                kind: IdentifierKind::Application,
+                value: "Bad Name".to_owned(),
+                reason: IdentifierRefusal::ForbiddenCharacter,
+            },
+            CoreCause::PriorityOutOfRange { value: 2000 },
+            CoreCause::Read {
+                path: path(),
+                kind: std::io::ErrorKind::Other,
+                detail: FOREIGN.to_owned(),
+            },
+            CoreCause::Parse {
+                path: path(),
+                detail: FOREIGN.to_owned(),
+            },
+            CoreCause::DuplicateApplication { app_id: app("x") },
+            CoreCause::UnknownApplication { app_id: app("x") },
+            CoreCause::UnknownProfile {
+                name: "ghost".to_owned(),
+            },
+            CoreCause::ProfileCycle {
+                chain: names(&["a", "b", "a"]),
+            },
+            CoreCause::DependencyOrderImpossible {
+                unorderable: names(&["a", "b", "c"]),
+            },
+            CoreCause::MissingEmbeddedFile {
+                name: "apps.toml".to_owned(),
+            },
+        ];
+        let covered: BTreeSet<usize> = causes.iter().map(index).collect();
+        assert_eq!(covered.len(), VARIANTS);
+        assert_eq!(causes.len(), VARIANTS);
+        causes
+    }
+
+    /// The branches inside a variant: every nested closed enum, every I/O kind with a
+    /// sentence of its own, and a JSON failure with and without a position.
+    fn engine_branches() -> Vec<EngineCause> {
+        let mut causes = Vec::new();
+        for action in [
+            IoAction::Create,
+            IoAction::Save,
+            IoAction::Write,
+            IoAction::List,
+            IoAction::MarkDone,
+            IoAction::Read,
+            IoAction::Share,
+            IoAction::Open,
+        ] {
+            for kind in [
+                std::io::ErrorKind::NotFound,
+                std::io::ErrorKind::PermissionDenied,
+                std::io::ErrorKind::Other,
+            ] {
+                causes.push(EngineCause::Io {
+                    action,
+                    path: path(),
+                    kind,
+                    detail: FOREIGN.to_owned(),
+                });
+            }
+        }
+        for kind in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::Other,
+        ] {
+            causes.push(EngineCause::Spawn {
+                program: "winget".to_owned(),
+                kind,
+                detail: FOREIGN.to_owned(),
+            });
+        }
+        causes.push(EngineCause::Json {
+            path: path(),
+            line: 0,
+            column: 0,
+            detail: FOREIGN.to_owned(),
+        });
+        for reason in [
+            UrlRefusal::NoScheme,
+            UrlRefusal::UnsupportedScheme,
+            UrlRefusal::UserInfo,
+            UrlRefusal::Ipv6Host,
+            UrlRefusal::InvalidPort,
+            UrlRefusal::NoHost,
+        ] {
+            causes.push(EngineCause::InvalidUrl { url: url(), reason });
+        }
+        for tool in [
+            RequiredTool::Winget,
+            RequiredTool::Choco,
+            RequiredTool::Uninstaller,
+        ] {
+            causes.push(EngineCause::ToolMissing { tool });
+        }
+        for obstacle in UnattendedObstacle::ALL {
+            causes.push(EngineCause::CannotRunUnattended {
+                app_id: app("x"),
+                obstacle,
+            });
+        }
+        for refusal in installer_refusals() {
+            causes.push(EngineCause::NotAnInstaller {
+                url: url(),
+                refusal,
+            });
+        }
+        causes.push(EngineCause::Timeout {
+            program: "setup.exe".to_owned(),
+            seconds: 1,
+        });
+        causes.push(EngineCause::TooManyRedirects {
+            url: url(),
+            limit: 1,
+        });
+        causes
+    }
+
+    /// Every way bytes can be refused, with and without a declared media type.
+    fn installer_refusals() -> Vec<InstallerRefusal> {
+        let kinds = [
+            ContentKind::PortableExecutable,
+            ContentKind::WindowsInstallerPackage,
+            ContentKind::Html,
+            ContentKind::Archive,
+            ContentKind::Unrecognised,
+        ];
+        let mut refusals = vec![
+            InstallerRefusal::DeclaredText {
+                media: "text/plain".to_owned(),
+            },
+            InstallerRefusal::WrongKind {
+                found: ContentKind::Html,
+                expected: Vec::new(),
+                media: None,
+            },
+        ];
+        for found in kinds {
+            refusals.push(InstallerRefusal::WrongKind {
+                found,
+                expected: vec![ContentKind::Archive, ContentKind::PortableExecutable],
+                media: None,
+            });
+            refusals.push(InstallerRefusal::WrongKind {
+                found,
+                expected: vec![ContentKind::Archive],
+                media: Some("application/octet-stream".to_owned()),
+            });
+        }
+        refusals
+    }
+
+    fn core_branches() -> Vec<CoreCause> {
+        let mut causes = Vec::new();
+        for kind in [
+            IdentifierKind::Application,
+            IdentifierKind::Category,
+            IdentifierKind::Profile,
+        ] {
+            for reason in [
+                IdentifierRefusal::Empty,
+                IdentifierRefusal::TooLong,
+                IdentifierRefusal::ForbiddenCharacter,
+                IdentifierRefusal::EdgeSeparator,
+            ] {
+                causes.push(CoreCause::InvalidIdentifier {
+                    kind,
+                    value: "Bad Name".to_owned(),
+                    reason,
+                });
+            }
+        }
+        for kind in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::PermissionDenied,
+        ] {
+            causes.push(CoreCause::Read {
+                path: path(),
+                kind,
+                detail: FOREIGN.to_owned(),
+            });
+        }
+        causes.push(CoreCause::ProfileCycle {
+            chain: names(&["a", "a"]),
+        });
+        causes.push(CoreCause::DependencyOrderImpossible {
+            unorderable: names(&["a"]),
+        });
+        causes
+    }
+
+    fn loaders() -> (FluentLanguageLoader, FluentLanguageLoader) {
+        (
+            build_loader(Some(Language::En)),
+            build_loader(Some(Language::Fr)),
+        )
+    }
+
+    fn assert_sentence(text: &str, cause: &dyn std::fmt::Debug) {
+        assert!(!text.trim().is_empty(), "{cause:?} renders as nothing");
+        assert!(
+            !text.contains('{') && !text.contains('$') && !text.contains("No localization"),
+            "{cause:?} renders as {text:?}"
+        );
+    }
+
+    #[test]
+    fn every_engine_cause_is_a_sentence_in_both_languages() {
+        let (en, fr) = loaders();
+        let mut all = every_engine_cause();
+        all.extend(engine_branches());
+        for cause in &all {
+            let english = engine_cause_text(&en, cause);
+            let french = engine_cause_text(&fr, cause);
+            assert_sentence(&english, cause);
+            assert_sentence(&french, cause);
+            assert_ne!(english, french, "{cause:?} is not translated");
+        }
+    }
+
+    #[test]
+    fn every_core_cause_is_a_sentence_in_both_languages() {
+        let (en, fr) = loaders();
+        let mut all = every_core_cause();
+        all.extend(core_branches());
+        for cause in &all {
+            let english = core_cause_text(&en, cause);
+            let french = core_cause_text(&fr, cause);
+            assert_sentence(&english, cause);
+            assert_sentence(&french, cause);
+            assert_ne!(english, french, "{cause:?} is not translated");
+        }
+    }
+
+    #[test]
+    fn every_english_cause_word_occurs_in_the_english_messages() {
+        let english = include_str!("../i18n/en/winforge-cli.ftl").to_lowercase();
+        let vacuous: Vec<&&str> = ENGLISH_CAUSE_WORDS
+            .iter()
+            .filter(|word| !english.contains(**word))
+            .collect();
+        assert!(
+            vacuous.is_empty(),
+            "entries that match nothing: {vacuous:?}"
+        );
+        assert_eq!(english_left_in("The Plan mixes kinds"), Some("the plan"));
+    }
+
+    #[test]
+    fn a_french_engine_cause_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        let mut all = every_engine_cause();
+        all.extend(engine_branches());
+        for cause in &all {
+            let text = engine_cause_text(&fr, cause);
+            assert_eq!(
+                english_left_in(&text),
+                None,
+                "English left in {text:?} for {cause:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_french_core_cause_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        let mut all = every_core_cause();
+        all.extend(core_branches());
+        for cause in &all {
+            let text = core_cause_text(&fr, cause);
+            assert_eq!(
+                english_left_in(&text),
+                None,
+                "English left in {text:?} for {cause:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_engine_cause_that_holds_a_catalog_cause_says_it_as_the_catalog_does() {
+        let (en, fr) = loaders();
+        let core = CoreCause::UnknownProfile {
+            name: "ghost".to_owned(),
+        };
+        let wrapped = EngineCause::Core {
+            cause: core.clone(),
+        };
+        assert_eq!(
+            engine_cause_text(&en, &wrapped),
+            core_cause_text(&en, &core)
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &wrapped),
+            core_cause_text(&fr, &core)
+        );
+    }
+
+    #[test]
+    fn a_limit_in_bytes_and_a_limit_in_seconds_are_pinned_in_both_languages() {
+        let (en, fr) = loaders();
+        let too_large = EngineCause::TooLarge {
+            url: url(),
+            limit: 5 * 1024 * 1024 * 1024 + 512 * 1024 * 1024,
+        };
+        assert_eq!(
+            engine_cause_text(&en, &too_large),
+            "The download from https://example.com/setup.exe was refused: it is larger than \
+             5.5 GiB, the most that is allowed."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &too_large),
+            "Le téléchargement depuis https://example.com/setup.exe a été refusé : il dépasse \
+             5,5 Gio, le maximum autorisé."
+        );
+        let small = EngineCause::TooLarge {
+            url: url(),
+            limit: 900,
+        };
+        assert!(engine_cause_text(&en, &small).contains("larger than 900 B,"));
+        assert!(engine_cause_text(&fr, &small).contains("dépasse 900 o,"));
+
+        let timeout = |seconds| EngineCause::Timeout {
+            program: "setup.exe".to_owned(),
+            seconds,
+        };
+        assert_eq!(
+            engine_cause_text(&en, &timeout(1800)),
+            "setup.exe was stopped after running for more than 1800 seconds."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &timeout(1800)),
+            "setup.exe a été arrêté après plus de 1800 secondes d'exécution."
+        );
+        assert_eq!(
+            engine_cause_text(&en, &timeout(1)),
+            "setup.exe was stopped after running for more than 1 second."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &timeout(1)),
+            "setup.exe a été arrêté après plus de 1 seconde d'exécution."
+        );
+    }
+
+    #[test]
+    fn an_unorderable_set_is_never_called_a_cycle() {
+        let (en, fr) = loaders();
+        let several = CoreCause::DependencyOrderImpossible {
+            unorderable: names(&["alpha", "beta", "gamma"]),
+        };
+        assert_eq!(
+            core_cause_text(&en, &several),
+            "No installation order was found for the selected applications and their \
+             dependencies. Applications that could not be placed, in alphabetical order: \
+             alpha, beta, gamma. This list is not a cycle: it holds every application still \
+             waiting when none could be placed, which can include applications that are on \
+             no cycle."
+        );
+        assert_eq!(
+            core_cause_text(&fr, &several),
+            "Aucun ordre d'installation n'a été trouvé pour les applications choisies et \
+             leurs dépendances. Applications qui n'ont pas pu être placées, par ordre \
+             alphabétique : alpha, beta, gamma. Cette liste n'est pas un cycle : elle réunit \
+             toutes les applications encore en attente quand plus aucune ne pouvait être \
+             placée, et peut inclure des applications qui ne sont sur aucun cycle."
+        );
+        // One name is an application that depends on itself: still no claim about a cycle
+        // beyond the sentence above.
+        let single = CoreCause::DependencyOrderImpossible {
+            unorderable: names(&["alone"]),
+        };
+        for text in [core_cause_text(&en, &single), core_cause_text(&fr, &single)] {
+            assert!(text.contains("alone"), "{text}");
+            assert!(!text.contains("forms a cycle"), "{text}");
+            assert!(!text.contains("forme un cycle"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_closed_profile_cycle_names_each_profile_once() {
+        let (en, fr) = loaders();
+        let cycle = CoreCause::ProfileCycle {
+            chain: names(&["base", "dev", "base"]),
+        };
+        assert_eq!(
+            core_cause_text(&en, &cycle),
+            "Profile inheritance forms a cycle: base, dev, then back to base."
+        );
+        assert_eq!(
+            core_cause_text(&fr, &cycle),
+            "L'héritage entre profils forme un cycle : base, dev, puis retour à base."
+        );
+    }
+
+    #[test]
+    fn a_found_kind_that_is_an_installer_is_not_said_to_be_one_or_not() {
+        let (en, fr) = loaders();
+        let refusal = |found| EngineCause::NotAnInstaller {
+            url: url(),
+            refusal: InstallerRefusal::WrongKind {
+                found,
+                expected: vec![ContentKind::Archive],
+                media: Some("application/x-msdownload".to_owned()),
+            },
+        };
+        assert_eq!(
+            engine_cause_text(&en, &refusal(ContentKind::PortableExecutable)),
+            "The download from https://example.com/setup.exe was refused: the file is a \
+             Windows executable, which is not what was expected (a ZIP archive); the \
+             server's Content-Type was application/x-msdownload."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &refusal(ContentKind::PortableExecutable)),
+            "Le téléchargement depuis https://example.com/setup.exe a été refusé : le \
+             fichier est un exécutable Windows, ce qui n'est pas ce qui était attendu (une \
+             archive ZIP) ; le Content-Type du serveur \
+             était application/x-msdownload."
+        );
+        for found in [
+            ContentKind::PortableExecutable,
+            ContentKind::WindowsInstallerPackage,
+        ] {
+            for text in [
+                engine_cause_text(&en, &refusal(found)),
+                engine_cause_text(&fr, &refusal(found)),
+            ] {
+                for claim in ["looks like", "not an installer", "pas un installeur"] {
+                    assert!(!text.contains(claim), "{claim:?} in {text:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_source_is_a_phrase_in_each_language_and_never_a_slug() {
+        let (en, fr) = loaders();
+        let no_driver = |source_kind| EngineCause::NoDriver { source_kind };
+        let upgrade = |source_kind| EngineCause::UpgradeNotSupported { source_kind };
+        assert_eq!(
+            engine_cause_text(&en, &no_driver(SourceKind::Direct)),
+            "This program cannot install from a direct download from the vendor."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &no_driver(SourceKind::Direct)),
+            "Ce programme ne sait pas installer depuis un téléchargement direct chez l'éditeur."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &upgrade(SourceKind::WindowsFeature)),
+            "Ce programme ne sait pas mettre à jour une application par les fonctionnalités facultatives de Windows."
+        );
+        for kind in [SourceKind::Store, SourceKind::WindowsFeature] {
+            for cause in [no_driver(kind), upgrade(kind)] {
+                for text in [
+                    engine_cause_text(&en, &cause),
+                    engine_cause_text(&fr, &cause),
+                ] {
+                    assert!(!text.contains(&kind.to_string()), "{text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_cause_sentence_nests_a_parenthesis_inside_another() {
+        let (en, fr) = loaders();
+        let mut engine = every_engine_cause();
+        engine.extend(engine_branches());
+        let mut core = every_core_cause();
+        core.extend(core_branches());
+        let texts = engine
+            .iter()
+            .flat_map(|cause| [engine_cause_text(&en, cause), engine_cause_text(&fr, cause)])
+            .chain(
+                core.iter()
+                    .flat_map(|cause| [core_cause_text(&en, cause), core_cause_text(&fr, cause)]),
+            );
+        for text in texts {
+            let mut depth = 0_u32;
+            for character in text.chars() {
+                match character {
+                    '(' => depth += 1,
+                    ')' => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                assert!(depth <= 1, "nested parentheses in {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_json_failure_names_a_position_only_when_it_has_one() {
+        let (en, fr) = loaders();
+        let json = |line, column| EngineCause::Json {
+            path: path(),
+            line,
+            column,
+            detail: FOREIGN.to_owned(),
+        };
+        let located = engine_cause_text(&en, &json(3, 14));
+        assert!(located.contains("at line 3, column 14"), "{located}");
+        assert!(engine_cause_text(&fr, &json(3, 14)).contains("ligne 3, colonne 14"));
+        for text in [
+            engine_cause_text(&en, &json(0, 0)),
+            engine_cause_text(&fr, &json(0, 0)),
+        ] {
+            assert!(!text.contains("line") && !text.contains("ligne"), "{text}");
+            assert!(text.contains(FOREIGN), "{text}");
+        }
+    }
+
+    #[test]
+    fn only_a_missing_path_and_a_refused_access_get_a_sentence_of_their_own() {
+        let (en, fr) = loaders();
+        let io = |kind| EngineCause::Io {
+            action: IoAction::Open,
+            path: path(),
+            kind,
+            detail: FOREIGN.to_owned(),
+        };
+        let missing = engine_cause_text(&en, &io(std::io::ErrorKind::NotFound));
+        let denied = engine_cause_text(&fr, &io(std::io::ErrorKind::PermissionDenied));
+        let other = engine_cause_text(&en, &io(std::io::ErrorKind::TimedOut));
+        assert!(missing.ends_with("the path was not found."), "{missing}");
+        assert!(denied.ends_with("l'accès est refusé."), "{denied}");
+        assert!(other.ends_with(FOREIGN), "{other}");
+        assert!(!missing.contains(FOREIGN) && !denied.contains(FOREIGN));
+    }
+
+    /// The keys a `.ftl` file defines: every line that starts with an identifier and `=`.
+    fn defined_keys(source: &str) -> BTreeSet<String> {
+        source
+            .lines()
+            .filter_map(|line| {
+                let (key, _) = line.split_once('=')?;
+                let key = key.trim_end();
+                let valid = !key.is_empty()
+                    && key.starts_with(|c: char| c.is_ascii_lowercase())
+                    && key
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+                valid.then(|| key.to_owned())
+            })
+            .collect()
+    }
+
+    /// Everything in `src/` that is not test code: each file up to its test module.
+    fn production_source() -> String {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut text = String::new();
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.is_file() {
+                continue;
+            }
+            let source = std::fs::read_to_string(path).unwrap();
+            let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+            text.push_str(production);
+        }
+        text
+    }
+
+    #[test]
+    fn the_generic_error_frames_are_gone_and_every_key_has_a_caller() {
+        let production = production_source();
+        for (language, source) in [
+            ("en", include_str!("../i18n/en/winforge-cli.ftl")),
+            ("fr", include_str!("../i18n/fr/winforge-cli.ftl")),
+        ] {
+            let keys = defined_keys(source);
+            for gone in ["error-catalog", "error-engine"] {
+                assert!(!keys.contains(gone), "{language} still defines {gone}");
+                assert!(
+                    !production.contains(&format!("\"{gone}\"")),
+                    "{gone} still has a caller"
+                );
+            }
+            let orphans: Vec<&String> = keys
+                .iter()
+                .filter(|key| !production.contains(&format!("\"{key}\"")))
+                .collect();
+            assert!(
+                orphans.is_empty(),
+                "{language} keys with no caller: {orphans:?}"
+            );
+        }
     }
 }

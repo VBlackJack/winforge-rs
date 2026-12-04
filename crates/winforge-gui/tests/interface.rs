@@ -1011,7 +1011,7 @@ fn a_run_whose_thread_vanished_ends_with_a_plain_sentence_not_a_frozen_screen() 
     let mut ui = draw(&app, WINDOW);
     assert!(shows(
         &mut ui,
-        "The run could not carry on: the run ended without reporting 4 applications were not installed."
+        "The run could not carry on: It ended without saying what it did. 4 applications were not installed."
     ));
 }
 

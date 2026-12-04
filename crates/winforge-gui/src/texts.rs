@@ -25,17 +25,21 @@
 
 use winforge_core::app::Application;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
-use winforge_core::ids::Category;
+use winforge_core::error::CoreCause;
+use winforge_core::ids::{Category, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{OperationOutcome, SkipReason};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
+use winforge_engine::verify::ContentKind;
+use winforge_engine::{EngineCause, InstallerRefusal, IoAction, RequiredTool, UrlRefusal};
 
 use crate::app::{LogLine, RowState};
 use crate::i18n::{LOADER, fl};
-use crate::machine::Presence;
-use crate::model::Availability;
-use crate::worker::EndKind;
+use crate::launch::ElevationFailure;
+use crate::machine::{Presence, ShellFailure};
+use crate::model::{Availability, SaveFailure};
+use crate::worker::{AbortCause, EndKind, RunWarning};
 
 /// How a category is called: the translation when there is one, else its identifier read as
 /// words. The set of categories comes from the catalog, never from this code, so a category a
@@ -539,7 +543,486 @@ pub fn log_line(line: &LogLine) -> String {
             EndKind::Completed => fl!("log-ended-completed"),
             EndKind::Cancelled => fl!("log-ended-cancelled"),
             EndKind::RestartStarted { .. } => fl!("log-ended-restart"),
-            EndKind::Aborted(detail) => fl!("log-ended-aborted", detail = detail.as_str()),
+            EndKind::Aborted(cause) => fl!("log-ended-aborted", detail = abort_cause(cause)),
         },
     }
+}
+
+/// Why a run could not carry on, as a sentence.
+#[must_use]
+pub fn abort_cause(cause: &AbortCause) -> String {
+    match cause {
+        AbortCause::Engine(cause) => engine_cause(cause),
+        AbortCause::EndedWithoutReport => fl!("cause-run-ended-without-report"),
+    }
+}
+
+/// What went wrong beside a run that otherwise finished, as a sentence.
+#[must_use]
+pub fn run_warning(warning: &RunWarning) -> String {
+    match warning {
+        RunWarning::ReceiptNotSaved { cause } => {
+            fl!(
+                "cause-warning-receipt-not-saved",
+                cause = engine_cause(cause)
+            )
+        }
+        RunWarning::ResumeStateNotSaved { cause } => fl!(
+            "cause-warning-resume-state-not-saved",
+            cause = engine_cause(cause)
+        ),
+        // The engine worded this one itself, in English; it is shown as it came.
+        RunWarning::Engine { detail } => detail.clone(),
+    }
+}
+
+/// Why a file or a folder could not be handled, as a sentence. A failure the person can act on
+/// (the file is not there, access is denied) has a sentence of its own; any other one shows the
+/// system's message as it came.
+fn file_failure(head: String, kind: std::io::ErrorKind, detail: &str) -> String {
+    match kind {
+        std::io::ErrorKind::NotFound => fl!("cause-file-not-found", head = head),
+        std::io::ErrorKind::PermissionDenied => fl!("cause-file-permission-denied", head = head),
+        _ => fl!("cause-file-other", head = head, detail = detail),
+    }
+}
+
+fn io_action_head(action: IoAction, path: &str) -> String {
+    match action {
+        IoAction::Create => fl!("cause-io-create", path = path),
+        IoAction::Save => fl!("cause-io-save", path = path),
+        IoAction::Write => fl!("cause-io-write", path = path),
+        IoAction::List => fl!("cause-io-list", path = path),
+        IoAction::MarkDone => fl!("cause-io-mark-done", path = path),
+        IoAction::Read => fl!("cause-io-read", path = path),
+        IoAction::Share => fl!("cause-io-share", path = path),
+        IoAction::Open => fl!("cause-io-open", path = path),
+    }
+}
+
+/// The sentence for a program the engine needs and cannot find.
+fn tool_missing_cause(tool: RequiredTool) -> String {
+    match tool {
+        RequiredTool::Winget => fl!("cause-tool-missing-winget"),
+        RequiredTool::Choco => fl!("cause-tool-missing-choco"),
+        RequiredTool::Uninstaller => fl!("cause-tool-missing-uninstaller"),
+    }
+}
+
+/// Why a download address was refused, as a clause that completes a sentence.
+fn url_refusal_cause(reason: UrlRefusal) -> String {
+    match reason {
+        UrlRefusal::NoScheme => fl!("cause-url-no-scheme"),
+        UrlRefusal::UnsupportedScheme => fl!("cause-url-unsupported-scheme"),
+        UrlRefusal::UserInfo => fl!("cause-url-user-info"),
+        UrlRefusal::Ipv6Host => fl!("cause-url-ipv6-host"),
+        UrlRefusal::InvalidPort => fl!("cause-url-invalid-port"),
+        UrlRefusal::NoHost => fl!("cause-url-no-host"),
+    }
+}
+
+/// What the first bytes of a download said it was, as a noun phrase without an article.
+fn content_kind_name(kind: ContentKind) -> String {
+    match kind {
+        ContentKind::PortableExecutable => fl!("content-kind-executable"),
+        ContentKind::WindowsInstallerPackage => fl!("content-kind-installer-package"),
+        ContentKind::Html => fl!("content-kind-web-page"),
+        ContentKind::Archive => fl!("content-kind-archive"),
+        ContentKind::Unrecognised => fl!("content-kind-unrecognised"),
+    }
+}
+
+/// How the last item of a list is joined to the others.
+#[derive(Clone, Copy)]
+enum Conjunction {
+    /// Any one of the items would do: the accepted kinds of a file.
+    Or,
+    /// All the items at once: the applications that could not be placed.
+    And,
+}
+
+/// Joins already localized items into one list with "or": the language owns the separators.
+fn joined(items: &[String]) -> String {
+    joined_with(items, Conjunction::Or)
+}
+
+/// Joins already localized items into one list: the language owns the separators.
+fn joined_with(items: &[String], conjunction: Conjunction) -> String {
+    let mut parts = items.iter();
+    let Some(first) = parts.next() else {
+        return String::new();
+    };
+    let mut joined = first.clone();
+    let last = items.len().saturating_sub(1);
+    for (index, item) in parts.enumerate() {
+        joined = if index + 1 == last {
+            match conjunction {
+                Conjunction::Or => fl!("list-last", head = joined, last = item.as_str()),
+                Conjunction::And => fl!("list-last-and", head = joined, last = item.as_str()),
+            }
+        } else {
+            fl!("list-more", head = joined, next = item.as_str())
+        };
+    }
+    joined
+}
+
+/// Why bytes were refused as an installer, as a clause that completes a sentence.
+///
+/// For [`InstallerRefusal::WrongKind`] the kind found can itself be an installer, when the
+/// caller accepts only another kind of file, so the clause states what was found and what was
+/// accepted and never suggests that what was found resembles an installer.
+fn installer_refusal_cause(refusal: &InstallerRefusal) -> String {
+    match refusal {
+        InstallerRefusal::DeclaredWebPage { media } => {
+            fl!("cause-refusal-web-page", media = media.as_str())
+        }
+        InstallerRefusal::DeclaredText { media } => {
+            fl!("cause-refusal-text", media = media.as_str())
+        }
+        InstallerRefusal::WrongKind {
+            found,
+            expected,
+            media,
+        } => {
+            let found = content_kind_name(*found);
+            let expected: Vec<String> = expected.iter().copied().map(content_kind_name).collect();
+            match (expected.is_empty(), media) {
+                (true, None) => fl!("cause-refusal-wrong-kind-open", found = found),
+                (true, Some(media)) => fl!(
+                    "cause-refusal-wrong-kind-open-media",
+                    found = found,
+                    media = media.as_str()
+                ),
+                (false, None) => fl!(
+                    "cause-refusal-wrong-kind",
+                    found = found,
+                    expected = joined(&expected)
+                ),
+                (false, Some(media)) => fl!(
+                    "cause-refusal-wrong-kind-media",
+                    found = found,
+                    expected = joined(&expected),
+                    media = media.as_str()
+                ),
+            }
+        }
+    }
+}
+
+/// A duration in whole seconds, as the person reads it.
+#[must_use]
+pub fn duration_text(seconds: u64) -> String {
+    fl!("duration-seconds", count = seconds)
+}
+
+/// The sentence for a receipt or a resume state that could not be processed. `position` is the
+/// line and the column, both 0 when the failure is not about the text itself.
+fn json_cause(path: &str, position: (usize, usize), detail: &str) -> String {
+    match position {
+        (0, 0) => fl!("cause-json", path = path, detail = detail),
+        (line, column) => fl!(
+            "cause-json-at",
+            path = path,
+            line = (line),
+            column = (column),
+            detail = detail
+        ),
+    }
+}
+
+fn digest_cause(url: &str, expected: &str, actual: &str) -> String {
+    fl!(
+        "cause-engine-digest-mismatch",
+        url = url,
+        expected = expected,
+        actual = actual
+    )
+}
+
+/// The sentence for a receipt written in a format this version does not read. `formats` is the
+/// one found and the one expected.
+fn receipt_format_cause(path: &str, formats: (u32, u32)) -> String {
+    fl!(
+        "cause-engine-receipt-format",
+        path = path,
+        found = (formats.0),
+        expected = (formats.1)
+    )
+}
+
+fn invalid_url_cause(url: &str, reason: UrlRefusal) -> String {
+    fl!(
+        "cause-engine-invalid-url",
+        url = url,
+        reason = url_refusal_cause(reason)
+    )
+}
+
+fn refused_file_cause(url: &str, refusal: &InstallerRefusal) -> String {
+    fl!(
+        "cause-engine-not-an-installer",
+        url = url,
+        reason = installer_refusal_cause(refusal)
+    )
+}
+
+fn attended_only_cause(app_id: &str, obstacle: UnattendedObstacle) -> String {
+    fl!(
+        "cause-engine-cannot-run-unattended",
+        app_id = app_id,
+        obstacle = unattended_obstacle_cause(obstacle)
+    )
+}
+
+fn host_cause(host: &str, url: &str) -> String {
+    fl!("cause-engine-host-not-allowed", host = host, url = url)
+}
+
+/// Why the engine stopped, as a sentence. The `detail` of a failure that came from the system,
+/// the transport or a parser is shown as its author wrote it.
+///
+/// The sentence always ends with a period, whether or not the foreign message ended with one,
+/// so that a banner or a log line can go on with a sentence of its own.
+#[must_use]
+pub fn engine_cause(cause: &EngineCause) -> String {
+    sentence_end(&engine_cause_text(cause))
+}
+
+fn engine_cause_text(cause: &EngineCause) -> String {
+    match cause {
+        EngineCause::Core { cause } => core_cause(cause),
+        EngineCause::Io {
+            action,
+            path,
+            kind,
+            detail,
+        } => file_failure(
+            io_action_head(*action, &path.display().to_string()),
+            *kind,
+            detail,
+        ),
+        EngineCause::Json {
+            path,
+            line,
+            column,
+            detail,
+        } => json_cause(&path.display().to_string(), (*line, *column), detail),
+        EngineCause::InvalidUrl { url, reason } => invalid_url_cause(url, *reason),
+        EngineCause::HostNotAllowed { host, url } => host_cause(host, url),
+        EngineCause::InsecureUrl { url } => {
+            fl!("cause-engine-insecure-url", url = url.as_str())
+        }
+        EngineCause::TooManyRedirects { url, limit } => fl!(
+            "cause-engine-too-many-redirects",
+            url = url.as_str(),
+            limit = (*limit)
+        ),
+        EngineCause::HttpStatus { url, status } => fl!(
+            "cause-engine-http-status",
+            url = url.as_str(),
+            status = (*status)
+        ),
+        EngineCause::Network { url, detail } => fl!(
+            "cause-engine-network",
+            url = url.as_str(),
+            detail = detail.as_str()
+        ),
+        EngineCause::NotAnInstaller { url, refusal } => refused_file_cause(url, refusal),
+        EngineCause::TooLarge { url, limit } => fl!(
+            "cause-engine-too-large",
+            url = url.as_str(),
+            limit = size_text(*limit)
+        ),
+        EngineCause::DigestMismatch {
+            url,
+            expected,
+            actual,
+        } => digest_cause(url, &expected.to_string(), &actual.to_string()),
+        EngineCause::ToolMissing { tool } => tool_missing_cause(*tool),
+        EngineCause::Spawn {
+            program,
+            kind,
+            detail,
+        } => file_failure(
+            fl!("cause-spawn-head", program = program.as_str()),
+            *kind,
+            detail,
+        ),
+        EngineCause::Timeout { program, seconds } => fl!(
+            "cause-engine-timeout",
+            program = program.as_str(),
+            duration = duration_text(*seconds)
+        ),
+        EngineCause::CannotRunUnattended { app_id, obstacle } => {
+            attended_only_cause(app_id.as_ref(), *obstacle)
+        }
+        EngineCause::ReceiptFormat {
+            path,
+            found,
+            expected,
+        } => receipt_format_cause(&path.display().to_string(), (*found, *expected)),
+        EngineCause::NoDriver { source_kind } => fl!(
+            "cause-engine-no-driver",
+            source = source_label(*source_kind)
+        ),
+        EngineCause::MissingArtifact { app_id } => {
+            fl!("cause-engine-missing-artifact", app_id = app_id.to_string())
+        }
+        EngineCause::UpgradeNotSupported { source_kind } => fl!(
+            "cause-engine-upgrade-not-supported",
+            source = source_label(*source_kind)
+        ),
+        EngineCause::MixedOperationKinds { app_id } => fl!(
+            "cause-engine-mixed-operation-kinds",
+            app_id = app_id.to_string()
+        ),
+        EngineCause::UpdateSourceNotWinget { app_id } => fl!(
+            "cause-engine-update-source-not-winget",
+            app_id = app_id.to_string()
+        ),
+        EngineCause::Inventory { detail } => {
+            fl!("cause-engine-inventory", detail = detail.as_str())
+        }
+    }
+}
+
+/// What an identifier names, with its article, to complete a sentence.
+fn identifier_kind_name(kind: IdentifierKind) -> String {
+    match kind {
+        IdentifierKind::Application => fl!("identifier-kind-application"),
+        IdentifierKind::Category => fl!("identifier-kind-category"),
+        IdentifierKind::Profile => fl!("identifier-kind-profile"),
+    }
+}
+
+/// Why an identifier was refused, as a clause that completes a sentence.
+fn identifier_refusal_cause(reason: IdentifierRefusal) -> String {
+    match reason {
+        IdentifierRefusal::Empty => fl!("cause-identifier-empty"),
+        IdentifierRefusal::TooLong => fl!("cause-identifier-too-long"),
+        IdentifierRefusal::ForbiddenCharacter => fl!("cause-identifier-forbidden-character"),
+        IdentifierRefusal::EdgeSeparator => fl!("cause-identifier-edge-separator"),
+    }
+}
+
+/// The names of a profile loop, in the order inheritance visited them.
+///
+/// The core closes the chain by repeating the first name last. The sentence says the loop
+/// returns to its start, so that name is shown once; a chain that is not closed is shown as it
+/// is, because nothing here claims more than the payload holds.
+fn profile_chain(chain: &[String]) -> String {
+    let closed = chain.len() >= 2 && chain.first() == chain.last();
+    let shown = if closed {
+        &chain[..chain.len() - 1]
+    } else {
+        chain
+    };
+    let mut names = shown.iter();
+    let Some(first) = names.next() else {
+        return String::new();
+    };
+    names.fold(first.clone(), |head, next| {
+        fl!("cause-core-chain-step", head = head, next = next.as_str())
+    })
+}
+
+/// Why the catalog refused a request, as a sentence. The `detail` of a failure that came from
+/// the file system or the parser is shown as its author wrote it.
+///
+/// The sentence always ends with a period, as [`engine_cause`] does.
+#[must_use]
+pub fn core_cause(cause: &CoreCause) -> String {
+    sentence_end(&core_cause_text(cause))
+}
+
+fn core_cause_text(cause: &CoreCause) -> String {
+    match cause {
+        CoreCause::InvalidIdentifier {
+            kind,
+            value,
+            reason,
+        } => fl!(
+            "cause-core-invalid-identifier",
+            kind = identifier_kind_name(*kind),
+            value = value.as_str(),
+            reason = identifier_refusal_cause(*reason)
+        ),
+        CoreCause::PriorityOutOfRange { value } => {
+            fl!("cause-core-priority-out-of-range", value = (*value))
+        }
+        CoreCause::Read { path, kind, detail } => file_failure(
+            fl!("cause-io-read", path = path.display().to_string()),
+            *kind,
+            detail,
+        ),
+        CoreCause::Parse { path, detail } => fl!(
+            "cause-core-parse",
+            path = path.display().to_string(),
+            detail = detail.as_str()
+        ),
+        CoreCause::DuplicateApplication { app_id } => {
+            fl!(
+                "cause-core-duplicate-application",
+                app_id = app_id.to_string()
+            )
+        }
+        CoreCause::UnknownApplication { app_id } => {
+            fl!(
+                "cause-core-unknown-application",
+                app_id = app_id.to_string()
+            )
+        }
+        CoreCause::UnknownProfile { name } => {
+            fl!("cause-core-unknown-profile", name = name.as_str())
+        }
+        CoreCause::ProfileCycle { chain } => {
+            fl!("cause-core-profile-cycle", chain = profile_chain(chain))
+        }
+        CoreCause::DependencyOrderImpossible { unorderable } => fl!(
+            "cause-core-dependency-order-impossible",
+            names = joined_with(unorderable, Conjunction::And)
+        ),
+        CoreCause::MissingEmbeddedFile { name } => {
+            fl!("cause-core-missing-embedded-file", name = name.as_str())
+        }
+    }
+}
+
+/// Why the shell could not do what was asked, as a clause that completes a sentence. The
+/// system's own message is shown as it came.
+#[must_use]
+pub fn shell_failure(failure: &ShellFailure) -> String {
+    match failure {
+        ShellFailure::Refused { detail } => fl!("cause-shell-refused", detail = detail.as_str()),
+        ShellFailure::ExecutableUnknown { detail } => {
+            fl!("cause-shell-executable-unknown", detail = detail.as_str())
+        }
+        ShellFailure::NotWindows => fl!("cause-shell-not-windows"),
+    }
+}
+
+/// Why the selection could not be written as a profile file, as a clause that completes a
+/// sentence.
+#[must_use]
+pub fn save_failure(failure: &SaveFailure) -> String {
+    match failure {
+        SaveFailure::Cause(cause) => engine_cause(cause),
+        SaveFailure::Serialize { detail } => {
+            sentence_end(&fl!("cause-save-serialize", detail = detail.as_str()))
+        }
+    }
+}
+
+/// Why this program could not start itself again with administrator permission, as a sentence
+/// that ends with a period so that the banner can go on with a sentence of its own.
+#[must_use]
+pub fn elevation_failure(failure: &ElevationFailure) -> String {
+    let clause = match failure {
+        ElevationFailure::NotWritten(cause) => {
+            fl!("cause-elevation-not-written", cause = save_failure(cause))
+        }
+        ElevationFailure::Shell(cause) => shell_failure(cause),
+    };
+    sentence_end(&clause)
 }

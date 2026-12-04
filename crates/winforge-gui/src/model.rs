@@ -21,13 +21,15 @@ use std::path::{Path, PathBuf};
 
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
+use winforge_core::catalog::toml_io::CatalogWriteError;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::DetectionObstacle;
-use winforge_core::error::CoreError;
+use winforge_core::error::{CoreCause, CoreError};
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::profile::{Profile, resolve};
 use winforge_core::source::SourceKind;
+use winforge_engine::{EngineCause, IoAction};
 
 /// The file a selection is saved to, and read from when it sits beside the executable.
 pub const PROFILE_FILE: &str = "profile.toml";
@@ -110,12 +112,45 @@ pub struct ProfileChoice {
 /// Why a profile file could not be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileProblem {
-    /// The file could not be read or is not a profile, in the core's words.
-    Unreadable(String),
-    /// Its inheritance names a profile that is not there, or loops, in the core's words.
-    Unresolvable(String),
+    /// The file could not be read or is not a profile.
+    Unreadable(CoreCause),
+    /// Its inheritance names a profile that is not there, or loops.
+    Unresolvable(CoreCause),
     /// It ticks nothing.
     Empty,
+}
+
+/// Why the selection could not be written as a profile file, as data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveFailure {
+    /// The name, the folder or the file was refused by the catalog or the file system.
+    Cause(EngineCause),
+    /// The selection could not be turned into TOML. `detail` is the serialiser's own message.
+    Serialize {
+        /// The serialiser's message.
+        detail: String,
+    },
+}
+
+/// What the catalog's writer reported, as a cause. Its error has no typed cause of its own: an
+/// error from the file system keeps its path, and the serialiser's message is kept as it came.
+pub(crate) fn save_failure(error: CatalogWriteError) -> SaveFailure {
+    match error {
+        CatalogWriteError::Serialize { source, .. } => SaveFailure::Serialize {
+            detail: source.to_string(),
+        },
+        CatalogWriteError::Write { path, source } => io_failure(IoAction::Write, &path, &source),
+    }
+}
+
+/// A file system error met while doing `action` to `path`.
+pub(crate) fn io_failure(action: IoAction, path: &Path, error: &std::io::Error) -> SaveFailure {
+    SaveFailure::Cause(EngineCause::Io {
+        action,
+        path: path.to_path_buf(),
+        kind: error.kind(),
+        detail: error.to_string(),
+    })
 }
 
 /// Flattens `profile`, finding its parents among the catalog's profiles.
@@ -156,26 +191,13 @@ pub fn read_profile_file(
     catalog: &Catalog,
     origin: ProfileOrigin,
 ) -> Result<ProfileChoice, ProfileProblem> {
-    let profile =
-        read_profile(path).map_err(|error| ProfileProblem::Unreadable(describe(&error)))?;
+    let profile = read_profile(path).map_err(|error| ProfileProblem::Unreadable(error.cause()))?;
     let choice = flatten(catalog, &profile, origin)
-        .map_err(|error| ProfileProblem::Unresolvable(describe(&error)))?;
+        .map_err(|error| ProfileProblem::Unresolvable(error.cause()))?;
     if choice.selection.is_empty() {
         return Err(ProfileProblem::Empty);
     }
     Ok(choice)
-}
-
-/// A core error and the error under it, in one sentence.
-fn describe(error: &CoreError) -> String {
-    let mut sentence = error.to_string();
-    let mut source = std::error::Error::source(error);
-    while let Some(inner) = source {
-        sentence.push_str(": ");
-        sentence.push_str(&inner.to_string());
-        source = inner.source();
-    }
-    sentence
 }
 
 /// The profiles the catalog ships, flattened.

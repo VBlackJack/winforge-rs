@@ -209,9 +209,9 @@ after-restart-pending = Redémarrez votre ordinateur pour terminer : certaines i
 after-restart-pending-update = Redémarrez votre ordinateur pour terminer : certaines mises à jour l'exigent.
 after-cancelled =
     Vous avez arrêté l'exécution. { $count ->
-        [one] 1 application n'a
-       *[other] { $count } applications n'ont
-    } pas été installée(s).
+        [one] 1 application n'a pas été installée.
+       *[other] { $count } applications n'ont pas été installées.
+    }
 after-restart-started =
     Un installateur a lancé un redémarrage, l'exécution s'est donc arrêtée. { $count ->
         [0] Il ne restait rien à faire.
@@ -220,9 +220,9 @@ after-restart-started =
     } Relancez WinForge après le redémarrage : il propose ce qui reste, et ce qui est déjà installé est ignoré.
 after-aborted =
     L'exécution n'a pas pu continuer : { $detail } { $count ->
-        [one] 1 application n'a
-       *[other] { $count } applications n'ont
-    } pas été installée(s).
+        [one] 1 application n'a pas été installée.
+       *[other] { $count } applications n'ont pas été installées.
+    }
 after-warning = Avertissement : { $detail }
 after-not-attempted = Non tentée : l'exécution s'est arrêtée avant.
 after-group-failed = En échec ({ $count })
@@ -237,7 +237,7 @@ after-open-receipt = Ouvrir le reçu
 after-start-over = Choisir d'autres applications
 
 # Messages au-dessus d'une page.
-banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail }. Choisissez plutôt des applications ci-dessous.
+banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail } Choisissez plutôt des applications ci-dessous.
 banner-profile-empty = Le profil { $path } ne coche aucune application. Choisissez plutôt des applications ci-dessous.
 banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté du programme et transmettez le dossier.
 banner-resume-interrupted =
@@ -255,7 +255,8 @@ banner-resume-update-unsupported =
 banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }
-banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail }. Rien n'a été installé.
+banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été installé.
+banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demandée : { $detail } Rien n'a été installé.
 
 # Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,
 # plus haut, restent courtes ; celles-ci nomment la cause précise pour une surface qui la veut.
@@ -269,7 +270,105 @@ cause-detection-missing-environment = La variable d'environnement { $variable } 
 cause-detection-path-unreadable = Impossible d'examiner { $path } : { $detail }
 cause-detection-registry-unreadable = Impossible de lire la clé de registre { $key } : { $detail }
 cause-detection-other = { $detail }
-cause-unattended-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1.
-cause-unattended-deployed-by-package-manager = Un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas.
-cause-unattended-family-not-recorded = Le catalogue n'indique pas de quelle famille d'installateur il s'agit.
-cause-unattended-needs-window = L'installateur ne peut pas s'exécuter sans fenêtre.
+cause-unattended-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
+cause-unattended-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
+cause-unattended-family-not-recorded = le catalogue n'indique pas de quelle famille d'installateur il s'agit
+cause-unattended-needs-window = aucune raison plus précise n'est enregistrée
+
+# Pourquoi une exécution s'est arrêtée, et ce qui a mal tourné à côté. Le moteur rapporte des
+# causes typées ; chacune a sa phrase ici. Ce que dit un programme étranger (le système,
+# l'analyseur, le réseau) s'affiche tel quel, entre parenthèses ou après deux points.
+cause-run-ended-without-report = Elle s'est terminée sans dire ce qu'elle a fait.
+cause-warning-receipt-not-saved = Le reçu n'a pas pu être enregistré. { $cause }
+cause-warning-resume-state-not-saved = L'état nécessaire pour reprendre l'exécution n'a pas pu être enregistré. { $cause }
+cause-file-not-found = { $head } : il n'existe pas.
+cause-file-permission-denied = { $head } : l'accès est refusé.
+cause-file-other = { $head } : { $detail }
+cause-io-create = Impossible de créer { $path }
+cause-io-save = Impossible d'enregistrer { $path }
+cause-io-write = Impossible d'écrire dans { $path }
+cause-io-list = Impossible de lister le contenu de { $path }
+cause-io-mark-done = Impossible de marquer { $path } comme terminé
+cause-io-read = Impossible de lire { $path }
+cause-io-share = Impossible de partager { $path }
+cause-io-open = Impossible d'ouvrir { $path }
+cause-spawn-head = Impossible de démarrer { $program }
+cause-json = Impossible de traiter { $path } : { $detail }
+cause-json-at = Impossible de traiter { $path } : le texte est incorrect à la ligne { $line }, colonne { $column }. { $detail }
+cause-tool-missing-winget = winget n'est pas installé ou n'est pas dans le PATH.
+cause-tool-missing-choco = Chocolatey (choco) n'est pas installé ou n'est pas dans le PATH.
+cause-tool-missing-uninstaller = Le programme de désinstallation n'est pas installé ou n'est pas dans le PATH.
+cause-url-no-scheme = il n'y a ni http:// ni https:// devant
+cause-url-unsupported-scheme = seuls http et https sont acceptés
+cause-url-user-info = un nom d'utilisateur dans l'adresse n'est pas accepté
+cause-url-ipv6-host = une adresse IPv6 n'est pas acceptée
+cause-url-invalid-port = le port n'est pas un nombre de 0 à 65535
+cause-url-no-host = elle ne désigne aucun hôte
+content-kind-executable = exécutable Windows
+content-kind-installer-package = paquet Windows Installer
+content-kind-web-page = page web
+content-kind-archive = archive ZIP
+content-kind-unrecognised = contenu non reconnu
+list-more = { $head }, { $next }
+list-last = { $head } ou { $last }
+list-last-and = { $head } et { $last }
+cause-refusal-web-page = le serveur a répondu par une page web (Content-Type: { $media })
+cause-refusal-text = le serveur a répondu par du texte (Content-Type: { $media })
+cause-refusal-wrong-kind = le fichier n'est pas du type attendu (trouvé : { $found } ; attendu : { $expected })
+cause-refusal-wrong-kind-media = le fichier n'est pas du type attendu (trouvé : { $found } ; attendu : { $expected } ; Content-Type: { $media })
+cause-refusal-wrong-kind-open = le fichier n'est pas du type attendu (trouvé : { $found })
+cause-refusal-wrong-kind-open-media = le fichier n'est pas du type attendu (trouvé : { $found } ; Content-Type: { $media })
+duration-seconds =
+    { $count ->
+        [0] 0 seconde
+        [one] 1 seconde
+       *[other] { $count } secondes
+    }
+cause-engine-invalid-url = L'adresse de téléchargement { $url } a été refusée : { $reason }.
+cause-engine-host-not-allowed = Téléchargement refusé : l'hôte { $host } (issu de { $url }) ne figure pas dans la liste des hôtes autorisés.
+cause-engine-insecure-url = Téléchargement refusé : { $url } n'utilise pas HTTPS.
+cause-engine-too-many-redirects =
+    { $limit ->
+        [0] Téléchargement refusé : { $url } redirige, et aucune redirection n'est suivie.
+        [one] Téléchargement refusé : { $url } redirige plus d'une fois.
+       *[other] Téléchargement refusé : { $url } redirige plus de { $limit } fois.
+    }
+cause-engine-http-status = Le serveur a répondu par le statut HTTP { $status } pour { $url }.
+cause-engine-network = Impossible de télécharger { $url } : { $detail }
+cause-engine-not-an-installer = Le fichier provenant de { $url } a été refusé : { $reason }.
+cause-engine-too-large = Téléchargement refusé : { $url } dépasse { $limit }.
+cause-engine-digest-mismatch = Le téléchargement depuis { $url } n'a pas l'empreinte SHA-256 fixée par le catalogue. Attendue : { $expected }, reçue : { $actual }.
+cause-engine-timeout = { $program } ne s'est pas terminé en { $duration } et a été arrêté.
+cause-engine-cannot-run-unattended = { $app_id } ne peut pas être installée sans fenêtre : { $obstacle }
+cause-engine-receipt-format = { $path } a été écrit au format de reçu { $found }, et cette version lit le format { $expected }.
+cause-engine-no-driver = Aucun pilote d'installation ne gère cette source : { $source }.
+cause-engine-missing-artifact = Aucun installateur téléchargé n'est disponible pour { $app_id }.
+cause-engine-upgrade-not-supported = Une mise à jour n'est pas possible depuis cette source : { $source }.
+cause-engine-mixed-operation-kinds = Le plan mélange des types d'opération : l'opération de { $app_id } n'est pas du même type que la première.
+cause-engine-update-source-not-winget = La mise à jour de { $app_id } ne passe pas par winget, et seul winget peut mettre à jour.
+cause-engine-inventory = Impossible de lire ce qui est installé : { $detail }
+identifier-kind-application = une application
+identifier-kind-category = une catégorie
+identifier-kind-profile = un profil
+cause-identifier-empty = il est vide
+cause-identifier-too-long = il est trop long
+cause-identifier-forbidden-character = il ne peut contenir que des lettres ASCII minuscules, des chiffres, des tirets et des points
+cause-identifier-edge-separator = il ne peut ni commencer ni finir par un tiret ou un point
+cause-core-chain-step = { $head } -> { $next }
+cause-core-invalid-identifier = { $value } n'est pas un identifiant valide pour { $kind } : { $reason }.
+cause-core-priority-out-of-range = La priorité { $value } est hors de la plage autorisée.
+cause-core-parse = Impossible d'analyser { $path } : { $detail }
+cause-core-duplicate-application = L'application { $app_id } est déclarée plus d'une fois.
+cause-core-unknown-application = L'application { $app_id } n'est pas dans le catalogue.
+cause-core-unknown-profile = Le profil { $name } est nommé comme parent, mais le catalogue ne le contient pas.
+cause-core-profile-cycle = L'héritage des profils boucle : { $chain }, puis retour au premier.
+cause-core-dependency-order-impossible = Aucun ordre d'installation n'a pu être trouvé. N'ont pas pu être placées : { $names }. La liste peut contenir des applications qui dépendent seulement d'une application bloquée.
+cause-core-missing-embedded-file = Le catalogue intégré ne contient pas le fichier { $name }.
+
+# Ce que le shell, l'écriture de profil et le planificateur peuvent rapporter. Les deux premiers
+# complètent un bandeau, ils n'ont donc pas de point final ; ce que dit le système s'affiche tel quel.
+cause-shell-refused = { $detail }
+cause-shell-executable-unknown = ce programme ne retrouve pas son propre fichier pour se relancer : { $detail }
+cause-shell-not-windows = ce n'est pas Windows, il n'y a donc pas de shell à solliciter
+cause-save-serialize = elle n'a pas pu être transformée en fichier TOML : { $detail }
+cause-elevation-not-written = la sélection à transmettre à la nouvelle copie n'a pas pu être écrite : { $cause }

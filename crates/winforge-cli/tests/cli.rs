@@ -2122,7 +2122,7 @@ fn a_catalog_entry_that_prefers_another_source_is_not_answered_from_winget() {
     assert!(
         outcome
             .out
-            .contains("updated through chocolatey, not checked"),
+            .contains("updated through Chocolatey, not checked"),
         "{}",
         outcome.out
     );
@@ -3666,23 +3666,23 @@ fn a_receipt_duration_shows_milliseconds_under_one_second_and_seconds_above() {
     let cases: [(u64, &str, &str); 4] = [
         (
             40,
-            "source direct https://example.test/7z.exe, took 40 ms",
-            "source direct https://example.test/7z.exe, 40 ms",
+            "source direct download https://example.test/7z.exe, took 40 ms",
+            "source téléchargement direct https://example.test/7z.exe, 40 ms",
         ),
         (
             999,
-            "source direct https://example.test/7z.exe, took 999 ms",
-            "source direct https://example.test/7z.exe, 999 ms",
+            "source direct download https://example.test/7z.exe, took 999 ms",
+            "source téléchargement direct https://example.test/7z.exe, 999 ms",
         ),
         (
             1000,
-            "source direct https://example.test/7z.exe, took 1.0 s",
-            "source direct https://example.test/7z.exe, 1,0 s",
+            "source direct download https://example.test/7z.exe, took 1.0 s",
+            "source téléchargement direct https://example.test/7z.exe, 1,0 s",
         ),
         (
             1500,
-            "source direct https://example.test/7z.exe, took 1.5 s",
-            "source direct https://example.test/7z.exe, 1,5 s",
+            "source direct download https://example.test/7z.exe, took 1.5 s",
+            "source téléchargement direct https://example.test/7z.exe, 1,5 s",
         ),
     ];
     for (duration_ms, expected_english, expected_french) in cases {

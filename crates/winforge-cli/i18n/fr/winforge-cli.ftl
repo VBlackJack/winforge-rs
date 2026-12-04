@@ -189,7 +189,7 @@ detection-failure-other = { $detail }
 unattended-obstacle-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
 unattended-obstacle-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
 unattended-obstacle-family-not-recorded = le catalogue n'indique pas de quelle famille d'installeur il s'agit
-unattended-obstacle-needs-window = l'installeur ne peut pas s'exécuter sans fenêtre
+unattended-obstacle-needs-window = aucune raison plus précise n'est enregistrée
 
 ## Le plan
 
@@ -396,7 +396,7 @@ receipts-row-counts-unverified =
         [1] 1 non vérifiée
        *[other] { $unverified } non vérifiées
     }, { $failed } en échec
-receipts-unreadable = Impossible de lire le reçu { $path } : { $detail }
+receipts-unreadable = Ce reçu n'a pas pu être lu : { $detail }
 
 receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, commencé le { $started }
@@ -477,9 +477,7 @@ portable-press-enter = Appuyez sur Entrée pour fermer cette fenêtre.
 
 ## Erreurs
 
-error-catalog = Le catalogue n'a pas pu être chargé : { $detail }
-error-engine = Un problème est survenu : { $detail }
-error-profile = Le profil { $path } n'a pas pu être lu : { $detail }
+error-profile = Ce profil n'a pas pu être utilisé : { $detail }
 error-profile-file-missing = Le fichier de profil { $path } n'existe pas.
 error-profile-unknown = "{ $value }" n'est ni un profil connu de ce programme ni un fichier existant. Profils : { $known }. "winforge profiles" les liste.
 error-profile-exists = Le fichier { $path } existe déjà. Passez --force pour le remplacer, ou donnez une autre destination.
@@ -503,6 +501,118 @@ error-output = Impossible d'écrire la sortie : { $detail }
 error-json = Impossible de produire du JSON : { $detail }
 error-no-home-directory = Impossible de trouver vos dossiers d'utilisateur.
 error-import = Le catalogue de l'ancien produit n'a pas pu être importé : { $detail }
+
+## Erreurs : ce que rapporte le catalogue. Chaque clé est une phrase entière.
+
+core-error-invalid-identifier = "{ $value }" n'est pas { $kind } : { $reason }.
+core-error-priority-out-of-range = La priorité { $value } est hors de la plage autorisée.
+core-error-read = Impossible de lire { $path } : { $detail }
+core-error-read-not-found = Impossible de lire { $path } : le chemin est introuvable.
+core-error-read-denied = Impossible de lire { $path } : l'accès est refusé.
+core-error-parse = Le fichier { $path } n'a pas pu être chargé : { $detail }
+core-error-duplicate-application = Deux fichiers déclarent l'application { $app_id }.
+core-error-unknown-application = Le catalogue ne contient pas d'application { $app_id }.
+core-error-unknown-profile = Le catalogue ne contient pas de profil { $name }.
+core-error-profile-cycle = L'héritage entre profils forme un cycle : { $profiles }, puis retour à { $first }.
+core-error-dependency-order-impossible = Aucun ordre d'installation n'a été trouvé pour les applications choisies et leurs dépendances. Applications qui n'ont pas pu être placées, par ordre alphabétique : { $unorderable }. Cette liste n'est pas un cycle : elle réunit toutes les applications encore en attente quand plus aucune ne pouvait être placée, et peut inclure des applications qui ne sont sur aucun cycle.
+core-error-missing-embedded-file = Le catalogue intégré à ce programme ne contient pas le fichier { $name }.
+
+identifier-kind-application = un nom d'application
+identifier-kind-category = un nom de catégorie
+identifier-kind-profile = un nom de profil
+
+identifier-refusal-empty = il est vide
+identifier-refusal-too-long = il est trop long
+identifier-refusal-forbidden-character = il ne peut contenir que des lettres ASCII minuscules, des chiffres, des traits d'union et des points
+identifier-refusal-edge-separator = il ne peut ni commencer ni finir par un trait d'union ou un point
+
+## Erreurs : ce que rapporte le moteur. Chaque clé est une phrase entière.
+
+io-action-create = Impossible de créer { $path }
+io-action-save = Impossible d'enregistrer { $path }
+io-action-write = Impossible d'écrire { $path }
+io-action-list = Impossible de lister le contenu de { $path }
+io-action-mark-done = Impossible de marquer { $path } comme terminé
+io-action-read = Impossible de lire { $path }
+io-action-share = Impossible de partager { $path } entre deux flux
+io-action-open = Impossible d'ouvrir { $path }
+
+engine-error-io = { $action } : { $detail }
+engine-error-io-not-found = { $action } : le chemin est introuvable.
+engine-error-io-denied = { $action } : l'accès est refusé.
+engine-error-json = Impossible de traiter { $path } : { $detail }
+engine-error-json-at = Impossible de traiter { $path }, à la ligne { $line }, colonne { $column } : { $detail }
+engine-error-invalid-url = L'adresse de téléchargement "{ $url }" a été refusée : { $reason }.
+engine-error-host-not-allowed = Téléchargement refusé : l'hôte { $host } ne figure pas dans la liste des hôtes autorisés (depuis { $url }).
+engine-error-insecure-url = Téléchargement refusé : { $url } n'est pas une adresse HTTPS.
+engine-error-too-many-redirects =
+    { $limit ->
+        [0] Téléchargement refusé : { $url } a redirigé, et aucune redirection n'est suivie.
+        [one] Téléchargement refusé : { $url } a redirigé plus d'une fois.
+       *[other] Téléchargement refusé : { $url } a redirigé plus de { $limit } fois.
+    }
+engine-error-http-status = Le serveur a répondu HTTP { $status } pour { $url }.
+engine-error-network = La requête vers { $url } a échoué : { $detail }
+engine-error-not-an-installer = Le téléchargement depuis { $url } a été refusé : { $reason }.
+engine-error-too-large = Le téléchargement depuis { $url } a été refusé : il dépasse { $limit }, le maximum autorisé.
+engine-error-digest-mismatch = Le fichier venant de { $url } ne correspond pas à l'empreinte SHA256 fixée par le catalogue : attendue { $expected }, reçue { $actual }.
+engine-error-tool-missing = { $tool } n'est pas installé ou n'est pas dans le PATH.
+engine-error-spawn = Impossible de lancer { $program } : { $detail }
+engine-error-spawn-not-found = Impossible de lancer { $program } : il est introuvable.
+engine-error-spawn-denied = Impossible de lancer { $program } : l'accès est refusé.
+engine-error-timeout =
+    { $seconds ->
+        [one] { $program } a été arrêté après plus de { $seconds } seconde d'exécution.
+       *[other] { $program } a été arrêté après plus de { $seconds } secondes d'exécution.
+    }
+engine-error-cannot-run-unattended = L'installeur de { $app_id } ne peut pas s'exécuter sans fenêtre : { $obstacle }.
+engine-error-receipt-format = Le reçu { $path } est au format { $found }, et cette version lit le format { $expected }.
+engine-error-no-driver = Ce programme ne sait pas installer depuis { $source_kind }.
+engine-error-missing-artifact = Il n'y a aucun fichier téléchargé pour { $app_id }, qui en a besoin.
+engine-error-upgrade-not-supported = Ce programme ne sait pas mettre à jour une application par { $source_kind }.
+engine-error-mixed-operation-kinds = Le plan mélange plusieurs genres d'opérations, donc rien n'a été exécuté : l'opération pour { $app_id } n'est pas du même genre que la première.
+engine-error-update-source-not-winget = Seul winget peut mettre à jour, et la mise à jour de { $app_id } désigne une autre source.
+engine-error-inventory = Impossible de lire ce qui est installé : { $detail }
+
+url-refusal-no-scheme = il n'a pas de schéma tel que https://
+url-refusal-unsupported-scheme = seuls http et https sont pris en charge
+url-refusal-user-info = un nom d'utilisateur dans l'adresse n'est pas accepté
+url-refusal-ipv6-host = une adresse IPv6 n'est pas acceptée
+url-refusal-invalid-port = le port n'est pas un nombre de 0 à 65535
+url-refusal-no-host = il n'y a pas d'hôte
+
+required-tool-winget = winget
+required-tool-choco = choco
+required-tool-uninstaller = Le programme de désinstallation enregistré dans le reçu
+
+installer-refusal-declared-web-page = le serveur a répondu par une page web (Content-Type: { $media }), pas par un installeur
+installer-refusal-declared-text = le serveur a répondu par du texte (Content-Type: { $media }), pas par un installeur
+installer-refusal-wrong-kind =
+    { $count ->
+        [0] le fichier est { $found }, ce qui n'est pas ce qui était attendu
+       *[other] le fichier est { $found }, ce qui n'est pas ce qui était attendu ({ $expected })
+    }
+installer-refusal-wrong-kind-declared = { $reason } ; le Content-Type du serveur était { $media }
+
+content-kind-portable-executable = un exécutable Windows
+content-kind-windows-installer-package = un paquet Windows Installer
+content-kind-html = une page web
+content-kind-archive = une archive ZIP
+content-kind-unrecognised = quelque chose qui n'est pas reconnu
+
+source-kind-winget = winget
+source-kind-chocolatey = Chocolatey
+source-kind-store = le Microsoft Store
+source-kind-direct = un téléchargement direct chez l'éditeur
+source-kind-windows-feature = les fonctionnalités facultatives de Windows
+
+## D'où vient une application, dans la ligne compacte d'un reçu
+
+receipt-source-winget = winget
+receipt-source-chocolatey = Chocolatey
+receipt-source-store = Microsoft Store
+receipt-source-direct = téléchargement direct
+receipt-source-windows-feature = fonctionnalité Windows
 
 ## Mise à jour
 
@@ -545,7 +655,7 @@ update-resume-waiting =
 ## Reprise
 
 resume-none = Rien à reprendre : aucune exécution ne s'est arrêtée avant la fin de son plan.
-resume-unreadable = Impossible de lire l'état enregistré { $path } : { $detail }
+resume-unreadable = Cet état enregistré n'a pas pu être lu : { $detail }
 resume-intro =
     { $count ->
         [one] Reprise du plan { $id }, arrêté { $stopped } parce que { $reason }. { $count } application restait. Ce que le redémarrage a terminé est revérifié ci-dessous.

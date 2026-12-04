@@ -45,13 +45,14 @@ use winforge_core::install::{ExitClass, InstallSpec};
 use winforge_core::plan::Plan;
 use winforge_core::source::SourceSpec;
 use winforge_core::version::Version;
+use winforge_engine::EngineCause;
 use winforge_engine::drivers::{
     DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
 };
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::ExecutorOptions;
 use winforge_gui::app::{App, Config, Message, Paths, Work};
-use winforge_gui::machine::{Machine, Presence, RunJob, detect_all, plan_with};
+use winforge_gui::machine::{Machine, Presence, RunJob, ShellFailure, detect_all, plan_with};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
 
 /// The text of an application's key in the fake computer: its detection rule, however it is
@@ -150,7 +151,7 @@ impl Machine for FakeMachine {
         detect_all(catalog, &self.inventory())
     }
 
-    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, String> {
+    fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause> {
         plan_with(catalog, selection, &self.inventory(), self.environment())
     }
 
@@ -165,15 +166,15 @@ impl Machine for FakeMachine {
         )
     }
 
-    fn open(&self, path: &Path) -> Result<(), String> {
+    fn open(&self, path: &Path) -> Result<(), ShellFailure> {
         if let Some(error) = self.open_error.lock().unwrap().clone() {
-            return Err(error);
+            return Err(ShellFailure::Refused { detail: error });
         }
         self.opened.lock().unwrap().push(path.to_path_buf());
         Ok(())
     }
 
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), String> {
+    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure> {
         self.relaunched.lock().unwrap().push(profile.to_path_buf());
         Ok(())
     }

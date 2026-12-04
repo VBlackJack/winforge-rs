@@ -26,7 +26,7 @@ use winforge_core::plan::{Operation, OperationReason, Plan, SkippedOperation};
 
 use crate::app::{App, Message, Place, PlanState};
 use crate::i18n::fl;
-use crate::texts::{skip_reason, source_label};
+use crate::texts::{self, skip_reason, source_label};
 use crate::widgets::{Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, boxed, heading, note};
 
 /// The whole place.
@@ -44,9 +44,12 @@ pub fn page(app: &App) -> Element<'_, Message> {
         ]
         .spacing(SPACING)
         .into(),
-        PlanState::Failed(detail) => column![
+        PlanState::Failed(cause) => column![
             heading(fl!("plan-heading")),
-            boxed(text(fl!("plan-failed", detail = detail.as_str()))),
+            boxed(text(fl!(
+                "plan-failed",
+                detail = texts::engine_cause(cause)
+            ))),
             back
         ]
         .spacing(SPACING)

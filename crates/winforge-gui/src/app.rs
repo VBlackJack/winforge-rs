@@ -38,14 +38,15 @@ use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{catalog_in_saved_order, latest_resume, mark_resume_taken_up};
+use winforge_engine::{EngineCause, IoAction};
 
-use crate::launch::{Banner, Launch};
+use crate::launch::{Banner, ElevationFailure, Launch};
 use crate::machine::{Machine, Presence, RunJob};
 use crate::model::{
-    Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, availability, shipped_profiles,
-    user_profiles,
+    Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, SaveFailure, availability,
+    io_failure, save_failure, shipped_profiles, user_profiles,
 };
-use crate::worker::{EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run};
+use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run};
 
 /// The name of the search field, so that the window can focus it.
 pub const SEARCH_FIELD: &str = "applications-search";
@@ -162,8 +163,8 @@ pub enum PlanState {
     Building,
     /// The plan is ready to read.
     Ready(Arc<Plan>),
-    /// The plan could not be built, in the engine's words.
-    Failed(String),
+    /// The plan could not be built.
+    Failed(EngineCause),
 }
 
 /// What one application is doing in the run.
@@ -380,7 +381,7 @@ pub enum Message {
         /// Which request this answers.
         generation: u64,
         /// The plan, or the engine's words.
-        result: Result<Plan, String>,
+        result: Result<Plan, EngineCause>,
     },
     /// Detection answered.
     Detected(BTreeMap<AppId, Presence>),
@@ -707,7 +708,7 @@ impl App {
                 if generation == self.plan_generation {
                     self.plan = match result {
                         Ok(plan) => PlanState::Ready(Arc::new(plan)),
-                        Err(sentence) => PlanState::Failed(sentence),
+                        Err(cause) => PlanState::Failed(cause),
                     };
                 }
                 Task::none()
@@ -1037,12 +1038,18 @@ impl App {
 
     /// Hands the selection to an elevated copy of this program, which is the one prompt.
     fn ask_for_elevation(&mut self) -> Task<Message> {
-        let written = self.write_profile(&self.paths.scratch.clone());
-        let outcome = written.and_then(|file| self.machine.relaunch_elevated(&file));
+        let outcome = self
+            .write_profile(&self.paths.scratch.clone())
+            .map_err(ElevationFailure::NotWritten)
+            .and_then(|file| {
+                self.machine
+                    .relaunch_elevated(&file)
+                    .map_err(ElevationFailure::Shell)
+            });
         match outcome {
             Ok(()) => iced::exit(),
-            Err(sentence) => {
-                self.notice = Some(Banner::ElevationFailed(sentence));
+            Err(failure) => {
+                self.notice = Some(Banner::ElevationFailed(failure));
                 Task::none()
             }
         }
@@ -1097,7 +1104,7 @@ impl App {
             .map(|row| row.app_id.clone())
             .collect();
         let end = RunEnd {
-            kind: EndKind::Aborted("the run ended without reporting".to_owned()),
+            kind: EndKind::Aborted(AbortCause::EndedWithoutReport),
             receipt: Receipt {
                 format: RECEIPT_FORMAT,
                 plan_id: run.plan.id.clone(),
@@ -1116,16 +1123,20 @@ impl App {
     }
 
     fn open(&mut self, path: &Path) -> Task<Message> {
-        if let Err(sentence) = self.machine.open(path) {
-            self.notice = Some(Banner::OpenFailed(sentence));
+        if let Err(failure) = self.machine.open(path) {
+            self.notice = Some(Banner::OpenFailed(failure));
         }
         Task::none()
     }
 
     /// Writes the selection as `<folder>/<name>/profile.toml` and returns the file.
-    fn write_profile(&self, folder: &Path) -> Result<PathBuf, String> {
+    fn write_profile(&self, folder: &Path) -> Result<PathBuf, SaveFailure> {
         let moment = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
-        let name = ProfileName::new(format!("selection-{moment}")).map_err(|e| e.to_string())?;
+        let name = ProfileName::new(format!("selection-{moment}")).map_err(|error| {
+            SaveFailure::Cause(EngineCause::Core {
+                cause: error.cause(),
+            })
+        })?;
         let profile = Profile {
             name: name.clone(),
             description: crate::i18n::fl!("profile-saved-description"),
@@ -1140,13 +1151,13 @@ impl App {
                 })
                 .collect(),
         };
-        let text = winforge_core::catalog::toml_io::profile_to_toml(&profile)
-            .map_err(|error| error.to_string())?;
+        let text =
+            winforge_core::catalog::toml_io::profile_to_toml(&profile).map_err(save_failure)?;
         let directory = folder.join(name.as_str());
         std::fs::create_dir_all(&directory)
-            .map_err(|error| format!("{}: {error}", directory.display()))?;
+            .map_err(|error| io_failure(IoAction::Create, &directory, &error))?;
         let file = directory.join(PROFILE_FILE);
-        std::fs::write(&file, text).map_err(|error| format!("{}: {error}", file.display()))?;
+        std::fs::write(&file, text).map_err(|error| io_failure(IoAction::Write, &file, &error))?;
         Ok(file)
     }
 
@@ -1165,7 +1176,7 @@ impl App {
                 };
                 self.notice = Some(Banner::ProfileSaved(file));
             }
-            Err(sentence) => self.notice = Some(Banner::ProfileSaveFailed(sentence)),
+            Err(failure) => self.notice = Some(Banner::ProfileSaveFailed(failure)),
         }
     }
 

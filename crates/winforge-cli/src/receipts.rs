@@ -33,10 +33,10 @@ use winforge_engine::{RemovalOutcome, remove_entry};
 
 use crate::cli::UninstallArgs;
 use crate::data::read_receipts;
-use crate::error::{CliError, chain};
+use crate::error::CliError;
 use crate::exit::Exit;
 use crate::query::parse_app_id;
-use crate::render::{receipt_report, receipt_row, table};
+use crate::render::{engine_cause_text, receipt_report, receipt_row, table};
 use crate::session::Session;
 
 /// How a removal ended, as `--json` prints it.
@@ -91,8 +91,7 @@ impl<I: Inventory> Session<'_, I> {
                     let text = fl!(
                         self.loader,
                         "receipts-unreadable",
-                        path = item.path.display().to_string(),
-                        detail = chain(error)
+                        detail = engine_cause_text(&self.loader, &error.cause())
                     );
                     self.term.problem(&text)?;
                 }
@@ -203,7 +202,11 @@ impl<I: Inventory> Session<'_, I> {
                 if let Err(error) =
                     mark_removed(&directory, plan_id, &entry.app_id, jiff::Timestamp::now())
                 {
-                    let text = fl!(self.loader, "install-warning", detail = chain(&error));
+                    let text = fl!(
+                        self.loader,
+                        "install-warning",
+                        detail = engine_cause_text(&self.loader, &error.cause())
+                    );
                     self.term.problem(&text)?;
                 }
             }

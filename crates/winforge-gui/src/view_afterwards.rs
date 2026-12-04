@@ -22,7 +22,7 @@ use winforge_core::plan::{OperationKind, OperationOutcome};
 
 use crate::app::{App, Message, RunState};
 use crate::i18n::fl;
-use crate::texts::{outcome_detail, skip_reason};
+use crate::texts::{self, outcome_detail, skip_reason};
 use crate::widgets::{Emphasis, SPACING, action, boxed, heading, note};
 use crate::worker::{EndKind, RunEnd};
 
@@ -173,16 +173,19 @@ pub fn page(app: &App) -> Element<'_, Message> {
         EndKind::RestartStarted { .. } => {
             banners = banners.push(boxed(text(fl!("after-restart-started", count = left))));
         }
-        EndKind::Aborted(detail) => {
+        EndKind::Aborted(cause) => {
             banners = banners.push(boxed(text(fl!(
                 "after-aborted",
-                detail = detail.as_str(),
+                detail = texts::abort_cause(cause),
                 count = left
             ))));
         }
     }
     for warning in &end.warnings {
-        banners = banners.push(boxed(text(fl!("after-warning", detail = warning.as_str()))));
+        banners = banners.push(boxed(text(fl!(
+            "after-warning",
+            detail = texts::run_warning(warning)
+        ))));
     }
 
     let mut list: Column<'_, Message> = Column::new().spacing(SPACING).width(Length::Fill);

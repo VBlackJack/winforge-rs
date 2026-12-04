@@ -236,7 +236,7 @@ after-open-receipt = Open the receipt
 after-start-over = Choose more applications
 
 # Messages above a page.
-banner-profile-unreadable = The profile { $path } could not be used: { $detail }. Choose applications below instead.
+banner-profile-unreadable = The profile { $path } could not be used: { $detail } Choose applications below instead.
 banner-profile-empty = The profile { $path } does not tick any application. Choose applications below instead.
 banner-profile-saved = Saved as { $path }. Put that file next to the program and hand the folder on.
 banner-show-folder = Show the folder
@@ -254,7 +254,8 @@ banner-resume-update-unsupported =
     }
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
-banner-elevation-failed = Administrator permission was not given: { $detail }. Nothing was installed.
+banner-elevation-failed = Administrator permission was not given: { $detail } Nothing was installed.
+banner-elevation-not-prepared = The administrator prompt could not be asked for: { $detail } Nothing was installed.
 
 # The typed causes the core reports, one sentence each. The window's own sentences above stay
 # short; these name the precise cause for a surface that wants it.
@@ -268,7 +269,104 @@ cause-detection-missing-environment = The environment variable { $variable } is 
 cause-detection-path-unreadable = Could not look at { $path }: { $detail }
 cause-detection-registry-unreadable = Could not read the registry key { $key }: { $detail }
 cause-detection-other = { $detail }
-cause-unattended-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1.
-cause-unattended-deployed-by-package-manager = An MSIX package is deployed through the package manager, not run.
-cause-unattended-family-not-recorded = The catalog does not record which installer family this is.
-cause-unattended-needs-window = The installer cannot be run without a window.
+cause-unattended-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
+cause-unattended-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
+cause-unattended-family-not-recorded = the catalog does not record which installer family this is
+cause-unattended-needs-window = no more precise reason is recorded
+
+# Why a run stopped, and what went wrong beside it. The engine reports typed causes; each
+# has a sentence here. What a foreign program said (the system, the parser, the network) is
+# shown as it came, between parentheses or after a colon.
+cause-run-ended-without-report = It ended without saying what it did.
+cause-warning-receipt-not-saved = The receipt could not be saved. { $cause }
+cause-warning-resume-state-not-saved = The state needed to resume the run could not be saved. { $cause }
+cause-file-not-found = { $head }: it does not exist.
+cause-file-permission-denied = { $head }: access is denied.
+cause-file-other = { $head }: { $detail }
+cause-io-create = Cannot create { $path }
+cause-io-save = Cannot save { $path }
+cause-io-write = Cannot write { $path }
+cause-io-list = Cannot list the content of { $path }
+cause-io-mark-done = Cannot mark { $path } as done
+cause-io-read = Cannot read { $path }
+cause-io-share = Cannot share { $path }
+cause-io-open = Cannot open { $path }
+cause-spawn-head = Cannot start { $program }
+cause-json = Cannot process { $path }: { $detail }
+cause-json-at = Cannot process { $path }: the text is wrong at line { $line }, column { $column }. { $detail }
+cause-tool-missing-winget = winget is not installed or is not on the PATH.
+cause-tool-missing-choco = Chocolatey (choco) is not installed or is not on the PATH.
+cause-tool-missing-uninstaller = The uninstaller is not installed or is not on the PATH.
+cause-url-no-scheme = there is no http:// or https:// in front of it
+cause-url-unsupported-scheme = only http and https are supported
+cause-url-user-info = a user name in the address is not accepted
+cause-url-ipv6-host = an IPv6 address is not accepted
+cause-url-invalid-port = the port is not a number from 0 to 65535
+cause-url-no-host = it names no host
+content-kind-executable = Windows executable
+content-kind-installer-package = Windows Installer package
+content-kind-web-page = web page
+content-kind-archive = ZIP archive
+content-kind-unrecognised = unrecognised content
+list-more = { $head }, { $next }
+list-last = { $head } or { $last }
+list-last-and = { $head } and { $last }
+cause-refusal-web-page = the server answered with a web page (Content-Type: { $media })
+cause-refusal-text = the server answered with text (Content-Type: { $media })
+cause-refusal-wrong-kind = the file is not of the expected kind (found: { $found }; expected: { $expected })
+cause-refusal-wrong-kind-media = the file is not of the expected kind (found: { $found }; expected: { $expected }; Content-Type: { $media })
+cause-refusal-wrong-kind-open = the file is not of the expected kind (found: { $found })
+cause-refusal-wrong-kind-open-media = the file is not of the expected kind (found: { $found }; Content-Type: { $media })
+duration-seconds =
+    { $count ->
+        [one] 1 second
+       *[other] { $count } seconds
+    }
+cause-engine-invalid-url = The download address { $url } was refused: { $reason }.
+cause-engine-host-not-allowed = Download refused: the host { $host } (from { $url }) is not on the list of allowed hosts.
+cause-engine-insecure-url = Download refused: { $url } does not use HTTPS.
+cause-engine-too-many-redirects =
+    { $limit ->
+        [0] Download refused: { $url } redirects, and no redirect is followed.
+        [one] Download refused: { $url } redirects more than once.
+       *[other] Download refused: { $url } redirects more than { $limit } times.
+    }
+cause-engine-http-status = The server answered with HTTP status { $status } for { $url }.
+cause-engine-network = Cannot download { $url }: { $detail }
+cause-engine-not-an-installer = The file from { $url } was refused: { $reason }.
+cause-engine-too-large = Download refused: { $url } is larger than { $limit }.
+cause-engine-digest-mismatch = The download from { $url } does not have the SHA-256 digest pinned by the catalog. Expected { $expected }, received { $actual }.
+cause-engine-timeout = { $program } did not finish within { $duration } and was stopped.
+cause-engine-cannot-run-unattended = { $app_id } cannot be installed without a window: { $obstacle }
+cause-engine-receipt-format = { $path } was written in receipt format { $found }, and this version reads format { $expected }.
+cause-engine-no-driver = No installer driver handles this source: { $source }.
+cause-engine-missing-artifact = No downloaded installer is available for { $app_id }.
+cause-engine-upgrade-not-supported = An update is not possible from this source: { $source }.
+cause-engine-mixed-operation-kinds = The plan mixes operation kinds: the operation for { $app_id } is not of the same kind as the first one.
+cause-engine-update-source-not-winget = The update for { $app_id } does not go through winget, and only winget can update.
+cause-engine-inventory = Cannot read what is installed: { $detail }
+identifier-kind-application = an application
+identifier-kind-category = a category
+identifier-kind-profile = a profile
+cause-identifier-empty = it is empty
+cause-identifier-too-long = it is too long
+cause-identifier-forbidden-character = it may only contain lower case ASCII letters, digits, hyphens and dots
+cause-identifier-edge-separator = it may not start or end with a hyphen or a dot
+cause-core-chain-step = { $head } -> { $next }
+cause-core-invalid-identifier = { $value } is not a valid identifier for { $kind }: { $reason }.
+cause-core-priority-out-of-range = The priority { $value } is outside the allowed range.
+cause-core-parse = Cannot parse { $path }: { $detail }
+cause-core-duplicate-application = The application { $app_id } is declared more than once.
+cause-core-unknown-application = The application { $app_id } is not in the catalog.
+cause-core-unknown-profile = The profile { $name } is named as a parent, but the catalog does not have it.
+cause-core-profile-cycle = Profile inheritance loops: { $chain }, then back to the first one.
+cause-core-dependency-order-impossible = No installation order could be found. Could not be placed: { $names }. The list can include applications that only depend on one that is blocked.
+cause-core-missing-embedded-file = The embedded catalog is missing the file { $name }.
+
+# What the shell, the profile writer and the planner can report. The first two are clauses that
+# complete a banner, so they have no final period; what the system said is shown as it came.
+cause-shell-refused = { $detail }
+cause-shell-executable-unknown = this program cannot find its own file to start itself again: { $detail }
+cause-shell-not-windows = this is not Windows, so there is no shell to ask
+cause-save-serialize = it could not be turned into a TOML file: { $detail }
+cause-elevation-not-written = the selection to hand to the new copy could not be written: { $cause }

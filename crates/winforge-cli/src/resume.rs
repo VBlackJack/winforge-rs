@@ -37,10 +37,11 @@ use winforge_engine::{PlanOptions, mark_resume_taken_up, resume_plan, scan_resum
 
 use crate::cli::ResumeArgs;
 use crate::error::CliError;
-use crate::error::chain;
 use crate::exit::Exit;
 use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, Started};
-use crate::render::{plan_report, resume_intro, resume_row, resume_update_refused, table};
+use crate::render::{
+    engine_cause_text, plan_report, resume_intro, resume_row, resume_update_refused, table,
+};
 use crate::session::Session;
 
 impl<I: Inventory> Session<'_, I> {
@@ -51,8 +52,7 @@ impl<I: Inventory> Session<'_, I> {
             let text = fl!(
                 self.loader,
                 "resume-unreadable",
-                path = unreadable.path.display().to_string(),
-                detail = chain(&unreadable.error)
+                detail = engine_cause_text(&self.loader, &unreadable.error.cause())
             );
             self.term.problem(&text)?;
         }
@@ -165,7 +165,11 @@ impl<I: Inventory> Session<'_, I> {
     fn mark_taken_up(&mut self, state: &ResumeState) -> Result<(), CliError> {
         let directory = self.services.locations.receipts.clone();
         if let Err(error) = mark_resume_taken_up(&directory, &state.plan_id) {
-            let text = fl!(self.loader, "install-warning", detail = chain(&error));
+            let text = fl!(
+                self.loader,
+                "install-warning",
+                detail = engine_cause_text(&self.loader, &error.cause())
+            );
             self.term.problem(&text)?;
         }
         Ok(())

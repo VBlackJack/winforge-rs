@@ -23,6 +23,8 @@
 
 use std::path::Path;
 
+use crate::machine::ShellFailure;
+
 /// The command-line option that names a profile to open on, as the executable's own
 /// `profile.toml` is.
 pub const PROFILE_OPTION: &str = "--profile";
@@ -31,9 +33,9 @@ pub const PROFILE_OPTION: &str = "--profile";
 ///
 /// # Errors
 ///
-/// Returns a sentence when the shell refused or no program is associated.
+/// Returns why the shell refused or no program is associated.
 #[cfg(windows)]
-pub fn open_path(path: &Path) -> Result<(), String> {
+pub fn open_path(path: &Path) -> Result<(), ShellFailure> {
     use winsafe::{SHELLEXECUTEINFO, ShellExecuteEx, co};
 
     let file = path.to_string_lossy();
@@ -43,20 +45,19 @@ pub fn open_path(path: &Path) -> Result<(), String> {
         show: co::SW::SHOWNORMAL,
         ..Default::default()
     })
-    .map_err(|error| error.to_string())
+    .map_err(|error| ShellFailure::Refused {
+        detail: error.to_string(),
+    })
 }
 
 /// Opens `path`. Only Windows has a shell this program drives.
 ///
 /// # Errors
 ///
-/// Always returns a sentence: there is nothing to open it with.
+/// Always fails: there is nothing to open it with.
 #[cfg(not(windows))]
-pub fn open_path(path: &Path) -> Result<(), String> {
-    Err(format!(
-        "cannot open {}: this is not Windows",
-        path.display()
-    ))
+pub fn open_path(_path: &Path) -> Result<(), ShellFailure> {
+    Err(ShellFailure::NotWindows)
 }
 
 /// Starts this executable again through `runas`, which makes Windows raise its one
@@ -64,13 +65,15 @@ pub fn open_path(path: &Path) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// Returns a sentence when the executable cannot be found, or when the prompt was declined
-/// or could not be shown.
+/// Returns why the executable cannot be found, or why the prompt was declined or could not
+/// be shown.
 #[cfg(windows)]
-pub fn relaunch_elevated(profile: &Path) -> Result<(), String> {
+pub fn relaunch_elevated(profile: &Path) -> Result<(), ShellFailure> {
     use winsafe::{SHELLEXECUTEINFO, ShellExecuteEx, co};
 
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    let executable = std::env::current_exe().map_err(|error| ShellFailure::ExecutableUnknown {
+        detail: error.to_string(),
+    })?;
     let executable = executable.to_string_lossy();
     let parameters = format!("{PROFILE_OPTION} \"{}\"", profile.display());
     ShellExecuteEx(&SHELLEXECUTEINFO {
@@ -80,7 +83,9 @@ pub fn relaunch_elevated(profile: &Path) -> Result<(), String> {
         show: co::SW::SHOWNORMAL,
         ..Default::default()
     })
-    .map_err(|error| error.to_string())
+    .map_err(|error| ShellFailure::Refused {
+        detail: error.to_string(),
+    })
 }
 
 /// Starts this executable again with administrator permission. Only Windows has such a
@@ -88,8 +93,8 @@ pub fn relaunch_elevated(profile: &Path) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// Always returns a sentence.
+/// Always fails.
 #[cfg(not(windows))]
-pub fn relaunch_elevated(_profile: &Path) -> Result<(), String> {
-    Err("administrator permission is a Windows concept".to_owned())
+pub fn relaunch_elevated(_profile: &Path) -> Result<(), ShellFailure> {
+    Err(ShellFailure::NotWindows)
 }

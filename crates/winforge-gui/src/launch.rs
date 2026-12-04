@@ -36,7 +36,10 @@ use std::path::{Path, PathBuf};
 use winforge_core::catalog::Catalog;
 use winforge_core::plan::PlanId;
 
-use crate::model::{PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, read_profile_file};
+use crate::machine::ShellFailure;
+use crate::model::{
+    PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, SaveFailure, read_profile_file,
+};
 
 /// What there was to open on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,10 +104,19 @@ pub enum Banner {
     },
     /// The selection was saved to this file.
     ProfileSaved(PathBuf),
-    /// The selection could not be saved, in the system's words.
-    ProfileSaveFailed(String),
-    /// A file or a folder could not be opened, in the system's words.
-    OpenFailed(String),
-    /// The administrator prompt was declined or could not be shown, in the system's words.
-    ElevationFailed(String),
+    /// The selection could not be saved.
+    ProfileSaveFailed(SaveFailure),
+    /// A file or a folder could not be opened.
+    OpenFailed(ShellFailure),
+    /// The administrator prompt was declined or could not be shown.
+    ElevationFailed(ElevationFailure),
+}
+
+/// Why this program could not start itself again with administrator permission.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ElevationFailure {
+    /// The selection to hand to the new copy could not be written.
+    NotWritten(SaveFailure),
+    /// The shell could not start the new copy.
+    Shell(ShellFailure),
 }
