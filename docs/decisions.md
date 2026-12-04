@@ -1513,3 +1513,50 @@ with its own guards and its own tests, and the window's loader would not resolve
 The workspace already paid for this answer once: `texts.rs` carries a twin of every mapping
 function in `render.rs`. The cost accepted here is the same keys written twice and two functions
 that can drift.
+
+## 2026-12-05 - Three fields were free text because they carried someone else's words, and they did not
+
+Reviewing the typed causes against the payloads they describe turned up the same mistake in three
+places, each written down in a doc comment as a reason not to type a field.
+`OperationOutcome::Failed.detail` said it carries what an installer, a package manager or the
+system said. `OperationOutcome::UpdateUnverified.blocker` repeated it by reference.
+`DetectionFailure::Other` said it carries the words of whoever reported the failure, shown
+untranslated.
+
+**None of the three can carry a foreign sentence, and the proof is one file.** `runner.rs` sends
+a program's stdout and stderr either to `Stdio::null()` or to a file, never to `Stdio::piped()`,
+and `ProcessResult` holds nothing but an exit code. The engine never reads a child process's
+output into memory. So no installer, package manager or uninstaller text reaches any type in this
+workspace, and the only foreign text anywhere is what the operating system, serde, TOML and the
+transport hand over, which the typed causes already carry as a detail. `DriverReport::message`,
+the shared root of two of those fields, has a single production constructor and it is
+`format!("{program} exited with {exit_code}")`: both facts are already fields elsewhere, so the
+field can go rather than be typed.
+
+The consequence is an ordering, not just a correction. The field a person meets on the single
+most common bad outcome, an installation that failed, is the one that had been scheduled last
+because it looked open-ended. It is scheduled first. `docs/roadmap.md` carries the measurement of
+what is still English and how often a reader meets each of them.
+
+**The run log stays English, and the reason it looked like it should is the wrong reason.** It is
+not an engineering log of the CHANGELOG kind: it is written per run on the reader's machine, the
+receipt stores its path, and `receipt-entry-log` names it to a French reader in French. The
+product points a person at that file. It stays English because its content is overwhelmingly
+verbatim third-party output, and two translated annotations interleaved with pages of vendor
+English would read worse than none. The `# ` prefix already marks this program's own lines there,
+and nothing reads them back, so the decision can be reversed for nothing later. Written out at
+length because the first justification offered was the genre of the file, and building on that
+would have led someone to treat the log as not user-facing, which it is.
+
+**A message that names a bound now interpolates the bound.** `CoreError::PriorityOutOfRange` had
+said 1 to 100 since the accepted range was widened to 1 to 1000, so a rejected priority was
+reported against a limit this program never applied. The number is gone from the message and from
+the doc comment; both read `PRIORITY_MIN` and `PRIORITY_MAX`. The same drift cannot happen again,
+which a corrected literal would not have prevented.
+
+**One limit recorded earlier is now less bad than it was.** The entry above says the only thing
+catching an untranslated sentence is a hand-written list of English words per function. That list
+was case sensitive and three of its entries matched nothing, so it passed over about ten whole
+sentences while appearing to guard them. It now lowercases both sides, and a test asserts that
+every entry occurs at least once in the English file. A guard that matches nothing fails instead
+of passing. The structural limit stands: each rendering lot still writes its own.

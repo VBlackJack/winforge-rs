@@ -660,6 +660,48 @@ Each of these is real, reachable by a user, and written down rather than discove
   guessing the family from the marker would write exactly the kind of unverified line this
   catalog has already been burned by.
 
+- **English still reaches a reader who chose French, and the field they meet it through most
+  often is the one that looked hardest to type.** Both interfaces now translate every variant
+  of the two typed causes, so an error that travels as a cause is French end to end. What is
+  left are the fields that carry a sentence instead. `OperationOutcome::Failed.detail` is the
+  one a person meets most: it is shown on every failed installation, in both interfaces, and it
+  stays in the receipt, so a French label is followed by an English sentence. Its doc comment
+  defends the free text by saying the field carries what an installer, a package manager or the
+  system said. That is not what it carries. The engine never reads a child process's output
+  into memory: `runner.rs` sends a program's stdout and stderr to `Stdio::null()` or to a file,
+  never to `Stdio::piped()`, and `ProcessResult` holds nothing but an exit code. Every value in
+  that field is this program's own English, and three of the seven sites already have a typed
+  cause to hand. The same defence is repeated for `OperationOutcome::UpdateUnverified.blocker`,
+  which stringifies a `DetectionBlocker` that both interfaces already translate and already
+  test.
+
+- **`DetectionFailure::Other` is documented as carrying the words of whoever reported the
+  failure, and one of the two things that reach it is this program's own sentence.**
+  `DetectError::UnsupportedPlatform` is "this inventory reads the Windows registry and only
+  works on Windows", with no payload at all, so nothing about it is foreign and typing it costs
+  one variant and one key per interface. The other, `NoUninstallRegistry`, is a frame of this
+  program's around a system detail, so it has to be split rather than typed. The pattern is the
+  same in all three places found so far: a field is declared free text because it carries a
+  third party's words, and nobody checked whose words they are.
+
+- **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
+  renders as "winget could not be run, so no update was checked", and three of its four
+  construction sites never start winget: they fail reading the log file, creating a temporary
+  file, or finding a free file name. And `EngineError::HostNotAllowed` writes "through a
+  redirect to" into a field documented as holding one URL, so a refused redirect reads as a
+  French sentence with an English clause inside it. That second one is an incomplete
+  improvement rather than a regression: before the causes were typed, the whole sentence was
+  English.
+
+- **The run log a receipt points at stays English on purpose, and not for the reason it looks
+  like.** It is not an engineering log: it is written per run on the reader's machine, and the
+  receipt names it to them in their own language through `receipt-entry-log`. It stays English
+  because it is overwhelmingly verbatim third-party output, and two translated annotations
+  interleaved with pages of vendor English would read worse, not better. The `# ` prefix
+  already marks this program's own lines there, so the choice can be revisited for nothing.
+  Written down because the obvious justification, that the file is for maintainers, is false
+  and would mislead the next person.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary
