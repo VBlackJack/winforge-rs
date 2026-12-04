@@ -110,6 +110,7 @@ progress-heading = Installing
 progress-no-run = Nothing is running.
 progress-summary = { $done } of { $total } done
 progress-summary-failed = { $done } of { $total } done, { $failed } failed
+progress-summary-unverified = { $summary }, { $count } not verified
 progress-stages-note = Downloads can run several at a time. Installations run one at a time, so at most one application shows Installing.
 progress-cancel = Stop after the current installation
 progress-stopping = Stopping after the current installation
@@ -149,14 +150,38 @@ outcome-already-present = Already present
 outcome-restart-needed = Installed, restart needed
 outcome-failed = Failed
 outcome-skipped = Skipped
+outcome-updated = Updated
+outcome-updated-restart-needed = Updated, restart needed
+outcome-update-did-not-move = Not updated
+outcome-update-moved-backwards = Older version
+outcome-update-not-detected = Not found afterwards
+outcome-update-unverified = Not verified
 outcome-version = Version { $version }.
 failure-not-detected = The installer said it finished (code { $code }), but the application was not found afterwards.
+failure-update-did-not-move = The update ran, but the version did not move: { $before } before, { $after } afterwards, which is not a newer release.
+failure-update-not-detected = The update ran, but the application was not found afterwards.
+failure-update-not-detected-before = The update ran and version { $before } was read before, but the application was not found afterwards.
+failure-update-moved-backwards = The version read went from { $from } to the older { $to } after the update.
+detail-updated = Updated from version { $from } to version { $to }.
+detail-updated-pending-restart-none = winget reported the update. No version could be read before or afterwards, and the new version cannot be read until the computer restarts. Restart to finish.
+detail-updated-pending-restart-before = winget reported the update. Version { $before } was read before and none afterwards, and the new version cannot be read until the computer restarts. Restart to finish.
+detail-updated-pending-restart-after = winget reported the update. No version was read before and { $after } afterwards, and the new version cannot be read until the computer restarts. Restart to finish.
+detail-updated-pending-restart-moved = winget reported the update and version { $before } became { $after }. Restart to finish.
+detail-updated-pending-restart-both = winget reported the update. Version { $before } was read before and { $after } afterwards, and the new version cannot be read until the computer restarts. Restart to finish.
+detail-update-unverified-none = The update ran, but no version could be read before or afterwards, so it is not known whether it worked.
+detail-update-unverified-before = The update ran. Version { $before } was read before and none afterwards, so it is not known whether it worked.
+detail-update-unverified-after = The update ran. No version was read before and { $after } afterwards, so it is not known whether it worked.
+detail-update-unverified-blocker = The update ran, but detection could not look afterwards ({ $blocker }), so it is not known whether it worked.
+detail-update-unverified-blocker-before = The update ran and version { $before } was read before, but detection could not look afterwards ({ $blocker }), so it is not known whether it worked.
+detail-update-unverified-both = The update ran, but the versions read, { $before } before and { $after } afterwards, cannot be compared, so it is not known whether it worked.
 failure-with-code = { $cause } (code { $code }). { $detail }
 failure-no-code = { $cause } { $detail }
 failure-class-restart-started = The installer restarted the computer.
 failure-class-already-running = Another installation was already in progress.
 failure-class-closed = The installer was closed before it finished.
 failure-class-another-version = A different version is already installed.
+failure-class-no-applicable-upgrade = winget found nothing applicable to update.
+failure-class-no-installed-package = winget does not see this application as installed, so it is not the package this program believes is installed.
 failure-class-error = The installer reported an error.
 
 # The log.
@@ -178,7 +203,9 @@ log-ended-aborted = The run could not carry on: { $detail }
 after-heading = Afterwards
 after-no-run = Nothing has been run yet.
 after-summary = { $installed } installed, { $present } already present, { $failed } failed
+after-summary-update = { $updated } updated, { $unverified } not verified, { $failed } failed
 after-restart-pending = Restart your computer to finish: some installations need it.
+after-restart-pending-update = Restart your computer to finish: some updates need it.
 after-cancelled =
     You stopped the run. { $count ->
         [one] 1 application was
@@ -200,7 +227,10 @@ after-not-attempted = Not attempted: the run stopped first.
 after-group-failed = Failed ({ $count })
 after-group-installed = Installed ({ $count })
 after-group-present = Already present ({ $count })
+after-group-updated = Updated ({ $count })
+after-group-unverified = Not verified ({ $count })
 after-group-left-out = Not installed ({ $count })
+after-group-left-out-update = Left out of the run ({ $count })
 after-save-profile = Save this selection as a profile
 after-open-receipt = Open the receipt
 after-start-over = Choose more applications
@@ -217,6 +247,11 @@ banner-resume-interrupted =
     }
 banner-resume-open = Open the plan for them
 banner-resume-dismiss = Not now
+banner-resume-update-unsupported =
+    { $count ->
+        [one] An earlier update run stopped before the end of its plan. 1 application is left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run "winforge update { $ids }" in a terminal.
+       *[other] An earlier update run stopped before the end of its plan. { $count } applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run "winforge update { $ids }" in a terminal.
+    }
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
 banner-elevation-failed = Administrator permission was not given: { $detail }. Nothing was installed.

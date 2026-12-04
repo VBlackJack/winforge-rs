@@ -31,10 +31,11 @@ use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
-use winforge_core::plan::Plan;
+use winforge_core::plan::{OperationKind, Plan, ResumeState};
+use winforge_core::receipt::Receipt;
 use winforge_engine::{
     DownloadEvent, DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan,
-    download_plan, latest_resume,
+    download_plan, latest_resume, plan_kind,
 };
 
 use crate::cli::{InstallArgs, PlanArgs};
@@ -44,7 +45,8 @@ use crate::interrupt;
 use crate::progress::{ProgressTracker, Report};
 use crate::query::parse_app_id;
 use crate::render::{
-    download_text, elevation_names, plan_report, progress_text, size_text, stop_lines,
+    download_text, elevation_names, not_verified, plan_report, progress_text, size_text,
+    stop_lines, update_command_ids, update_summary,
 };
 use crate::session::Session;
 
@@ -67,6 +69,24 @@ impl Started {
         match self {
             Self::Yes(exit) | Self::No(exit) => exit,
         }
+    }
+}
+
+/// How a run ends, from what its receipt holds.
+///
+/// A failure ends it as [`Exit::Failure`]. Otherwise an outcome that is neither a success nor
+/// a failure leaves something for the person to settle by hand, which is [`Exit::ManualStep`]:
+/// an update that ran and could not be verified is exactly that. Only a receipt whose every
+/// entry is a success ends as [`Exit::Success`]. The rule is one for installations and
+/// updates alike; an installation cannot produce an outcome in the middle today, so for it the
+/// rule changes nothing, and it stays right if one ever does.
+pub(crate) fn run_exit(receipt: &Receipt) -> Exit {
+    if receipt.failed() > 0 {
+        Exit::Failure
+    } else if not_verified(receipt) > 0 {
+        Exit::ManualStep
+    } else {
+        Exit::Success
     }
 }
 
@@ -381,18 +401,32 @@ impl<I: Inventory> Session<'_, I> {
         // report a failure.
         if plan.needs_elevation() && !self.services.elevated {
             let names = elevation_names(plan);
-            let text = fl!(
-                self.loader,
-                "install-needs-elevation",
-                count = names.len(),
-                apps = names.join(", ")
-            );
+            let text = if plan_kind(plan)? == OperationKind::Update {
+                fl!(
+                    self.loader,
+                    "update-needs-elevation",
+                    count = names.len(),
+                    apps = names.join(", ")
+                )
+            } else {
+                fl!(
+                    self.loader,
+                    "install-needs-elevation",
+                    count = names.len(),
+                    apps = names.join(", ")
+                )
+            };
             self.term.problem(&text)?;
             return Ok(Started::No(Exit::NeedsElevation));
         }
 
-        if !yes && !self.confirm(plan.operations.len())? {
-            let text = fl!(self.loader, "install-declined");
+        let kind = plan_kind(plan)?;
+        if !yes && !self.confirm(kind, plan.operations.len())? {
+            let text = if kind == OperationKind::Update {
+                fl!(self.loader, "update-declined")
+            } else {
+                fl!(self.loader, "install-declined")
+            };
             self.term.say(&text)?;
             return Ok(Started::No(Exit::Declined));
         }
@@ -402,8 +436,9 @@ impl<I: Inventory> Session<'_, I> {
 
     /// Says that a run stopped before the end of its plan is waiting, before a new plan is
     /// built, so that starting again does not lose it unseen. It is only named: acting on it is the
-    /// user's call, with `winforge resume`. Failing to look is not worth stopping for.
-    fn warn_about_waiting_resume(&mut self) -> Result<(), CliError> {
+    /// user's call, with `winforge resume`, or with `winforge update` for a saved update run,
+    /// which `resume` does not continue. Failing to look is not worth stopping for.
+    pub(crate) fn warn_about_waiting_resume(&mut self) -> Result<(), CliError> {
         let latest = match latest_resume(&self.services.locations.receipts) {
             Ok(latest) => latest,
             Err(error) => {
@@ -412,12 +447,7 @@ impl<I: Inventory> Session<'_, I> {
             }
         };
         if let Some(state) = latest {
-            let text = fl!(
-                self.loader,
-                "install-resume-waiting",
-                count = state.remaining.len(),
-                id = state.plan_id.to_string()
-            );
+            let text = waiting_text(&self.loader, &state);
             self.term.say(&text)?;
             self.term.say("")?;
         }
@@ -438,13 +468,16 @@ impl<I: Inventory> Session<'_, I> {
 
     /// Asks whether to go ahead. Anything that is not a clear yes, including no input at
     /// all, is a no.
-    pub(crate) fn confirm(&mut self, count: usize) -> Result<bool, CliError> {
-        let prompt = fl!(
-            self.loader,
-            "install-confirm",
-            count = count,
-            hint = fl!(self.loader, "prompt-hint")
-        );
+    ///
+    /// An update asks its own question, which says that this program cannot put the previous
+    /// version back: it is the only place a person is told that before it happens.
+    pub(crate) fn confirm(&mut self, kind: OperationKind, count: usize) -> Result<bool, CliError> {
+        let hint = fl!(self.loader, "prompt-hint");
+        let prompt = if kind == OperationKind::Update {
+            fl!(self.loader, "update-confirm", count = count, hint = hint)
+        } else {
+            fl!(self.loader, "install-confirm", count = count, hint = hint)
+        };
         self.ask_yes(&prompt)
     }
 
@@ -465,6 +498,7 @@ impl<I: Inventory> Session<'_, I> {
         catalog: &Catalog,
         extra_hosts: &[winforge_core::catalog::hosts::DownloadHost],
     ) -> Result<Exit, CliError> {
+        let kind = plan_kind(plan)?;
         let names: BTreeMap<AppId, String> = plan
             .operations
             .iter()
@@ -504,16 +538,22 @@ impl<I: Inventory> Session<'_, I> {
         );
         // Armed as late as possible, so that a Ctrl+C during the plan or the downloads
         // keeps its usual meaning of ending the program.
-        let stop = interrupt::arm(fl!(self.loader, "install-stop-requested"));
+        let stop = interrupt::arm(if kind == OperationKind::Update {
+            fl!(self.loader, "update-stop-requested")
+        } else {
+            fl!(self.loader, "install-stop-requested")
+        });
         let loader = &self.loader;
         let term = &mut self.term;
         let report = executor.run(plan, downloads, stop, &mut |event| {
-            if let Some(text) = progress_text(loader, event, &names) {
+            if let Some(text) = progress_text(loader, kind, event, &names) {
                 let important = matches!(event, winforge_engine::ProgressEvent::Stopped { .. })
                     || matches!(
                         event,
                         winforge_engine::ProgressEvent::OperationFinished { outcome, .. }
-                            if outcome.is_failure()
+                            // Anything that is not a success: an update that could not be
+                            // verified is neither success nor failure and must not be silent.
+                            if !outcome.is_success()
                     );
                 if !quiet || important {
                     // Progress is best effort: a closed pipe must not stop an installation.
@@ -527,12 +567,16 @@ impl<I: Inventory> Session<'_, I> {
             self.term.problem(&text)?;
         }
         self.term.say("")?;
-        let summary = fl!(
-            self.loader,
-            "install-summary",
-            succeeded = report.receipt.succeeded(),
-            failed = report.receipt.failed()
-        );
+        let summary = if kind == OperationKind::Update {
+            update_summary(&self.loader, &report.receipt)
+        } else {
+            fl!(
+                self.loader,
+                "install-summary",
+                succeeded = report.receipt.succeeded(),
+                failed = report.receipt.failed()
+            )
+        };
         self.term.say(&summary)?;
         let saved = fl!(
             self.loader,
@@ -541,19 +585,41 @@ impl<I: Inventory> Session<'_, I> {
         );
         self.term.say(&saved)?;
         if report.receipt.restart_pending() {
-            let text = fl!(self.loader, "install-restart-pending");
+            let text = if kind == OperationKind::Update {
+                fl!(self.loader, "update-restart-pending")
+            } else {
+                fl!(self.loader, "install-restart-pending")
+            };
             self.term.say(&text)?;
         }
-        for line in stop_lines(&self.loader, &report, &names) {
+        for line in stop_lines(&self.loader, kind, &report, &names) {
             self.term.say(&line)?;
         }
         if self.options.json {
             self.json(&report.receipt)?;
         }
-        Ok(if report.receipt.failed() > 0 {
-            Exit::Failure
-        } else {
-            Exit::Success
-        })
+        Ok(run_exit(&report.receipt))
+    }
+}
+
+/// The warning about a saved run that is waiting, in the words of its kind: an install run is
+/// picked up with `winforge resume`, an update run is not, and the sentence says which
+/// command finishes it.
+fn waiting_text(loader: &FluentLanguageLoader, state: &ResumeState) -> String {
+    if state.kind == OperationKind::Update {
+        fl!(
+            loader,
+            "update-resume-waiting",
+            count = state.remaining.len(),
+            id = state.plan_id.to_string(),
+            ids = update_command_ids(&state.remaining)
+        )
+    } else {
+        fl!(
+            loader,
+            "install-resume-waiting",
+            count = state.remaining.len(),
+            id = state.plan_id.to_string()
+        )
     }
 }

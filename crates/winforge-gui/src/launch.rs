@@ -89,6 +89,16 @@ pub enum Banner {
         /// How many applications are left.
         count: usize,
     },
+    /// A saved run that was updating applications is waiting. This window cannot continue an
+    /// update run, so the banner only says so and names the command that finishes it.
+    UpdateResumeUnsupported {
+        /// The plan that was interrupted.
+        plan_id: PlanId,
+        /// The applications left, as the identifiers to type after `winforge update`.
+        ids: String,
+        /// How many applications are left.
+        count: usize,
+    },
     /// The selection was saved to this file.
     ProfileSaved(PathBuf),
     /// The selection could not be saved, in the system's words.

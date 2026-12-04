@@ -26,7 +26,9 @@
 
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionOutcome, Inventory};
+use winforge_core::detection::{
+    DetectionBlocker, DetectionFailure, DetectionOutcome, Inventory, looks_user_profile_only,
+};
 use winforge_core::ids::AppId;
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{
@@ -119,28 +121,49 @@ pub fn build_plan<I: Inventory>(
     })
 }
 
-/// The rail: refuses a plan holding any operation that is not an [`OperationKind::Install`].
+/// The one kind of operation a plan is made of, and the rail that refuses any other shape.
 ///
-/// This is the one definition of the rule, called by every stage that would act on a plan:
-/// the download stage and the executor each call it first, so that the plan is refused
-/// whole before anything is fetched or run, and a mixed plan cannot half-run. It is a rail
-/// and not a feature: carrying out an update is not implemented.
+/// This is the single definition of the rule, called first by every stage that would act on
+/// a plan: the download stage and the executor, so that a plan is refused whole before
+/// anything is fetched or run. An empty plan is an [`OperationKind::Install`] plan, the
+/// default kind.
+///
+/// A plan whose operations are not all one kind is refused whole rather than operation by
+/// operation, because a mixed plan must not half-run. For an update plan every operation
+/// must also come from [`SourceKind::Winget`]: [`build_update_plan`] asserts it, but the
+/// executor accepts a [`Plan`] from any caller and the interface builds its own
+/// one-operation plans, and the artifact stage would otherwise download a vendor installer.
 ///
 /// # Errors
 ///
-/// [`EngineError::OperationNotImplemented`] naming the first operation that is not an
-/// install.
-pub fn ensure_only_installs(plan: &Plan) -> Result<()> {
-    match plan
+/// [`EngineError::MixedOperationKinds`] naming the first operation whose kind differs from
+/// the first operation's. [`EngineError::UpdateSourceNotWinget`] naming the first update
+/// operation whose source is not winget.
+pub fn plan_kind(plan: &Plan) -> Result<OperationKind> {
+    let Some(first) = plan.operations.first() else {
+        return Ok(OperationKind::Install);
+    };
+    let kind = first.kind;
+    if let Some(operation) = plan
         .operations
         .iter()
-        .find(|operation| operation.kind != OperationKind::Install)
+        .find(|operation| operation.kind != kind)
     {
-        Some(operation) => Err(EngineError::OperationNotImplemented {
+        return Err(EngineError::MixedOperationKinds {
             app_id: operation.app_id.clone(),
-        }),
-        None => Ok(()),
+        });
     }
+    if kind == OperationKind::Update
+        && let Some(operation) = plan
+            .operations
+            .iter()
+            .find(|operation| operation.source != SourceKind::Winget)
+    {
+        return Err(EngineError::UpdateSourceNotWinget {
+            app_id: operation.app_id.clone(),
+        });
+    }
+    Ok(kind)
 }
 
 /// Builds the plan that updates `wanted` through winget.
@@ -174,8 +197,10 @@ pub fn ensure_only_installs(plan: &Plan) -> Result<()> {
 ///
 /// # Errors
 ///
-/// Currently never fails; the result type leaves room for the checks an executing increment
-/// will add, and matches [`build_plan`].
+/// Never fails today. The executing increment brought no check that belongs here: the
+/// refusals it added (a plan of mixed kinds, an update through a source other than winget) are
+/// made on a finished plan by `plan_kind`, and this function only builds winget updates. The
+/// result type stays so that the signature matches [`build_plan`].
 pub fn build_update_plan<I: Inventory>(
     catalog: &Catalog,
     wanted: &[AppId],
@@ -296,6 +321,12 @@ fn update_operation(
     identifier: &str,
     offered: OfferedUpdate,
 ) -> Operation {
+    let user_profile_only = looks_user_profile_only(&application.detection);
+    // The two fields are derived differently on purpose. Elevation is a statement about this
+    // run, and where detection looks is a sound basis for deciding it. `per_user` is a
+    // statement about the application ("writes into the profile of whoever runs it") that
+    // reaches the plan JSON, and detection looking only under the user profile does not
+    // establish it, so it is taken from the catalog's declared fact and never inferred.
     let per_user = application.install.per_user;
     Operation {
         app_id: application.id.clone(),
@@ -305,10 +336,23 @@ fn update_operation(
         source: SourceKind::Winget,
         source_identifier: identifier.to_owned(),
         priority: application.priority,
-        // Copied from the catalog. Whether it is right for an update is an open question for
-        // the execution increment: 41 catalog entries declare `per_user = false` while their
-        // detection looks only under the user profile.
-        requires_elevation: application.install.requires_elevation && !per_user,
+        // Copied from the catalog, except when detection looks only under the user profile.
+        // Whether the install spec is right for an update was an open question: 41 catalog
+        // entries declare `per_user = false` while their detection looks only under the user
+        // profile, and measured on the development machine all 49 would-be update operations
+        // declared elevation, which this program never relaunches itself to obtain. Run
+        // elevated, `winget upgrade --id X --exact` resolves the installed package against
+        // the elevated account's user hive plus the machine hive, so for a user-only
+        // application it finds nothing or installs a second machine-wide copy. Where
+        // detection looks is the only machine-readable statement of scope at plan time, so an
+        // update derives from it. The asymmetry decides the direction: an unelevated upgrade
+        // of something machine-wide fails with a clear winget error, while an elevated
+        // upgrade of something user-only can install a second copy.
+        requires_elevation: if user_profile_only {
+            false
+        } else {
+            application.install.requires_elevation && !per_user
+        },
         per_user,
         reason: OperationReason::Requested,
     }

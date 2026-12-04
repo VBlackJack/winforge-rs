@@ -239,6 +239,7 @@ pub fn registered(key: &str, name: &str, product_code: Option<&str>) -> Installe
 #[derive(Default)]
 pub struct DriverLog {
     pub installs: RefCell<Vec<String>>,
+    pub upgrades: RefCell<Vec<String>>,
     pub uninstalls: RefCell<Vec<String>>,
 }
 
@@ -298,8 +299,33 @@ impl InstallDriver for FakeDriver {
     }
 
     fn install(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
+        self.log
+            .installs
+            .borrow_mut()
+            .push(request.operation.app_id.to_string());
+        self.answer(request)
+    }
+
+    fn upgrade(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
+        self.log
+            .upgrades
+            .borrow_mut()
+            .push(request.operation.app_id.to_string());
+        self.answer(request)
+    }
+
+    fn uninstall(&self, request: &UninstallRequest<'_>) -> Result<DriverReport> {
+        self.log
+            .uninstalls
+            .borrow_mut()
+            .push(request.identifier.to_owned());
+        Ok(self.default_reply.clone())
+    }
+}
+
+impl FakeDriver {
+    fn answer(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
         let id = request.operation.app_id.to_string();
-        self.log.installs.borrow_mut().push(id.clone());
         if let Some(reaction) = &self.reaction {
             reaction(request);
         }
@@ -318,13 +344,5 @@ impl InstallDriver for FakeDriver {
             Some(Err(error)) => Err(EngineError::Inventory(error.to_string())),
             None => Ok(self.default_reply.clone()),
         }
-    }
-
-    fn uninstall(&self, request: &UninstallRequest<'_>) -> Result<DriverReport> {
-        self.log
-            .uninstalls
-            .borrow_mut()
-            .push(request.identifier.to_owned());
-        Ok(self.default_reply.clone())
     }
 }

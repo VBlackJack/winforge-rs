@@ -37,7 +37,7 @@ use winforge_core::catalog::Catalog;
 use winforge_core::detection::{InstalledPackage, Inventory, UninstallMethod};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
-use winforge_core::plan::{Plan, PlanId, ResumeState};
+use winforge_core::plan::{OperationKind, Plan, PlanId, ResumeState};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 
@@ -361,14 +361,24 @@ pub fn snapshot<I: Inventory>(inventory: &I) -> Vec<InstalledPackage> {
 /// matching registration only fills in the name it is shown under. Otherwise the answer
 /// comes from the registration itself, and there is none when nothing can be matched with
 /// certainty.
+///
+/// `kind` is what the operation was. An update returns `None` before the registry is
+/// diffed: an update is not a claim of ownership, and an upgrade normally updates a
+/// registration in place rather than creating one, so the diff would fall back to picking
+/// a name out of every registration on the machine.
 #[must_use]
 pub fn capture_uninstall(
+    kind: OperationKind,
     application: &Application,
     source: SourceKind,
     source_identifier: &str,
     before: &[InstalledPackage],
     after: &[InstalledPackage],
 ) -> Option<UninstallRecord> {
+    match kind {
+        OperationKind::Install => {}
+        OperationKind::Update => return None,
+    }
     let registration = find_registration(&application.name, before, after);
     let manager = match source {
         SourceKind::Winget | SourceKind::Store => Some(WINGET_MANAGER),
@@ -512,7 +522,8 @@ pub fn remove_entry(
     if let Some(removed_at) = entry.removed_at {
         return RemovalOutcome::AlreadyRemoved { removed_at };
     }
-    if !entry.outcome.is_success() {
+    // An update entry records no installation, whatever its outcome says.
+    if entry.kind != OperationKind::Install || !entry.outcome.is_success() {
         return RemovalOutcome::ShowToUser {
             command: None,
             reason: format!("{} was not installed by this run", entry.app_name),
@@ -601,12 +612,16 @@ fn classify_removal(exit_code: i32) -> RemovalOutcome {
             message: "another installation is in progress (1618); try again when it ends"
                 .to_owned(),
         },
-        ExitClass::UserCancelled | ExitClass::AnotherVersionPresent | ExitClass::Failed => {
-            RemovalOutcome::Failed {
-                exit_code: Some(exit_code),
-                message: format!("the uninstaller returned {exit_code}"),
-            }
-        }
+        // The two update classes cannot come out of `classify_exit_code`; they are named
+        // here so that a new class has to be decided for a removal too.
+        ExitClass::UserCancelled
+        | ExitClass::AnotherVersionPresent
+        | ExitClass::NoApplicableUpgrade
+        | ExitClass::NoInstalledPackage
+        | ExitClass::Failed => RemovalOutcome::Failed {
+            exit_code: Some(exit_code),
+            message: format!("the uninstaller returned {exit_code}"),
+        },
     }
 }
 
@@ -647,6 +662,9 @@ fn remove_with_manager(
                 exit_code: report.exit_code.unwrap_or(0),
                 restart_pending: true,
             },
+            // Silent for the update classes on purpose: `winget uninstall` is classified by
+            // `classify_winget_exit_code`, which never gives them, and a removal that did
+            // not succeed is a failure with winget's own message whatever the class.
             _ => RemovalOutcome::Failed {
                 exit_code: report.exit_code,
                 message: report.message,

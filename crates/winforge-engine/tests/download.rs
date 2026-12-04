@@ -521,7 +521,7 @@ fn a_plan_downloads_its_direct_operations_on_a_pool_and_reports_each() {
 }
 
 #[test]
-fn a_plan_holding_an_update_is_refused_before_anything_is_downloaded() {
+fn an_update_through_a_direct_source_is_refused_before_anything_is_downloaded() {
     use winforge_core::plan::{OfferedUpdate, OperationKind};
     use winforge_core::version::Version;
 
@@ -551,9 +551,81 @@ fn a_plan_holding_an_update_is_refused_before_anything_is_downloaded() {
 
     assert!(matches!(
         result,
-        Err(EngineError::OperationNotImplemented { app_id }) if app_id == self::app_id("firefox")
+        Err(EngineError::UpdateSourceNotWinget { app_id }) if app_id == self::app_id("firefox")
     ));
     assert_eq!(*events.lock().unwrap(), 0);
+    assert!(!root.exists());
+}
+
+#[test]
+fn a_plan_of_winget_updates_is_accepted_and_downloads_nothing() {
+    use winforge_core::plan::{OfferedUpdate, OperationKind};
+    use winforge_core::version::Version;
+
+    let app = application("firefox", 50);
+    let mut catalog = Catalog::new("test");
+    catalog.insert_application(app.clone()).unwrap();
+    let mut op = operation(&app, SourceKind::Winget);
+    op.kind = OperationKind::Update;
+    op.offered = Some(OfferedUpdate {
+        installed: Version::parse("1.0"),
+        available: Version::parse("2.0"),
+    });
+    let plan = plan_of(vec![op]);
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("never-created");
+
+    let result = download_plan(&plan, &catalog, &options(&root), &|_| {});
+
+    assert!(result.unwrap().is_empty());
+    assert!(!root.exists());
+}
+
+#[test]
+fn a_mixed_plan_and_an_update_holding_a_direct_source_are_still_refused() {
+    use winforge_core::plan::{OfferedUpdate, OperationKind};
+    use winforge_core::version::Version;
+
+    let app = application("firefox", 50);
+    let other = application("vlc", 60);
+    let mut catalog = Catalog::new("test");
+    catalog.insert_application(app.clone()).unwrap();
+    catalog.insert_application(other.clone()).unwrap();
+    let offered = Some(OfferedUpdate {
+        installed: Version::parse("1.0"),
+        available: Version::parse("2.0"),
+    });
+    let mut update = operation(&app, SourceKind::Winget);
+    update.kind = OperationKind::Update;
+    update.offered = offered.clone();
+    let install = operation(&other, SourceKind::Winget);
+    let mut direct_update = operation(&app, SourceKind::Direct);
+    direct_update.kind = OperationKind::Update;
+    direct_update.offered = offered;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("never-created");
+
+    let mixed = download_plan(
+        &plan_of(vec![update, install]),
+        &catalog,
+        &options(&root),
+        &|_| {},
+    );
+    let direct = download_plan(
+        &plan_of(vec![direct_update]),
+        &catalog,
+        &options(&root),
+        &|_| {},
+    );
+
+    assert!(matches!(
+        mixed,
+        Err(EngineError::MixedOperationKinds { .. })
+    ));
+    assert!(matches!(
+        direct,
+        Err(EngineError::UpdateSourceNotWinget { app_id }) if app_id == self::app_id("firefox")
+    ));
     assert!(!root.exists());
 }
 

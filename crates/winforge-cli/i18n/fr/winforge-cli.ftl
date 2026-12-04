@@ -33,7 +33,7 @@ cli-command-profiles = Liste les profils fournis : les noms que --profile accept
 cli-command-save-profile = Écrit une sélection dans un fichier de profil : le fichier qui se place à côté de ce programme pour qu'un double clic l'installe. La sélection se construit comme pour "plan" et "install".
 cli-command-plan =Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
 cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
-cli-command-update = Montre pour quelles applications winget propose une version plus récente, et lesquelles sont laissées de côté et pourquoi. Elle ne met encore rien à jour.
+cli-command-update = Met à jour des applications avec winget, après avoir montré le plan et demandé confirmation. Ce programme ne peut pas remettre la version précédente.
 cli-command-resume = Reprend ce qu'un redémarrage a interrompu : montre le plan de ce qui reste, demande, puis l'installe.
 cli-command-receipts = Montre ce que les installations passées ont fait.
 cli-command-receipts-list = Liste les reçus.
@@ -57,6 +57,8 @@ cli-arg-save-description = La ligne qui dit à qui s'adresse le profil. Par déf
 cli-arg-save-force = Remplace le fichier s'il existe déjà.
 cli-arg-install-yes =Ne demande pas de confirmation.
 cli-arg-install-dry-run = Montre le plan puis s'arrête.
+cli-arg-update-yes = Ne demande pas de confirmation.
+cli-arg-update-dry-run = Montre le plan puis s'arrête.
 cli-arg-resume-yes = Ne demande pas de confirmation.
 cli-arg-resume-dry-run = Montre le plan puis s'arrête.
 cli-arg-resume-list = Liste les exécutions interrompues puis s'arrête.
@@ -254,7 +256,6 @@ update-plan-summary =
         [1] une laissée de côté
        *[other] { $skipped } laissées de côté
     }.
-update-plan-not-implemented = Appliquer une mise à jour n'est pas encore implémenté. Cette commande montre seulement ce qui serait fait.
 update-plan-check-failed = La vérification des mises à jour n'a pas pu s'exécuter, ce qui suit n'est donc pas une réponse à la question de savoir si quelque chose est à jour.
 
 ## Résultats, sous forme de proposition après le nom de l'application
@@ -268,6 +269,22 @@ outcome-not-detected = l'installeur a annoncé un succès (code { $code }) mais 
 outcome-failed = échec : { $detail }
 outcome-failed-code = échec avec le code { $code } : { $detail }
 outcome-skipped = ignorée : { $reason }
+outcome-updated = mise à jour de la version { $from } vers la version { $to }
+outcome-updated-pending-restart-none = winget a signalé la mise à jour, redémarrez l'ordinateur pour terminer (aucune version n'a pu être lue avant ni après, et la nouvelle version ne peut pas être lue avant le redémarrage)
+outcome-updated-pending-restart-before = winget a signalé la mise à jour, redémarrez l'ordinateur pour terminer (la version { $before } a été lue avant et aucune après, et la nouvelle version ne peut pas être lue avant le redémarrage)
+outcome-updated-pending-restart-after = winget a signalé la mise à jour, redémarrez l'ordinateur pour terminer (aucune version n'a été lue avant et { $after } après, et la nouvelle version ne peut pas être lue avant le redémarrage)
+outcome-updated-pending-restart-moved = winget a signalé la mise à jour et la version { $before } est devenue { $after }, redémarrez l'ordinateur pour terminer
+outcome-updated-pending-restart-both = winget a signalé la mise à jour, redémarrez l'ordinateur pour terminer (la version { $before } a été lue avant et { $after } après, et la nouvelle version ne peut pas être lue avant le redémarrage)
+outcome-update-did-not-move = la mise à jour a tourné mais la version n'a pas bougé : { $before } avant, { $after } après, ce qui n'est pas une version plus récente, donc elle compte comme un échec
+outcome-update-not-detected = la mise à jour a tourné mais l'application est introuvable ensuite, donc elle compte comme un échec
+outcome-update-not-detected-before = la mise à jour a tourné, la version { $before } a été lue avant, mais l'application est introuvable ensuite, donc elle compte comme un échec
+outcome-update-moved-backwards = la version lue est passée de { $from } à la plus ancienne { $to } après la mise à jour, donc elle compte comme un échec
+outcome-update-unverified-none = la mise à jour a tourné mais aucune version n'a pu être lue avant ni après, donc on ne sait pas si elle a fonctionné
+outcome-update-unverified-before = la mise à jour a tourné, la version { $before } a été lue avant et aucune après, donc on ne sait pas si elle a fonctionné
+outcome-update-unverified-after = la mise à jour a tourné, aucune version n'a été lue avant et { $after } après, donc on ne sait pas si elle a fonctionné
+outcome-update-unverified-blocker = la mise à jour a tourné mais la détection n'a pas pu regarder ensuite ({ $blocker }), donc on ne sait pas si elle a fonctionné
+outcome-update-unverified-blocker-before = la mise à jour a tourné, la version { $before } a été lue avant, mais la détection n'a pas pu regarder ensuite ({ $blocker }), donc on ne sait pas si elle a fonctionné
+outcome-update-unverified-both = la mise à jour a tourné, mais les versions lues, { $before } avant et { $after } après, ne se comparent pas, donc on ne sait pas si elle a fonctionné
 
 ## Installation
 
@@ -327,6 +344,22 @@ receipts-row-counts =
         [1] 1 réussie
        *[other] { $succeeded } réussies
     }, { $failed } en échec
+receipts-row-counts-update =
+    { $updated ->
+        [1] 1 mise à jour effectuée
+       *[other] { $updated } mises à jour effectuées
+    }, { $unverified ->
+        [1] 1 non vérifiée
+       *[other] { $unverified } non vérifiées
+    }, { $failed } en échec
+receipts-row-counts-unverified =
+    { $succeeded ->
+        [1] 1 réussie
+       *[other] { $succeeded } réussies
+    }, { $unverified ->
+        [1] 1 non vérifiée
+       *[other] { $unverified } non vérifiées
+    }, { $failed } en échec
 receipts-unreadable = Impossible de lire le reçu { $path } : { $detail }
 
 receipt-moment = { $moment } UTC
@@ -340,6 +373,14 @@ receipt-summary =
     { $succeeded ->
         [1] 1 réussie
        *[other] { $succeeded } réussies
+    }, { $failed } en échec.
+receipt-summary-unverified =
+    { $succeeded ->
+        [1] 1 réussie
+       *[other] { $succeeded } réussies
+    }, { $unverified ->
+        [1] 1 non vérifiée
+       *[other] { $unverified } non vérifiées
     }, { $failed } en échec.
 receipt-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
 receipt-by-hand-heading = Ces applications ne se retirent pas sans fenêtre, donc winforge ne lancera pas la commande à votre place :
@@ -426,6 +467,44 @@ error-json = Impossible de produire du JSON : { $detail }
 error-no-home-directory = Impossible de trouver vos dossiers d'utilisateur.
 error-import = Le catalogue de l'ancien produit n'a pas pu être importé : { $detail }
 
+## Mise à jour
+
+update-confirm =
+    { $count ->
+        [one] Mettre à jour { $count } application maintenant ? Ce programme ne peut pas remettre la version précédente. { $hint }
+       *[other] Mettre à jour { $count } applications maintenant ? Ce programme ne peut pas remettre les versions précédentes. { $hint }
+    }
+update-declined = Annulé. Rien n'a été mis à jour.
+update-needs-elevation =
+    { $count ->
+        [one] Rien n'a été mis à jour : { $apps } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+       *[other] Rien n'a été mis à jour : { $apps } demandent les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+    }
+update-progress-started = [{ $index }/{ $total }] Mise à jour de { $name }...
+update-progress-retrying = Une autre installation est en cours, nouvel essai de mise à jour pour { $name } ({ $attempt } sur { $of })...
+update-progress-waiting = Attente d'un changement de version pour { $name } (vérification { $attempt })...
+update-stopped-restart = Arrêt : la mise à jour de { $name } a redémarré l'ordinateur. Le reste du plan n'a pas été mis à jour.
+update-stop-requested = Arrêt demandé. La mise à jour en cours va se terminer, puis l'exécution s'arrêtera. Appuyez de nouveau sur Ctrl+C pour arrêter tout de suite.
+update-stopped-left =
+    { $count ->
+        [one] { $count } application n'a pas été mise à jour : { $apps }. Pour la mettre à jour, lancez "winforge update { $ids }".
+       *[other] { $count } applications n'ont pas été mises à jour : { $apps }. Pour les mettre à jour, lancez "winforge update { $ids }".
+    }
+update-summary =
+    { $updated ->
+        [1] 1 mise à jour effectuée
+       *[other] { $updated } mises à jour effectuées
+    }, { $unverified ->
+        [1] 1 non vérifiée
+       *[other] { $unverified } non vérifiées
+    }, { $failed } en échec.
+update-restart-pending = Redémarrez l'ordinateur pour terminer la mise à jour.
+update-resume-waiting =
+    { $count ->
+        [one] Une exécution de mises à jour arrêtée attend : { $count } application reste (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. "winforge resume" ne peut pas reprendre une exécution de mises à jour : pour la terminer, lancez "winforge update { $ids }".
+       *[other] Une exécution de mises à jour arrêtée attend : { $count } applications restent (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. "winforge resume" ne peut pas reprendre une exécution de mises à jour : pour la terminer, lancez "winforge update { $ids }".
+    }
+
 ## Reprise
 
 resume-none = Rien à reprendre : aucune exécution ne s'est arrêtée avant la fin de son plan.
@@ -447,4 +526,9 @@ resume-others-waiting =
         [one] { $count } exécution interrompue plus ancienne attend aussi. "winforge resume --list" les montre toutes.
        *[other] { $count } exécutions interrompues plus anciennes attendent aussi. "winforge resume --list" les montre toutes.
     }
-resume-nothing-left = Tout ce qui restait est déjà installé : il n'y a rien à faire.
+resume-nothing-left = Tout ce qui restait est déjà sur l'ordinateur : il n'y a rien à faire.
+resume-update-refused =
+    { $count ->
+        [one] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } application reste : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour la terminer, lancez "winforge update { $ids }".
+       *[other] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } applications restent : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour la terminer, lancez "winforge update { $ids }".
+    }

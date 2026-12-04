@@ -74,7 +74,8 @@ pub struct Plan {
     pub created_at: Timestamp,
     /// The computer it was built for.
     pub environment: Environment,
-    /// What will be installed, in order.
+    /// What will be carried out, in order: installations for an install plan, updates for an
+    /// update plan.
     pub operations: Vec<Operation>,
     /// What will not be, with the reason.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -181,7 +182,7 @@ pub enum OperationReason {
     },
 }
 
-/// One application the plan will not install, and why.
+/// One application the plan will not act on (install or update), and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkippedOperation {
     /// The application.
@@ -323,6 +324,102 @@ pub enum OperationOutcome {
         /// Why.
         reason: SkipReason,
     },
+    /// An update ran, and detection read a newer version afterwards than before.
+    Updated {
+        /// The version detection read before the update ran.
+        from: Version,
+        /// The version detection read afterwards.
+        to: Version,
+    },
+    /// An update ran, and the computer has to restart for it to finish.
+    ///
+    /// A reboot pending is winget's own statement that it did something, and the new version
+    /// cannot be read until the restart. That is why this carries two readings rather than a
+    /// move: they may be equal, unreadable or not comparable, and none of that changes what
+    /// winget said. Without its own outcome a fully successful upgrade would read as
+    /// [`OperationOutcome::UpdateDidNotMove`] or [`OperationOutcome::UpdateUnverified`].
+    UpdatedPendingRestart {
+        /// What detection read before, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<Version>,
+        /// What detection read afterwards, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<Version>,
+    },
+    /// An update ran, and detection reads the same version before and after. Reported as a
+    /// failure, because the user asked for a newer version and has not got one.
+    ///
+    /// Both readings are kept because "the same" means numerically equal: `3.0.20` before and
+    /// `3.0.20.0` afterwards is a did-not-move, and a sentence that names only one of them
+    /// would put in the program's mouth a reading it did not make.
+    UpdateDidNotMove {
+        /// The version detection read before the update ran.
+        before: Version,
+        /// The version detection read afterwards, numerically equal to `before` and sometimes
+        /// written differently.
+        after: Version,
+    },
+    /// An update ran, and detection reads an older version afterwards than before. Reported
+    /// as a failure, because the user asked for a newer version and got an older one.
+    UpdateMovedBackwards {
+        /// The version detection read before the update ran.
+        from: Version,
+        /// The older version detection read afterwards.
+        to: Version,
+    },
+    /// An update ran, and detection no longer sees the application at all. Reported as a
+    /// failure, because the user asked for a newer version and has nothing.
+    ///
+    /// It is the mirror of [`OperationOutcome::ReportedButNotDetected`] on the update path, and
+    /// the reasoning of that outcome applies word for word: the tool said it worked, the
+    /// afterwards detection answered "absent", and a person who asked for a newer version of
+    /// an application and now has none has had the worst result a run can produce.
+    ///
+    /// It is not folded into [`OperationOutcome::UpdateUnverified`] because an absence is a
+    /// measurement and not a hole: detection looked and the application was not there.
+    /// Merging the two would report the worst result a run can have as an absence of
+    /// knowledge, with a quieter exit code and a place in the "not verified" count.
+    UpdatedButNotDetected {
+        /// What detection read before, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<Version>,
+    },
+    /// An update ran, and the two readings cannot be compared, so there is no verdict.
+    ///
+    /// This merges the states that would otherwise be holes: no version readable on either
+    /// side, readable before but not after, readable after but not before, readable on
+    /// both sides but with neither comparable, and detection unable to look afterwards (see
+    /// `blocker`). An application that detection looked for and did not find is not one of
+    /// them: that is [`OperationOutcome::UpdatedButNotDetected`], a failure. It is decided by
+    /// [`Version::is_comparable`] on both sides and not by `Option`: keying on `Option` would
+    /// report a refusal to rank as an absence of change, which is exactly the confusion
+    /// [`Version::is_newer_than`] warns about when it says to ask `is_comparable` first.
+    ///
+    /// Measured, so it is not hypothetical: `epic-games-launcher` and `ultimaker-cura` are
+    /// detected present with no version at all despite `read_version = true`, so a perfectly
+    /// successful update of either can only ever produce this outcome.
+    ///
+    /// It is deliberately neither a success nor a failure, and the command line accounts for
+    /// that: a run's exit code is `ManualStep` when any outcome is neither a success nor a
+    /// failure (and `Failure` when there is a failure), the `--quiet` run still prints such
+    /// an outcome, and the update summary counts them as "not verified". Neither the exit
+    /// code nor a quiet run hides one.
+    UpdateUnverified {
+        /// What detection read before, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<Version>,
+        /// What detection read afterwards, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<Version>,
+        /// What stopped detection from looking afterwards, in English, when that is what
+        /// happened.
+        ///
+        /// Free text rather than a typed cause, for the reason `OperationOutcome::Failed`'s
+        /// `detail` gives: it carries what the system said. Present only when detection was
+        /// not conclusive.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blocker: Option<String>,
+    },
 }
 
 impl OperationOutcome {
@@ -334,6 +431,11 @@ impl OperationOutcome {
             Self::Installed { .. }
                 | Self::AlreadyPresent { .. }
                 | Self::InstalledPendingRestart { .. }
+                // The user has the newer version they asked for.
+                | Self::Updated { .. }
+                // Must count: the executor re-queues anything not a success after a restart,
+                // so a miss here would re-run an upgrade that already worked.
+                | Self::UpdatedPendingRestart { .. }
         )
     }
 
@@ -342,7 +444,14 @@ impl OperationOutcome {
     pub const fn is_failure(&self) -> bool {
         matches!(
             self,
-            Self::Failed { .. } | Self::ReportedButNotDetected { .. }
+            Self::Failed { .. }
+                | Self::ReportedButNotDetected { .. }
+                // The user asked for a newer version and nothing changed.
+                | Self::UpdateDidNotMove { .. }
+                // The user asked for a newer version and got an older one.
+                | Self::UpdateMovedBackwards { .. }
+                // The user asked for a newer version and the application is gone.
+                | Self::UpdatedButNotDetected { .. }
         )
     }
 }
@@ -360,6 +469,10 @@ pub struct ResumeState {
     pub completed: Vec<AppId>,
     /// What is left, in order.
     pub remaining: Vec<AppId>,
+    /// Which verb the plan was made of, so the plan is rebuilt with the right planner.
+    /// A state written before this field existed reads as an install.
+    #[serde(default)]
+    pub kind: OperationKind,
 }
 
 impl ResumeState {
@@ -436,6 +549,168 @@ mod tests {
         assert!(!outcome.is_failure());
     }
 
+    fn v(text: &str) -> Version {
+        Version::parse(text)
+    }
+
+    fn update_outcomes() -> Vec<OperationOutcome> {
+        vec![
+            OperationOutcome::Updated {
+                from: v("1.0"),
+                to: v("2.0"),
+            },
+            OperationOutcome::UpdatedPendingRestart {
+                before: Some(v("1.0")),
+                after: Some(v("1.0")),
+            },
+            OperationOutcome::UpdatedPendingRestart {
+                before: None,
+                after: None,
+            },
+            OperationOutcome::UpdateDidNotMove {
+                before: v("3.0.20"),
+                after: v("3.0.20.0"),
+            },
+            OperationOutcome::UpdateMovedBackwards {
+                from: v("2.0"),
+                to: v("1.0"),
+            },
+            OperationOutcome::UpdatedButNotDetected {
+                before: Some(v("1.0")),
+            },
+            OperationOutcome::UpdatedButNotDetected { before: None },
+            OperationOutcome::UpdateUnverified {
+                before: None,
+                after: None,
+                blocker: None,
+            },
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("1.0")),
+                after: None,
+                blocker: None,
+            },
+            OperationOutcome::UpdateUnverified {
+                before: None,
+                after: Some(v("beta")),
+                blocker: None,
+            },
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("alpha")),
+                after: Some(v("beta")),
+                blocker: None,
+            },
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("1.0")),
+                after: None,
+                blocker: Some("the registry could not be read".to_owned()),
+            },
+        ]
+    }
+
+    #[test]
+    fn every_update_outcome_round_trips_through_json() {
+        for outcome in update_outcomes() {
+            let text = serde_json::to_string(&outcome).unwrap();
+            assert_eq!(
+                serde_json::from_str::<OperationOutcome>(&text).unwrap(),
+                outcome
+            );
+        }
+    }
+
+    #[test]
+    fn an_unverified_update_with_nothing_read_writes_no_versions() {
+        let value = serde_json::to_value(OperationOutcome::UpdateUnverified {
+            before: None,
+            after: None,
+            blocker: None,
+        })
+        .unwrap();
+        assert_eq!(value["kind"], "update_unverified");
+        assert!(value.get("before").is_none());
+        assert!(value.get("after").is_none());
+        assert!(value.get("blocker").is_none());
+    }
+
+    #[test]
+    fn an_unverified_update_written_before_the_blocker_existed_still_reads() {
+        let read: OperationOutcome =
+            serde_json::from_str(r#"{"kind":"update_unverified","before":"1.0"}"#).unwrap();
+        assert_eq!(
+            read,
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("1.0")),
+                after: None,
+                blocker: None,
+            }
+        );
+    }
+
+    #[test]
+    fn the_two_successful_updates_are_successes() {
+        for outcome in [
+            OperationOutcome::Updated {
+                from: v("1.0"),
+                to: v("2.0"),
+            },
+            OperationOutcome::UpdatedPendingRestart {
+                before: Some(v("1.0")),
+                after: None,
+            },
+        ] {
+            assert!(outcome.is_success());
+            assert!(!outcome.is_failure());
+        }
+    }
+
+    #[test]
+    fn an_update_that_did_nothing_or_went_backwards_is_a_failure() {
+        for outcome in [
+            OperationOutcome::UpdateDidNotMove {
+                before: v("1.0"),
+                after: v("1.0"),
+            },
+            OperationOutcome::UpdateMovedBackwards {
+                from: v("2.0"),
+                to: v("1.0"),
+            },
+            OperationOutcome::UpdatedButNotDetected {
+                before: Some(v("1.0")),
+            },
+        ] {
+            assert!(outcome.is_failure());
+            assert!(!outcome.is_success());
+        }
+    }
+
+    #[test]
+    fn an_unverified_update_is_neither_a_success_nor_a_failure() {
+        let outcome = OperationOutcome::UpdateUnverified {
+            before: None,
+            after: None,
+            blocker: Some("detection is not supported".to_owned()),
+        };
+        assert!(!outcome.is_success());
+        assert!(!outcome.is_failure());
+    }
+
+    #[test]
+    fn a_resume_state_written_without_a_kind_reads_as_an_install() {
+        let state = ResumeState {
+            plan_id: PlanId::from_text("20261202T210000Z"),
+            stopped_at: ts("2026-12-02T21:05:00Z"),
+            reason: ResumeReason::Interrupted,
+            completed: Vec::new(),
+            remaining: vec![AppId::new("vlc").unwrap()],
+            kind: OperationKind::Update,
+        };
+        let mut value = serde_json::to_value(&state).unwrap();
+        assert_eq!(value["kind"], "update");
+        value.as_object_mut().unwrap().remove("kind");
+        let read: ResumeState = serde_json::from_value(value).unwrap();
+        assert_eq!(read.kind, OperationKind::Install);
+    }
+
     #[test]
     fn every_typed_skip_reason_round_trips_through_json() {
         let mut reasons: Vec<SkipReason> = UnattendedObstacle::ALL
@@ -509,6 +784,7 @@ mod tests {
             },
             completed: vec![AppId::new("firefox").unwrap()],
             remaining: vec![AppId::new("vlc").unwrap()],
+            kind: OperationKind::Install,
         };
         assert!(state.has_work());
     }

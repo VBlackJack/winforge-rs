@@ -862,3 +862,27 @@ verdict or reordering two checks, both wider than this change, and the arm's rea
 factually right if it is ever reached. And the interface asks for downloads only when the plan
 holds a direct source, so for an all-winget update plan its download door is never opened and
 the rail there is decorative; the executor catches it per operation, which is the same outcome.
+
+## 2026-12-04 - plan_kind replaced ensure_only_installs, and the rail changed meaning
+
+The passage above, from the day the rail was written, is kept as the record of what was true
+then. It no longer describes the code: `ensure_only_installs` and `OperationNotImplemented` are
+gone.
+
+**The gate's purpose was never "no downloads for an update". It was "no vendor installer for
+an update".** Those two sentences were the same while an update could not run at all. Once an
+update executes through winget, the first one stops being true and the second is the one that
+matters: an update must never fetch and run a vendor installer, because that is a reinstall by
+another door.
+
+- `plan_kind` replaced `ensure_only_installs`. It refuses a plan that mixes kinds, and refuses
+  an update whose source is not winget. Both are tests of what the plan is made of, not of what
+  the plan is not.
+- `download_plan` still calls it first, and now accepts an all-winget update plan and returns an
+  empty set: only `Direct` operations are fetched, and `plan_kind` already refused an update
+  through any other source, so no vendor installer can be downloaded for an update.
+- `OperationNotImplemented` was deleted because nothing could reach it. Its sentence, "the
+  operation is not an installation, and only installations are implemented", had become false
+  the moment an update could run, and a false sentence that no code path produces is a trap for
+  the next reader, who would put it back. `MixedOperationKinds` and `UpdateSourceNotWinget` say
+  what the two rails actually test.

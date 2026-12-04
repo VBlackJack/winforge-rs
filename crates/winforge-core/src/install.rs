@@ -269,18 +269,32 @@ pub enum ExitClass {
     UserCancelled,
     /// A different version of the product is already present.
     AnotherVersionPresent,
+    /// winget found nothing applicable to do for an update. Only
+    /// [`classify_winget_upgrade_exit_code`] gives this class. It is advisory: an update's
+    /// verdict comes from comparing detection before and after.
+    NoApplicableUpgrade,
+    /// winget was asked to update a package it does not see as installed. Only
+    /// [`classify_winget_upgrade_exit_code`] gives this class. The package winget was asked
+    /// about is not the one this program believes is installed.
+    NoInstalledPackage,
     /// Anything else.
     Failed,
 }
 
 impl ExitClass {
     /// Whether the plan may carry on to the next application.
+    ///
+    /// Only a started restart stops it. The two update classes are about one application
+    /// and say nothing about the next one, so they let the plan go on.
     #[must_use]
     pub const fn plan_may_continue(self) -> bool {
         !matches!(self, Self::RebootInitiated)
     }
 
     /// Whether running the same operation again could reasonably succeed.
+    ///
+    /// Only a busy installer is worth a retry. Running an update again does not change
+    /// what winget finds applicable, nor what it sees as installed.
     #[must_use]
     pub const fn is_retryable(self) -> bool {
         matches!(self, Self::AlreadyRunning)
@@ -305,6 +319,12 @@ pub fn classify_exit_code(code: i32, spec: &InstallSpec) -> ExitClass {
 
 /// winget: the package is already installed and no newer version applies.
 pub const WINGET_NO_APPLICABLE_UPGRADE: i32 = -1_978_335_189;
+/// winget: `upgrade` was asked about a package that is not installed.
+///
+/// Measured on the development machine on 2026-12-04, not guessed: running
+/// `winget upgrade --id XnSoft.XnViewMP --exact --silent` for a package that `winget list`
+/// had just confirmed was not installed returned this value (0x8A150014).
+pub const WINGET_NO_INSTALLED_PACKAGE: i32 = -1_978_335_212;
 /// winget: no installer applies to this computer.
 pub const WINGET_NO_APPLICABLE_INSTALLER: i32 = -1_978_335_215;
 /// winget: the installer asked for a restart.
@@ -320,6 +340,32 @@ pub const fn classify_winget_exit_code(code: i32) -> ExitClass {
     match code {
         // Already at the newest version means nothing was installed and nothing is wrong.
         EXIT_SUCCESS | WINGET_NO_APPLICABLE_UPGRADE => ExitClass::Reported,
+        WINGET_REBOOT_REQUIRED_TO_FINISH | EXIT_REBOOT_REQUIRED => ExitClass::RebootRequired,
+        EXIT_REBOOT_INITIATED => ExitClass::RebootInitiated,
+        EXIT_ALREADY_RUNNING => ExitClass::AlreadyRunning,
+        _ => ExitClass::Failed,
+    }
+}
+
+/// Classifies the exit code of `winget upgrade`.
+///
+/// This is a second function on purpose, and [`classify_winget_exit_code`] is left exactly as
+/// it was: changing it would regress the install path, where a `winget install` of an
+/// already-current package is rightly a success.
+///
+/// For an update, [`WINGET_NO_APPLICABLE_UPGRADE`] is not a success. It is its own class,
+/// meaning winget found nothing applicable to do. [`WINGET_NO_INSTALLED_PACKAGE`] is its own
+/// class too, because it is a distinct and actionable fact. Reboot and already-running keep
+/// the classes they have for an install.
+///
+/// Neither new class is a verdict: the executor decides an update by comparing detection
+/// before and after, and treats the exit code as advisory.
+#[must_use]
+pub const fn classify_winget_upgrade_exit_code(code: i32) -> ExitClass {
+    match code {
+        EXIT_SUCCESS => ExitClass::Reported,
+        WINGET_NO_APPLICABLE_UPGRADE => ExitClass::NoApplicableUpgrade,
+        WINGET_NO_INSTALLED_PACKAGE => ExitClass::NoInstalledPackage,
         WINGET_REBOOT_REQUIRED_TO_FINISH | EXIT_REBOOT_REQUIRED => ExitClass::RebootRequired,
         EXIT_REBOOT_INITIATED => ExitClass::RebootInitiated,
         EXIT_ALREADY_RUNNING => ExitClass::AlreadyRunning,
@@ -386,6 +432,57 @@ mod tests {
             ExitClass::Reported
         );
         assert_eq!(classify_winget_exit_code(-1), ExitClass::Failed);
+    }
+
+    #[test]
+    fn an_upgrade_with_nothing_applicable_is_its_own_class_and_not_a_success() {
+        use super::{WINGET_NO_APPLICABLE_UPGRADE, classify_winget_upgrade_exit_code};
+        assert_eq!(
+            classify_winget_upgrade_exit_code(WINGET_NO_APPLICABLE_UPGRADE),
+            ExitClass::NoApplicableUpgrade
+        );
+        // The install classification is untouched.
+        assert_eq!(
+            classify_winget_exit_code(WINGET_NO_APPLICABLE_UPGRADE),
+            ExitClass::Reported
+        );
+    }
+
+    #[test]
+    fn an_upgrade_of_a_package_winget_does_not_see_installed_is_its_own_class() {
+        use super::{WINGET_NO_INSTALLED_PACKAGE, classify_winget_upgrade_exit_code};
+        assert_eq!(WINGET_NO_INSTALLED_PACKAGE, -1_978_335_212);
+        assert_eq!(
+            classify_winget_upgrade_exit_code(WINGET_NO_INSTALLED_PACKAGE),
+            ExitClass::NoInstalledPackage
+        );
+        assert_eq!(
+            classify_winget_exit_code(WINGET_NO_INSTALLED_PACKAGE),
+            ExitClass::Failed
+        );
+    }
+
+    #[test]
+    fn an_upgrade_keeps_the_install_classes_for_success_reboot_and_already_running() {
+        use super::{WINGET_REBOOT_REQUIRED_TO_FINISH, classify_winget_upgrade_exit_code};
+        assert_eq!(classify_winget_upgrade_exit_code(0), ExitClass::Reported);
+        assert_eq!(
+            classify_winget_upgrade_exit_code(WINGET_REBOOT_REQUIRED_TO_FINISH),
+            ExitClass::RebootRequired
+        );
+        assert_eq!(
+            classify_winget_upgrade_exit_code(EXIT_REBOOT_REQUIRED),
+            ExitClass::RebootRequired
+        );
+        assert_eq!(
+            classify_winget_upgrade_exit_code(EXIT_REBOOT_INITIATED),
+            ExitClass::RebootInitiated
+        );
+        assert_eq!(
+            classify_winget_upgrade_exit_code(EXIT_ALREADY_RUNNING),
+            ExitClass::AlreadyRunning
+        );
+        assert_eq!(classify_winget_upgrade_exit_code(-1), ExitClass::Failed);
     }
 
     #[test]

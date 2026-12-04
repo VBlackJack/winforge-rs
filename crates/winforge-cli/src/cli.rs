@@ -169,9 +169,8 @@ pub struct InstallArgs {
 
 /// `winforge update`.
 ///
-/// It has no `--yes` and no `--dry-run`, on purpose: the command shows the plan and stops,
-/// because carrying out an update is not implemented. A `--dry-run` that is the only mode
-/// would imply that another mode exists. Both flags arrive with execution.
+/// Without `--dry-run` the command asks, then carries the plan out through winget. The
+/// confirmation says that this program cannot put the previous version back.
 #[derive(Debug, Args)]
 pub struct UpdateArgs {
     /// A shipped profile name or a profile file. A value with a path separator (`/` or
@@ -181,6 +180,12 @@ pub struct UpdateArgs {
     pub profile: Option<PathBuf>,
     /// Applications to add to the profile's.
     pub apps: Vec<String>,
+    /// Do not ask for confirmation.
+    #[arg(long, conflicts_with = "dry_run")]
+    pub yes: bool,
+    /// Show the plan and stop.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// `winforge resume`.
@@ -379,6 +384,8 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("save-profile", "force") => fl!(loader, "cli-arg-save-force"),
         ("install", "yes") => fl!(loader, "cli-arg-install-yes"),
         ("install", "dry_run") => fl!(loader, "cli-arg-install-dry-run"),
+        ("update", "yes") => fl!(loader, "cli-arg-update-yes"),
+        ("update", "dry_run") => fl!(loader, "cli-arg-update-dry-run"),
         ("resume", "yes") => fl!(loader, "cli-arg-resume-yes"),
         ("resume", "dry_run") => fl!(loader, "cli-arg-resume-dry-run"),
         ("resume", "list") => fl!(loader, "cli-arg-resume-list"),
@@ -527,20 +534,23 @@ mod tests {
         assert_eq!(args.apps, ["vlc", "7-zip"]);
     }
 
-    /// Intentional, not an omission: `update` shows its plan and stops, because carrying
-    /// out an update is not implemented. A `--dry-run` that is the only mode would imply a
-    /// mode that is not dry. Both flags are added when execution lands, and this test is
-    /// then replaced by the ones that cover them.
     #[test]
-    fn update_deliberately_accepts_neither_yes_nor_dry_run_until_execution_exists() {
-        for flag in ["--yes", "--dry-run"] {
-            let error = parse(&["update", "vlc", flag]).unwrap_err();
-            assert_eq!(
-                error.kind(),
-                clap::error::ErrorKind::UnknownArgument,
-                "{flag}"
-            );
-        }
+    fn update_takes_yes_or_dry_run_but_not_both() {
+        let Command::Update(args) = parse(&["update", "vlc", "--yes"]).unwrap().command.unwrap()
+        else {
+            panic!("expected update");
+        };
+        assert!(args.yes && !args.dry_run);
+        let Command::Update(args) = parse(&["update", "--dry-run", "--profile", "p.toml"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected update");
+        };
+        assert!(args.dry_run && !args.yes);
+        let error = parse(&["update", "vlc", "--yes", "--dry-run"]).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
     }
 
     #[test]

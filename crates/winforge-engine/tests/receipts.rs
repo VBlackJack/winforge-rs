@@ -41,6 +41,7 @@ fn ts(text: &str) -> jiff::Timestamp {
 
 fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -> ReceiptEntry {
     ReceiptEntry {
+        kind: winforge_core::plan::OperationKind::Install,
         app_id: app_id(id),
         app_name: id.to_owned(),
         source: SourceKind::Direct,
@@ -203,6 +204,26 @@ fn an_application_with_no_recorded_method_is_not_removed() {
     ));
     assert!(matches!(
         remove_entry(&unknown, &DriverSet::new(), TIMEOUT),
+        RemovalOutcome::ShowToUser { command: None, .. }
+    ));
+}
+
+#[test]
+fn an_update_entry_is_never_removed_even_with_a_method_on_it() {
+    let mut update = entry(
+        "updated",
+        OperationOutcome::Updated {
+            from: winforge_core::version::Version::parse("1.0"),
+            to: winforge_core::version::Version::parse("2.0"),
+        },
+        Some(UninstallMethod::QuietCommand {
+            command: "unins000.exe /SILENT".to_owned(),
+        }),
+    );
+    update.kind = winforge_core::plan::OperationKind::Update;
+
+    assert!(matches!(
+        remove_entry(&update, &DriverSet::new(), TIMEOUT),
         RemovalOutcome::ShowToUser { command: None, .. }
     ));
 }
@@ -382,4 +403,25 @@ fn a_receipt_this_build_wrote_reads_back() {
     };
     let path = write_receipt(directory.path(), &receipt).unwrap();
     assert_eq!(read_receipt(&path).unwrap(), receipt);
+}
+
+#[test]
+fn capture_uninstall_claims_ownership_for_an_install_and_never_for_an_update() {
+    use winforge_core::plan::OperationKind;
+    use winforge_engine::receipts::capture_uninstall;
+
+    let widget = support::application("widget", 50);
+    let before = vec![support::registered("a", "Something Else", None)];
+    let after = vec![
+        support::registered("a", "Something Else", None),
+        support::registered("b", "widget", None),
+    ];
+    let capture =
+        |kind, source| capture_uninstall(kind, &widget, source, "Example.widget", &before, &after);
+
+    // The same inputs, so that only the kind can explain the difference.
+    for source in [SourceKind::Winget, SourceKind::Direct] {
+        assert!(capture(OperationKind::Install, source).is_some());
+        assert!(capture(OperationKind::Update, source).is_none());
+    }
 }

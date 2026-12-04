@@ -31,7 +31,7 @@ use iced::{Subscription, Task, event, keyboard};
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeState};
+use winforge_core::plan::{OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
 use winforge_core::profile::{Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
@@ -310,6 +310,11 @@ impl RunState {
     }
 
     /// How many operations ended as a problem so far.
+    ///
+    /// Counts what [`OperationOutcome::is_failure`] says, which now includes an update that
+    /// did not move or went backwards. An update that could not be verified is neither a
+    /// failure nor a success, so it is counted by [`RunState::unverified`] and never folded
+    /// into this number: calling it failed would state a conclusion nobody reached.
     #[must_use]
     pub fn failed(&self) -> usize {
         self.rows
@@ -318,6 +323,20 @@ impl RunState {
                 RowState::Finished(outcome) => outcome.is_failure(),
                 RowState::DownloadFailed(_) => true,
                 _ => false,
+            })
+            .count()
+    }
+
+    /// How many updates ended without a verdict so far: neither a success nor a failure.
+    #[must_use]
+    pub fn unverified(&self) -> usize {
+        self.rows
+            .iter()
+            .filter(|row| {
+                matches!(
+                    &row.state,
+                    RowState::Finished(OperationOutcome::UpdateUnverified { .. })
+                )
             })
             .count()
     }
@@ -864,13 +883,31 @@ impl App {
         self.background(move || machine.detect(&catalog), Message::Detected)
     }
 
+    /// The notice for a saved update run, which this window does not continue.
+    fn update_resume_notice(state: &ResumeState) -> Banner {
+        Banner::UpdateResumeUnsupported {
+            plan_id: state.plan_id.clone(),
+            ids: state
+                .remaining
+                .iter()
+                .map(AppId::as_str)
+                .collect::<Vec<_>>()
+                .join(" "),
+            count: state.remaining.len(),
+        }
+    }
+
     /// Looks for a run a restart interrupted and, when there is one, says so above the page.
     fn offer_resume(&mut self) {
         match latest_resume(&self.paths.receipts) {
             Ok(Some(state)) => {
-                self.notice = Some(Banner::ResumeAvailable {
-                    plan_id: state.plan_id.clone(),
-                    count: state.remaining.len(),
+                self.notice = Some(if state.kind == OperationKind::Update {
+                    Self::update_resume_notice(&state)
+                } else {
+                    Banner::ResumeAvailable {
+                        plan_id: state.plan_id.clone(),
+                        count: state.remaining.len(),
+                    }
                 });
                 self.resume = Some(state);
             }
@@ -882,7 +919,21 @@ impl App {
     /// Opens the plan for what the interrupted run left. The plan is built afresh by the
     /// planner, in the order that was saved: what the restart finished is detected and left
     /// out, not installed twice.
+    ///
+    /// A saved update run is refused here, and left saved. The planner this window builds
+    /// plans with is the install planner: it would find every application present, build an
+    /// empty plan, and the run's own end would then mark the state taken up, so the updates
+    /// left would vanish unseen. The notice says what is left and that `winforge update`
+    /// finishes it.
     fn open_resume(&mut self) -> Task<Message> {
+        if let Some(state) = self
+            .resume
+            .as_ref()
+            .filter(|state| state.kind == OperationKind::Update)
+        {
+            self.notice = Some(Self::update_resume_notice(state));
+            return Task::none();
+        }
         let Some(state) = self.resume.take() else {
             return Task::none();
         };

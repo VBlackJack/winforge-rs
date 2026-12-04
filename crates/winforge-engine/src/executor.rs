@@ -48,7 +48,9 @@ use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionFailure, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
-use winforge_core::plan::{Operation, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState};
+use winforge_core::plan::{
+    Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
+};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
@@ -57,7 +59,7 @@ use crate::download::{DownloadSet, DownloadedArtifact};
 use crate::drivers::{DEFAULT_INSTALL_TIMEOUT, DriverReport, DriverSet, InstallRequest};
 use crate::elevation::is_elevated;
 use crate::error::{EngineError, Result};
-use crate::planner::ensure_only_installs;
+use crate::planner::plan_kind;
 use crate::receipts::{
     capture_uninstall, log_relative_path, resume_path, snapshot, write_receipt, write_resume,
 };
@@ -68,6 +70,17 @@ pub const DEFAULT_DETECTION_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How far apart the detection polls are.
 pub const DEFAULT_DETECTION_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How long detection is polled for after an update that winget reported as done, waiting
+/// for the re-read version to become newer than the one before.
+///
+/// This value is insurance and not a measurement. Nothing in this repository says how long
+/// after `winget upgrade` returns the registry or the file version settles; the 21.5 seconds
+/// recorded for the update listing is the listing and unrelated. It is to be set from the
+/// first real update run. It is shorter than [`DEFAULT_DETECTION_TIMEOUT`] because it is
+/// spent at most once per update that reported success and did not move, and the stop signal
+/// is only read between operations, so nothing shortens it.
+pub const DEFAULT_UPDATE_SETTLE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many times an installation that met 1618 is run again.
 pub const DEFAULT_ALREADY_RUNNING_RETRIES: u32 = 3;
@@ -85,8 +98,12 @@ pub struct ExecutorOptions {
     pub install_timeout: Duration,
     /// How long detection is polled for after a family that detaches.
     pub detection_timeout: Duration,
-    /// How far apart those polls are.
+    /// How far apart those polls are. An update settle window uses them too.
     pub detection_interval: Duration,
+    /// How long detection is polled for after an update that winget reported as done, until
+    /// the version read is newer than the one before. Insurance and not a measurement: see
+    /// [`DEFAULT_UPDATE_SETTLE_TIMEOUT`]; to be set from the first real update run.
+    pub update_settle_timeout: Duration,
     /// How many times 1618 is retried, serially.
     pub already_running_retries: u32,
     /// How long to wait between such retries.
@@ -100,6 +117,7 @@ impl Default for ExecutorOptions {
             install_timeout: DEFAULT_INSTALL_TIMEOUT,
             detection_timeout: DEFAULT_DETECTION_TIMEOUT,
             detection_interval: DEFAULT_DETECTION_INTERVAL,
+            update_settle_timeout: DEFAULT_UPDATE_SETTLE_TIMEOUT,
             already_running_retries: DEFAULT_ALREADY_RUNNING_RETRIES,
             already_running_delay: DEFAULT_ALREADY_RUNNING_DELAY,
         }
@@ -282,18 +300,18 @@ impl<'a, I: Inventory> Executor<'a, I> {
     /// written. A receipt is written after every operation, so a crash leaves the work done
     /// so far on record.
     ///
-    /// A plan holding any operation that is not an install is refused
-    /// whole, before anything runs, so that a mixed plan cannot half-run. This is a rail and
-    /// not a feature: carrying out an update is not implemented, and this guarantees that a
-    /// plan built by `build_update_plan` cannot report success while doing nothing (an
-    /// updated application is present by definition, so the check below for "already
-    /// present" would otherwise answer for it).
+    /// A plan of mixed kinds, or an update plan with a source other than winget, is refused
+    /// whole by [`plan_kind`] before anything runs, so that it cannot half-run. An update plan
+    /// takes its own route through every stage: an updated application is present by
+    /// definition, so the install path's "already present" check would answer for it and
+    /// report a success for work that was never done. [`Self::execute`] dispatches on the
+    /// operation's kind for that reason.
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError::OperationNotImplemented`] for a plan holding an update. Returns
-    /// another error only when the receipts folder cannot be created, which is checked
-    /// before anything is installed.
+    /// Returns the errors of [`plan_kind`] for a plan of mixed kinds or an update plan that
+    /// is not all winget. Returns another error only when the receipts folder cannot be
+    /// created, which is checked before anything is installed.
     pub fn run(
         &self,
         plan: &Plan,
@@ -301,7 +319,8 @@ impl<'a, I: Inventory> Executor<'a, I> {
         stop: &dyn StopSignal,
         observer: &mut dyn FnMut(&ProgressEvent),
     ) -> Result<RunReport> {
-        ensure_only_installs(plan)?;
+        // The shape check only: the kind itself is dispatched per operation in `execute`.
+        plan_kind(plan)?;
         std::fs::create_dir_all(&self.receipts_dir).map_err(|error| {
             EngineError::io(
                 format!("cannot create {}", self.receipts_dir.display()),
@@ -425,18 +444,55 @@ impl<'a, I: Inventory> Executor<'a, I> {
             Some(application) => {
                 let before = self.detect(application);
                 version_before = before.version().cloned();
-                if before.is_present() {
-                    Settled::of(OperationOutcome::AlreadyPresent {
-                        version: version_before.clone(),
-                    })
-                } else {
-                    self.install(operation, application, downloads, &log_path, observer)
+                match operation.kind {
+                    OperationKind::Install => {
+                        if before.is_present() {
+                            Settled::of(OperationOutcome::AlreadyPresent {
+                                version: version_before.clone(),
+                            })
+                        } else {
+                            self.install(operation, application, downloads, &log_path, observer)
+                        }
+                    }
+                    // The guard inverts for an update: presence is the precondition, not the
+                    // reason to do nothing.
+                    OperationKind::Update => {
+                        if before.is_present() {
+                            self.update(
+                                operation,
+                                application,
+                                version_before.as_ref(),
+                                &log_path,
+                                observer,
+                            )
+                        } else {
+                            // Updating something absent is the reinstall this project fears
+                            // most. The planner already refuses it; this is the second rail.
+                            //
+                            // `is_present` is false for an absence and for a refusal to look
+                            // alike, and those are different answers: only a conclusive
+                            // `Absent` may be called an absence.
+                            Settled::failed(match before.blocker() {
+                                Some(blocker) => format!(
+                                    "detection could not determine whether {} is installed \
+                                     ({blocker}), so it is not updated",
+                                    operation.app_name
+                                ),
+                                None => format!(
+                                    "{} is not detected as installed, so it is not updated: \
+                                     updating something absent would be a reinstall",
+                                    operation.app_name
+                                ),
+                            })
+                        }
+                    }
                 }
             }
         };
 
         let log_written = log_path.is_file();
         let entry = ReceiptEntry {
+            kind: operation.kind,
             app_id: operation.app_id.clone(),
             app_name: operation.app_name.clone(),
             source: operation.source,
@@ -493,12 +549,8 @@ impl<'a, I: Inventory> Executor<'a, I> {
         observer: &mut dyn FnMut(&ProgressEvent),
         digest: &mut Option<(String, bool)>,
     ) -> Settled {
-        if operation.requires_elevation && !self.options.elevated {
-            return Settled::failed(format!(
-                "{} needs an elevated process and this one is not; start WinForge as an \
-                 administrator and run the plan again",
-                operation.app_name
-            ));
+        if let Some(refused) = self.refuse_without_elevation(operation) {
+            return refused;
         }
         let Some(driver) = self.drivers.for_source(operation.source) else {
             return Settled::failed(
@@ -526,33 +578,136 @@ impl<'a, I: Inventory> Executor<'a, I> {
             log_path: Some(log_path),
             timeout: self.options.install_timeout,
         };
-        let report = {
-            let mut attempt = 0;
-            loop {
-                match driver.install(&request) {
-                    Ok(report)
-                        if report.class.is_retryable()
-                            && attempt < self.options.already_running_retries =>
-                    {
-                        attempt += 1;
-                        observer(&ProgressEvent::Retrying {
-                            app_id: operation.app_id.clone(),
-                            attempt,
-                            of: self.options.already_running_retries,
-                        });
-                        std::thread::sleep(self.options.already_running_delay);
-                    }
-                    other => break other,
-                }
-            }
-        };
+        let report = self.run_with_retries(operation, observer, || driver.install(&request));
         let report = match report {
             Ok(report) => report,
             Err(error) => return Settled::failed(error.to_string()),
         };
 
-        let after = self.confirm(operation, application, &report, observer);
+        let after = self.confirm(operation, application, &report, None, observer);
         self.settle(operation, application, &report, &after, &before_packages)
+    }
+
+    /// The refusal for an operation that needs an elevated process when this one is not.
+    fn refuse_without_elevation(&self, operation: &Operation) -> Option<Settled> {
+        (operation.requires_elevation && !self.options.elevated).then(|| {
+            Settled::failed(format!(
+                "{} needs an elevated process and this one is not; start WinForge as an \
+                 administrator and run the plan again",
+                operation.app_name
+            ))
+        })
+    }
+
+    /// Runs `call`, again while the driver says another transaction is in progress and the
+    /// bounded number of retries is not used up.
+    fn run_with_retries(
+        &self,
+        operation: &Operation,
+        observer: &mut dyn FnMut(&ProgressEvent),
+        call: impl Fn() -> Result<DriverReport>,
+    ) -> Result<DriverReport> {
+        let mut attempt = 0;
+        loop {
+            match call() {
+                Ok(report)
+                    if report.class.is_retryable()
+                        && attempt < self.options.already_running_retries =>
+                {
+                    attempt += 1;
+                    observer(&ProgressEvent::Retrying {
+                        app_id: operation.app_id.clone(),
+                        attempt,
+                        of: self.options.already_running_retries,
+                    });
+                    std::thread::sleep(self.options.already_running_delay);
+                }
+                other => break other,
+            }
+        }
+    }
+
+    /// Everything between "detection says it is present" and "here is what became of the
+    /// update". `before` is the version detection read just before.
+    fn update(
+        &self,
+        operation: &Operation,
+        application: &Application,
+        before: Option<&Version>,
+        log_path: &Path,
+        observer: &mut dyn FnMut(&ProgressEvent),
+    ) -> Settled {
+        if let Some(refused) = self.refuse_without_elevation(operation) {
+            return refused;
+        }
+        let Some(driver) = self.drivers.for_source(operation.source) else {
+            return Settled::failed(
+                EngineError::NoDriver {
+                    source_kind: operation.source.to_string(),
+                }
+                .to_string(),
+            );
+        };
+        let request = InstallRequest {
+            operation,
+            application,
+            artifact: None,
+            log_path: Some(log_path),
+            timeout: self.options.install_timeout,
+        };
+        let report = self.run_with_retries(operation, observer, || driver.upgrade(&request));
+        let report = match report {
+            Ok(report) => report,
+            Err(error) => return Settled::failed(error.to_string()),
+        };
+
+        let after = self.confirm(operation, application, &report, before, observer);
+        let settled = Self::settle_update(&report, before, &after);
+        Self::note_advisory_exit(operation, &report, &settled, log_path, observer);
+        settled
+    }
+
+    /// Records winget's "nothing applicable" and "no installed package" where a person
+    /// reading the run will find them.
+    ///
+    /// They are never a verdict of their own, and the update outcomes carry no free text about
+    /// them. The receipt keeps only the exit code, so the sentence goes into the run log, and
+    /// into a live notice when the verdict is not a success, which is where it explains
+    /// something. The receipt itself does not carry it.
+    fn note_advisory_exit(
+        operation: &Operation,
+        report: &DriverReport,
+        settled: &Settled,
+        log_path: &Path,
+        observer: &mut dyn FnMut(&ProgressEvent),
+    ) {
+        let sentence = match report.class {
+            ExitClass::NoApplicableUpgrade => "winget found nothing applicable to update",
+            ExitClass::NoInstalledPackage => {
+                "winget does not see this package as installed, so it is not the package this \
+                 program believes is installed"
+            }
+            // Named rather than a wildcard, so that a new class has to be decided here, which is
+            // what `classify_removal` does deliberately and for the same reason.
+            ExitClass::Reported
+            | ExitClass::RebootRequired
+            | ExitClass::RebootInitiated
+            | ExitClass::AlreadyRunning
+            | ExitClass::UserCancelled
+            | ExitClass::AnotherVersionPresent
+            | ExitClass::Failed => return,
+        };
+        let message = match report.exit_code {
+            Some(code) => format!("{sentence} (exit code {code})"),
+            None => sentence.to_owned(),
+        };
+        append_note(log_path, &message);
+        if !settled.outcome.is_success() {
+            observer(&ProgressEvent::Notice {
+                app_id: operation.app_id.clone(),
+                message,
+            });
+        }
     }
 
     /// The downloaded installer for a direct operation, and nothing for the others.
@@ -589,13 +744,20 @@ impl<'a, I: Inventory> Executor<'a, I> {
     }
 
     /// Evaluates detection after the installer ran, polling when the family detaches.
+    ///
+    /// For an update, `before` is the version read before it ran and the window is a
+    /// different one: see [`Self::confirm_update`].
     fn confirm(
         &self,
         operation: &Operation,
         application: &Application,
         report: &DriverReport,
+        before: Option<&Version>,
         observer: &mut dyn FnMut(&ProgressEvent),
     ) -> DetectionOutcome {
+        if operation.kind == OperationKind::Update {
+            return self.confirm_update(operation, application, report, before, observer);
+        }
         let mut after = self.detect(application);
         let reported_success = matches!(
             report.class,
@@ -620,6 +782,177 @@ impl<'a, I: Inventory> Executor<'a, I> {
             after = self.detect(application);
         }
         after
+    }
+
+    /// The settle window of an update: polls until the version read is newer than `before`.
+    ///
+    /// Gated on winget having reported plain success, and on `before` being comparable. Without
+    /// the first, the window would arm for every update that did not move, which is up to the
+    /// timeout times every operation of the run, with nothing to shorten it. A pending
+    /// restart is not success here: the new version cannot be registered before the restart,
+    /// so waiting for it is pointless. Without the second, no reading could ever be newer.
+    fn confirm_update(
+        &self,
+        operation: &Operation,
+        application: &Application,
+        report: &DriverReport,
+        before: Option<&Version>,
+        observer: &mut dyn FnMut(&ProgressEvent),
+    ) -> DetectionOutcome {
+        let mut after = self.detect(application);
+        let moved = |outcome: &DetectionOutcome| match (before, outcome.version()) {
+            (Some(before), Some(after)) => after.is_newer_than(before),
+            _ => false,
+        };
+        let waits =
+            report.class == ExitClass::Reported && before.is_some_and(Version::is_comparable);
+        if !waits || moved(&after) {
+            return after;
+        }
+
+        let deadline = Instant::now() + self.options.update_settle_timeout;
+        let mut attempt = 0;
+        while !moved(&after) && Instant::now() < deadline {
+            attempt += 1;
+            observer(&ProgressEvent::WaitingForDetection {
+                app_id: operation.app_id.clone(),
+                attempt,
+            });
+            std::thread::sleep(self.options.detection_interval);
+            after = self.detect(application);
+        }
+        after
+    }
+
+    /// The verdict of an update, from comparing what detection read before and after.
+    ///
+    /// The order is the specification, and the re-read decides first. Detection is the
+    /// authority and the exit code is advisory: a version that moved up means the user has the
+    /// newer version, whatever the driver's exit class said, exactly as an install whose
+    /// installer crashed with the application present counts as installed. The class is
+    /// consulted only when the re-read gives no verdict in favour of the update:
+    ///
+    /// 1. A pending restart (reboot required or initiated) is
+    ///    [`OperationOutcome::UpdatedPendingRestart`], whatever the re-read shows: the new
+    ///    version cannot be registered until the restart.
+    /// 2. Both readings comparable and the re-read newer: [`OperationOutcome::Updated`].
+    /// 3. The driver failed outright: [`OperationOutcome::Failed`].
+    /// 4. Otherwise the comparison: backwards or did not move. When the two readings cannot be
+    ///    compared, the re-read says which of three things happened: the application is gone
+    ///    ([`OperationOutcome::UpdatedButNotDetected`], a failure), detection could not look
+    ///    ([`OperationOutcome::UpdateUnverified`] naming the blocker), or it is there with a
+    ///    version that cannot be ranked ([`OperationOutcome::UpdateUnverified`] without one).
+    ///
+    /// Winget's "nothing applicable" and "no installed package" are never a verdict of their
+    /// own, so they fall through to step 4 like any class that is not a failure.
+    ///
+    /// The exposure, which is the price of the rule: a version that moved up is not proof that
+    /// *this* run moved it. Another process can have done it, winget's own background
+    /// maintenance or the application's internal updater, and then this program takes the
+    /// credit. The same exposure already exists on the install path for the same reason, so
+    /// accepting it here is parity and not a new risk. The attribution is not certain.
+    ///
+    /// The asymmetry with an install is deliberate. For an install the question is presence,
+    /// and the exit code is a hint. For an update the question is a comparison, and
+    /// [`Version::is_comparable`] decides whether there is a verdict at all. That is why the
+    /// last step is [`OperationOutcome::UpdateUnverified`] and not a default of "did not
+    /// move": a refusal to rank is not an absence of change. And an application that detection
+    /// no longer finds is not a refusal to rank either: it is a measurement, and the worst one.
+    fn settle_update(
+        report: &DriverReport,
+        before: Option<&Version>,
+        after: &DetectionOutcome,
+    ) -> Settled {
+        let after_version = after.version();
+        let mut settled = Self::update_verdict(report, before, after);
+        settled.exit_code = report.exit_code;
+        settled.version_after = after_version.cloned();
+        settled.restart_started = report.class == ExitClass::RebootInitiated;
+        settled
+    }
+
+    fn update_verdict(
+        report: &DriverReport,
+        before: Option<&Version>,
+        after: &DetectionOutcome,
+    ) -> Settled {
+        let after_version = after.version();
+        // 1. A restart is pending: the new version cannot be registered until it happens,
+        // so this takes precedence over the comparison.
+        if matches!(
+            report.class,
+            ExitClass::RebootRequired | ExitClass::RebootInitiated
+        ) {
+            return Settled::of(OperationOutcome::UpdatedPendingRestart {
+                before: before.cloned(),
+                after: after_version.cloned(),
+            });
+        }
+        // 2. The re-read is newer: the user has the newer version, whatever the exit class.
+        if let (Some(before), Some(after)) = (before, after_version)
+            && after.is_newer_than(before)
+        {
+            return Settled::of(OperationOutcome::Updated {
+                from: before.clone(),
+                to: after.clone(),
+            });
+        }
+        // 3. The driver failed outright and the re-read does not say otherwise.
+        if matches!(
+            report.class,
+            ExitClass::Failed
+                | ExitClass::AlreadyRunning
+                | ExitClass::UserCancelled
+                | ExitClass::AnotherVersionPresent
+        ) {
+            return Settled::of(OperationOutcome::Failed {
+                class: report.class,
+                exit_code: report.exit_code,
+                detail: update_failure_detail(report, before, after),
+            });
+        }
+        // 4. The comparison, or no verdict.
+        if let (Some(before), Some(after)) = (before, after_version)
+            && before.is_comparable()
+            && after.is_comparable()
+        {
+            // No newer-than arm: step 2 has the same predicate and already returned.
+            return Settled::of(if before.is_newer_than(after) {
+                OperationOutcome::UpdateMovedBackwards {
+                    from: before.clone(),
+                    to: after.clone(),
+                }
+            } else {
+                // Numerically equal, which is not the same as written equal: both readings
+                // are kept so that the sentence does not claim a reading it did not make.
+                OperationOutcome::UpdateDidNotMove {
+                    before: before.clone(),
+                    after: after.clone(),
+                }
+            });
+        }
+        // No comparison is possible. Three different measurements reach this point and they
+        // must not collapse into one sentence:
+        // - detection looked and the application is gone: a failure of its own, not a hole;
+        // - detection could not look at all: no verdict, and the obstacle is named;
+        // - detection found it but at least one version is unreadable or not comparable.
+        if matches!(after, DetectionOutcome::Absent) {
+            return Settled::of(OperationOutcome::UpdatedButNotDetected {
+                before: before.cloned(),
+            });
+        }
+        if let Some(blocker) = after.blocker() {
+            return Settled::of(OperationOutcome::UpdateUnverified {
+                before: before.cloned(),
+                after: None,
+                blocker: Some(blocker.to_string()),
+            });
+        }
+        Settled::of(OperationOutcome::UpdateUnverified {
+            before: before.cloned(),
+            after: after_version.cloned(),
+            blocker: None,
+        })
     }
 
     /// Decides the outcome from detection, not from the exit code.
@@ -655,6 +988,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
             settled.version_after = version;
             let after_packages = snapshot(self.inventory);
             settled.uninstall = capture_uninstall(
+                operation.kind,
                 application,
                 operation.source,
                 &operation.source_identifier,
@@ -686,6 +1020,28 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 reason: DetectionFailure::lookup_failed(&error),
             },
         }
+    }
+}
+
+fn update_failure_detail(
+    report: &DriverReport,
+    before: Option<&Version>,
+    after: &DetectionOutcome,
+) -> String {
+    let reading = |version: Option<&Version>| {
+        version.map_or_else(|| "no version".to_owned(), ToString::to_string)
+    };
+    match after.blocker() {
+        Some(blocker) => format!(
+            "{}; and detection could not confirm anything: {blocker}",
+            report.message
+        ),
+        None => format!(
+            "{}; detection read {} before and {} afterwards",
+            report.message,
+            reading(before),
+            reading(after.version())
+        ),
     }
 }
 
@@ -738,6 +1094,9 @@ fn resume_state(
         reason,
         completed: ids(done),
         remaining: ids(left),
+        // Derived from the plan so that it cannot disagree with it. A plan that cannot give a
+        // kind never gets this far, and one that somehow does reads as the default.
+        kind: plan_kind(plan).unwrap_or_default(),
     }
 }
 

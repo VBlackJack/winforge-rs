@@ -73,6 +73,16 @@ fn header(run: &RunState) -> Element<'_, Message> {
             failed = failed
         )
     };
+    let unverified = run.unverified();
+    let sentence = if unverified == 0 {
+        sentence
+    } else {
+        fl!(
+            "progress-summary-unverified",
+            summary = sentence,
+            count = unverified
+        )
+    };
     #[allow(
         clippy::cast_precision_loss,
         reason = "a count of applications is far inside f32's exact integers"

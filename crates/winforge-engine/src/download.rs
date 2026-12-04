@@ -47,7 +47,7 @@ use winforge_core::plan::Plan;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec};
 
 use crate::error::{EngineError, Result};
-use crate::planner::ensure_only_installs;
+use crate::planner::plan_kind;
 use crate::verify::{
     ContentKind, SNIFF_LENGTH, StreamHasher, describe_refusal, refused_content_type, sniff,
 };
@@ -255,21 +255,23 @@ impl DownloadSet {
 ///
 /// `observer` is called from the worker threads, so it must be safe to share.
 ///
-/// A plan holding any operation that is not an install is refused whole before anything is
-/// fetched, by the same rule the executor applies ([`ensure_only_installs`]): the rail is
-/// the first thing a plan meets, whichever stage it reaches first.
+/// A plan is checked whole before anything is fetched, by the same rule the executor applies
+/// ([`plan_kind`]): the rail is the first thing a plan meets, whichever stage it reaches
+/// first. An update plan passes it and yields an empty set: only `Direct` operations are
+/// fetched, and [`plan_kind`] refuses an update whose source is not winget, so no vendor
+/// installer can be downloaded for an update.
 ///
 /// # Errors
 ///
-/// [`EngineError::OperationNotImplemented`] for a plan holding an update. Nothing is
-/// downloaded and no folder is created.
+/// The errors of [`plan_kind`] for a plan of mixed kinds or an update through another
+/// source than winget. Nothing is downloaded and no folder is created.
 pub fn download_plan(
     plan: &Plan,
     catalog: &Catalog,
     options: &DownloadOptions,
     observer: &(dyn Fn(&DownloadEvent) + Sync),
 ) -> Result<DownloadSet> {
-    ensure_only_installs(plan)?;
+    plan_kind(plan)?;
     let jobs: Vec<(AppId, DirectSource)> = plan
         .operations
         .iter()

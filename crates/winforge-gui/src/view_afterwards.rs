@@ -18,7 +18,7 @@
 
 use iced::widget::{Column, column, row, scrollable, text};
 use iced::{Element, Length};
-use winforge_core::plan::OperationOutcome;
+use winforge_core::plan::{OperationKind, OperationOutcome};
 
 use crate::app::{App, Message, RunState};
 use crate::i18n::fl;
@@ -36,6 +36,11 @@ struct Entry {
 #[derive(Default)]
 struct Groups {
     installed: Vec<Entry>,
+    /// Updates whose newer version was read afterwards, restart pending or not.
+    updated: Vec<Entry>,
+    /// Updates that ran and could not be judged: neither a success nor a failure, so they
+    /// get a group of their own and never land under "installed" or "failed".
+    unverified: Vec<Entry>,
     present: Vec<Entry>,
     failed: Vec<Entry>,
     left_out: Vec<Entry>,
@@ -52,8 +57,18 @@ fn groups(app: &App, run: &RunState, end: &RunEnd) -> Groups {
         match &entry.outcome {
             OperationOutcome::Installed { .. }
             | OperationOutcome::InstalledPendingRestart { .. } => groups.installed.push(item),
+            OperationOutcome::Updated { .. } | OperationOutcome::UpdatedPendingRestart { .. } => {
+                groups.updated.push(item);
+            }
+            OperationOutcome::UpdateUnverified { .. } => groups.unverified.push(item),
             OperationOutcome::AlreadyPresent { .. } => groups.present.push(item),
-            OperationOutcome::ReportedButNotDetected { .. } | OperationOutcome::Failed { .. } => {
+            OperationOutcome::ReportedButNotDetected { .. }
+            | OperationOutcome::Failed { .. }
+            | OperationOutcome::UpdateDidNotMove { .. }
+            | OperationOutcome::UpdateMovedBackwards { .. }
+            // The application is gone: the worst result a run can have, so it is listed with
+            // the failures and never with the updates that could not be judged.
+            | OperationOutcome::UpdatedButNotDetected { .. } => {
                 groups.failed.push(item);
             }
             OperationOutcome::Skipped { .. } => groups.left_out.push(item),
@@ -91,6 +106,45 @@ fn groups(app: &App, run: &RunState, end: &RunEnd) -> Groups {
     groups
 }
 
+/// The sentence that counts what the run did.
+///
+/// An update run has no installs to count, so it gets the sentence that counts updates. The
+/// kind comes from the plan and is passed in: inferring it from which groups happen to be
+/// empty would give an update run in which every outcome failed the install sentence.
+fn summary_line(kind: OperationKind, groups: &Groups) -> String {
+    match kind {
+        OperationKind::Install => fl!(
+            "after-summary",
+            installed = groups.installed.len(),
+            present = groups.present.len(),
+            failed = groups.failed.len()
+        ),
+        OperationKind::Update => fl!(
+            "after-summary-update",
+            updated = groups.updated.len(),
+            unverified = groups.unverified.len(),
+            failed = groups.failed.len()
+        ),
+    }
+}
+
+/// The heading of the group of applications the run left out, in the vocabulary of what was
+/// done: for an update, an application is left out of the run and is not "not installed".
+fn left_out_heading(kind: OperationKind, count: usize) -> String {
+    match kind {
+        OperationKind::Install => fl!("after-group-left-out", count = count),
+        OperationKind::Update => fl!("after-group-left-out-update", count = count),
+    }
+}
+
+/// The banner that asks for a restart, in the vocabulary of what was done.
+fn restart_banner(kind: OperationKind) -> String {
+    match kind {
+        OperationKind::Install => fl!("after-restart-pending"),
+        OperationKind::Update => fl!("after-restart-pending-update"),
+    }
+}
+
 /// The whole place.
 pub fn page(app: &App) -> Element<'_, Message> {
     let Some((run, end)) = app
@@ -102,16 +156,13 @@ pub fn page(app: &App) -> Element<'_, Message> {
             .into();
     };
     let groups = groups(app, run, end);
+    // The plan was accepted by the executor, which refuses a mixed one, so it has one kind.
+    let kind = winforge_engine::plan_kind(&run.plan).unwrap_or_default();
 
-    let summary = fl!(
-        "after-summary",
-        installed = groups.installed.len(),
-        present = groups.present.len(),
-        failed = groups.failed.len()
-    );
+    let summary = summary_line(kind, &groups);
     let mut banners: Column<'_, Message> = column![].spacing(SPACING);
     if end.receipt.restart_pending() {
-        banners = banners.push(boxed(text(fl!("after-restart-pending"))));
+        banners = banners.push(boxed(text(restart_banner(kind))));
     }
     let left = end.remaining.len();
     match &end.kind {
@@ -147,12 +198,22 @@ pub fn page(app: &App) -> Element<'_, Message> {
     );
     list = push_group(
         list,
+        fl!("after-group-updated", count = groups.updated.len()),
+        groups.updated,
+    );
+    list = push_group(
+        list,
+        fl!("after-group-unverified", count = groups.unverified.len()),
+        groups.unverified,
+    );
+    list = push_group(
+        list,
         fl!("after-group-present", count = groups.present.len()),
         groups.present,
     );
     list = push_group(
         list,
-        fl!("after-group-left-out", count = groups.left_out.len()),
+        left_out_heading(kind, groups.left_out.len()),
         groups.left_out,
     );
 
@@ -205,4 +266,43 @@ fn push_group<'a>(
         group = group.push(lines);
     }
     list.push(boxed(group))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, Groups, restart_banner, summary_line};
+    use winforge_core::plan::OperationKind;
+
+    fn entry(name: &str) -> Entry {
+        Entry {
+            name: name.to_owned(),
+            detail: None,
+        }
+    }
+
+    #[test]
+    fn an_update_run_in_which_everything_failed_still_gets_the_update_sentence() {
+        // The kind is the plan's, not a guess from which groups are empty: with nothing
+        // updated and nothing unverified, an inference would have printed the install
+        // sentence for an update run.
+        let groups = Groups {
+            failed: vec![entry("7-Zip"), entry("Firefox")],
+            ..Groups::default()
+        };
+        assert_eq!(
+            summary_line(OperationKind::Update, &groups),
+            "0 updated, 0 not verified, 2 failed"
+        );
+        assert_eq!(
+            summary_line(OperationKind::Install, &groups),
+            "0 installed, 0 already present, 2 failed"
+        );
+    }
+
+    #[test]
+    fn the_restart_banner_speaks_of_what_was_done() {
+        assert!(restart_banner(OperationKind::Update).contains("updates"));
+        assert!(!restart_banner(OperationKind::Update).contains("installations"));
+        assert!(restart_banner(OperationKind::Install).contains("installations"));
+    }
 }

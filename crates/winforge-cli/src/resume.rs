@@ -24,10 +24,15 @@
 //!
 //! The state is marked as taken up only once the run has ended, so a resume that is itself
 //! interrupted loses nothing.
+//!
+//! A saved **update** run is not resumed. Rebuilding its plan with the install planner would
+//! find every application present, call the plan empty and mark the state taken up, so the
+//! updates left would vanish unseen. The command says what is left, names `winforge update`
+//! as the way to finish it, leaves the state where it is and ends as a step left by hand.
 
 use i18n_embed_fl::fl;
 use winforge_core::detection::Inventory;
-use winforge_core::plan::ResumeState;
+use winforge_core::plan::{OperationKind, ResumeState};
 use winforge_engine::{PlanOptions, mark_resume_taken_up, resume_plan, scan_resumes};
 
 use crate::cli::ResumeArgs;
@@ -35,7 +40,7 @@ use crate::error::CliError;
 use crate::error::chain;
 use crate::exit::Exit;
 use crate::install::{ASSUMED_ENVIRONMENT, Started};
-use crate::render::{plan_report, resume_intro, resume_row, table};
+use crate::render::{plan_report, resume_intro, resume_row, resume_update_refused, table};
 use crate::session::Session;
 
 impl<I: Inventory> Session<'_, I> {
@@ -62,6 +67,11 @@ impl<I: Inventory> Session<'_, I> {
         };
 
         let loaded = self.load_catalog()?;
+        if state.kind == OperationKind::Update {
+            let text = resume_update_refused(&self.loader, &state, &loaded.catalog);
+            self.term.say(&text)?;
+            return Ok(Exit::ManualStep);
+        }
         let plan = resume_plan(
             &loaded.catalog,
             &state,

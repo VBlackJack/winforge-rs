@@ -33,7 +33,7 @@ cli-command-profiles = List the shipped profiles: the names that --profile accep
 cli-command-save-profile = Write a selection as a profile file: the file that goes next to this program so that a double click installs it. The selection is built as for "plan" and "install".
 cli-command-plan =Show what an installation would do, and what it would not, without doing it.
 cli-command-install = Install applications, after showing the plan and asking.
-cli-command-update = Show which applications winget offers a newer version for, and which are left out and why. It does not update anything yet.
+cli-command-update = Update applications through winget, after showing the plan and asking. The previous version cannot be put back by this program.
 cli-command-resume = Pick up what a restart interrupted: show the plan for what is left, ask, then install it.
 cli-command-receipts = Show what past installations did.
 cli-command-receipts-list = List the receipts.
@@ -57,6 +57,8 @@ cli-arg-save-description = The line on who the profile is for. Default: none.
 cli-arg-save-force = Replace the file when it already exists.
 cli-arg-install-yes =Do not ask for confirmation.
 cli-arg-install-dry-run = Show the plan and stop.
+cli-arg-update-yes = Do not ask for confirmation.
+cli-arg-update-dry-run = Show the plan and stop.
 cli-arg-resume-yes = Do not ask for confirmation.
 cli-arg-resume-dry-run = Show the plan and stop.
 cli-arg-resume-list = List the interrupted runs and stop.
@@ -244,7 +246,6 @@ update-plan-summary =
         [one] { $offered } update planned
        *[other] { $offered } updates planned
     }, { $skipped } left out.
-update-plan-not-implemented = Carrying out an update is not implemented yet. This command only shows what it would be.
 update-plan-check-failed = The update check could not run, so what follows is not an answer about whether anything is up to date.
 
 ## Outcomes, as a clause after the application name
@@ -258,6 +259,22 @@ outcome-not-detected = the installer reported success (code { $code }) but the a
 outcome-failed = failed: { $detail }
 outcome-failed-code = failed with code { $code }: { $detail }
 outcome-skipped = skipped: { $reason }
+outcome-updated = updated from version { $from } to version { $to }
+outcome-updated-pending-restart-none = winget reported the update, restart the computer to finish (no version could be read before or afterwards, and the new version cannot be read until the restart)
+outcome-updated-pending-restart-before = winget reported the update, restart the computer to finish (version { $before } was read before and none afterwards, and the new version cannot be read until the restart)
+outcome-updated-pending-restart-after = winget reported the update, restart the computer to finish (no version was read before and { $after } afterwards, and the new version cannot be read until the restart)
+outcome-updated-pending-restart-moved = winget reported the update and version { $before } became { $after }, restart the computer to finish
+outcome-updated-pending-restart-both = winget reported the update, restart the computer to finish (version { $before } was read before and { $after } afterwards, and the new version cannot be read until the restart)
+outcome-update-did-not-move = the update ran but the version did not move: { $before } before, { $after } afterwards, which is not a newer release, so it counts as failed
+outcome-update-not-detected = the update ran but the application was not found afterwards, so it counts as failed
+outcome-update-not-detected-before = the update ran, version { $before } was read before, but the application was not found afterwards, so it counts as failed
+outcome-update-moved-backwards = the version read went from { $from } to the older { $to } after the update, so it counts as failed
+outcome-update-unverified-none = the update ran but no version could be read before or afterwards, so it is not known whether it worked
+outcome-update-unverified-before = the update ran, version { $before } was read before and none afterwards, so it is not known whether it worked
+outcome-update-unverified-after = the update ran, no version was read before and { $after } afterwards, so it is not known whether it worked
+outcome-update-unverified-blocker = the update ran but detection could not look afterwards ({ $blocker }), so it is not known whether it worked
+outcome-update-unverified-blocker-before = the update ran, version { $before } was read before, but detection could not look afterwards ({ $blocker }), so it is not known whether it worked
+outcome-update-unverified-both = the update ran, but the versions read, { $before } before and { $after } afterwards, cannot be compared, so it is not known whether it worked
 
 ## Installing
 
@@ -309,6 +326,8 @@ download-failed = { $name }: the download failed: { $message }
 
 receipts-none = No receipt yet.
 receipts-row-counts = { $succeeded } succeeded, { $failed } failed
+receipts-row-counts-update = { $updated } updated, { $unverified } not verified, { $failed } failed
+receipts-row-counts-unverified = { $succeeded } succeeded, { $unverified } not verified, { $failed } failed
 receipts-unreadable = Cannot read the receipt { $path }: { $detail }
 
 receipt-moment = { $moment } UTC
@@ -319,6 +338,7 @@ receipt-entry-source = source { $source } { $identifier }, took { NUMBER($second
 receipt-entry-log = log: { $path }
 receipt-entry-unverified = the installer was not checked against a published digest
 receipt-summary = { $succeeded } succeeded, { $failed } failed.
+receipt-summary-unverified = { $succeeded } succeeded, { $unverified } not verified, { $failed } failed.
 receipt-restart-pending = Restart the computer to finish installing.
 receipt-by-hand-heading = These cannot be removed silently, so winforge will not run them for you:
 receipt-by-hand-command = To remove { $name }, run this command yourself:
@@ -394,6 +414,37 @@ error-json = Cannot produce JSON: { $detail }
 error-no-home-directory = Cannot find your user folders.
 error-import = The legacy catalog could not be imported: { $detail }
 
+## Updating
+
+update-confirm =
+    { $count ->
+        [one] Update { $count } application now? This program cannot put the previous version back. { $hint }
+       *[other] Update { $count } applications now? This program cannot put the previous versions back. { $hint }
+    }
+update-declined = Cancelled. Nothing was updated.
+update-needs-elevation =
+    { $count ->
+        [one] Nothing was updated: { $apps } needs administrator rights, so close winforge and open it again with "Run as administrator".
+       *[other] Nothing was updated: { $apps } need administrator rights, so close winforge and open it again with "Run as administrator".
+    }
+update-progress-started = [{ $index }/{ $total }] Updating { $name }...
+update-progress-retrying = Another installation is running, trying to update { $name } again ({ $attempt } of { $of })...
+update-progress-waiting = Waiting for the version of { $name } to change (check { $attempt })...
+update-stopped-restart = Stopped: the update of { $name } restarted the computer. The rest of the plan was not updated.
+update-stop-requested = Stop requested. The update in progress will finish, then the run will stop. Press Ctrl+C again to stop at once.
+update-stopped-left =
+    { $count ->
+        [one] { $count } application was not updated: { $apps }. To update it, run "winforge update { $ids }".
+       *[other] { $count } applications were not updated: { $apps }. To update them, run "winforge update { $ids }".
+    }
+update-summary = { $updated } updated, { $unverified } not verified, { $failed } failed.
+update-restart-pending = Restart the computer to finish updating.
+update-resume-waiting =
+    { $count ->
+        [one] An update run that stopped is waiting: { $count } application is left (plan { $id }). It stays saved if you start a new plan. "winforge resume" cannot continue an update run: to finish it, run "winforge update { $ids }".
+       *[other] An update run that stopped is waiting: { $count } applications are left (plan { $id }). It stays saved if you start a new plan. "winforge resume" cannot continue an update run: to finish it, run "winforge update { $ids }".
+    }
+
 ## Resuming
 
 resume-none = Nothing to pick up: no run stopped before the end of its plan.
@@ -415,4 +466,9 @@ resume-others-waiting =
         [one] { $count } older interrupted run is also waiting. "winforge resume --list" shows them all.
        *[other] { $count } older interrupted runs are also waiting. "winforge resume --list" shows them all.
     }
-resume-nothing-left = Everything that was left is installed already, so there is nothing to do.
+resume-nothing-left = Everything that was left is already on the computer, so there is nothing to do.
+resume-update-refused =
+    { $count ->
+        [one] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } application is left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To finish it, run "winforge update { $ids }".
+       *[other] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } applications are left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To finish it, run "winforge update { $ids }".
+    }

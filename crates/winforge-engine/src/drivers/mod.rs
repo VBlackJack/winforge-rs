@@ -33,7 +33,7 @@ use winforge_core::install::ExitClass;
 use winforge_core::plan::Operation;
 use winforge_core::source::SourceKind;
 
-use crate::error::Result;
+use crate::error::{EngineError, Result};
 
 pub use artifact::ArtifactDriver;
 pub use chocolatey::ChocolateyDriver;
@@ -105,6 +105,23 @@ pub trait InstallDriver {
     /// cannot run unattended, the program did not finish in time. A program that ran and
     /// failed is not an error: it is a [`DriverReport`] with the class of its exit code.
     fn install(&self, request: &InstallRequest<'_>) -> Result<DriverReport>;
+
+    /// Runs one update of a package that is already installed and waits for the program to
+    /// end.
+    ///
+    /// The default is an error, so that a driver which cannot update says so instead of
+    /// quietly running an install. Only the winget driver overrides it. The request is the
+    /// same one an installation takes; `artifact` is always `None` for an update.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`InstallDriver::install`], and always for a driver that does not override
+    /// this method.
+    fn upgrade(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
+        Err(EngineError::UpgradeNotSupported {
+            source_kind: request.operation.source.to_string(),
+        })
+    }
 
     /// Hands a removal back to the package manager that installed the package.
     ///

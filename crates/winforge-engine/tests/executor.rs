@@ -29,6 +29,7 @@ use winforge_core::detection::{DetectionOutcome, UninstallMethod};
 use winforge_core::install::{ExitClass, InstallerFamily};
 use winforge_core::plan::{OperationOutcome, Plan, ResumeReason};
 use winforge_core::source::{Sha256Digest, SourceKind};
+use winforge_core::version::Version;
 use winforge_engine::download::{DownloadSet, DownloadedArtifact};
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::error::EngineError;
@@ -48,6 +49,7 @@ fn options() -> ExecutorOptions {
         install_timeout: Duration::from_secs(1),
         detection_timeout: Duration::from_millis(500),
         detection_interval: Duration::from_millis(1),
+        update_settle_timeout: Duration::from_millis(200),
         already_running_retries: 2,
         already_running_delay: Duration::ZERO,
     }
@@ -928,7 +930,7 @@ fn a_stop_asked_for_after_the_last_operation_is_a_completed_run() {
 }
 
 #[test]
-fn a_plan_holding_an_update_is_refused_whole_and_runs_nothing() {
+fn a_plan_of_mixed_kinds_is_refused_by_plan_kind_and_runs_nothing() {
     use winforge_core::plan::{OfferedUpdate, OperationKind};
 
     let firefox = application("firefox", 50);
@@ -957,10 +959,666 @@ fn a_plan_holding_an_update_is_refused_whole_and_runs_nothing() {
 
     assert!(matches!(
         result,
-        Err(EngineError::OperationNotImplemented { app_id }) if app_id == self::app_id("firefox")
+        Err(EngineError::MixedOperationKinds { app_id }) if app_id == self::app_id("firefox")
     ));
     assert!(log.installs.borrow().is_empty());
     assert!(events.is_empty());
     assert_eq!(inventory.evaluations_of("vlc"), 0);
     assert_eq!(inventory.evaluations_of("firefox"), 0);
+}
+
+/// An update operation for `application`, as `build_update_plan` would make it.
+fn update_operation(application: &Application) -> winforge_core::plan::Operation {
+    use winforge_core::plan::{OfferedUpdate, OperationKind};
+
+    let mut update = operation(application, SourceKind::Winget);
+    update.kind = OperationKind::Update;
+    update.offered = Some(OfferedUpdate {
+        installed: Version::parse("1.0"),
+        available: Version::parse("2.0"),
+    });
+    update
+}
+
+fn no_version() -> DetectionOutcome {
+    DetectionOutcome::Present { version: None }
+}
+
+/// Runs one update of `firefox`, detection answering `script` in turn, the driver answering
+/// with `class` and `exit_code`.
+fn run_update(script: Vec<DetectionOutcome>, class: ExitClass, exit_code: i32) -> UpdateRun {
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let plan = plan_of(vec![update_operation(&firefox)]);
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", script);
+    let (driver, log) = winget_driver();
+    driver.reply("firefox", vec![Ok(report(exit_code, class))]);
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+    UpdateRun {
+        run,
+        log,
+        inventory,
+    }
+}
+
+struct UpdateRun {
+    run: Run,
+    log: std::rc::Rc<support::DriverLog>,
+    inventory: FakeInventory,
+}
+
+impl UpdateRun {
+    fn outcome(&self) -> &OperationOutcome {
+        outcome_of(&self.run, "firefox")
+    }
+
+    fn polls(&self) -> usize {
+        self.run
+            .events
+            .iter()
+            .filter(|event| matches!(event, ProgressEvent::WaitingForDetection { .. }))
+            .count()
+    }
+}
+
+fn v(text: &str) -> Version {
+    Version::parse(text)
+}
+
+#[test]
+fn an_update_whose_reread_version_moved_is_updated_with_the_pair() {
+    let update = run_update(vec![present("1.0"), present("2.0")], ExitClass::Reported, 0);
+
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::Updated {
+            from: v("1.0"),
+            to: v("2.0")
+        }
+    );
+    assert_eq!(update.log.upgrades.borrow().as_slice(), ["firefox"]);
+    assert!(update.log.installs.borrow().is_empty());
+    let entry = update.run.report.receipt.entry(&app_id("firefox")).unwrap();
+    assert_eq!(entry.kind, winforge_core::plan::OperationKind::Update);
+    assert_eq!(entry.version_before, Some(v("1.0")));
+    assert_eq!(entry.version_after, Some(v("2.0")));
+    assert_eq!(entry.exit_code, Some(0));
+    assert!(entry.uninstall.is_none(), "an update claims no ownership");
+    assert_eq!(
+        update.polls(),
+        0,
+        "it had already moved at the first re-read"
+    );
+}
+
+#[test]
+fn an_update_whose_driver_failed_is_failed_when_the_reread_does_not_show_it_moved() {
+    let update = run_update(vec![present("1.0"), present("1.0")], ExitClass::Failed, -1);
+
+    assert!(matches!(
+        update.outcome(),
+        OperationOutcome::Failed {
+            class: ExitClass::Failed,
+            exit_code: Some(-1),
+            ..
+        }
+    ));
+    assert_eq!(update.polls(), 0, "a failed driver is not waited for");
+    assert_eq!(update.inventory.evaluations_of("firefox"), 2);
+}
+
+#[test]
+fn a_driver_failure_with_a_newer_reread_is_still_updated() {
+    // Detection is the authority: the user has the newer version, and the installer merely
+    // returned badly.
+    for class in [
+        ExitClass::Failed,
+        ExitClass::AlreadyRunning,
+        ExitClass::UserCancelled,
+        ExitClass::AnotherVersionPresent,
+    ] {
+        let update = run_update(vec![present("1.0"), present("2.0")], class, -1);
+        assert_eq!(
+            update.outcome(),
+            &OperationOutcome::Updated {
+                from: v("1.0"),
+                to: v("2.0")
+            },
+            "{class:?}"
+        );
+        let entry = update.run.report.receipt.entry(&app_id("firefox")).unwrap();
+        assert_eq!(
+            entry.exit_code,
+            Some(-1),
+            "the driver's code stays on the receipt"
+        );
+    }
+}
+
+#[test]
+fn an_update_with_a_pending_restart_takes_precedence_over_the_comparison() {
+    let equal = run_update(
+        vec![present("1.0"), present("1.0")],
+        ExitClass::RebootRequired,
+        1_641,
+    );
+    assert_eq!(
+        equal.outcome(),
+        &OperationOutcome::UpdatedPendingRestart {
+            before: Some(v("1.0")),
+            after: Some(v("1.0"))
+        }
+    );
+    assert_eq!(
+        equal.polls(),
+        0,
+        "the new version cannot appear before the restart"
+    );
+    assert!(equal.run.report.receipt.restart_pending());
+
+    let unreadable = run_update(
+        vec![no_version(), no_version()],
+        ExitClass::RebootRequired,
+        3_010,
+    );
+    assert_eq!(
+        unreadable.outcome(),
+        &OperationOutcome::UpdatedPendingRestart {
+            before: None,
+            after: None
+        }
+    );
+
+    let missing_after = run_update(
+        vec![present("1.0"), no_version()],
+        ExitClass::RebootRequired,
+        3_010,
+    );
+    assert_eq!(
+        missing_after.outcome(),
+        &OperationOutcome::UpdatedPendingRestart {
+            before: Some(v("1.0")),
+            after: None
+        }
+    );
+}
+
+#[test]
+fn an_update_that_started_a_restart_stops_the_run_and_counts_as_done() {
+    let update = run_update(
+        vec![present("1.0"), present("1.0")],
+        ExitClass::RebootInitiated,
+        1_641,
+    );
+
+    assert!(update.outcome().is_success());
+    let resume = update.run.report.resume.as_ref().expect("a resume state");
+    assert!(resume.remaining.is_empty());
+    assert_eq!(resume.kind, winforge_core::plan::OperationKind::Update);
+}
+
+#[test]
+fn an_update_whose_version_went_backwards_is_reported_as_such() {
+    let update = run_update(
+        vec![present("2.0"), present("1.0")],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::UpdateMovedBackwards {
+            from: v("2.0"),
+            to: v("1.0")
+        }
+    );
+}
+
+#[test]
+fn an_update_whose_version_did_not_move_is_reported_as_such_and_waited_for_once() {
+    let update = run_update(vec![present("1.0"), present("1.0")], ExitClass::Reported, 0);
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::UpdateDidNotMove {
+            before: v("1.0"),
+            after: v("1.0")
+        }
+    );
+    assert!(update.outcome().is_failure());
+    assert!(
+        update.polls() > 0,
+        "a success that did not move is given the window"
+    );
+}
+
+#[test]
+fn an_update_with_readings_that_cannot_be_compared_has_no_verdict() {
+    let both = run_update(
+        vec![present("1.0"), present("beta")],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    assert_eq!(
+        both.outcome(),
+        &OperationOutcome::UpdateUnverified {
+            before: Some(v("1.0")),
+            after: Some(v("beta")),
+            blocker: None
+        }
+    );
+
+    let unreadable_before = run_update(vec![no_version(), present("2.0")], ExitClass::Reported, 0);
+    assert_eq!(
+        unreadable_before.outcome(),
+        &OperationOutcome::UpdateUnverified {
+            before: None,
+            after: Some(v("2.0")),
+            blocker: None
+        }
+    );
+    assert_eq!(
+        unreadable_before.polls(),
+        0,
+        "nothing can be newer than a reading that cannot be ranked"
+    );
+
+    let none = run_update(
+        vec![no_version(), no_version()],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    assert_eq!(
+        none.outcome(),
+        &OperationOutcome::UpdateUnverified {
+            before: None,
+            after: None,
+            blocker: None
+        }
+    );
+    assert!(!none.outcome().is_success() && !none.outcome().is_failure());
+}
+
+#[test]
+fn an_update_whose_readings_are_numerically_equal_keeps_both_as_written() {
+    // 3.0.20 and 3.0.20.0 rank equal, so this is a did-not-move, and a sentence that named
+    // only the second reading would claim a reading the program did not make.
+    let update = run_update(
+        vec![present("3.0.20"), present("3.0.20.0")],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::UpdateDidNotMove {
+            before: v("3.0.20"),
+            after: v("3.0.20.0")
+        }
+    );
+}
+
+#[test]
+fn an_update_after_which_the_application_is_gone_is_a_failure_of_its_own() {
+    for (class, code) in [
+        (ExitClass::NoApplicableUpgrade, 0),
+        (ExitClass::Reported, 0),
+    ] {
+        let update = run_update(vec![present("1.0"), DetectionOutcome::Absent], class, code);
+        assert_eq!(
+            update.outcome(),
+            &OperationOutcome::UpdatedButNotDetected {
+                before: Some(v("1.0"))
+            },
+            "{class:?}"
+        );
+        assert!(update.outcome().is_failure());
+        assert!(!update.outcome().is_success());
+        assert_eq!(update.run.report.receipt.failed(), 1);
+    }
+
+    let unreadable_before = run_update(
+        vec![no_version(), DetectionOutcome::Absent],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    assert_eq!(
+        unreadable_before.outcome(),
+        &OperationOutcome::UpdatedButNotDetected { before: None }
+    );
+}
+
+#[test]
+fn a_reported_update_that_leaves_the_application_absent_is_polled_before_it_is_called_a_failure() {
+    // The window exists because the new registration can lag winget's return, and an
+    // application that is briefly absent is that lag as much as a version that is stale.
+    let update = run_update(
+        vec![present("1.0"), DetectionOutcome::Absent, present("2.0")],
+        ExitClass::Reported,
+        0,
+    );
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::Updated {
+            from: v("1.0"),
+            to: v("2.0")
+        }
+    );
+    assert_eq!(update.polls(), 1);
+}
+
+#[test]
+fn an_update_afterwards_which_detection_could_not_look_at_names_the_blocker() {
+    use winforge_core::detection::{DetectionFailure, DetectionObstacle};
+
+    let unsupported = run_update(
+        vec![
+            present("1.0"),
+            DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::WindowsFeature,
+            },
+        ],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    let expected = DetectionOutcome::Unsupported {
+        reason: DetectionObstacle::WindowsFeature,
+    }
+    .blocker()
+    .unwrap()
+    .to_string();
+    assert_eq!(
+        unsupported.outcome(),
+        &OperationOutcome::UpdateUnverified {
+            before: Some(v("1.0")),
+            after: None,
+            blocker: Some(expected)
+        }
+    );
+    assert!(!unsupported.outcome().is_success() && !unsupported.outcome().is_failure());
+
+    let failed = run_update(
+        vec![
+            present("1.0"),
+            DetectionOutcome::Failed {
+                reason: DetectionFailure::Other {
+                    detail: "access denied".to_owned(),
+                },
+            },
+        ],
+        ExitClass::NoApplicableUpgrade,
+        0,
+    );
+    match failed.outcome() {
+        OperationOutcome::UpdateUnverified {
+            before,
+            after: None,
+            blocker: Some(blocker),
+        } => {
+            assert_eq!(before, &Some(v("1.0")));
+            assert!(blocker.contains("access denied"), "{blocker}");
+        }
+        other => panic!("expected an unverified update naming the blocker, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_driver_failure_still_wins_over_an_absent_reread() {
+    // Step 3 of the verdict is untouched: a failed driver is Failed, not a missing application.
+    let update = run_update(
+        vec![present("1.0"), DetectionOutcome::Absent],
+        ExitClass::Failed,
+        -1,
+    );
+    assert!(matches!(
+        update.outcome(),
+        OperationOutcome::Failed {
+            class: ExitClass::Failed,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_pending_restart_still_wins_over_an_absent_reread() {
+    let update = run_update(
+        vec![present("1.0"), DetectionOutcome::Absent],
+        ExitClass::RebootRequired,
+        3_010,
+    );
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::UpdatedPendingRestart {
+            before: Some(v("1.0")),
+            after: None
+        }
+    );
+}
+
+#[test]
+fn winget_finding_nothing_applicable_never_overrules_a_newer_reread() {
+    use winforge_core::install::{WINGET_NO_APPLICABLE_UPGRADE, WINGET_NO_INSTALLED_PACKAGE};
+
+    for (class, code) in [
+        (ExitClass::NoApplicableUpgrade, WINGET_NO_APPLICABLE_UPGRADE),
+        (ExitClass::NoInstalledPackage, WINGET_NO_INSTALLED_PACKAGE),
+    ] {
+        let update = run_update(vec![present("1.0"), present("2.0")], class, code);
+        assert_eq!(
+            update.outcome(),
+            &OperationOutcome::Updated {
+                from: v("1.0"),
+                to: v("2.0")
+            }
+        );
+        let entry = update.run.report.receipt.entry(&app_id("firefox")).unwrap();
+        assert_eq!(
+            entry.exit_code,
+            Some(code),
+            "winget's code stays on the receipt"
+        );
+    }
+}
+
+#[test]
+fn winget_finding_nothing_applicable_is_explained_when_the_version_did_not_move() {
+    use winforge_core::install::WINGET_NO_APPLICABLE_UPGRADE;
+
+    let update = run_update(
+        vec![present("1.0"), present("1.0")],
+        ExitClass::NoApplicableUpgrade,
+        WINGET_NO_APPLICABLE_UPGRADE,
+    );
+
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::UpdateDidNotMove {
+            before: v("1.0"),
+            after: v("1.0")
+        }
+    );
+    let entry = update.run.report.receipt.entry(&app_id("firefox")).unwrap();
+    assert_eq!(entry.exit_code, Some(WINGET_NO_APPLICABLE_UPGRADE));
+    assert_eq!(update.polls(), 0, "only a reported success is waited for");
+    assert!(update.run.events.iter().any(|event| matches!(
+        event,
+        ProgressEvent::Notice { message, .. } if message.contains("nothing applicable")
+    )));
+    let log = entry.log.as_ref().expect("the note is in the run log");
+    let text = std::fs::read_to_string(update.run.receipts.path().join(log)).unwrap();
+    assert!(text.contains("nothing applicable"), "{text}");
+}
+
+#[test]
+fn an_update_of_an_application_that_is_absent_at_execution_time_is_refused() {
+    let update = run_update(vec![DetectionOutcome::Absent], ExitClass::Reported, 0);
+
+    match update.outcome() {
+        OperationOutcome::Failed { detail, .. } => {
+            assert!(detail.contains("is not detected as installed"), "{detail}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(update.log.upgrades.borrow().is_empty());
+    assert!(update.log.installs.borrow().is_empty());
+    assert_eq!(update.inventory.evaluations_of("firefox"), 1);
+    let entry = update.run.report.receipt.entry(&app_id("firefox")).unwrap();
+    assert_eq!(entry.exit_code, None);
+}
+
+#[test]
+fn the_second_rail_does_not_call_a_refusal_to_look_an_absence() {
+    use winforge_core::detection::DetectionObstacle;
+
+    // `is_present` is false for this too, but detection did not say the application is not
+    // there: it said it could not tell.
+    let blocked = DetectionOutcome::Unsupported {
+        reason: DetectionObstacle::WindowsFeature,
+    };
+    let named = blocked.blocker().unwrap().to_string();
+    let update = run_update(vec![blocked], ExitClass::Reported, 0);
+
+    match update.outcome() {
+        OperationOutcome::Failed { detail, .. } => {
+            assert!(
+                detail.contains("could not determine whether"),
+                "the sentence must say detection could not look: {detail}"
+            );
+            assert!(detail.contains(&named), "the blocker is named: {detail}");
+            assert!(
+                !detail.contains("is not detected as installed"),
+                "a refusal to look is not an absence: {detail}"
+            );
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(update.log.upgrades.borrow().is_empty());
+    assert!(update.log.installs.borrow().is_empty());
+}
+
+#[test]
+fn the_settle_window_polls_a_stale_reread_until_the_version_is_newer() {
+    let update = run_update(
+        vec![
+            present("1.0"),
+            present("1.0"),
+            present("1.0"),
+            present("2.0"),
+        ],
+        ExitClass::Reported,
+        0,
+    );
+
+    assert_eq!(
+        update.outcome(),
+        &OperationOutcome::Updated {
+            from: v("1.0"),
+            to: v("2.0")
+        }
+    );
+    assert_eq!(update.polls(), 2);
+    assert_eq!(update.inventory.evaluations_of("firefox"), 4);
+}
+
+#[test]
+fn an_update_the_driver_could_not_start_is_failed_and_not_waited_for() {
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let plan = plan_of(vec![update_operation(&firefox)]);
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", vec![present("1.0")]);
+    let (driver, _log) = winget_driver();
+    driver.reply(
+        "firefox",
+        vec![Err(EngineError::ToolMissing { tool: "winget" })],
+    );
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    assert!(matches!(
+        outcome_of(&run, "firefox"),
+        OperationOutcome::Failed { .. }
+    ));
+    assert_eq!(inventory.evaluations_of("firefox"), 1);
+}
+
+#[test]
+fn a_driver_that_cannot_update_refuses_instead_of_installing() {
+    // Chocolatey stands for any driver that does not override `upgrade`: here a plain
+    // trait object with only the required methods.
+    struct InstallOnly;
+    impl winforge_engine::drivers::InstallDriver for InstallOnly {
+        fn handles(&self, source: SourceKind) -> bool {
+            source == SourceKind::Winget
+        }
+        fn install(
+            &self,
+            _: &winforge_engine::drivers::InstallRequest<'_>,
+        ) -> winforge_engine::error::Result<winforge_engine::drivers::DriverReport> {
+            panic!("an update must never reach install");
+        }
+        fn uninstall(
+            &self,
+            _: &winforge_engine::drivers::UninstallRequest<'_>,
+        ) -> winforge_engine::error::Result<winforge_engine::drivers::DriverReport> {
+            unreachable!()
+        }
+    }
+
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let plan = plan_of(vec![update_operation(&firefox)]);
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", vec![present("1.0")]);
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(InstallOnly));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
+
+    let report = executor
+        .run(&plan, DownloadSet::empty(), &RunsToTheEnd, &mut |_| {})
+        .unwrap();
+
+    let entry = report.receipt.entry(&app_id("firefox")).unwrap();
+    assert!(
+        matches!(&entry.outcome, OperationOutcome::Failed { detail, .. } if detail.contains("cannot carry out an update"))
+    );
+}
+
+#[test]
+fn a_plan_of_updates_through_a_direct_source_is_refused_by_plan_kind() {
+    use winforge_core::plan::{OfferedUpdate, OperationKind};
+
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let mut update = operation(&firefox, SourceKind::Direct);
+    update.kind = OperationKind::Update;
+    update.offered = Some(OfferedUpdate {
+        installed: winforge_core::version::Version::parse("1.0"),
+        available: winforge_core::version::Version::parse("2.0"),
+    });
+    let plan = plan_of(vec![update]);
+    let inventory = FakeInventory::new();
+    let drivers = DriverSet::new();
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
+
+    let result = executor.run(&plan, DownloadSet::empty(), &RunsToTheEnd, &mut |_| {});
+
+    assert!(matches!(
+        result,
+        Err(EngineError::UpdateSourceNotWinget { app_id }) if app_id == self::app_id("firefox")
+    ));
 }

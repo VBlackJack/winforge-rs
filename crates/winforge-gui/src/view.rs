@@ -121,6 +121,21 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
                 Some(buttons.into()),
             )
         }
+        Banner::UpdateResumeUnsupported { ids, count, .. } => {
+            let dismiss = action(
+                fl!("banner-resume-dismiss"),
+                Some(Message::DismissNotice),
+                Emphasis::Secondary,
+            );
+            (
+                fl!(
+                    "banner-resume-update-unsupported",
+                    count = (*count),
+                    ids = ids.as_str()
+                ),
+                Some(dismiss),
+            )
+        }
         Banner::ProfileSaved(path) => {
             let folder = path.parent().map(std::path::Path::to_path_buf);
             let show = folder.map(|folder| {

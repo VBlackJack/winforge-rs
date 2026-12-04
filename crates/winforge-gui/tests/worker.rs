@@ -106,6 +106,7 @@ fn options() -> ExecutorOptions {
         install_timeout: Duration::from_secs(1),
         detection_timeout: Duration::from_millis(20),
         detection_interval: Duration::from_millis(1),
+        update_settle_timeout: Duration::from_millis(20),
         already_running_retries: 0,
         already_running_delay: Duration::ZERO,
     }

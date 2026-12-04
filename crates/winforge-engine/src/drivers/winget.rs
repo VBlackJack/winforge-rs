@@ -22,7 +22,9 @@
 
 use std::time::Duration;
 
-use winforge_core::install::{ExitClass, classify_winget_exit_code};
+use winforge_core::install::{
+    ExitClass, classify_winget_exit_code, classify_winget_upgrade_exit_code,
+};
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -76,6 +78,34 @@ impl WingetDriver {
         arguments
     }
 
+    /// The arguments of `winget upgrade` for one package.
+    ///
+    /// Each flag that is absent is absent on purpose, and a later reader should not add it
+    /// back for symmetry with [`WingetDriver::install_arguments`]:
+    ///
+    /// - No `--scope`: on `upgrade` it filters which installed package is matched, not which
+    ///   installer runs, and 41 catalog entries declare a scope their detection contradicts.
+    ///   A package installed twice is caught earlier as `UpdateGap::SeveralInstalls`.
+    /// - No `--include-pinned`: a pin is the user's deliberate act. The flag only overrides a
+    ///   non-blocking pin anyway; a blocking one yields only to `winget pin remove`.
+    /// - No `--include-unknown`: an unreadable installed version never reaches a plan.
+    ///
+    /// `--disable-interactivity` is here as it is for an install, or an unattended run can
+    /// stall on a prompt.
+    #[must_use]
+    pub fn upgrade_arguments(&self, identifier: &str) -> Vec<String> {
+        to_strings(&[
+            "upgrade",
+            "--id",
+            identifier,
+            "--exact",
+            "--silent",
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+            "--disable-interactivity",
+        ])
+    }
+
     /// The arguments of `winget uninstall` for one package.
     #[must_use]
     pub fn uninstall_arguments(&self, identifier: &str) -> Vec<String> {
@@ -120,6 +150,14 @@ impl InstallDriver for WingetDriver {
         Ok(report(result.exit_code))
     }
 
+    fn upgrade(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
+        let arguments = self.upgrade_arguments(&request.operation.source_identifier);
+        let mut spec = ProcessSpec::new(PROGRAM, arguments, request.timeout);
+        spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
+        let result = run_tool(TOOL, &spec)?;
+        Ok(upgrade_report(result.exit_code))
+    }
+
     fn uninstall(&self, request: &UninstallRequest<'_>) -> Result<DriverReport> {
         let mut spec = ProcessSpec::new(
             PROGRAM,
@@ -134,6 +172,11 @@ impl InstallDriver for WingetDriver {
 
 fn report(exit_code: i32) -> DriverReport {
     let class: ExitClass = classify_winget_exit_code(exit_code);
+    DriverReport::from_exit(TOOL, exit_code, class)
+}
+
+fn upgrade_report(exit_code: i32) -> DriverReport {
+    let class: ExitClass = classify_winget_upgrade_exit_code(exit_code);
     DriverReport::from_exit(TOOL, exit_code, class)
 }
 
@@ -162,6 +205,32 @@ mod tests {
                 "machine",
             ]
         );
+    }
+
+    #[test]
+    fn an_upgrade_is_silent_and_exact_and_takes_no_scope_pin_or_unknown_flag() {
+        let arguments = WingetDriver::new(SourceKind::Winget).upgrade_arguments("Mozilla.Firefox");
+        assert_eq!(
+            arguments,
+            [
+                "upgrade",
+                "--id",
+                "Mozilla.Firefox",
+                "--exact",
+                "--silent",
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+                "--disable-interactivity",
+            ]
+        );
+        for refused in [
+            "--scope",
+            "--include-pinned",
+            "--include-unknown",
+            "--source",
+        ] {
+            assert!(!arguments.iter().any(|argument| argument == refused));
+        }
     }
 
     #[test]

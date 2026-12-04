@@ -39,10 +39,11 @@ use winforge_core::detection::{
 use winforge_core::ids::AppId;
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{
-    Operation, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState, SkipReason,
-    UpdateGap,
+    Operation, OperationKind, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState,
+    SkipReason, UpdateGap,
 };
 use winforge_core::receipt::{Receipt, ReceiptEntry};
+use winforge_core::version::Version;
 use winforge_engine::{DownloadEvent, ProgressEvent, RunReport, UpdateCheckError, UpdateOutcome};
 
 use crate::error::{CliError, chain};
@@ -397,14 +398,13 @@ pub enum UpdateCheckState {
 
 /// The plan of `winforge update` as a person reads it: the applications winget offers a
 /// newer version for, each with both of winget's versions said to be winget's, then every
-/// application left out with its reason, then a closing sentence that says carrying out an
-/// update is not implemented.
+/// application left out with its reason, then the summary.
 ///
 /// It shares the `plan-skipped-*` vocabulary with [`plan_report`] and nothing else: the
 /// `install-*` and `plan-operations-*` messages say "to install", which would be false
 /// here. `check` says what became of the question to winget: when it could not run, the
 /// report says first that what follows is not an answer about whether anything is up to
-/// date; when it was never asked, the closing sentence says so. Neither claims that nothing
+/// date; when it was never asked, a sentence says so. Neither claims that nothing
 /// newer is offered.
 #[must_use]
 pub fn update_plan_report(
@@ -494,7 +494,6 @@ pub fn update_plan_report(
         offered = plan.operations.len(),
         skipped = plan.skipped.len()
     ));
-    lines.push(fl!(loader, "update-plan-not-implemented"));
     lines.join("\n")
 }
 
@@ -557,17 +556,143 @@ pub fn outcome_text(loader: &FluentLanguageLoader, outcome: &OperationOutcome) -
                 reason = skip_text(loader, reason)
             )
         }
+        OperationOutcome::Updated { from, to } => fl!(
+            loader,
+            "outcome-updated",
+            from = from.to_string(),
+            to = to.to_string()
+        ),
+        OperationOutcome::UpdatedPendingRestart { before, after } => {
+            pending_restart_text(loader, before.as_ref(), after.as_ref())
+        }
+        OperationOutcome::UpdateDidNotMove { before, after } => fl!(
+            loader,
+            "outcome-update-did-not-move",
+            before = before.to_string(),
+            after = after.to_string()
+        ),
+        OperationOutcome::UpdateMovedBackwards { from, to } => fl!(
+            loader,
+            "outcome-update-moved-backwards",
+            from = from.to_string(),
+            to = to.to_string()
+        ),
+        OperationOutcome::UpdatedButNotDetected { before } => match before {
+            Some(before) => fl!(
+                loader,
+                "outcome-update-not-detected-before",
+                before = before.to_string()
+            ),
+            None => fl!(loader, "outcome-update-not-detected"),
+        },
+        OperationOutcome::UpdateUnverified {
+            before,
+            after,
+            blocker,
+        } => unverified_text(loader, before.as_ref(), after.as_ref(), blocker.as_deref()),
     }
 }
 
-/// The line for one event of an installation, or nothing for an event that is not worth a
-/// line.
+/// The clause for an update that winget reported and that waits for a restart.
+///
+/// The wording follows which readings exist. It never claims a move the program did not read,
+/// and it never denies a reading it did: when both readings exist and the second is newer, the
+/// restart is said to finish the job and the move is named, instead of saying that the new
+/// version cannot be read.
+fn pending_restart_text(
+    loader: &FluentLanguageLoader,
+    before: Option<&Version>,
+    after: Option<&Version>,
+) -> String {
+    match (before, after) {
+        (None, None) => fl!(loader, "outcome-updated-pending-restart-none"),
+        (Some(before), None) => fl!(
+            loader,
+            "outcome-updated-pending-restart-before",
+            before = before.to_string()
+        ),
+        (None, Some(after)) => fl!(
+            loader,
+            "outcome-updated-pending-restart-after",
+            after = after.to_string()
+        ),
+        (Some(before), Some(after)) if after.is_newer_than(before) => fl!(
+            loader,
+            "outcome-updated-pending-restart-moved",
+            before = before.to_string(),
+            after = after.to_string()
+        ),
+        (Some(before), Some(after)) => fl!(
+            loader,
+            "outcome-updated-pending-restart-both",
+            before = before.to_string(),
+            after = after.to_string()
+        ),
+    }
+}
+
+/// The clause for an update that could not be judged.
+///
+/// The wording follows which readings exist; the verdict itself is never decided here.
+///
+/// A named `blocker` wins over the readings: the executor only sets it when detection could
+/// not look afterwards, so there is no second reading to describe, and the obstacle is the
+/// thing the person needs to see.
+fn unverified_text(
+    loader: &FluentLanguageLoader,
+    before: Option<&Version>,
+    after: Option<&Version>,
+    blocker: Option<&str>,
+) -> String {
+    if let Some(blocker) = blocker {
+        return match before {
+            Some(before) => fl!(
+                loader,
+                "outcome-update-unverified-blocker-before",
+                before = before.to_string(),
+                blocker = blocker.to_owned()
+            ),
+            None => fl!(
+                loader,
+                "outcome-update-unverified-blocker",
+                blocker = blocker.to_owned()
+            ),
+        };
+    }
+    match (before, after) {
+        (None, None) => fl!(loader, "outcome-update-unverified-none"),
+        (Some(before), None) => fl!(
+            loader,
+            "outcome-update-unverified-before",
+            before = before.to_string()
+        ),
+        (None, Some(after)) => fl!(
+            loader,
+            "outcome-update-unverified-after",
+            after = after.to_string()
+        ),
+        (Some(before), Some(after)) => fl!(
+            loader,
+            "outcome-update-unverified-both",
+            before = before.to_string(),
+            after = after.to_string()
+        ),
+    }
+}
+
+/// The line for one event of a run, or nothing for an event that is not worth a line.
+///
+/// `kind` is the kind of the plan being carried out: the messages that name the verb exist
+/// once for an installation and once for an update, and an update run must never print the
+/// installation ones. The messages that name no verb are shared.
 #[must_use]
 pub fn progress_text(
     loader: &FluentLanguageLoader,
+    kind: OperationKind,
     event: &ProgressEvent,
     names: &BTreeMap<AppId, String>,
 ) -> Option<String> {
+    let update = kind == OperationKind::Update;
     let name = |id: &AppId| names.get(id).cloned().unwrap_or_else(|| id.to_string());
     match event {
         ProgressEvent::OperationStarted {
@@ -575,30 +700,59 @@ pub fn progress_text(
             total,
             app_name,
             ..
-        } => Some(fl!(
-            loader,
-            "install-progress-started",
-            index = (index + 1),
-            total = (*total),
-            name = app_name.clone()
-        )),
+        } => Some(if update {
+            fl!(
+                loader,
+                "update-progress-started",
+                index = (index + 1),
+                total = (*total),
+                name = app_name.clone()
+            )
+        } else {
+            fl!(
+                loader,
+                "install-progress-started",
+                index = (index + 1),
+                total = (*total),
+                name = app_name.clone()
+            )
+        }),
         ProgressEvent::Retrying {
             app_id,
             attempt,
             of,
-        } => Some(fl!(
-            loader,
-            "install-progress-retrying",
-            name = name(app_id),
-            attempt = (*attempt),
-            of = (*of)
-        )),
-        ProgressEvent::WaitingForDetection { app_id, attempt } => Some(fl!(
-            loader,
-            "install-progress-waiting",
-            name = name(app_id),
-            attempt = (*attempt)
-        )),
+        } => Some(if update {
+            fl!(
+                loader,
+                "update-progress-retrying",
+                name = name(app_id),
+                attempt = (*attempt),
+                of = (*of)
+            )
+        } else {
+            fl!(
+                loader,
+                "install-progress-retrying",
+                name = name(app_id),
+                attempt = (*attempt),
+                of = (*of)
+            )
+        }),
+        ProgressEvent::WaitingForDetection { app_id, attempt } => Some(if update {
+            fl!(
+                loader,
+                "update-progress-waiting",
+                name = name(app_id),
+                attempt = (*attempt)
+            )
+        } else {
+            fl!(
+                loader,
+                "install-progress-waiting",
+                name = name(app_id),
+                attempt = (*attempt)
+            )
+        }),
         ProgressEvent::Notice { app_id, message } => Some(fl!(
             loader,
             "install-progress-notice",
@@ -614,6 +768,9 @@ pub fn progress_text(
             outcome = outcome_text(loader, outcome)
         )),
         ProgressEvent::Stopped { reason, .. } => Some(match reason {
+            ResumeReason::RestartStarted { app_id } if update => {
+                fl!(loader, "update-stopped-restart", name = name(app_id))
+            }
             ResumeReason::RestartStarted { app_id } => {
                 fl!(loader, "install-stopped-restart", name = name(app_id))
             }
@@ -625,11 +782,12 @@ pub fn progress_text(
 
 /// What a run says about the plan it did not finish: what is left, when a stop was asked
 /// for, and where the resume state was saved. A restart says only where; a stop asked for
-/// by the user also names what was not installed and how to pick it up. Nothing for a run
-/// that finished.
+/// by the user also names what was not installed (or not updated, for an update run) and how
+/// to pick it up. Nothing for a run that finished.
 #[must_use]
 pub fn stop_lines(
     loader: &FluentLanguageLoader,
+    kind: OperationKind,
     report: &RunReport,
     names: &BTreeMap<AppId, String>,
 ) -> Vec<String> {
@@ -642,12 +800,22 @@ pub fn stop_lines(
             .iter()
             .map(|id| names.get(id).cloned().unwrap_or_else(|| id.to_string()))
             .collect();
-        lines.push(fl!(
-            loader,
-            "install-stopped-left",
-            count = left.len(),
-            apps = left.join(", ")
-        ));
+        lines.push(if kind == OperationKind::Update {
+            fl!(
+                loader,
+                "update-stopped-left",
+                count = left.len(),
+                apps = left.join(", "),
+                ids = update_command_ids(&state.remaining)
+            )
+        } else {
+            fl!(
+                loader,
+                "install-stopped-left",
+                count = left.len(),
+                apps = left.join(", ")
+            )
+        });
     }
     if let Some(path) = &report.resume_path {
         lines.push(fl!(
@@ -657,6 +825,67 @@ pub fn stop_lines(
         ));
     }
     lines
+}
+
+/// The identifiers to put after `winforge update`, space separated.
+#[must_use]
+pub fn update_command_ids(remaining: &[AppId]) -> String {
+    remaining
+        .iter()
+        .map(AppId::as_str)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The summary line of an update run: how many were updated, how many could not be verified
+/// and how many failed.
+///
+/// An outcome that is neither a success nor a failure is counted as not verified, so that a
+/// run holding only such outcomes does not read as "0 updated, 0 failed".
+#[must_use]
+pub fn update_summary(loader: &FluentLanguageLoader, receipt: &Receipt) -> String {
+    fl!(
+        loader,
+        "update-summary",
+        updated = receipt.succeeded(),
+        unverified = not_verified(receipt),
+        failed = receipt.failed()
+    )
+}
+
+/// How many entries ended as neither a success nor a failure.
+#[must_use]
+pub fn not_verified(receipt: &Receipt) -> usize {
+    receipt
+        .entries
+        .iter()
+        .filter(|entry| !entry.outcome.is_success() && !entry.outcome.is_failure())
+        .count()
+}
+
+/// The sentence that says a saved update run is waiting and that `winforge resume` will not
+/// continue it, naming the command that finishes it.
+#[must_use]
+pub fn resume_update_refused(
+    loader: &FluentLanguageLoader,
+    state: &ResumeState,
+    catalog: &Catalog,
+) -> String {
+    let apps: Vec<String> = state
+        .remaining
+        .iter()
+        .map(|id| display_name(catalog, id))
+        .collect();
+    fl!(
+        loader,
+        "resume-update-refused",
+        id = state.plan_id.to_string(),
+        stopped = moment_text(loader, &state.stopped_at),
+        reason = resume_reason_text(loader, &state.reason, catalog),
+        count = state.remaining.len(),
+        apps = apps.join(", "),
+        ids = update_command_ids(&state.remaining)
+    )
 }
 
 /// The line for a download that started or ended, or nothing for a step of its progress,
@@ -872,14 +1101,25 @@ pub fn receipt_report(loader: &FluentLanguageLoader, receipt: &Receipt) -> Strin
     }
 
     lines.push(String::new());
-    lines.push(fl!(
-        loader,
-        "receipt-summary",
-        succeeded = receipt.succeeded(),
-        failed = receipt.failed()
-    ));
-    if receipt.restart_pending() {
+    lines.push(receipt_summary(loader, receipt));
+    // Decided from the outcomes themselves, so that an update never says "installing" and a
+    // receipt that holds both kinds says both sentences. `Receipt::restart_pending` is the
+    // union of the two conditions below.
+    if receipt.entries.iter().any(|entry| {
+        matches!(
+            entry.outcome,
+            OperationOutcome::InstalledPendingRestart { .. }
+        )
+    }) {
         lines.push(fl!(loader, "receipt-restart-pending"));
+    }
+    if receipt.entries.iter().any(|entry| {
+        matches!(
+            entry.outcome,
+            OperationOutcome::UpdatedPendingRestart { .. }
+        )
+    }) {
+        lines.push(fl!(loader, "update-restart-pending"));
     }
 
     let by_hand: Vec<&ReceiptEntry> = receipt.removable_by_hand().collect();
@@ -907,18 +1147,85 @@ pub fn receipt_report(loader: &FluentLanguageLoader, receipt: &Receipt) -> Strin
     lines.join("\n")
 }
 
+/// Whether a receipt is made of updates and of nothing else.
+///
+/// Relies on one assumption, which `plan_kind` enforces upstream: a plan holds one kind of
+/// operation, so a receipt does too. The test is still written to hold when that stops being
+/// true: a receipt with no entries has no kind to speak of, and a future receipt that mixes
+/// kinds is neither, so both are not an update receipt and fall back to the neutral wording
+/// instead of panicking or picking a kind by guess.
+fn is_update_receipt(receipt: &Receipt) -> bool {
+    !receipt.entries.is_empty()
+        && receipt
+            .entries
+            .iter()
+            .all(|entry| entry.kind == OperationKind::Update)
+}
+
+/// The counts a receipt shows, in the vocabulary of what the receipt holds.
+///
+/// Every receipt shows its not-verified count when it has one: a receipt whose entries all
+/// ended unverified must not read "0 succeeded, 0 failed". An update receipt speaks of
+/// updates; any other receipt with nothing unverified keeps the plain succeeded and failed
+/// count, and only a receipt that mixes kinds can hold an unverified entry without being an
+/// update receipt.
+fn receipt_counts(loader: &FluentLanguageLoader, receipt: &Receipt, row: bool) -> String {
+    if is_update_receipt(receipt) {
+        return if row {
+            fl!(
+                loader,
+                "receipts-row-counts-update",
+                updated = receipt.succeeded(),
+                unverified = not_verified(receipt),
+                failed = receipt.failed()
+            )
+        } else {
+            update_summary(loader, receipt)
+        };
+    }
+    let unverified = not_verified(receipt);
+    match (unverified > 0, row) {
+        (false, true) => fl!(
+            loader,
+            "receipts-row-counts",
+            succeeded = receipt.succeeded(),
+            failed = receipt.failed()
+        ),
+        (false, false) => fl!(
+            loader,
+            "receipt-summary",
+            succeeded = receipt.succeeded(),
+            failed = receipt.failed()
+        ),
+        (true, true) => fl!(
+            loader,
+            "receipts-row-counts-unverified",
+            succeeded = receipt.succeeded(),
+            unverified = unverified,
+            failed = receipt.failed()
+        ),
+        (true, false) => fl!(
+            loader,
+            "receipt-summary-unverified",
+            succeeded = receipt.succeeded(),
+            unverified = unverified,
+            failed = receipt.failed()
+        ),
+    }
+}
+
+/// The summary line at the foot of `receipts show`.
+fn receipt_summary(loader: &FluentLanguageLoader, receipt: &Receipt) -> String {
+    receipt_counts(loader, receipt, false)
+}
+
 /// One row per receipt, for `receipts list`.
 #[must_use]
 pub fn receipt_row(loader: &FluentLanguageLoader, receipt: &Receipt) -> Vec<String> {
     vec![
         receipt.plan_id.to_string(),
         moment_text(loader, &receipt.started_at),
-        fl!(
-            loader,
-            "receipts-row-counts",
-            succeeded = receipt.succeeded(),
-            failed = receipt.failed()
-        ),
+        receipt_counts(loader, receipt, true),
     ]
 }
 
@@ -1148,11 +1455,11 @@ mod tests {
 
     use super::{
         detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
-        skip_text, stop_lines, table, unattended_obstacle_text, update_check_error_text,
-        update_gap_text, update_not_checked_text, update_text,
+        outcome_text, skip_text, stop_lines, table, unattended_obstacle_text,
+        update_check_error_text, update_gap_text, update_not_checked_text, update_text,
     };
     use crate::locale::{Language, build_loader};
-    use winforge_core::plan::UpdateGap;
+    use winforge_core::plan::{OperationKind, UpdateGap};
 
     /// A report of a run that was told to stop, with `remaining` left in the saved state.
     fn stopped_report(
@@ -1175,6 +1482,7 @@ mod tests {
             },
             receipt_path: std::path::PathBuf::from("receipt.json"),
             resume: Some(ResumeState {
+                kind: winforge_core::plan::OperationKind::Install,
                 plan_id,
                 stopped_at: moment,
                 reason,
@@ -1204,7 +1512,7 @@ mod tests {
         let report = stopped_report(ResumeReason::Interrupted, &["vlc", "7-zip"]);
         for language in [Language::En, Language::Fr] {
             let loader = build_loader(Some(language));
-            let lines = stop_lines(&loader, &report, &names);
+            let lines = stop_lines(&loader, OperationKind::Install, &report, &names);
             assert_eq!(lines.len(), 2, "{lines:?}");
             assert!(lines[0].contains("VLC media player"), "{}", lines[0]);
             assert!(lines[0].contains("7-Zip"), "{}", lines[0]);
@@ -1212,13 +1520,23 @@ mod tests {
             assert!(lines[1].contains("saved-state.json"), "{}", lines[1]);
         }
         let one = stopped_report(ResumeReason::Interrupted, &["vlc"]);
-        let english = stop_lines(&build_loader(Some(Language::En)), &one, &names);
+        let english = stop_lines(
+            &build_loader(Some(Language::En)),
+            OperationKind::Install,
+            &one,
+            &names,
+        );
         assert!(
             english[0].starts_with("1 application was"),
             "{}",
             english[0]
         );
-        let french = stop_lines(&build_loader(Some(Language::Fr)), &one, &names);
+        let french = stop_lines(
+            &build_loader(Some(Language::Fr)),
+            OperationKind::Install,
+            &one,
+            &names,
+        );
         assert!(french[0].starts_with("1 application n'a"), "{}", french[0]);
     }
 
@@ -1235,7 +1553,12 @@ mod tests {
             },
             &["7-zip"],
         );
-        let lines = stop_lines(&build_loader(Some(Language::En)), &report, &BTreeMap::new());
+        let lines = stop_lines(
+            &build_loader(Some(Language::En)),
+            OperationKind::Install,
+            &report,
+            &BTreeMap::new(),
+        );
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("saved-state.json"), "{}", lines[0]);
     }
@@ -1323,6 +1646,254 @@ mod tests {
             );
         }
         assert_ne!(english, french, "{variant} is not translated");
+    }
+
+    fn version(text: &str) -> Version {
+        Version::parse(text)
+    }
+
+    /// A receipt holding one entry of `kind` that ended as `outcome`.
+    fn receipt_of(
+        entries: &[(OperationKind, winforge_core::plan::OperationOutcome)],
+    ) -> winforge_core::receipt::Receipt {
+        use winforge_core::ids::AppId;
+        use winforge_core::plan::PlanId;
+        use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry};
+
+        let moment = jiff::Timestamp::now();
+        Receipt {
+            format: RECEIPT_FORMAT,
+            plan_id: PlanId::from_text("20261204T101500Z"),
+            started_at: moment,
+            finished_at: Some(moment),
+            entries: entries
+                .iter()
+                .map(|(kind, outcome)| ReceiptEntry {
+                    kind: *kind,
+                    app_id: AppId::new("7-zip").unwrap(),
+                    app_name: "7-Zip".to_owned(),
+                    source: SourceKind::Winget,
+                    source_identifier: "7zip.7zip".to_owned(),
+                    started_at: moment,
+                    duration_ms: 1000,
+                    version_before: None,
+                    version_after: None,
+                    exit_code: Some(0),
+                    outcome: outcome.clone(),
+                    uninstall: None,
+                    log: None,
+                    artifact_sha256: None,
+                    digest_verified: false,
+                    removed_at: None,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_receipt_counts_its_unverified_whatever_it_holds_and_never_panics() {
+        use super::{receipt_report, receipt_row};
+        use winforge_core::plan::OperationOutcome;
+
+        let (en, _) = loaders();
+        let unverified = OperationOutcome::UpdateUnverified {
+            before: None,
+            after: None,
+            blocker: None,
+        };
+        let installed = OperationOutcome::Installed { version: None };
+
+        let updates = receipt_of(&[(OperationKind::Update, unverified.clone())]);
+        assert_eq!(
+            receipt_row(&en, &updates)[2],
+            "0 updated, 1 not verified, 0 failed"
+        );
+        assert!(
+            receipt_report(&en, &updates).contains("0 updated, 1 not verified, 0 failed."),
+            "{}",
+            receipt_report(&en, &updates)
+        );
+
+        // No entries: no kind to speak of, so the plain wording, and no panic.
+        let empty = receipt_of(&[]);
+        assert_eq!(receipt_row(&en, &empty)[2], "0 succeeded, 0 failed");
+        assert!(receipt_report(&en, &empty).contains("0 succeeded, 0 failed."));
+
+        // A receipt that mixes kinds is not an update receipt, and still does not hide the
+        // entry that has no verdict.
+        let mixed = receipt_of(&[
+            (OperationKind::Install, installed.clone()),
+            (OperationKind::Update, unverified),
+        ]);
+        assert_eq!(
+            receipt_row(&en, &mixed)[2],
+            "1 succeeded, 1 not verified, 0 failed"
+        );
+        assert!(receipt_report(&en, &mixed).contains("1 succeeded, 1 not verified, 0 failed."));
+
+        // An install receipt keeps the wording it always had.
+        let installs = receipt_of(&[(OperationKind::Install, installed)]);
+        assert_eq!(receipt_row(&en, &installs)[2], "1 succeeded, 0 failed");
+    }
+
+    #[test]
+    fn a_mixed_receipt_says_both_restart_sentences() {
+        use super::receipt_report;
+        use winforge_core::plan::OperationOutcome;
+
+        let (en, _) = loaders();
+        let receipt = receipt_of(&[
+            (
+                OperationKind::Install,
+                OperationOutcome::InstalledPendingRestart { version: None },
+            ),
+            (
+                OperationKind::Update,
+                OperationOutcome::UpdatedPendingRestart {
+                    before: None,
+                    after: None,
+                },
+            ),
+        ]);
+        let report = receipt_report(&en, &receipt);
+        assert!(report.contains("Restart the computer to finish installing."));
+        assert!(report.contains("Restart the computer to finish updating."));
+    }
+
+    /// Checks each outcome against its English sentence and that both languages render it.
+    fn assert_outcome_sentences(cases: &[(winforge_core::plan::OperationOutcome, &str)]) {
+        let (en, fr) = loaders();
+        for (outcome, expected) in cases {
+            let english = outcome_text(&en, outcome);
+            let french = outcome_text(&fr, outcome);
+            assert_eq!(&english, expected);
+            assert_rendered(&english, &french, &format!("{outcome:?}"));
+        }
+    }
+
+    #[test]
+    fn every_update_outcome_with_a_verdict_is_a_sentence_that_names_its_versions() {
+        use winforge_core::plan::OperationOutcome;
+
+        let cases = [
+            (
+                OperationOutcome::Updated {
+                    from: version("1.0"),
+                    to: version("2.0"),
+                },
+                "updated from version 1.0 to version 2.0",
+            ),
+            (
+                OperationOutcome::UpdatedPendingRestart {
+                    before: Some(version("1.0")),
+                    after: Some(version("1.0")),
+                },
+                "winget reported the update, restart the computer to finish (version 1.0 was \
+                 read before and 1.0 afterwards, and the new version cannot be read until the \
+                 restart)",
+            ),
+            (
+                OperationOutcome::UpdatedPendingRestart {
+                    before: Some(version("1.0")),
+                    after: Some(version("2.0")),
+                },
+                "winget reported the update and version 1.0 became 2.0, restart the computer \
+                 to finish",
+            ),
+            (
+                OperationOutcome::UpdateDidNotMove {
+                    before: version("3.0.20"),
+                    after: version("3.0.20.0"),
+                },
+                "the update ran but the version did not move: 3.0.20 before, 3.0.20.0 \
+                 afterwards, which is not a newer release, so it counts as failed",
+            ),
+            (
+                OperationOutcome::UpdatedButNotDetected { before: None },
+                "the update ran but the application was not found afterwards, so it counts as \
+                 failed",
+            ),
+            (
+                OperationOutcome::UpdatedButNotDetected {
+                    before: Some(version("1.0")),
+                },
+                "the update ran, version 1.0 was read before, but the application was not found \
+                 afterwards, so it counts as failed",
+            ),
+            (
+                OperationOutcome::UpdateMovedBackwards {
+                    from: version("2.0"),
+                    to: version("1.0"),
+                },
+                "the version read went from 2.0 to the older 1.0 after the update, so it counts \
+                 as failed",
+            ),
+        ];
+        assert_outcome_sentences(&cases);
+    }
+
+    #[test]
+    fn every_update_outcome_without_a_verdict_names_what_it_read_and_what_stopped_it() {
+        use winforge_core::plan::OperationOutcome;
+
+        let cases = [
+            (
+                OperationOutcome::UpdateUnverified {
+                    before: None,
+                    after: None,
+                    blocker: None,
+                },
+                "the update ran but no version could be read before or afterwards, so it is not \
+                 known whether it worked",
+            ),
+            (
+                OperationOutcome::UpdateUnverified {
+                    before: Some(version("1.0")),
+                    after: None,
+                    blocker: None,
+                },
+                "the update ran, version 1.0 was read before and none afterwards, so it is not \
+                 known whether it worked",
+            ),
+            (
+                OperationOutcome::UpdateUnverified {
+                    before: None,
+                    after: Some(version("beta")),
+                    blocker: None,
+                },
+                "the update ran, no version was read before and beta afterwards, so it is not \
+                 known whether it worked",
+            ),
+            (
+                OperationOutcome::UpdateUnverified {
+                    before: None,
+                    after: None,
+                    blocker: Some("the registry could not be read".to_owned()),
+                },
+                "the update ran but detection could not look afterwards (the registry could not \
+                 be read), so it is not known whether it worked",
+            ),
+            (
+                OperationOutcome::UpdateUnverified {
+                    before: Some(version("1.0")),
+                    after: None,
+                    blocker: Some("the registry could not be read".to_owned()),
+                },
+                "the update ran, version 1.0 was read before, but detection could not look \
+                 afterwards (the registry could not be read), so it is not known whether it \
+                 worked",
+            ),
+            (
+                OperationOutcome::UpdateUnverified {
+                    before: Some(version("alpha")),
+                    after: Some(version("beta")),
+                    blocker: None,
+                },
+                "the update ran, but the versions read, alpha before and beta afterwards, cannot \
+                 be compared, so it is not known whether it worked",
+            ),
+        ];
+        assert_outcome_sentences(&cases);
     }
 
     #[test]

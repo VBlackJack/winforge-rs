@@ -20,16 +20,21 @@ mod support;
 
 use winforge_core::app::{Application, Environment, EnvironmentRestriction};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionBlocker, DetectionObstacle, DetectionOutcome};
+use winforge_core::detection::{
+    DetectionBlocker, DetectionObstacle, DetectionOutcome, DetectionRule, FileCandidate, PathRoot,
+};
 use winforge_core::plan::{
     OfferedUpdate, OperationKind, OperationReason, Plan, SkipReason, UpdateGap,
 };
 use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_core::version::Version;
-use winforge_engine::planner::build_update_plan;
+use winforge_engine::error::EngineError;
+use winforge_engine::planner::{build_update_plan, plan_kind};
 use winforge_engine::{Offer, Offers};
 
-use support::{FakeInventory, app_id, application, direct_source, present, requires};
+use support::{
+    FakeInventory, app_id, application, direct_source, operation, plan_of, present, requires,
+};
 
 fn catalog_of(applications: Vec<Application>) -> Catalog {
     let mut catalog = Catalog::new("test");
@@ -302,4 +307,153 @@ fn updating_one_application_never_adds_its_absent_dependency() {
     assert_eq!(plan.operations.len(), 1);
     assert_eq!(plan.operations[0].app_id, app_id("app"));
     assert!(plan.skipped.is_empty());
+}
+
+fn update_operation_for(id: &str, source: SourceKind) -> winforge_core::plan::Operation {
+    let mut update = operation(&application(id, 50), source);
+    update.kind = OperationKind::Update;
+    update.offered = Some(OfferedUpdate {
+        installed: Version::parse("1.0"),
+        available: Version::parse("2.0"),
+    });
+    update
+}
+
+#[test]
+fn an_empty_plan_is_an_install_plan() {
+    assert_eq!(
+        plan_kind(&plan_of(Vec::new())).unwrap(),
+        OperationKind::Install
+    );
+}
+
+#[test]
+fn a_plan_of_installs_is_an_install_plan() {
+    let plan = plan_of(vec![
+        operation(&application("firefox", 50), SourceKind::Winget),
+        operation(&application("vlc", 50), SourceKind::Direct),
+    ]);
+    assert_eq!(plan_kind(&plan).unwrap(), OperationKind::Install);
+}
+
+#[test]
+fn a_plan_of_winget_updates_is_an_update_plan() {
+    let plan = plan_of(vec![
+        update_operation_for("firefox", SourceKind::Winget),
+        update_operation_for("vlc", SourceKind::Winget),
+    ]);
+    assert_eq!(plan_kind(&plan).unwrap(), OperationKind::Update);
+}
+
+#[test]
+fn a_mixed_plan_is_refused_whole_naming_the_first_operation_that_differs() {
+    let plan = plan_of(vec![
+        operation(&application("vlc", 50), SourceKind::Winget),
+        operation(&application("7-zip", 50), SourceKind::Winget),
+        update_operation_for("firefox", SourceKind::Winget),
+    ]);
+    assert!(matches!(
+        plan_kind(&plan),
+        Err(EngineError::MixedOperationKinds { app_id }) if app_id == self::app_id("firefox")
+    ));
+    // The first operation is an update here, so the install is the one that differs.
+    let plan = plan_of(vec![
+        update_operation_for("firefox", SourceKind::Winget),
+        operation(&application("vlc", 50), SourceKind::Winget),
+    ]);
+    assert!(matches!(
+        plan_kind(&plan),
+        Err(EngineError::MixedOperationKinds { app_id }) if app_id == self::app_id("vlc")
+    ));
+}
+
+#[test]
+fn an_update_through_a_direct_source_is_refused() {
+    let plan = plan_of(vec![
+        update_operation_for("firefox", SourceKind::Winget),
+        update_operation_for("vlc", SourceKind::Direct),
+    ]);
+    assert!(matches!(
+        plan_kind(&plan),
+        Err(EngineError::UpdateSourceNotWinget { app_id }) if app_id == self::app_id("vlc")
+    ));
+}
+
+#[test]
+fn an_install_through_a_direct_source_is_not_refused_by_the_kind_rail() {
+    let plan = plan_of(vec![operation(&application("vlc", 50), SourceKind::Direct)]);
+    assert_eq!(plan_kind(&plan).unwrap(), OperationKind::Install);
+}
+
+fn detected_under(root: PathRoot, id: &str) -> Application {
+    let mut app = application(id, 50);
+    app.detection = DetectionRule::File {
+        candidates: vec![FileCandidate {
+            root,
+            path: format!("{id}\\{id}.exe"),
+            read_version: true,
+        }],
+    };
+    app
+}
+
+#[test]
+fn an_update_of_something_detected_only_under_the_profile_is_unelevated_but_not_called_per_user() {
+    let app = detected_under(PathRoot::AppDataLocal, "obsidian");
+    // The install spec says the opposite: machine-wide and elevated, as 8 real entries do.
+    assert!(app.install.requires_elevation && !app.install.per_user);
+    let catalog = catalog_of(vec![app]);
+    let offers = Offers::default().with_offer("Example.obsidian", offer("1.0", "2.0"));
+    let plan = plan_for(
+        &catalog,
+        &["obsidian"],
+        &installed_inventory("obsidian"),
+        Some(&offers),
+    );
+    let [operation] = plan.operations.as_slice() else {
+        panic!("expected one operation");
+    };
+    // Elevation is a statement about this run, derived from where detection looks. A
+    // per-user installation is a statement about the application, and only the catalog makes
+    // it: detection looking under the profile does not.
+    assert!(!operation.per_user);
+    assert!(!operation.requires_elevation);
+    assert!(!plan.needs_elevation());
+}
+
+#[test]
+fn an_update_takes_per_user_from_the_catalog_and_from_nothing_else() {
+    let mut app = detected_under(PathRoot::AppDataLocal, "obsidian");
+    app.install.per_user = true;
+    let catalog = catalog_of(vec![app]);
+    let offers = Offers::default().with_offer("Example.obsidian", offer("1.0", "2.0"));
+    let plan = plan_for(
+        &catalog,
+        &["obsidian"],
+        &installed_inventory("obsidian"),
+        Some(&offers),
+    );
+    let [operation] = plan.operations.as_slice() else {
+        panic!("expected one operation");
+    };
+    assert!(operation.per_user);
+    assert!(!operation.requires_elevation);
+}
+
+#[test]
+fn an_update_of_something_detected_machine_wide_keeps_what_the_install_spec_says() {
+    let app = detected_under(PathRoot::ProgramFiles, "7-zip");
+    let catalog = catalog_of(vec![app]);
+    let offers = Offers::default().with_offer("Example.7-zip", offer("1.0", "2.0"));
+    let plan = plan_for(
+        &catalog,
+        &["7-zip"],
+        &installed_inventory("7-zip"),
+        Some(&offers),
+    );
+    let [operation] = plan.operations.as_slice() else {
+        panic!("expected one operation");
+    };
+    assert!(!operation.per_user);
+    assert!(operation.requires_elevation);
 }

@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::detection::UninstallMethod;
 use crate::ids::AppId;
-use crate::plan::{OperationOutcome, PlanId};
+use crate::plan::{OperationKind, OperationOutcome, PlanId};
 use crate::source::SourceKind;
 use crate::version::Version;
 
@@ -86,6 +86,8 @@ impl Receipt {
             matches!(
                 entry.outcome,
                 OperationOutcome::InstalledPendingRestart { .. }
+                    // An update that needs a restart is a pending restart like any other.
+                    | OperationOutcome::UpdatedPendingRestart { .. }
             )
         })
     }
@@ -98,7 +100,8 @@ impl Receipt {
     /// The entries that were installed and whose removal needs the user to run a command.
     pub fn removable_by_hand(&self) -> impl Iterator<Item = &ReceiptEntry> {
         self.entries.iter().filter(|entry| {
-            entry.outcome.is_success()
+            entry.kind == OperationKind::Install
+                && entry.outcome.is_success()
                 && entry.removed_at.is_none()
                 && !entry.is_removable()
                 && entry.uninstall.is_some()
@@ -115,6 +118,10 @@ impl Receipt {
 /// What happened to one application.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReceiptEntry {
+    /// Which verb this entry records. A receipt written before updates existed has no such
+    /// field, and every entry in it was an install.
+    #[serde(default)]
+    pub kind: OperationKind,
     /// The application.
     pub app_id: AppId,
     /// Its name, so the receipt reads on its own.
@@ -162,9 +169,13 @@ pub struct ReceiptEntry {
 
 impl ReceiptEntry {
     /// Whether this entry can be taken off again without anybody watching.
+    ///
+    /// Never true for an update: an update is not a claim of ownership, and its entry must
+    /// not stand in for the install entry that holds the real removal method.
     #[must_use]
     pub fn is_removable(&self) -> bool {
-        self.outcome.is_success()
+        self.kind == OperationKind::Install
+            && self.outcome.is_success()
             && self.removed_at.is_none()
             && self
                 .uninstall
@@ -192,7 +203,7 @@ mod tests {
     use super::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
     use crate::detection::UninstallMethod;
     use crate::ids::AppId;
-    use crate::plan::{OperationOutcome, PlanId};
+    use crate::plan::{OperationKind, OperationOutcome, PlanId};
     use crate::source::SourceKind;
     use crate::version::Version;
     use jiff::Timestamp;
@@ -203,6 +214,7 @@ mod tests {
 
     fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -> ReceiptEntry {
         ReceiptEntry {
+            kind: OperationKind::Install,
             app_id: AppId::new(id).unwrap(),
             app_name: id.to_owned(),
             source: SourceKind::Winget,
@@ -313,5 +325,97 @@ mod tests {
         )]);
         assert!(receipt.entry(&AppId::new("firefox").unwrap()).is_some());
         assert!(receipt.entry(&AppId::new("vlc").unwrap()).is_none());
+    }
+
+    #[test]
+    fn an_update_entry_is_never_removable_even_with_a_silent_method() {
+        let mut update = entry(
+            "firefox",
+            OperationOutcome::Updated {
+                from: Version::parse("1.0"),
+                to: Version::parse("2.0"),
+            },
+            Some(UninstallMethod::QuietCommand {
+                command: "unins000.exe /SILENT".to_owned(),
+            }),
+        );
+        update.kind = OperationKind::Update;
+        assert!(!update.is_removable());
+        let mut by_hand = entry(
+            "tabby",
+            OperationOutcome::Updated {
+                from: Version::parse("1.0"),
+                to: Version::parse("2.0"),
+            },
+            Some(UninstallMethod::Manual {
+                command: "unins000.exe".to_owned(),
+            }),
+        );
+        by_hand.kind = OperationKind::Update;
+        let receipt = receipt(vec![update, by_hand]);
+        assert_eq!(receipt.removable().count(), 0);
+        assert_eq!(receipt.removable_by_hand().count(), 0);
+        assert_eq!(receipt.succeeded(), 2);
+    }
+
+    #[test]
+    fn a_pending_restart_after_an_update_is_visible_on_the_receipt() {
+        let mut update = entry(
+            "dotnet-sdk",
+            OperationOutcome::UpdatedPendingRestart {
+                before: Some(Version::parse("1.0")),
+                after: Some(Version::parse("1.0")),
+            },
+            None,
+        );
+        update.kind = OperationKind::Update;
+        assert!(receipt(vec![update]).restart_pending());
+    }
+
+    #[test]
+    fn an_application_gone_after_an_update_is_counted_as_failed_and_asks_for_no_restart() {
+        // The readers of a new outcome are chosen on purpose: it is a failure, it is not a
+        // success, and it does not make the computer restart.
+        let mut gone = entry(
+            "firefox",
+            OperationOutcome::UpdatedButNotDetected {
+                before: Some(Version::parse("1.0")),
+            },
+            None,
+        );
+        gone.kind = OperationKind::Update;
+        let receipt = receipt(vec![gone]);
+        assert_eq!(receipt.failed(), 1);
+        assert_eq!(receipt.succeeded(), 0);
+        assert!(!receipt.restart_pending());
+    }
+
+    #[test]
+    fn an_entry_written_without_a_kind_reads_as_an_install() {
+        let mut value = serde_json::to_value(entry(
+            "firefox",
+            OperationOutcome::Installed { version: None },
+            None,
+        ))
+        .unwrap();
+        assert_eq!(value["kind"], "install");
+        value.as_object_mut().unwrap().remove("kind");
+        let read: ReceiptEntry = serde_json::from_value(value).unwrap();
+        assert_eq!(read.kind, OperationKind::Install);
+    }
+
+    #[test]
+    fn an_update_kind_survives_a_round_trip() {
+        let mut update = entry(
+            "firefox",
+            OperationOutcome::Updated {
+                from: Version::parse("1.0"),
+                to: Version::parse("2.0"),
+            },
+            None,
+        );
+        update.kind = OperationKind::Update;
+        let text = serde_json::to_string(&update).unwrap();
+        assert_eq!(serde_json::from_str::<ReceiptEntry>(&text).unwrap(), update);
     }
 }

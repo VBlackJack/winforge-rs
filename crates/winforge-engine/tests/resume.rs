@@ -36,6 +36,7 @@ fn ts(text: &str) -> jiff::Timestamp {
 
 fn state(plan: &str, stopped: &str, restarted: &str, remaining: &[&str]) -> ResumeState {
     ResumeState {
+        kind: winforge_core::plan::OperationKind::Install,
         plan_id: PlanId::from_text(plan),
         stopped_at: ts(stopped),
         reason: ResumeReason::RestartStarted {

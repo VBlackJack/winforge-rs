@@ -26,6 +26,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
 use winforge_cli::data::Locations;
@@ -51,6 +53,8 @@ use winforge_core::plan::{
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
+use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
+use winforge_engine::error::Result as EngineResult;
 use winforge_engine::receipts::{write_receipt, write_resume};
 use winforge_engine::{
     DriverSet, NoUpdateSource, Offer, Offers, UpdateCheckError, UpdateOutcome, UpdateSource,
@@ -62,9 +66,36 @@ const MANUAL_COMMAND: &str = r#""C:\Program Files\Example\unins000.exe""#;
 
 /// A computer that reports registry and file detections as absent unless listed, and every
 /// other kind as not evaluable, as the real inventory does.
-#[derive(Default)]
+/// What a present application reads as once an update ran.
+#[derive(Clone, Copy)]
+enum AfterUpdate {
+    /// What it read before.
+    Unchanged,
+    /// This, which is no version at all for `None`.
+    Reads(Option<&'static str>),
+    /// Not found at all: the application is gone once the update ran.
+    Vanishes,
+}
+
 struct FakeInventory {
     present: BTreeSet<&'static str>,
+    /// The version a present registry application reads as before any update ran, if any.
+    before: Option<&'static str>,
+    /// What it reads as once the fake winget has run an update.
+    after: AfterUpdate,
+    /// Set by the fake winget when it runs an update.
+    upgraded: Arc<AtomicBool>,
+}
+
+impl Default for FakeInventory {
+    fn default() -> Self {
+        Self {
+            present: BTreeSet::new(),
+            before: Some("24.8"),
+            after: AfterUpdate::Unchanged,
+            upgraded: Arc::new(AtomicBool::new(false)),
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -77,9 +108,17 @@ impl Inventory for FakeInventory {
     fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Never> {
         Ok(match rule {
             DetectionRule::Registry { path, .. } => {
-                if self.present.iter().any(|needle| path.path.contains(needle)) {
+                if matches!(self.after, AfterUpdate::Vanishes)
+                    && self.upgraded.load(Ordering::SeqCst)
+                {
+                    DetectionOutcome::Absent
+                } else if self.present.iter().any(|needle| path.path.contains(needle)) {
+                    let version = match self.after {
+                        AfterUpdate::Reads(after) if self.upgraded.load(Ordering::SeqCst) => after,
+                        _ => self.before,
+                    };
                     DetectionOutcome::Present {
-                        version: Some(Version::parse("24.8")),
+                        version: version.map(Version::parse),
                     }
                 } else {
                     DetectionOutcome::Absent
@@ -113,12 +152,51 @@ impl UpdateSource for FakeUpdates {
     }
 }
 
+/// A winget that runs nothing: an update marks the fake computer as upgraded and answers
+/// success, and anything else is a test failure, because no test here may install or remove.
+#[derive(Clone)]
+struct FakeWinget {
+    upgraded: Arc<AtomicBool>,
+    upgrades: Arc<Mutex<Vec<String>>>,
+    class: ExitClass,
+}
+
+impl InstallDriver for FakeWinget {
+    fn handles(&self, source: SourceKind) -> bool {
+        source == SourceKind::Winget
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        panic!(
+            "an install reached the driver: {}",
+            request.operation.app_id
+        );
+    }
+
+    fn upgrade(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        self.upgrades
+            .lock()
+            .unwrap()
+            .push(request.operation.app_id.to_string());
+        self.upgraded.store(true, Ordering::SeqCst);
+        Ok(DriverReport::from_exit("fake winget", 0, self.class))
+    }
+
+    fn uninstall(&self, request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        panic!("an uninstall reached the driver: {}", request.identifier);
+    }
+}
+
 struct Harness {
     root: TempDir,
     executable_dir: Option<PathBuf>,
     elevated: bool,
     present: BTreeSet<&'static str>,
     updates: Option<FakeUpdates>,
+    /// The fake winget, when the run is allowed to carry out an update.
+    winget: Option<FakeWinget>,
+    before: Option<&'static str>,
+    after: AfterUpdate,
 }
 
 impl Harness {
@@ -129,7 +207,35 @@ impl Harness {
             elevated: true,
             present: BTreeSet::new(),
             updates: None,
+            winget: None,
+            before: Some("24.8"),
+            after: AfterUpdate::Unchanged,
         }
+    }
+
+    /// Lets updates run through a fake winget that moves the application to `after`.
+    fn with_winget(&mut self, after: Option<&'static str>) -> FakeWinget {
+        self.with_winget_class(after, ExitClass::Reported)
+    }
+
+    /// Same, with winget ending in `class`.
+    fn with_winget_class(&mut self, after: Option<&'static str>, class: ExitClass) -> FakeWinget {
+        let winget = FakeWinget {
+            upgraded: Arc::new(AtomicBool::new(false)),
+            upgrades: Arc::new(Mutex::new(Vec::new())),
+            class,
+        };
+        self.winget = Some(winget.clone());
+        self.after = AfterUpdate::Reads(after);
+        winget
+    }
+
+    /// Same, with the application gone once winget ran, as winget saying it worked and
+    /// detection no longer finding the application.
+    fn with_winget_vanishing(&mut self) -> FakeWinget {
+        let winget = self.with_winget(None);
+        self.after = AfterUpdate::Vanishes;
+        winget
     }
 
     fn locations(&self) -> Locations {
@@ -143,11 +249,22 @@ impl Harness {
     fn run_in(&self, language: &str, arguments: &[&str], input: &str) -> Outcome {
         let mut args: Vec<OsString> = vec!["winforge".into(), "--language".into(), language.into()];
         args.extend(arguments.iter().map(OsString::from));
+        let mut drivers = DriverSet::new();
+        let upgraded = self.winget.as_ref().map_or_else(
+            || Arc::new(AtomicBool::new(false)),
+            |winget| Arc::clone(&winget.upgraded),
+        );
+        if let Some(winget) = &self.winget {
+            drivers.push(Box::new(winget.clone()));
+        }
         let services = Services {
             inventory: FakeInventory {
                 present: self.present.clone(),
+                before: self.before,
+                after: self.after,
+                upgraded,
             },
-            drivers: DriverSet::new(),
+            drivers,
             updates: match &self.updates {
                 Some(fake) => Box::new(fake.clone()),
                 None => Box::new(NoUpdateSource),
@@ -217,6 +334,7 @@ fn manual_receipt() -> Receipt {
         started_at: moment,
         finished_at: Some(moment),
         entries: vec![ReceiptEntry {
+            kind: winforge_core::plan::OperationKind::Install,
             app_id: id("7-zip"),
             app_name: "7-Zip".to_owned(),
             source: SourceKind::Direct,
@@ -510,6 +628,7 @@ fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
 /// A resume state as a run stopped by the restart of 7-Zip's installer leaves it.
 fn resume_state(plan: &str, stopped: &str, remaining: &[&str]) -> ResumeState {
     ResumeState {
+        kind: winforge_core::plan::OperationKind::Install,
         plan_id: PlanId::from_text(plan),
         stopped_at: stopped.parse().unwrap(),
         reason: ResumeReason::RestartStarted {
@@ -676,7 +795,7 @@ fn resume_with_everything_already_installed_takes_the_state_up_and_does_not_offe
     assert!(
         first
             .out
-            .contains("is installed already, so there is nothing to do"),
+            .contains("is already on the computer, so there is nothing to do"),
         "{}",
         first.out
     );
@@ -1087,9 +1206,9 @@ fn a_check_that_cannot_run_is_explained_once_and_every_row_says_not_checked() {
 // ---------------------------------------------------------------------------------------
 
 #[test]
-fn update_names_both_of_winget_versions_and_says_that_carrying_out_is_not_implemented() {
+fn update_dry_run_names_both_of_winget_versions_and_runs_nothing() {
     let harness = harness_offering_7zip();
-    let outcome = harness.run(&["update", "7-zip"], "");
+    let outcome = harness.run(&["update", "--dry-run", "7-zip"], "");
     assert_eq!(outcome.exit, Exit::Success);
     assert!(
         outcome
@@ -1105,13 +1224,7 @@ fn update_names_both_of_winget_versions_and_says_that_carrying_out_is_not_implem
         "{}",
         outcome.out
     );
-    assert!(
-        outcome
-            .out
-            .contains("Carrying out an update is not implemented yet."),
-        "{}",
-        outcome.out
-    );
+    assert!(!outcome.out.contains("not implemented"), "{}", outcome.out);
     // Nothing of the install vocabulary: this plan installs nothing.
     assert!(!outcome.out.contains("to install"), "{}", outcome.out);
     assert!(!outcome.out.contains("To install"), "{}", outcome.out);
@@ -1316,7 +1429,7 @@ per_user = false
 #[test]
 fn update_in_json_is_the_plan_with_its_kind_and_winget_pair() {
     let harness = harness_offering_7zip();
-    let outcome = harness.run(&["--json", "update", "7-zip"], "");
+    let outcome = harness.run(&["--json", "update", "--dry-run", "7-zip"], "");
     assert_eq!(outcome.exit, Exit::Success);
     assert!(
         outcome.out.contains("\"kind\": \"update\""),
@@ -1340,16 +1453,506 @@ fn update_in_json_is_the_plan_with_its_kind_and_winget_pair() {
     assert!(!outcome.out.contains("not implemented"), "{}", outcome.out);
 }
 
-/// Intentional, not an omission: `update` shows its plan and stops, because carrying out an
-/// update is not implemented. See the matching test in `cli.rs`.
+/// The decision these replace was that `update` takes neither flag, because carrying out an
+/// update was not implemented. The new decision: `--dry-run` shows the plan and runs nothing,
+/// and the receipts folder, which a run creates, is never even made.
 #[test]
-fn update_deliberately_has_neither_yes_nor_dry_run_until_execution_exists() {
-    let harness = harness_offering_7zip();
-    for flag in ["--yes", "--dry-run"] {
-        let outcome = harness.run(&["update", "7-zip", flag], "");
-        assert_eq!(outcome.exit, Exit::Usage, "{flag}");
-        assert!(outcome.out.is_empty(), "{flag}: {}", outcome.out);
+fn update_dry_run_runs_nothing_even_when_a_winget_is_there_to_run_it() {
+    let mut harness = harness_offering_7zip();
+    let winget = harness.with_winget(Some("26.06"));
+
+    let outcome = harness.run(&["update", "--dry-run", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(outcome.out.contains("1 update planned"), "{}", outcome.out);
+    assert!(winget.upgrades.lock().unwrap().is_empty());
+    assert!(!harness.receipts_dir().exists());
+}
+
+/// What an update run must never say, whichever way it ends: the installation vocabulary.
+const INSTALL_WORDS: [&str; 4] = [
+    "Installing",
+    "was installed",
+    "to install",
+    "finish installing",
+];
+const INSTALL_WORDS_FR: [&str; 3] = ["Installation de", "n'a pas été installé", "l'installation"];
+
+fn assert_no_install_vocabulary(outcome: &Outcome, words: &[&str], what: &str) {
+    for word in words {
+        assert!(
+            !outcome.out.contains(word) && !outcome.err.contains(word),
+            "{what}: the update run said {word:?}:\n{}\n{}",
+            outcome.out,
+            outcome.err
+        );
     }
+}
+
+#[test]
+fn an_update_run_never_prints_the_install_vocabulary_whichever_way_it_ends() {
+    let mut harness = harness_offering_7zip();
+    let winget = harness.with_winget(Some("26.06"));
+
+    let finished = harness.run(&["update", "--yes", "7-zip"], "");
+    assert_eq!(finished.exit, Exit::Success, "{}", finished.err);
+    assert_eq!(winget.upgrades.lock().unwrap().as_slice(), ["7-zip"]);
+    assert!(
+        finished.out.contains("Updating 7-Zip..."),
+        "{}",
+        finished.out
+    );
+    assert_no_install_vocabulary(&finished, &INSTALL_WORDS, "finished");
+
+    let declined = harness.run(&["update", "7-zip"], "n\n");
+    assert_eq!(declined.exit, Exit::Declined);
+    assert_no_install_vocabulary(&declined, &INSTALL_WORDS, "declined");
+
+    let mut restarting = harness_offering_7zip();
+    restarting.with_winget_class(Some("26.06"), ExitClass::RebootRequired);
+    let pending = restarting.run(&["update", "--yes", "7-zip"], "");
+    assert!(
+        pending
+            .out
+            .contains("Restart the computer to finish updating."),
+        "{}",
+        pending.out
+    );
+    assert_no_install_vocabulary(&pending, &INSTALL_WORDS, "restart pending");
+
+    let in_french = harness.run_in("fr", &["update", "--yes", "7-zip"], "");
+    assert!(
+        in_french.out.contains("Mise à jour de 7-Zip..."),
+        "{}",
+        in_french.out
+    );
+    assert_no_install_vocabulary(&in_french, &INSTALL_WORDS_FR, "french");
+}
+
+/// The identifier of the one receipt a harness holds, read from the file name.
+fn only_receipt_id(harness: &Harness) -> String {
+    let names: Vec<String> = fs::read_dir(harness.receipts_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+                && !name.contains(".resume.")
+        })
+        .collect();
+    let [name] = names.as_slice() else {
+        panic!("expected exactly one receipt, found {names:?}");
+    };
+    name.trim_end_matches(".json").to_owned()
+}
+
+/// The receipt printer is part of the same guard as the live run: it reads a receipt from an
+/// update run, and used to say "finish installing" and to count only succeeded and failed.
+/// This reuses `INSTALL_WORDS`, so a word added there is covered here too.
+#[test]
+fn the_receipts_of_an_update_run_never_print_the_install_vocabulary_and_count_the_unverified() {
+    struct Ending {
+        name: &'static str,
+        prepare: fn(&mut Harness),
+        counts: &'static str,
+        counts_fr: &'static str,
+    }
+    let endings = [
+        Ending {
+            name: "updated",
+            prepare: |harness| {
+                harness.with_winget(Some("26.06"));
+            },
+            counts: "1 updated, 0 not verified, 0 failed",
+            counts_fr: "1 mise à jour effectuée, 0 non vérifiées, 0 en échec",
+        },
+        Ending {
+            name: "unverified",
+            prepare: |harness| {
+                harness.before = None;
+                harness.with_winget(None);
+            },
+            counts: "0 updated, 1 not verified, 0 failed",
+            counts_fr: "0 mises à jour effectuées, 1 non vérifiée, 0 en échec",
+        },
+        Ending {
+            name: "pending restart",
+            prepare: |harness| {
+                harness.with_winget_class(Some("24.8"), ExitClass::RebootRequired);
+            },
+            counts: "1 updated, 0 not verified, 0 failed",
+            counts_fr: "1 mise à jour effectuée, 0 non vérifiées, 0 en échec",
+        },
+        Ending {
+            name: "failed",
+            prepare: |harness| {
+                harness.with_winget_class(Some("24.8"), ExitClass::Failed);
+            },
+            counts: "0 updated, 0 not verified, 1 failed",
+            counts_fr: "0 mises à jour effectuées, 0 non vérifiées, 1 en échec",
+        },
+        Ending {
+            name: "vanished",
+            prepare: |harness| {
+                harness.with_winget_vanishing();
+            },
+            counts: "0 updated, 0 not verified, 1 failed",
+            counts_fr: "0 mises à jour effectuées, 0 non vérifiées, 1 en échec",
+        },
+    ];
+
+    for ending in endings {
+        let mut harness = harness_offering_7zip();
+        (ending.prepare)(&mut harness);
+        let run = harness.run(&["update", "--yes", "7-zip"], "");
+        let id = only_receipt_id(&harness);
+        assert!(
+            !run.out.is_empty(),
+            "{}: the run printed nothing",
+            ending.name
+        );
+
+        for (language, words, counts) in [
+            ("en", &INSTALL_WORDS[..], ending.counts),
+            ("fr", &INSTALL_WORDS_FR[..], ending.counts_fr),
+        ] {
+            let list = harness.run_in(language, &["receipts"], "");
+            assert_eq!(list.exit, Exit::Success, "{}: {}", ending.name, list.err);
+            assert_no_install_vocabulary(&list, words, &format!("{} list {language}", ending.name));
+            assert!(
+                list.out.contains(counts),
+                "{} list {language} must count it as {counts:?}:
+{}",
+                ending.name,
+                list.out
+            );
+
+            let show = harness.run_in(language, &["receipts", "show", &id], "");
+            assert_eq!(show.exit, Exit::Success, "{}: {}", ending.name, show.err);
+            assert_no_install_vocabulary(&show, words, &format!("{} show {language}", ending.name));
+            assert!(
+                show.out.contains(&format!("{counts}.")),
+                "{} show {language} must count it as {counts:?}:
+{}",
+                ending.name,
+                show.out
+            );
+        }
+    }
+}
+
+#[test]
+fn the_receipt_of_an_update_that_waits_for_a_restart_says_finish_updating() {
+    let mut restarting = harness_offering_7zip();
+    restarting.with_winget_class(Some("24.8"), ExitClass::RebootRequired);
+    restarting.run(&["update", "--yes", "7-zip"], "");
+    let id = only_receipt_id(&restarting);
+    let show = restarting.run(&["receipts", "show", &id], "");
+    assert!(
+        show.out
+            .contains("Restart the computer to finish updating."),
+        "{}",
+        show.out
+    );
+    let in_french = restarting.run_in("fr", &["receipts", "show", &id], "");
+    assert!(
+        in_french
+            .out
+            .contains("Redémarrez l'ordinateur pour terminer la mise à jour."),
+        "{}",
+        in_french.out
+    );
+}
+
+#[test]
+fn an_install_receipt_keeps_its_install_wording() {
+    let harness = Harness::new();
+    let mut receipt = manual_receipt();
+    receipt.entries[0].outcome = OperationOutcome::InstalledPendingRestart {
+        version: Some(Version::parse("24.8")),
+    };
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let show = harness.run(&["receipts", "show", "20261203T101500Z"], "");
+
+    assert!(show.out.contains("1 succeeded, 0 failed."), "{}", show.out);
+    assert!(
+        show.out
+            .contains("Restart the computer to finish installing."),
+        "{}",
+        show.out
+    );
+    assert!(
+        !show.out.contains("finishing updating") && !show.out.contains("finish updating"),
+        "{}",
+        show.out
+    );
+}
+
+#[test]
+fn the_update_confirmation_says_this_program_cannot_put_the_previous_version_back() {
+    let mut harness = harness_offering_7zip();
+    let winget = harness.with_winget(Some("26.06"));
+
+    let english = harness.run(&["update", "7-zip"], "n\n");
+    assert_eq!(english.exit, Exit::Declined, "{}", english.err);
+    assert!(
+        english.out.contains(
+            "Update 1 application now? This program cannot put the previous version back. [y/N]"
+        ),
+        "{}",
+        english.out
+    );
+    assert!(
+        english.out.contains("Cancelled. Nothing was updated."),
+        "{}",
+        english.out
+    );
+    let french = harness.run_in("fr", &["update", "7-zip"], "n\n");
+    assert!(
+        french.out.contains(
+            "Mettre à jour 1 application maintenant ? Ce programme ne peut pas remettre la version précédente. [o/N]"
+        ) || french.out.contains(
+            "Mettre à jour 1 application maintenant ? Ce programme ne peut pas remettre la version précédente."
+        ),
+        "{}",
+        french.out
+    );
+    assert!(
+        winget.upgrades.lock().unwrap().is_empty(),
+        "declining ran nothing"
+    );
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn an_update_run_counts_what_it_knows_and_saves_the_receipt() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget(Some("26.06"));
+
+    let outcome = harness.run(&["update", "--yes", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("1 updated, 0 not verified, 0 failed."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("updated from version 24.8 to version 26.06"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("The receipt was saved in"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_update_that_cannot_be_verified_ends_as_a_step_left_by_hand_and_is_counted() {
+    let mut harness = harness_offering_7zip();
+    harness.before = None;
+    harness.with_winget(None);
+
+    let outcome = harness.run(&["update", "--yes", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("0 updated, 1 not verified, 0 failed."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("it is not known whether it worked"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_update_after_which_the_application_is_gone_ends_as_a_failure_and_says_so() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget_vanishing();
+
+    let outcome = harness.run(&["update", "--yes", "--quiet", "7-zip"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("0 updated, 0 not verified, 1 failed."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("the application was not found afterwards"),
+        "a failure is printed even when quiet: {}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("is not known whether"),
+        "an absence is not a hole in knowledge: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_update_that_failed_ends_as_a_failure() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget_class(Some("24.8"), ExitClass::Failed);
+
+    let outcome = harness.run(&["update", "--yes", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("0 updated, 0 not verified, 1 failed."),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn a_real_update_in_json_is_the_receipt() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget(Some("26.06"));
+
+    let outcome = harness.run(&["--json", "update", "--yes", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let receipt: Receipt = serde_json::from_str(&outcome.out).unwrap();
+    let [entry] = receipt.entries.as_slice() else {
+        panic!("expected one entry: {}", outcome.out);
+    };
+    assert_eq!(entry.kind, OperationKind::Update);
+    assert_eq!(
+        entry.outcome,
+        OperationOutcome::Updated {
+            from: Version::parse("24.8"),
+            to: Version::parse("26.06"),
+        }
+    );
+}
+
+#[test]
+fn update_with_yes_warns_about_a_waiting_run_before_planning() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget(Some("26.06"));
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["update", "--yes", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("A run that a restart interrupted is waiting"),
+        "{}",
+        outcome.out
+    );
+    let warned = outcome.out.find("is waiting").unwrap();
+    let planned = outcome.out.find("winget sees").unwrap();
+    assert!(warned < planned, "the warning comes before the plan");
+}
+
+#[test]
+fn a_waiting_update_run_is_named_with_the_command_that_finishes_it() {
+    let harness = harness_offering_7zip();
+    let mut state = resume_state(
+        "20261203T100000Z",
+        "2026-12-03T10:05:00Z",
+        &["vlc", "7-zip"],
+    );
+    state.kind = OperationKind::Update;
+    write_resume(&harness.receipts_dir(), &state).unwrap();
+
+    let outcome = harness.run(&["update", "--dry-run", "7-zip"], "");
+
+    assert!(
+        outcome
+            .out
+            .contains("An update run that stopped is waiting")
+            && outcome.out.contains("winforge update vlc 7-zip"),
+        "{}",
+        outcome.out
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// A saved update run is refused by resume
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn resume_refuses_a_saved_update_run_and_leaves_it_where_it_is() {
+    let mut harness = harness_offering_7zip();
+    harness.present.insert("7-Zip");
+    let winget = harness.with_winget(Some("26.06"));
+    let mut state = resume_state(
+        "20261203T100000Z",
+        "2026-12-03T10:05:00Z",
+        &["7-zip", "vlc"],
+    );
+    state.kind = OperationKind::Update;
+    write_resume(&harness.receipts_dir(), &state).unwrap();
+    let saved = harness.receipts_dir().join("20261203T100000Z.resume.json");
+
+    for arguments in [
+        &["resume"][..],
+        &["resume", "--yes"],
+        &["resume", "--dry-run"],
+    ] {
+        let outcome = harness.run(arguments, "y\n");
+
+        assert_eq!(
+            outcome.exit,
+            Exit::ManualStep,
+            "{arguments:?}: {}",
+            outcome.err
+        );
+        assert!(
+            outcome.out.contains(
+                "2 applications are left: 7-Zip, VLC Media Player. \"winforge resume\" cannot \
+                 continue an update run, so the saved state was left as it is. To finish it, run \
+                 \"winforge update 7-zip vlc\"."
+            ),
+            "{arguments:?}: {}",
+            outcome.out
+        );
+        // Nothing was planned: no plan title, no "nothing left" claim.
+        assert!(!outcome.out.contains("in this order"), "{}", outcome.out);
+        assert!(!outcome.out.contains("nothing to do"), "{}", outcome.out);
+        assert!(saved.is_file(), "{arguments:?}: the state must survive");
+        assert!(!saved.with_extension("json.done").exists());
+    }
+    assert!(winget.upgrades.lock().unwrap().is_empty());
+
+    let again = harness.run(&["resume", "--list"], "");
+    assert!(again.out.contains("20261203T100000Z"), "{}", again.out);
+
+    let in_french = harness.run_in("fr", &["resume"], "");
+    assert_eq!(in_french.exit, Exit::ManualStep);
+    assert!(
+        in_french
+            .out
+            .contains("ne peut pas reprendre une exécution de mises à jour")
+            && in_french.out.contains("winforge update 7-zip vlc"),
+        "{}",
+        in_french.out
+    );
 }
 
 #[test]
@@ -1363,7 +1966,7 @@ fn update_with_nothing_selected_is_an_empty_selection_and_not_an_empty_offer() {
 #[test]
 fn update_speaks_french_when_asked() {
     let harness = harness_offering_7zip();
-    let outcome = harness.run_in("fr", &["update", "7-zip"], "");
+    let outcome = harness.run_in("fr", &["update", "--dry-run", "7-zip"], "");
     assert_eq!(outcome.exit, Exit::Success);
     assert!(
         outcome
@@ -1380,7 +1983,7 @@ fn update_speaks_french_when_asked() {
         outcome.out
     );
     assert!(
-        outcome.out.contains("n'est pas encore implémenté"),
+        !outcome.out.contains("pas encore implémenté"),
         "{}",
         outcome.out
     );

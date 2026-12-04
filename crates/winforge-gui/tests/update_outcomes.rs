@@ -1,0 +1,284 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! What the window says about the outcome of an update, in both languages.
+//!
+//! One test function on purpose: the language is process-wide, and this file is its own
+//! process, so nothing else can change it between the two passes.
+
+use winforge_core::plan::OperationOutcome;
+use winforge_core::version::Version;
+use winforge_gui::i18n::use_language;
+use winforge_gui::texts::{outcome_detail, outcome_word};
+
+fn v(text: &str) -> Version {
+    Version::parse(text)
+}
+
+/// Every update outcome, with the texts its sentence must name.
+fn outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
+    let mut all = verdict_outcomes();
+    all.extend(unverified_outcomes());
+    all
+}
+
+/// The outcomes that carry a verdict, a failure or a success.
+fn verdict_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
+    vec![
+        (
+            OperationOutcome::Updated {
+                from: v("1.0"),
+                to: v("2.0"),
+            },
+            vec!["1.0", "2.0"],
+        ),
+        (
+            OperationOutcome::UpdatedPendingRestart {
+                before: Some(v("1.5")),
+                after: Some(v("1.6")),
+            },
+            vec!["1.5", "1.6"],
+        ),
+        (
+            OperationOutcome::UpdatedPendingRestart {
+                before: None,
+                after: None,
+            },
+            vec![],
+        ),
+        (
+            OperationOutcome::UpdatedPendingRestart {
+                before: Some(v("1.7")),
+                after: None,
+            },
+            vec!["1.7"],
+        ),
+        (
+            OperationOutcome::UpdatedPendingRestart {
+                before: None,
+                after: Some(v("1.8")),
+            },
+            vec!["1.8"],
+        ),
+        (
+            OperationOutcome::UpdatedPendingRestart {
+                before: Some(v("1.9")),
+                after: Some(v("1.9")),
+            },
+            vec!["1.9"],
+        ),
+        (
+            OperationOutcome::UpdateDidNotMove {
+                before: v("3.1"),
+                after: v("3.1.0"),
+            },
+            vec!["3.1", "3.1.0"],
+        ),
+        (
+            OperationOutcome::UpdatedButNotDetected { before: None },
+            vec![],
+        ),
+        (
+            OperationOutcome::UpdatedButNotDetected {
+                before: Some(v("9.1")),
+            },
+            vec!["9.1"],
+        ),
+        (
+            OperationOutcome::UpdateMovedBackwards {
+                from: v("4.0"),
+                to: v("3.9"),
+            },
+            vec!["4.0", "3.9"],
+        ),
+    ]
+}
+
+/// The outcomes that could not be judged.
+fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
+    vec![
+        (
+            OperationOutcome::UpdateUnverified {
+                before: None,
+                after: None,
+                blocker: None,
+            },
+            vec![],
+        ),
+        (
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("5.0")),
+                after: None,
+                blocker: None,
+            },
+            vec!["5.0"],
+        ),
+        (
+            OperationOutcome::UpdateUnverified {
+                before: None,
+                after: Some(v("6.0")),
+                blocker: None,
+            },
+            vec!["6.0"],
+        ),
+        (
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("7.0")),
+                after: Some(v("8.0")),
+                blocker: None,
+            },
+            vec!["7.0", "8.0"],
+        ),
+        (
+            OperationOutcome::UpdateUnverified {
+                before: None,
+                after: None,
+                blocker: Some("the registry could not be read".to_owned()),
+            },
+            vec!["the registry could not be read"],
+        ),
+        (
+            OperationOutcome::UpdateUnverified {
+                before: Some(v("7.5")),
+                after: None,
+                blocker: Some("the registry could not be read".to_owned()),
+            },
+            vec!["7.5", "the registry could not be read"],
+        ),
+    ]
+}
+
+#[test]
+fn every_update_outcome_has_a_word_and_a_sentence_naming_its_versions_in_both_languages() {
+    let mut passes: Vec<Vec<(String, String)>> = Vec::new();
+    for language in ["en", "fr"] {
+        use_language(language);
+        assert_eq!(winforge_gui::i18n::current_language(), language);
+        let mut texts = Vec::new();
+        for (outcome, versions) in outcomes() {
+            let word = outcome_word(&outcome);
+            let detail = outcome_detail(&outcome).expect("an update outcome has a sentence");
+            for text in [&word, &detail] {
+                assert!(!text.trim().is_empty(), "{outcome:?} renders as nothing");
+                assert!(
+                    !text.contains('{') && !text.contains('$'),
+                    "{outcome:?} renders as {text:?}"
+                );
+            }
+            for version in versions {
+                assert!(
+                    detail.contains(version),
+                    "{outcome:?} does not name {version}: {detail:?}"
+                );
+            }
+            texts.push((word, detail));
+        }
+        passes.push(texts);
+    }
+    use_language("en");
+
+    // A restart that follows a reading which already moved must not deny that reading.
+    let moved = outcome_detail(&OperationOutcome::UpdatedPendingRestart {
+        before: Some(v("1.5")),
+        after: Some(v("1.6")),
+    })
+    .unwrap();
+    assert!(!moved.contains("cannot be read"), "{moved}");
+    let stale = outcome_detail(&OperationOutcome::UpdatedPendingRestart {
+        before: Some(v("1.9")),
+        after: Some(v("1.9")),
+    })
+    .unwrap();
+    assert!(stale.contains("cannot be read"), "{stale}");
+    // The did-not-move sentence names both readings and never says "still".
+    let unmoved = outcome_detail(&OperationOutcome::UpdateDidNotMove {
+        before: v("3.0.20"),
+        after: v("3.0.20.0"),
+    })
+    .unwrap();
+    assert!(
+        unmoved.contains("3.0.20 before") && unmoved.contains("3.0.20.0 afterwards"),
+        "{unmoved}"
+    );
+    assert!(!unmoved.contains("still"), "{unmoved}");
+
+    for ((english, french), (outcome, _)) in passes[0].iter().zip(&passes[1]).zip(outcomes()) {
+        assert_ne!(english.0, french.0, "{outcome:?} has an untranslated word");
+        assert_ne!(
+            english.1, french.1,
+            "{outcome:?} has an untranslated sentence"
+        );
+    }
+}
+
+#[test]
+fn an_update_whose_application_vanished_counts_as_failed_and_never_as_unverified() {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    use jiff::Timestamp;
+    use winforge_core::app::Environment;
+    use winforge_core::ids::AppId;
+    use winforge_core::plan::{Plan, PlanId};
+    use winforge_core::source::SourceKind;
+    use winforge_gui::app::{Row, RowState, RunState};
+
+    let moment: Timestamp = "2026-12-04T10:00:00Z".parse().unwrap();
+    let row = |id: &str, outcome: OperationOutcome| Row {
+        app_id: AppId::new(id).unwrap(),
+        name: id.to_owned(),
+        source: SourceKind::Winget,
+        state: RowState::Finished(outcome),
+    };
+    let run = RunState {
+        plan: Arc::new(Plan {
+            id: PlanId::from_time(moment),
+            created_at: moment,
+            environment: Environment::PhysicalMachine,
+            operations: Vec::new(),
+            skipped: Vec::new(),
+        }),
+        rows: vec![
+            row(
+                "gone",
+                OperationOutcome::UpdatedButNotDetected {
+                    before: Some(v("1.0")),
+                },
+            ),
+            row(
+                "unreadable",
+                OperationOutcome::UpdateUnverified {
+                    before: None,
+                    after: None,
+                    blocker: Some("the registry could not be read".to_owned()),
+                },
+            ),
+        ],
+        finished: 2,
+        log: Vec::new(),
+        log_open: false,
+        cancel: Arc::new(AtomicBool::new(false)),
+        cancel_requested: false,
+        end: None,
+    };
+
+    assert_eq!(run.failed(), 1, "the vanished application is a failure");
+    assert_eq!(
+        run.unverified(),
+        1,
+        "only the unreadable one has no verdict"
+    );
+}

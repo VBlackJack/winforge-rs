@@ -193,6 +193,8 @@ pub fn execute<I: Inventory>(
                 },
                 completed: ids_from(done),
                 remaining: ids_from(left),
+                // Derived from the plan so that it cannot disagree with it.
+                kind: winforge_engine::plan_kind(plan).unwrap_or_default(),
             };
             if let Err(error) = write_resume(&job.receipts_dir, &state) {
                 warnings.push(format!("cannot write the resume state: {error}"));

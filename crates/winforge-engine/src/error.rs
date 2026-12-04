@@ -194,16 +194,29 @@ pub enum EngineError {
     #[error("no downloaded installer is available for {0}")]
     MissingArtifact(AppId),
 
-    /// A plan holds an operation that is not an installation, which this build cannot carry
-    /// out. The whole plan is refused and nothing runs.
-    ///
-    /// The sentence says what the check tests, that the operation is not an install, and not
-    /// what it is: the check is `kind != Install`, so a third kind would land here too.
+    /// The driver for the source does not know how to carry out an update.
+    #[error("the {source_kind} source cannot carry out an update")]
+    UpgradeNotSupported {
+        /// The source kind, as text.
+        source_kind: String,
+    },
+
+    /// A plan holds operations of more than one kind. The whole plan is refused and nothing
+    /// runs, because a mixed plan must not half-run.
     #[error(
-        "the operation for {app_id} is not an installation, and only installations are implemented"
+        "the plan mixes operation kinds: the operation for {app_id} is not the same kind as the \
+         first one"
     )]
-    OperationNotImplemented {
-        /// The first application whose operation is not an installation.
+    MixedOperationKinds {
+        /// The first application whose operation differs from the first operation's kind.
+        app_id: AppId,
+    },
+
+    /// An update operation names a source other than winget. An update goes through winget
+    /// only: any other source would download and run a vendor installer.
+    #[error("the update for {app_id} does not go through winget, and only winget can update")]
+    UpdateSourceNotWinget {
+        /// The first application whose update operation has another source.
         app_id: AppId,
     },
 

@@ -165,7 +165,12 @@ impl<I: Inventory> Session<'_, I> {
                 .find_map(|receipt| {
                     receipt
                         .entry(id)
-                        .filter(|entry| entry.outcome.is_success())
+                        // An update entry is not a claim of ownership: it must never hide the
+                        // install entry that holds the removal method.
+                        .filter(|entry| {
+                            entry.kind == winforge_core::plan::OperationKind::Install
+                                && entry.outcome.is_success()
+                        })
                         .map(|entry| (receipt.plan_id.clone(), entry))
                 });
             match found {

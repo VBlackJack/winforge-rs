@@ -111,6 +111,7 @@ progress-heading = Installation
 progress-no-run = Rien n'est en cours.
 progress-summary = { $done } sur { $total } terminées
 progress-summary-failed = { $done } sur { $total } terminées, { $failed } en échec
+progress-summary-unverified = { $summary }, { $count } non vérifiées
 progress-stages-note = Plusieurs téléchargements peuvent avoir lieu en même temps. Les installations se font une par une : au plus une application affiche Installation.
 progress-cancel = Arrêter après l'installation en cours
 progress-stopping = Arrêt après l'installation en cours
@@ -150,14 +151,38 @@ outcome-already-present = Déjà présente
 outcome-restart-needed = Installée, redémarrage nécessaire
 outcome-failed = Échec
 outcome-skipped = Ignorée
+outcome-updated = Mise à jour effectuée
+outcome-updated-restart-needed = Mise à jour effectuée, redémarrage nécessaire
+outcome-update-did-not-move = Version inchangée
+outcome-update-moved-backwards = Version plus ancienne
+outcome-update-not-detected = Introuvable ensuite
+outcome-update-unverified = Non vérifiée
 outcome-version = Version { $version }.
 failure-not-detected = L'installateur a dit avoir terminé (code { $code }), mais l'application est introuvable ensuite.
+failure-update-did-not-move = La mise à jour a tourné, mais la version n'a pas bougé : { $before } avant, { $after } après, ce qui n'est pas une version plus récente.
+failure-update-not-detected = La mise à jour a tourné, mais l'application est introuvable ensuite.
+failure-update-not-detected-before = La mise à jour a tourné et la version { $before } a été lue avant, mais l'application est introuvable ensuite.
+failure-update-moved-backwards = La version lue est passée de { $from } à la plus ancienne { $to } après la mise à jour.
+detail-updated = Mise à jour de la version { $from } vers la version { $to }.
+detail-updated-pending-restart-none = winget a signalé la mise à jour. Aucune version n'a pu être lue avant ni après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
+detail-updated-pending-restart-before = winget a signalé la mise à jour. La version { $before } a été lue avant et aucune après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
+detail-updated-pending-restart-after = winget a signalé la mise à jour. Aucune version n'a été lue avant et { $after } après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
+detail-updated-pending-restart-moved = winget a signalé la mise à jour et la version { $before } est devenue { $after }. Redémarrez pour terminer.
+detail-updated-pending-restart-both = winget a signalé la mise à jour. La version { $before } a été lue avant et { $after } après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
+detail-update-unverified-none = La mise à jour a tourné, mais aucune version n'a pu être lue avant ni après, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-before = La mise à jour a tourné. La version { $before } a été lue avant et aucune après, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-after = La mise à jour a tourné. Aucune version n'a été lue avant et { $after } après, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-blocker = La mise à jour a tourné, mais la détection n'a pas pu regarder ensuite ({ $blocker }), donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-blocker-before = La mise à jour a tourné et la version { $before } a été lue avant, mais la détection n'a pas pu regarder ensuite ({ $blocker }), donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-both = La mise à jour a tourné, mais les versions lues, { $before } avant et { $after } après, ne se comparent pas, donc on ne sait pas si elle a fonctionné.
 failure-with-code = { $cause } (code { $code }). { $detail }
 failure-no-code = { $cause } { $detail }
 failure-class-restart-started = L'installateur a redémarré l'ordinateur.
 failure-class-already-running = Une autre installation était déjà en cours.
 failure-class-closed = L'installateur a été fermé avant la fin.
 failure-class-another-version = Une version différente est déjà installée.
+failure-class-no-applicable-upgrade = winget n'a trouvé aucune mise à jour applicable.
+failure-class-no-installed-package = winget ne voit pas cette application comme installée, ce n'est donc pas le paquet que ce programme croit installé.
 failure-class-error = L'installateur a signalé une erreur.
 
 # Le journal.
@@ -179,7 +204,9 @@ log-ended-aborted = L'exécution n'a pas pu continuer : { $detail }
 after-heading = Résultat
 after-no-run = Rien n'a encore été exécuté.
 after-summary = { $installed } installées, { $present } déjà présentes, { $failed } en échec
+after-summary-update = { $updated } mises à jour, { $unverified } non vérifiées, { $failed } en échec
 after-restart-pending = Redémarrez votre ordinateur pour terminer : certaines installations l'exigent.
+after-restart-pending-update = Redémarrez votre ordinateur pour terminer : certaines mises à jour l'exigent.
 after-cancelled =
     Vous avez arrêté l'exécution. { $count ->
         [one] 1 application n'a
@@ -201,7 +228,10 @@ after-not-attempted = Non tentée : l'exécution s'est arrêtée avant.
 after-group-failed = En échec ({ $count })
 after-group-installed = Installées ({ $count })
 after-group-present = Déjà présentes ({ $count })
+after-group-updated = Mises à jour ({ $count })
+after-group-unverified = Non vérifiées ({ $count })
 after-group-left-out = Non installées ({ $count })
+after-group-left-out-update = Laissées de côté par l'exécution ({ $count })
 after-save-profile = Enregistrer cette sélection comme profil
 after-open-receipt = Ouvrir le reçu
 after-start-over = Choisir d'autres applications
@@ -217,6 +247,11 @@ banner-resume-interrupted =
     }
 banner-resume-open = Ouvrir le plan pour elles
 banner-resume-dismiss = Plus tard
+banner-resume-update-unsupported =
+    { $count ->
+        [one] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. 1 application reste à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour la terminer, lancez "winforge update { $ids }" dans un terminal.
+       *[other] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. { $count } applications restent à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour la terminer, lancez "winforge update { $ids }" dans un terminal.
+    }
 banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }

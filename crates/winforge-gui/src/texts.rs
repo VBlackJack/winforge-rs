@@ -237,6 +237,12 @@ pub fn outcome_word(outcome: &OperationOutcome) -> String {
             fl!("outcome-failed")
         }
         OperationOutcome::Skipped { .. } => fl!("outcome-skipped"),
+        OperationOutcome::Updated { .. } => fl!("outcome-updated"),
+        OperationOutcome::UpdatedPendingRestart { .. } => fl!("outcome-updated-restart-needed"),
+        OperationOutcome::UpdateDidNotMove { .. } => fl!("outcome-update-did-not-move"),
+        OperationOutcome::UpdateMovedBackwards { .. } => fl!("outcome-update-moved-backwards"),
+        OperationOutcome::UpdatedButNotDetected { .. } => fl!("outcome-update-not-detected"),
+        OperationOutcome::UpdateUnverified { .. } => fl!("outcome-update-unverified"),
     }
 }
 
@@ -276,6 +282,130 @@ pub fn outcome_detail(outcome: &OperationOutcome) -> Option<String> {
             })
         }
         OperationOutcome::Skipped { reason } => Some(skip_reason(reason)),
+        OperationOutcome::Updated { .. }
+        | OperationOutcome::UpdatedPendingRestart { .. }
+        | OperationOutcome::UpdateDidNotMove { .. }
+        | OperationOutcome::UpdatedButNotDetected { .. }
+        | OperationOutcome::UpdateMovedBackwards { .. }
+        | OperationOutcome::UpdateUnverified { .. } => update_detail(outcome),
+    }
+}
+
+/// What more there is to say about the outcome of an update, named after what was read.
+///
+/// The install outcomes are not its business and are listed by name, so that a new outcome has
+/// to be decided here and in [`outcome_detail`] rather than fall through.
+fn update_detail(outcome: &OperationOutcome) -> Option<String> {
+    match outcome {
+        OperationOutcome::Updated { from, to } => Some(fl!(
+            "detail-updated",
+            from = version_text(from),
+            to = version_text(to)
+        )),
+        OperationOutcome::UpdatedPendingRestart { before, after } => {
+            Some(pending_restart_detail(before.as_ref(), after.as_ref()))
+        }
+        OperationOutcome::UpdateDidNotMove { before, after } => Some(fl!(
+            "failure-update-did-not-move",
+            before = version_text(before),
+            after = version_text(after)
+        )),
+        OperationOutcome::UpdatedButNotDetected { before: None } => {
+            Some(fl!("failure-update-not-detected"))
+        }
+        OperationOutcome::UpdatedButNotDetected {
+            before: Some(before),
+        } => Some(fl!(
+            "failure-update-not-detected-before",
+            before = version_text(before)
+        )),
+        OperationOutcome::UpdateMovedBackwards { from, to } => Some(fl!(
+            "failure-update-moved-backwards",
+            from = version_text(from),
+            to = version_text(to)
+        )),
+        OperationOutcome::UpdateUnverified {
+            before,
+            after,
+            blocker,
+        } => Some(unverified_detail(
+            before.as_ref(),
+            after.as_ref(),
+            blocker.as_deref(),
+        )),
+        OperationOutcome::Installed { .. }
+        | OperationOutcome::AlreadyPresent { .. }
+        | OperationOutcome::InstalledPendingRestart { .. }
+        | OperationOutcome::ReportedButNotDetected { .. }
+        | OperationOutcome::Failed { .. }
+        | OperationOutcome::Skipped { .. } => None,
+    }
+}
+
+/// The sentence for an update that winget reported and that waits for a restart.
+///
+/// The wording follows which readings exist. It never claims a move the program did not read,
+/// and never denies a reading it did: a restart that is pending after the new version was
+/// already read says so, instead of saying that the new version cannot be read.
+fn pending_restart_detail(before: Option<&Version>, after: Option<&Version>) -> String {
+    match (before, after) {
+        (None, None) => fl!("detail-updated-pending-restart-none"),
+        (Some(before), None) => fl!(
+            "detail-updated-pending-restart-before",
+            before = version_text(before)
+        ),
+        (None, Some(after)) => fl!(
+            "detail-updated-pending-restart-after",
+            after = version_text(after)
+        ),
+        (Some(before), Some(after)) if after.is_newer_than(before) => fl!(
+            "detail-updated-pending-restart-moved",
+            before = version_text(before),
+            after = version_text(after)
+        ),
+        (Some(before), Some(after)) => fl!(
+            "detail-updated-pending-restart-both",
+            before = version_text(before),
+            after = version_text(after)
+        ),
+    }
+}
+
+/// The sentence for an update that could not be judged.
+///
+/// A named blocker wins over the readings: it is only set when detection could not look
+/// afterwards, so there is no second reading to describe. Otherwise the wording follows which
+/// readings exist and the verdict itself is never decided here.
+fn unverified_detail(
+    before: Option<&Version>,
+    after: Option<&Version>,
+    blocker: Option<&str>,
+) -> String {
+    if let Some(blocker) = blocker {
+        return match before {
+            Some(before) => fl!(
+                "detail-update-unverified-blocker-before",
+                before = version_text(before),
+                blocker = blocker
+            ),
+            None => fl!("detail-update-unverified-blocker", blocker = blocker),
+        };
+    }
+    match (before, after) {
+        (None, None) => fl!("detail-update-unverified-none"),
+        (Some(before), None) => fl!(
+            "detail-update-unverified-before",
+            before = version_text(before)
+        ),
+        (None, Some(after)) => fl!(
+            "detail-update-unverified-after",
+            after = version_text(after)
+        ),
+        (Some(before), Some(after)) => fl!(
+            "detail-update-unverified-both",
+            before = version_text(before),
+            after = version_text(after)
+        ),
     }
 }
 
@@ -285,6 +415,8 @@ fn failure_class(class: ExitClass) -> String {
         ExitClass::AlreadyRunning => fl!("failure-class-already-running"),
         ExitClass::UserCancelled => fl!("failure-class-closed"),
         ExitClass::AnotherVersionPresent => fl!("failure-class-another-version"),
+        ExitClass::NoApplicableUpgrade => fl!("failure-class-no-applicable-upgrade"),
+        ExitClass::NoInstalledPackage => fl!("failure-class-no-installed-package"),
         ExitClass::Reported | ExitClass::RebootRequired | ExitClass::Failed => {
             fl!("failure-class-error")
         }

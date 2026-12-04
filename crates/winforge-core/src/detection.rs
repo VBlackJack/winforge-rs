@@ -241,6 +241,41 @@ impl DetectionRule {
     }
 }
 
+/// Whether a rule looks only under the profile of the user running, and nowhere else.
+///
+/// True when a [`DetectionRule::File`] has at least one candidate and every candidate starts
+/// from a user-profile root ([`PathRoot::AppDataLocal`], [`PathRoot::AppDataRoaming`],
+/// [`PathRoot::UserProfile`]), or when a [`DetectionRule::Registry`] searches exactly
+/// [`HiveScope::CurrentUser`]. False for [`HiveScope::MachineAndUser`], false when the
+/// candidates mix user-profile and other roots, and false for the rule kinds that look at
+/// neither a path nor a hive: command, Store package and Windows feature.
+///
+/// This answers where the detection **looks**, never where the application is installed. A
+/// rule can look only under the user profile for an application that is also installed for
+/// the machine, and the reverse. An update uses it anyway because where this program found
+/// the application is the only machine-readable statement of scope available at plan time:
+/// the install spec's scope describes a fresh install, which is a different question.
+///
+/// A pure function: it reads the rule and touches nothing.
+#[must_use]
+pub fn looks_user_profile_only(rule: &DetectionRule) -> bool {
+    match rule {
+        DetectionRule::File { candidates } => {
+            !candidates.is_empty()
+                && candidates.iter().all(|candidate| {
+                    matches!(
+                        candidate.root,
+                        PathRoot::AppDataLocal | PathRoot::AppDataRoaming | PathRoot::UserProfile
+                    )
+                })
+        }
+        DetectionRule::Registry { path, .. } => path.hive == HiveScope::CurrentUser,
+        DetectionRule::Command { .. }
+        | DetectionRule::StoreApp { .. }
+        | DetectionRule::WindowsFeature { .. } => false,
+    }
+}
+
 /// Why a kind of detection rule cannot be evaluated today.
 ///
 /// One variant per rule kind that parses and is not implemented. The `Display` text is
@@ -788,5 +823,97 @@ mod tests {
         if let DetectionRule::Registry { path, .. } = &rule {
             assert_eq!(path.to_string(), "HKLM\\SOFTWARE\\Google\\Chrome\\BLBeacon");
         }
+    }
+
+    fn file_rule(roots: &[super::PathRoot]) -> DetectionRule {
+        DetectionRule::File {
+            candidates: roots
+                .iter()
+                .map(|root| super::FileCandidate {
+                    root: *root,
+                    path: "Example\\example.exe".to_owned(),
+                    read_version: true,
+                })
+                .collect(),
+        }
+    }
+
+    fn registry_rule(hive: HiveScope) -> DetectionRule {
+        DetectionRule::Registry {
+            path: RegistryPath {
+                hive,
+                path: "Software\\Example".to_owned(),
+                view: RegistryView::Both,
+            },
+            version_key: None,
+        }
+    }
+
+    #[test]
+    fn a_file_rule_under_the_user_profile_only_is_user_profile_only() {
+        use super::PathRoot::{AppDataLocal, AppDataRoaming, UserProfile};
+        assert!(super::looks_user_profile_only(&file_rule(&[AppDataLocal])));
+        assert!(super::looks_user_profile_only(&file_rule(&[
+            AppDataLocal,
+            AppDataRoaming,
+            UserProfile
+        ])));
+    }
+
+    #[test]
+    fn a_file_rule_that_mixes_roots_or_looks_elsewhere_is_not() {
+        use super::PathRoot::{AppDataLocal, ProgramFiles, SystemDrive};
+        assert!(!super::looks_user_profile_only(&file_rule(&[ProgramFiles])));
+        assert!(!super::looks_user_profile_only(&file_rule(&[
+            AppDataLocal,
+            ProgramFiles
+        ])));
+        assert!(!super::looks_user_profile_only(&file_rule(&[SystemDrive])));
+        assert!(!super::looks_user_profile_only(&file_rule(&[])));
+    }
+
+    #[test]
+    fn a_registry_rule_is_user_profile_only_for_exactly_the_current_user() {
+        assert!(super::looks_user_profile_only(&registry_rule(
+            HiveScope::CurrentUser
+        )));
+        assert!(!super::looks_user_profile_only(&registry_rule(
+            HiveScope::MachineAndUser
+        )));
+        assert!(!super::looks_user_profile_only(&registry_rule(
+            HiveScope::LocalMachine
+        )));
+        assert!(!super::looks_user_profile_only(&registry_rule(
+            HiveScope::ClassesRoot
+        )));
+    }
+
+    #[test]
+    fn rules_that_look_at_neither_a_path_nor_a_hive_are_not() {
+        assert!(!super::looks_user_profile_only(&DetectionRule::Command {
+            program: "example".to_owned(),
+            arguments: Vec::new(),
+        }));
+        assert!(!super::looks_user_profile_only(&DetectionRule::StoreApp {
+            family_name: "Example_1".to_owned(),
+        }));
+        assert!(!super::looks_user_profile_only(
+            &DetectionRule::WindowsFeature {
+                feature: "Example".to_owned(),
+            }
+        ));
+    }
+
+    #[test]
+    fn the_shipped_catalog_answers_true_for_obsidian_and_false_for_seven_zip() {
+        let catalog = crate::catalog::embedded::shipped_catalog().unwrap();
+        let rule = |id: &str| {
+            &catalog
+                .application(&crate::ids::AppId::new(id).unwrap())
+                .unwrap()
+                .detection
+        };
+        assert!(super::looks_user_profile_only(rule("obsidian")));
+        assert!(!super::looks_user_profile_only(rule("7-zip")));
     }
 }

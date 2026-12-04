@@ -14,18 +14,21 @@
  * limitations under the License.
  */
 
-//! `update`: which of the selected applications winget offers a newer version for.
+//! `update`: which of the selected applications winget offers a newer version for, and
+//! carrying those updates out.
 //!
-//! The command shows the plan and exits. It **never calls `Executor::run`**: carrying out
-//! an update is not implemented, and the executor refuses a plan holding an update
-//! operation anyway. For that reason the command has neither `--yes` nor `--dry-run`; both
-//! arrive with execution.
+//! The order is fixed: a warning about a run waiting to be resumed, the selection, one
+//! question to winget, the plan, the report. With `--dry-run` the command stops there. Without
+//! it, a plan that holds an update is confirmed and carried out by [`Session::confirm_and_run`]
+//! and the same run loop `install` uses, with an update's own words.
 //!
-//! The order is fixed: the selection, one question to winget, the plan, the report. There
-//! is no warning about a run waiting to be resumed, because this command never starts a
-//! run: nothing can be lost unseen. An empty selection is an error, as for
-//! `install`; a selection winget offers nothing for is a plan with no operation, which is a
-//! different fact and not an error.
+//! The warning about a waiting run was once left out, on the reasoning that this command
+//! never started a run, so nothing could be lost unseen. That reasoning expired with
+//! `--yes`: an update run is a run, and starting one beside a saved one is exactly what the
+//! warning is for. This reverses that earlier decision. A plan with no operation is shown and
+//! ends there, as `--dry-run` does: there is nothing to confirm. An empty selection is an
+//! error, as for `install`; a selection winget offers nothing for is a plan with no
+//! operation, which is a different fact and not an error.
 
 use winforge_core::Application;
 use winforge_core::detection::Inventory;
@@ -42,6 +45,7 @@ use crate::session::Session;
 
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn update(&mut self, args: &UpdateArgs) -> Result<Exit, CliError> {
+        self.warn_about_waiting_resume()?;
         let loaded = self.load_catalog()?;
         let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
 
@@ -72,19 +76,39 @@ impl<I: Inventory> Session<'_, I> {
             ASSUMED_ENVIRONMENT,
         )?;
 
-        if self.options.json {
-            self.json(&plan)?;
-        } else {
-            let report = update_plan_report(&self.loader, &plan, &selection.catalog, state);
-            self.term.data(&report)?;
-        }
         // A check that could not run was explained once on the error stream. The exit code
         // says so too, so that a script cannot mistake a plan with nothing in it for
         // "nothing to update".
-        Ok(if check_failed {
+        let shown = if check_failed {
             Exit::Failure
         } else {
             Exit::Success
-        })
+        };
+
+        if args.dry_run {
+            if self.options.json {
+                self.json(&plan)?;
+            } else {
+                let report = update_plan_report(&self.loader, &plan, &selection.catalog, state);
+                self.term.data(&report)?;
+            }
+            return Ok(shown);
+        }
+
+        let report = update_plan_report(&self.loader, &plan, &selection.catalog, state);
+        self.term.say(&report)?;
+        self.term.say("")?;
+
+        if plan.is_empty() {
+            // The report above says why: nothing is offered, or nothing could be asked.
+            if self.options.json {
+                self.json(&plan)?;
+            }
+            return Ok(shown);
+        }
+
+        let started =
+            self.confirm_and_run(&plan, &selection.catalog, &loaded.extra_hosts, args.yes)?;
+        Ok(started.exit())
     }
 }

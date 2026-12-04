@@ -603,6 +603,7 @@ fn a_profile_named_on_the_command_line_takes_the_same_road() {
 /// Saves the state an interrupted run leaves, in the folder the window reads.
 fn save_resume(state_dir: &TempDir, remaining: &[&str]) -> ResumeState {
     let state = ResumeState {
+        kind: winforge_core::plan::OperationKind::Install,
         plan_id: PlanId::from_text("20261203T100000Z"),
         stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
         reason: ResumeReason::RestartStarted {
@@ -661,6 +662,56 @@ fn an_interrupted_run_is_offered_above_the_applications_with_one_button_for_its_
     };
     let order: Vec<&str> = plan.operations.iter().map(|o| o.app_id.as_str()).collect();
     assert_eq!(order, ["alpha", "beta"]);
+}
+
+/// Saves the state an interrupted update run leaves, in the folder the window reads.
+fn save_update_resume(state_dir: &TempDir, remaining: &[&str]) {
+    let state = ResumeState {
+        kind: winforge_core::plan::OperationKind::Update,
+        plan_id: PlanId::from_text("20261203T100000Z"),
+        stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
+        reason: ResumeReason::Interrupted,
+        completed: Vec::new(),
+        remaining: remaining.iter().map(|id| app_id(id)).collect(),
+    };
+    write_resume(&state_dir.path().join("receipts"), &state).unwrap();
+}
+
+#[test]
+fn a_saved_update_run_is_refused_with_the_command_that_finishes_it_and_is_not_consumed() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    let expected = Banner::UpdateResumeUnsupported {
+        plan_id: PlanId::from_text("20261203T100000Z"),
+        ids: "alpha beta".to_owned(),
+        count: 2,
+    };
+
+    assert_eq!(app.notice(), Some(&expected));
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, "Not now"));
+        assert!(
+            !shows(&mut ui, "Open the plan for them"),
+            "there is no plan to open for an update run"
+        );
+    }
+
+    // Even if the message arrives, nothing is planned and nothing is taken up.
+    feed(&mut app, [Message::OpenResume]);
+
+    assert_eq!(app.place(), Place::Applications);
+    assert!(matches!(app.plan(), PlanState::None), "{:?}", app.plan());
+    assert_eq!(app.notice(), Some(&expected), "the refusal stays on screen");
+    assert!(resume_file(&dir).is_file(), "the saved state survives");
+    let again = small_app(&machine, &dir, Work::Inline);
+    assert_eq!(
+        again.notice(),
+        Some(&expected),
+        "it is offered again next time"
+    );
 }
 
 #[test]

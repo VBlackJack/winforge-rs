@@ -71,18 +71,23 @@ disconnected.
   `winget upgrade` call asks winget, and the verdict is winget's own, attributed to it and
   never asserted as a fact about the world. Measured on the development machine: winget
   offers a newer version for 54 of 195 applications and 141 could not be checked.
-- Updating a selection: **the plan is done, 2026-12-03, as `winforge update`; carrying it out
-  is not.** The command shows what it would change and exits, and `Executor::run` refuses any
-  plan holding an update operation, because the executor reads "present" as "done" and would
-  otherwise report success for work it did not do. Measured by running it against real
-  entries: `7-zip` becomes an operation carrying winget's own pair, `git` is left out because
-  detection by running a command is not implemented, and `google-antigravity-ide` is left out
-  as not installed, which is the entry that would have been reinstalled. The reasoning is in
+- Updating a selection: **done 2026-12-04, as `winforge update`, through winget only.** The run
+  has five verdicts of its own and every one of them states what was measured: the version moved,
+  a restart is pending, it did not move, it moved backwards, or it cannot be verified and says so
+  rather than claiming either outcome. An application that detection no longer finds afterwards is
+  a failure of its own, because the user asked for a newer version and has nothing. A verdict that
+  is neither a success nor a failure never exits 0. Measured by running it against real entries:
+  `7-zip` becomes an operation carrying winget's own pair, `git` is left out because detection by
+  running a command is not implemented, and `google-antigravity-ide` is left out as not installed,
+  which is the entry that would have been reinstalled. Of the 54 applications winget offered on
+  2026-12-03, 47 become operations, 6 are refused because detection is not conclusive and 1
+  because detection says it is not installed, and the run says each refusal out loud: refusing is
+  not the same thing as having nothing to do. The count itself moves from day to day, which is why
+  it carries its date. The reasoning is in
   `docs/decisions.md`. The second-table twist turned out to be solved already for reading:
-  `parse_offers` anchors on the identifier rather than on a table boundary, so it reads both
-  of winget's tables by the same rules. What is left of the twist is the call, not the parse:
-  a pinned package needs `--include-pinned` and a package wanting another install technology
-  cannot be targeted at all, and neither is reachable until an update is carried out.
+  `parse_offers` anchors on the identifier rather than on a table boundary, so it reads both of
+  winget's tables by the same rules. What is left of the twist is the pin, which needs
+  `--include-pinned` on the listing and has its own entry below.
 - The installed version is read out of the file's own `VS_VERSIONINFO` resource, and
   `Version::is_newer_than` answers whether one version is a newer release. Neither decides
   the update verdict, on purpose: the version we read and the version winget offers are
@@ -333,44 +338,86 @@ Each of these is real, reachable by a user, and written down rather than discove
   rather than reconciled, because reconciling them would change answers for no measured
   reason.
 
-- **Three defects stand between an update plan and an update run, and all three were found
-  by attacking the design before it was written rather than by running it.** Read in the
-  code on 2026-12-03, each verified at the line.
-  1. *An update receipt would shadow the install receipt.* `winforge uninstall` takes the
-     most recent receipt entry whose outcome is a success and reads its removal method from
-     it. An update entry with a success outcome therefore hides the install entry that holds
-     the correct method, and after an update-only run of an application WinForge never
-     installed it would offer to remove it. An update entry must carry no uninstall record at
-     all, and the removal lookup must ignore update entries: an update is not a claim of
-     ownership.
-  2. *An interrupted update run would lose every remaining update and consume its own resume
-     state.* `ResumeState` holds bare application identifiers with no operation kind, and
-     `resume_plan` rebuilds the plan with the install planner, where every remaining
-     application is present and so skipped. The plan comes back empty, the run prints that
-     there is nothing left, and the saved state is marked taken up so it is never offered
-     again. The executor writes a resume state on a restart whether or not the feature was
-     designed for it, so this is not avoidable by leaving resume alone.
-  3. *The exit code that means "the update did not happen" is classified as success.*
-     `WINGET_NO_APPLICABLE_UPGRADE` is mapped to `ExitClass::Reported`, which is right for an
-     install, where being already current is nothing wrong, and exactly backwards for an
-     update. Combined with a detection re-read that cannot see a change, it is the one path
-     that would report a clean success for an update that provably did nothing.
-- **An update verdict from a detection re-read is not yet sound, and four things must be
-  settled before one is written.** The project has no version-comparison verdict today:
-  `version_before` and `version_after` are both written to the receipt and read by no
-  decision. The comparison must be `Version::is_newer_than`, never `!=` or `>`, which the
-  type's own doc comment already mandates and explains; the before and after are both this
-  program's own readings of the same rule on the same machine, so comparing them does not
-  break the rule against comparing this program's scheme with winget's. Then: "the version
-  did not change" must split into three facts, no version readable either side, a version
-  read both sides that did not move, and one that moved backwards, because lumping the first
-  into the second reports a refusal to look as an absence of change. There is no settle
-  window on the winget path, so an upgrade whose value lands a second after winget returns
-  reads as unchanged. And the named entries that cannot answer honestly are known in advance:
-  `sysinternals` detects Process Explorer while its winget source is the whole Suite, so any
-  other tool moving leaves the read version identical; `office365` is updated by a background
-  service; `directx` is effectively frozen; and the 27 winget-sourced entries whose detection
-  kind is unsupported never answer `Present` at all.
+- **An update verdict can only be as honest as the entries it reads, and four are known in
+  advance not to answer.** The verdict itself was built on 2026-12-04 and compares two of this
+  program's own readings with `Version::is_newer_than`, which is sound: both sides are the same
+  rule on the same machine, so it does not compare our scheme with winget's. What no verdict can
+  repair is the entry underneath it. `sysinternals` detects Process Explorer while its winget
+  source is the whole Suite, so any other tool in the Suite moving leaves the read version
+  identical and the run reports that nothing moved. `office365` is updated by a background
+  service, so an update through winget is not how it moves. `directx` is effectively frozen. And
+  the 27 winget-sourced entries whose detection kind is unsupported never answer `Present` at
+  all, so they are refused at the plan rather than mis-verdicted, which is the right failure but
+  still a hole in the catalog. Each of these needs its own entry-level answer, not a change to
+  the verdict.
+- **The settle window's bound is an assurance and not a measurement.** the settle
+  timeout is 10 s because nothing in the repository says how long after winget returns the new
+  version is written: the 21.5 s measured elsewhere is the listing call and has nothing to do
+  with it. The window polls only when winget reported a plain success and the before reading is
+  comparable, so it cannot add its bound to every operation of a run, but the number itself is
+  chosen rather than observed. One real update yields the sample, and until it does the constant
+  says so in its own doc comment.
+- **An interrupted update run cannot be picked up, and says so rather than pretending.** Carried
+  out on 2026-12-04: both readers of a saved run, the command line and the window, refuse a
+  saved update state, name what remains and point at the command that finishes it, and neither
+  consumes the state. That closes the defect where the program did worse than refuse, rebuilding
+  an empty plan, announcing that nothing was left and marking the state taken up. What is left is
+  the feature: resuming an update run needs the planner to branch on the kind, winget to be asked
+  again for the offers of what remains, a rule for what a failed re-check means, and the window's
+  own resume path. Deliberately deferred, because the refusal is honest and the feature is not
+  needed to make an update run correct.
+
+- **A pinned package can never appear in an update plan, and the gap is in the listing rather
+  than in the run.** Measured 2026-12-04: `winget pin list` reports no pin on this machine, so
+  no catalog entry is affected today, and `winget upgrade --help` on v1.29.380 says
+  `--include-pinned` upgrades packages "even if they have a non-blocking pin", so a blocking
+  pin yields only to `winget pin remove` and no flag at all. The listing this program runs does
+  not pass `--include-pinned` either, so a pinned package never reaches the table, never becomes
+  an operation, and the per-package "it is pinned" exit code is reachable only if a pin appears
+  between the check and the run. Refusing `--include-pinned` on the run is deliberate, because a
+  pin is the user's own act and silently overriding it would be wrong. What is missing is the
+  other half: the honest place to tell somebody their package is pinned is the **plan**, which
+  needs `--include-pinned` on the listing and a reason of its own. Until then a pin, if one
+  appears, falls into a plain failure carrying winget's exit code. The exit code for a pin is
+  also the one constant here that cannot be measured without creating a pin, which would change
+  the machine, so it is deliberately not named in the code.
+- **The receipt format number cannot say "readable but older", and new outcomes are only
+  compatible one way.** `RECEIPT_FORMAT` is checked with `!=`, so raising it to 3 would make
+  every receipt already on disk read as "not a receipt", which is the exact failure the number
+  was added to prevent. It therefore stays at 2 while the update outcomes are added, and the
+  asymmetry is written down rather than papered over: a new field such as the operation kind,
+  carrying `#[serde(default)]`, is safe in both directions, while a new `OperationOutcome`
+  variant is safe only forwards. An older build reading a receipt that holds one passes the
+  format check and then fails to parse, and the person is told their history is unreadable. The
+  repair is a format field that expresses a minimum rather than an equality, and it is worth
+  doing before the first release that people upgrade across.
+- **A run stopped by a started restart or by Ctrl+C exits 0 while applications remain and a
+  resume state waits.** The exit code is read from the receipt alone, and a receipt of the
+  applications that were done holds no failure, so a script sees success for a run that did not
+  finish. The command line does print that the run stopped and that the state was saved, so
+  nothing is hidden from a person, but a script cannot tell the two apart. Inherited from the
+  install path, not introduced by the update work: both verbs end through the same function.
+  The repair is for the exit code to consider the run's end as well as its receipt, which is a
+  decision about what a stopped run is, so it is written down here rather than made in passing.
+- **`Receipt::format` has a serde default of the current constant, so a receipt file with no
+  `format` field at all reads as the current format rather than as unknown.** The default was
+  added so that a hand-written receipt would load, and it means the one check that exists to
+  refuse a receipt of another format cannot refuse a file that never said which format it is.
+  A file that omits the field is not known to be of this format, and reading it as such is the
+  program stating a conclusion it did not reach. The repair is to give the field no default and
+  to say plainly that the file does not declare a format.
+- **The window has no update path, so its plan, progress and state vocabulary is still written
+  for an installation only.** This is a stated boundary of the update increment and not an
+  oversight: the arbitration deliberately gave the window nothing but a refusal to continue a
+  saved update run, so none of these texts is reachable with an update today. Only the page
+  shown afterwards can be reached with an update outcome, and it is already swept and guarded
+  (`tests/update_after_page.rs`). When the window gets an update path, these keys must be swept
+  in both languages, and the list is here so that the sweep starts from a list and not from a
+  memory: `plan-summary`, `plan-nothing`, `plan-word-install`, `plan-op-per-user`,
+  `progress-stages-note`, `progress-cancel`, `progress-stopping`, `state-installing`,
+  `state-installing-note`, `state-checking`, `state-not-attempted` and `state-downloaded`. The
+  same test then grows a plan page and a progress page, and a word list that covers them,
+  because the leak that survived two sweeps survived for want of exactly such a test.
 
 ## Not planned
 

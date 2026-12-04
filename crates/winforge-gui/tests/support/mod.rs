@@ -130,6 +130,7 @@ impl FakeMachine {
             install_timeout: Duration::from_secs(1),
             detection_timeout: Duration::from_millis(20),
             detection_interval: Duration::from_millis(1),
+            update_settle_timeout: Duration::from_millis(20),
             already_running_retries: 0,
             already_running_delay: Duration::ZERO,
         }
@@ -388,4 +389,50 @@ pub const WINDOW: Size = Size::new(1100.0, 900.0);
 /// Whether the text `label` is drawn anywhere in the window.
 pub fn shows(ui: &mut Drawn<'_>, label: &str) -> bool {
     ui.find(label).is_ok()
+}
+
+/// What the window must never say about an update run, whichever way it ends: the
+/// installation vocabulary, as phrases rather than the stem "install". The stem also belongs to
+/// legitimate statements of state ("it is not installed, so there is nothing to update"), and a
+/// guard that refuses those would be loosened until it guarded nothing. The phrases are the
+/// install page's own: its group headings, its summary and its restart banner.
+///
+/// The command line keeps its own list in `crates/winforge-cli/tests/cli.rs`: the two crates do
+/// not share a test support module, and a third crate to hold two short lists would cost more
+/// than the duplication it removes.
+pub const INSTALL_WORDS: [&str; 8] = [
+    "Not installed (",
+    "Installed (",
+    "Already present (",
+    "already present,",
+    "some installations",
+    "Installing",
+    "to install",
+    "finish installing",
+];
+
+/// The French of [`INSTALL_WORDS`].
+pub const INSTALL_WORDS_FR: [&str; 8] = [
+    "Non installées (",
+    "Installées (",
+    "Déjà présentes (",
+    "déjà présentes,",
+    "certaines installations",
+    "Installation de",
+    "à installer",
+    "terminer l'installation",
+];
+
+/// The first text drawn in the window that contains one of `words`, if there is one.
+pub fn text_containing_any(ui: &mut Drawn<'_>, words: &[&str]) -> Option<String> {
+    use iced_test::selector::Candidate;
+
+    let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    ui.find(move |candidate: Candidate<'_>| match candidate {
+        Candidate::Text { content, .. } if words.iter().any(|word| content.contains(word)) => {
+            Some(content.to_owned())
+        }
+        _ => None,
+    })
+    .ok()
 }
