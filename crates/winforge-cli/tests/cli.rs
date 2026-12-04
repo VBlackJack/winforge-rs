@@ -465,9 +465,10 @@ fn the_plan_lists_what_it_will_not_do_with_the_reason_beside_what_it_will() {
     assert!(text.contains("1. Mozilla Firefox"), "{text}");
     assert!(text.contains("winget"), "{text}");
     assert!(text.contains("Left out"), "{text}");
+    // Since 2026-12-04 windows-sandbox is detected by a file rule, so the reason beside it
+    // is its lack of an installable source, no longer that its detection is unsupported.
     assert!(
-        text.contains("Windows Sandbox (windows-sandbox)")
-            && text.contains("cannot tell whether it is installed"),
+        text.contains("Windows Sandbox (windows-sandbox): no source this program can install from"),
         "{text}"
     );
     assert!(
@@ -2050,9 +2051,13 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // 17 and 31 rather than 32 and 45 since 2026-12-04: 15 command rules became file and
     // registry rules. 14 fewer applications have a gap rather than 15 because git is still
     // listed for its installer family.
-    assert!(text.contains("cannot be checked (17)"), "{text}");
+    //
+    // 15 and 30 rather than 17 and 31 since 2026-12-04: wsl2 and windows-sandbox moved from
+    // the windows_feature rule to file rules (read from `catalog validate`). Only wsl2 left
+    // the affected set; windows-sandbox still has no supported source.
+    assert!(text.contains("cannot be checked (15)"), "{text}");
     assert!(text.contains("cannot run without a window (14)"), "{text}");
-    assert!(text.contains("31 of 195 applications"), "{text}");
+    assert!(text.contains("30 of 195 applications"), "{text}");
 }
 
 #[test]
@@ -2062,7 +2067,7 @@ fn validate_in_json_carries_the_same_numbers() {
     assert_eq!(outcome.exit, Exit::Success);
     let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
     assert_eq!(value["applications"], 195);
-    assert_eq!(value["gaps"]["affected_applications"], 31);
+    assert_eq!(value["gaps"]["affected_applications"], 30);
     assert_eq!(
         value["gaps"]["no_supported_source"]
             .as_array()

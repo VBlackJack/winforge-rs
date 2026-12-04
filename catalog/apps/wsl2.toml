@@ -14,8 +14,8 @@ tags = [
     "virtualization",
     "microsoft",
 ]
-maintainer_notes = ["Requires Windows 10 version 2004+ or Windows 11. May require system restart."]
-last_verified = "2026-01-05"
+maintainer_notes = ["Requires Windows 10 version 2004+ or Windows 11. May require system restart.", 'detection 2026-12-04: the rule was a windows_feature check on Microsoft-Windows-Subsystem-Linux, a rule kind that is not implemented and always answers unsupported. It now matches Program Files\WSL\wsl.exe, the modern WSL app that the winget Microsoft.WSL and chocolatey wsl2 sources install. Measured on the development machine: that file exists with ProductVersion 2.5.9.0. The string \Program Files\WSL occurs zero times in the file listing of the Windows 11 25H2 install image (10 editions), so Windows never ships it. System32\wsl.exe is deliberately not used: it is an in-box stub present in all 10 editions.']
+last_verified = "2026-12-04"
 verified = true
 
 [[sources]]
@@ -27,8 +27,12 @@ kind = "chocolatey"
 package = "wsl2"
 
 [detection]
-kind = "windows_feature"
-feature = "Microsoft-Windows-Subsystem-Linux"
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WSL\wsl.exe'
+read_version = true
 
 [install]
 family = "package_managed"

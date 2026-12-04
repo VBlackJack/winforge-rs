@@ -183,8 +183,8 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what is
   present and `--available` keeps what is absent and installable, so an application whose
   detection could not decide appears under neither, with no third bucket and no reason column.
-  Remeasured 2026-12-04, after 15 command rules became file and registry rules: **83 present, 95
-  not installed and 17 that cannot tell, which is every one of the 195.** The 17 are invisible to
+  Remeasured 2026-12-04, after 15 command rules became file and registry rules: **85 present, 95
+  not installed and 15 that cannot tell, which is every one of the 195.** The 15 are invisible to
   both halves of `list`, together with any absent entry nothing can install. The count was 32
   unsupported on 2026-12-03 and is 17 now, so the hole narrowed by the conversion without the
   defect in `list` itself changing at all. This predates the work of that day and is not a
@@ -255,15 +255,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   them is written down and tested against 13 measured files, but it is a rule of thumb, and
   an application that ships a stale resource will report a stale version. Detection by
   registry reads the vendor's own `DisplayVersion` and does not have this problem.
-- **5 of the 83 applications detected on the development machine show no version, and two of
-  those five are deliberate.** Measured 2026-12-04. The detected count went 55, then 73 on
+- **6 of the 85 applications detected on the development machine show no version, and three of
+  those six are deliberate.** Measured 2026-12-04. The detected count went 55, then 73 on
   2026-12-03 when 15 wrong rules were corrected and four more were repointed at the files that
   are really there, then 83 on 2026-12-04 when 15 command rules became file and registry rules.
-  Three of the five are defects nothing can fix: `epic-games-launcher`, `office365` and
-  `ultimaker-cura` carry no version resource at all. The other two, `dotnet-desktop-runtime8`
-  and `dotnet-desktop-runtime9`, withhold the version on purpose, because the version those
-  entries mean is in the matched folder's name and the resource inside the file reads a
-  sixty-character servicing string. Returning the matched folder's version, which the wildcard
+  Three of the six are defects nothing can fix: `epic-games-launcher`, `office365` and
+  `ultimaker-cura` carry no version resource at all. `windows-sandbox` withholds it on purpose,
+  its file carrying a component servicing number rather than a version of the feature. So do
+  `dotnet-desktop-runtime8` and `dotnet-desktop-runtime9`, because the version those entries
+  mean is in the matched folder's name and the resource inside the file reads a sixty-character
+  servicing string. Returning the matched folder's version, which the wildcard
   branch already computes and discards, would answer those two exactly. **It is not the free
   change this entry first implied, measured 2026-12-04.** Of the 26 entries whose file rule
   carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
@@ -363,13 +364,14 @@ Each of these is real, reachable by a user, and written down rather than discove
   entry underneath it. `sysinternals` detects Process Explorer while its winget source is the
   whole Suite, so any other tool in the Suite moving leaves the read version identical and the run
   reports that nothing moved. `office365` is updated by a background service, so an update through
-  winget is not how it moves. `directx` is effectively frozen. And 12 of the 17 entries whose
+  winget is not how it moves. `directx` is effectively frozen. And 11 of the 15 entries whose
   detection kind is unimplemented carry a winget source and never answer `Present` at all, so they
   are refused at the plan rather than mis-verdicted, which is the right failure but still a hole
   in the catalog. That was 27 of 32 before 2026-12-04, when 15 command rules became file and
-  registry rules; what remains is 14 Store package rules, 2 Windows optional feature rules and one
-  command rule. Each of these needs its own entry-level answer, not a change to the verdict.
-- **The 17 entries that cannot answer are blocked by a test machine, not by a design.** Measured
+  registry rules and then the 2 Windows feature rules did too; what remains is 14 Store
+  package rules and one command rule. Each of these needs its own entry-level answer, not a
+  change to the verdict.
+- **The Store package entries are blocked by a dependency, and nothing else is.** Measured
   2026-12-04. For a Store package the question is whether it is registered for this user, and
   every route that needs no new dependency was measured wrong: the readable package repository in
   the registry holds 322 keys of which 172 match no package installed for this user, and checking
@@ -377,12 +379,13 @@ Each of these is real, reachable by a user, and written down rather than discove
   once the file is not the better evidence. The remaining per-user registry sources are short by
   132 packages, absent, or unrelated. So the only authority is the package API, which this
   workspace cannot call without either unsafe code, which it forbids, or a dependency. For the 2
-  Windows optional features the obstacle is different and smaller: both leave readable traces,
-  but the feature's own state cannot be read without elevation, so the traces cannot be shown to
-  mean "enabled" rather than "shipped with Windows regardless". That needs one machine where the
-  feature is off. Both halves resolve the same way, on a clean Windows where the missing packages
-  can be installed and a feature can be measured off and then on, and neither resolves by
-  reasoning further here.
+  Windows optional features there turned out to be no obstacle at all. The claim first written
+  here, that the feature's own state cannot be read without elevation, was wrong: it was drawn
+  from one API failing rather than from the platform, and the CIM class that answers the same
+  question needs no elevation. The machine already held the negative case too, in two features
+  that are disabled on it. Both entries now detect by file, and the reasoning is in the decision
+  record. What that leaves is one real question, which is whether to spend a dependency to read
+  a feature's state directly instead of through a file that tracks it.
 - **Measuring those entries found four declared values that could never have matched, and they
   are corrected.** The field holding a Store rule's target is named for a package family name but
   must hold a package name, a point the legacy importer already records and the field's own

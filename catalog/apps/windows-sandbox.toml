@@ -14,8 +14,8 @@ tags = [
     "security",
     "microsoft",
 ]
-maintainer_notes = ["Requires nested virtualization in VMware/Hyper-V environments"]
-last_verified = "2025-10-03"
+maintainer_notes = ["Requires nested virtualization in VMware/Hyper-V environments", 'detection 2026-12-04: the rule was a windows_feature check on Containers-DisposableClientVM, a rule kind that is not implemented and always answers unsupported. It now matches System32\WindowsSandbox.exe or System32\WindowsSandboxClient.exe, without reading a version: the file ProductVersion 10.0.26100.9949 is a component servicing number, not a Windows Sandbox version. Measured on the development machine: Win32_OptionalFeature reports Containers-DisposableClientVM InstallState 1 (enabled) and WindowsSandbox.exe is present, while TelnetClient and SimpleTCP report InstallState 2 (disabled) and their exclusive binaries telnet.exe and simptcp.dll are absent from System32. WindowsSandbox.exe has 2 hardlinks, one in the feature own component, and it is absent from System32 in all 10 editions of the Windows 11 25H2 install image.']
+last_verified = "2026-12-04"
 verified = true
 
 [[sources]]
@@ -23,8 +23,17 @@ kind = "windows_feature"
 feature = "Containers-DisposableClientVM"
 
 [detection]
-kind = "windows_feature"
-feature = "Containers-DisposableClientVM"
+kind = "file"
+
+[[detection.candidates]]
+root = "system"
+path = 'WindowsSandbox.exe'
+read_version = false
+
+[[detection.candidates]]
+root = "system"
+path = 'WindowsSandboxClient.exe'
+read_version = false
 
 [install]
 family = "package_managed"

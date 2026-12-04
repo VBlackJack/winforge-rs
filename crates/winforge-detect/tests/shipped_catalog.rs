@@ -108,10 +108,13 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
     // its 323 MB tree carries no version resource and a second staging tree exists, so a
     // presence-only rule would be fragile. The catalog changed on purpose; this is not a
     // threshold to lower.
+    //
+    // 15 rather than 17 since 2026-12-04: wsl2 and windows-sandbox moved from the
+    // unimplemented windows_feature rule to file rules (read from `catalog validate`).
     let unsupported_total: usize = unsupported.values().sum();
     assert_eq!(
-        unsupported_total, 17,
-        "expected 17 rules to be unimplemented, found {unsupported_total}"
+        unsupported_total, 15,
+        "expected 15 rules to be unimplemented, found {unsupported_total}"
     );
 
     assert_eq!(

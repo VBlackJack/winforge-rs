@@ -1060,24 +1060,62 @@ the true value cannot be measured. Both are recorded rather than repaired, becau
 value written without a measurement is the exact defect this repository has now corrected 23
 times.
 
-## 2026-12-04 - Windows feature detection is blocked by a missing negative case
+## 2026-12-04 - Windows feature detection was refused for a reason that was not true
 
-The 2 entries whose detection kind is `WindowsFeature` were measured the same day. Unlike the
-Store packages, the obstacle is not a dependency.
+**This section replaces one written earlier the same day, which was wrong.** That version said
+the feature's own state cannot be read without elevation, that the servicing-packages key holds
+no matching subkey, and that what was missing was a machine with the feature off. The first two
+are false and the third was already on the development machine. The error is recorded here
+rather than quietly removed, because the wrong version was the stated reason for refusing two
+catalog entries, and because the way it was reached is worth not repeating: one API was tried,
+it failed for a reason that looked like a platform limit, and the conclusion "not readable" was
+drawn from a single tool instead of from the platform.
 
-Both features leave traces that an unelevated process can read: for WSL a present `WslService`
-service, `wsl.exe`, `wslapi.dll` and a `C:/Program Files/WSL` executable; for Windows Sandbox a
-`WindowsSandbox.exe` and a `WindowsSandboxClient.exe` carrying a version. A rule of the existing
-`file` or `registry` kind could read any of them.
+**The feature state is readable without elevation.** `Get-WindowsOptionalFeature` and DISM need
+it; the CIM class `Win32_OptionalFeature` does not. Measured unelevated: 135 features, 21
+enabled, 113 disabled and 1 in the third state the class distinguishes, which is a feature whose
+payload has been removed. It answers for both entries directly.
 
-What cannot be read is the feature's own state. The documented query for it fails without
-elevation for all three feature names tried, and the servicing-packages key is readable but holds
-no matching subkey. So the correlation cannot be established: these traces are known to be
-present on a machine whose feature state is unknown, which does not show that they mean "enabled"
-rather than "shipped with Windows regardless of the feature". One trace is known to be ambiguous
-already, a previous measurement having found that `wsl.exe` is present on this machine whatever
-distribution is installed, and WSL now also arrives as a Store package.
+**The negative case was on the machine all along.** `TelnetClient` and `SimpleTCP` are both
+disabled here, both keep their payload in their own component, and neither
+`System32/telnet.exe` nor `System32/simptcp.dll` is projected. That is the same structure the
+two entries needed, measured without a virtual machine, without an installation image and
+without elevation.
 
-**What is missing is the negative case: one machine where the feature is off.** Writing a rule
-from the positive case alone would be the hypothesis this project refuses, so the 2 entries stay
-refused, and the reason recorded here is a missing measurement rather than a missing design.
+**The law, in the narrow form that is actually true.** A binary that lives only in a feature's
+own exclusive component is projected into the system folder when that feature is enabled, and
+not otherwise. The narrowness matters: `SimpleTCP` is disabled while `System32/tcpsvcs.exe` is
+present, because that binary belongs to a shared networking component rather than to the
+feature. Stated loosely, as "a payload binary tracks its feature", the law is false on this
+machine.
+
+Against that law the two entries are not alike, and the difference is measurable:
+
+- **`windows-sandbox` is answered by the file.** `Containers-DisposableClientVM` is enabled
+  here and `System32/WindowsSandbox.exe` is present, with exactly two hard links, the second
+  inside that feature's own component. The file is absent from the system folder in all ten
+  editions of the Windows 11 25H2 installation image. The entry now detects by file. Its
+  version is deliberately not read: the resource says `10.0.26100.9949`, a component servicing
+  number that is neither a Windows Sandbox version, there being no such thing, nor this
+  machine's own build, which is 26300.
+- **`wsl2` is answered by a different file, and the obvious one would have been wrong.**
+  `System32/wsl.exe` ships in all ten editions of that image, so a rule on it would answer
+  "present" on every Windows 11. The entry's own sources install something else: winget
+  `Microsoft.WSL` and the chocolatey package both deliver the modern WSL application into
+  `C:/Program Files/WSL`, a path that occurs zero times in the installation image listing and
+  whose `wsl.exe` reports `2.5.9.0`, a real product version. Detection now matches what the
+  sources install rather than the optional feature the entry was named after.
+
+**Why `wsl2` was the urgent one, which the first version of this section missed entirely.**
+Detection is evaluated before a source is chosen, so an unsupported detection kind skips an
+entry before anything else is considered. `windows-sandbox` has only a Windows feature source,
+which is not installable, so its refusal blocked nothing. `wsl2` has two supported sources, so
+its refusal was blocking a working installation path. The entry that looked harmless was the
+one being fixed first, and the harmful one was the one being left alone.
+
+**What is still refused, and now for the right reason.** `DetectionRule::WindowsFeature` stays
+unimplemented. Not because the state cannot be read, which was the false reason, but because
+reading it from this workspace needs a CIM client, and this workspace forbids unsafe code, so
+that means a dependency. Both entries that used the kind are now answered without it, so the
+cost of leaving it unimplemented is no longer two silent entries. Whether to spend a dependency
+to answer the question directly rather than through a file that tracks it is an open decision.

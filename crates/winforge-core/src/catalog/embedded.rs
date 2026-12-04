@@ -160,11 +160,13 @@ mod tests {
         // numbers means a catalog entry or a rule changed: read the diff, then update the
         // number on purpose.
         // battle-net (query endpoint, no package manager), fluent-cleaner (a ZIP archive, no
-        // package manager) and windows-sandbox (a Windows feature, not supported yet).
+        // package manager) and windows-sandbox (its only source is a Windows feature, which is
+        // not an installable source; its detection is a file rule since 2026-12-04).
         let names: Vec<&str> = gaps.no_supported_source.iter().map(AppId::as_str).collect();
         assert_eq!(names, ["battle-net", "fluent-cleaner", "windows-sandbox"]);
         assert_eq!(gaps.no_supported_source.len(), EXPECTED_NO_SUPPORTED_SOURCE);
-        // 1 detection by command, 14 by Store package, 2 by Windows feature.
+        // 1 detection by command and 14 by Store package. The 2 by Windows feature are gone
+        // since 2026-12-04: wsl2 and windows-sandbox now use file rules.
         assert_eq!(
             gaps.detection_unsupported.len(),
             EXPECTED_UNSUPPORTED_DETECTION
@@ -190,7 +192,11 @@ mod tests {
     /// applications have a gap rather than fifteen, because `git` still has the gap of an
     /// installer with no recorded family.
     const EXPECTED_NO_SUPPORTED_SOURCE: usize = 3;
-    const EXPECTED_UNSUPPORTED_DETECTION: usize = 17;
+    // 15 and 30 rather than 17 and 31 since 2026-12-04, on purpose: wsl2 and
+    // windows-sandbox moved from the unimplemented windows_feature rule to file rules,
+    // read from `catalog validate`. Only wsl2 leaves the affected set: windows-sandbox
+    // still has no supported source, so it stays in the no-source bucket.
+    const EXPECTED_UNSUPPORTED_DETECTION: usize = 15;
     const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 14;
-    const EXPECTED_AFFECTED: usize = 31;
+    const EXPECTED_AFFECTED: usize = 30;
 }
