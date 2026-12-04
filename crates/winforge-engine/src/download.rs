@@ -61,6 +61,12 @@ pub const DEFAULT_MAX_REDIRECTS: u32 = 10;
 /// The largest download accepted, 4 GiB.
 pub const DEFAULT_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
+/// What a download is accepted as unless the caller says otherwise.
+const DEFAULT_ACCEPTED_KINDS: [ContentKind; 2] = [
+    ContentKind::PortableExecutable,
+    ContentKind::WindowsInstallerPackage,
+];
+
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(60);
 const COPY_BUFFER: usize = 64 * 1024;
@@ -94,6 +100,12 @@ pub struct DownloadOptions {
     pub read_timeout: Duration,
     /// The folder the per-plan working folders are created in.
     pub work_root: PathBuf,
+    /// The content kinds the caller accepts, decided from the first bytes of the body. The
+    /// default is exactly what a process can be started from: a Windows executable and a
+    /// Windows Installer package. A caller that fetches a package which is a ZIP, such as an
+    /// MSIX, adds [`ContentKind::Archive`] here, and then the saved file keeps the extension
+    /// the source names instead of one forced from the bytes.
+    pub accepted_kinds: Vec<ContentKind>,
 }
 
 impl Default for DownloadOptions {
@@ -108,6 +120,7 @@ impl Default for DownloadOptions {
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             read_timeout: DEFAULT_READ_TIMEOUT,
             work_root: std::env::temp_dir().join(WORK_DIRECTORY),
+            accepted_kinds: DEFAULT_ACCEPTED_KINDS.to_vec(),
         }
     }
 }
@@ -134,6 +147,12 @@ impl DownloadOptions {
                 }
             }
         }
+    }
+
+    /// Whether a body that sniffs as `kind` is accepted.
+    #[must_use]
+    pub fn accepts(&self, kind: ContentKind) -> bool {
+        self.accepted_kinds.contains(&kind)
     }
 
     /// Whether a download from `host` is allowed.
@@ -401,14 +420,14 @@ pub fn download_artifact(
     let head_length = read_fully(&mut reader, &mut head, &final_url)?;
     head.truncate(head_length);
     let kind = sniff(&head);
-    if !kind.is_installer() {
+    if !options.accepts(kind) {
         return Err(EngineError::NotAnInstaller {
             url: final_url,
             detail: describe_refusal(kind, content_type.as_deref()),
         });
     }
 
-    let file_name = installer_file_name(source, &final_url, kind);
+    let file_name = saved_file_name(source, &final_url, kind, options);
     let destination = directory.join(&file_name);
     let partial = directory.join(format!("{file_name}.part"));
 
@@ -701,9 +720,27 @@ impl fmt::Display for Target {
     }
 }
 
-/// A file name that is safe to create in the working folder, with an extension that lets
-/// the system run it.
-fn installer_file_name(source: &DirectSource, final_url: &str, kind: ContentKind) -> String {
+/// The name the artifact is saved under.
+///
+/// An archive the caller accepted keeps the extension its source names, because the bytes
+/// cannot tell an `.msix` from an `.msixbundle` and a forced `.exe` would be wrong. Every
+/// other kind gets the extension the system needs to run it, see [`installer_file_name`].
+fn saved_file_name(
+    source: &DirectSource,
+    final_url: &str,
+    kind: ContentKind,
+    options: &DownloadOptions,
+) -> String {
+    if kind == ContentKind::Archive && options.accepts(kind) {
+        source_file_name(source, final_url)
+    } else {
+        installer_file_name(source, final_url, kind)
+    }
+}
+
+/// A file name that is safe to create in the working folder, taken from the catalog's
+/// `file_name` and else from the path of the URL.
+fn source_file_name(source: &DirectSource, final_url: &str) -> String {
     let from_catalog = source.file_name.as_deref().map(sanitize_file_name);
     let from_url = || {
         let without_scheme = final_url
@@ -714,10 +751,16 @@ fn installer_file_name(source: &DirectSource, final_url: &str, kind: ContentKind
             .and_then(|(_, path)| path.rsplit('/').next())
             .map(sanitize_file_name)
     };
-    let name = from_catalog
+    from_catalog
         .filter(|name| !name.is_empty())
         .or_else(|| from_url().filter(|name| !name.is_empty()))
-        .unwrap_or_else(|| FALLBACK_FILE_NAME.to_owned());
+        .unwrap_or_else(|| FALLBACK_FILE_NAME.to_owned())
+}
+
+/// A file name that is safe to create in the working folder, with an extension that lets
+/// the system run it.
+fn installer_file_name(source: &DirectSource, final_url: &str, kind: ContentKind) -> String {
+    let name = source_file_name(source, final_url);
     let extension = match kind {
         ContentKind::WindowsInstallerPackage => ".msi",
         _ => ".exe",
@@ -752,8 +795,10 @@ fn sanitize_file_name(name: &str) -> String {
 mod tests {
     use winforge_core::source::{DirectSource, UrlResolver};
 
-    use super::{DownloadOptions, Target, installer_file_name, sanitize_file_name};
-    use crate::verify::ContentKind;
+    use super::{
+        DownloadOptions, Target, installer_file_name, sanitize_file_name, saved_file_name,
+    };
+    use crate::verify::{ContentKind, describe_refusal};
 
     fn direct(file_name: Option<&str>) -> DirectSource {
         DirectSource {
@@ -829,6 +874,85 @@ mod tests {
         assert_eq!(
             installer_file_name(&source, bare, ContentKind::PortableExecutable),
             "installer.exe"
+        );
+    }
+
+    #[test]
+    fn by_default_only_an_executable_and_an_installer_package_are_accepted() {
+        let options = DownloadOptions::default();
+        assert!(options.accepts(ContentKind::PortableExecutable));
+        assert!(options.accepts(ContentKind::WindowsInstallerPackage));
+        assert!(!options.accepts(ContentKind::Archive));
+        assert!(!options.accepts(ContentKind::Html));
+        assert!(!options.accepts(ContentKind::Unrecognised));
+    }
+
+    #[test]
+    fn a_web_page_is_refused_even_when_archives_are_accepted() {
+        let options = DownloadOptions {
+            accepted_kinds: vec![ContentKind::Archive],
+            ..DownloadOptions::default()
+        };
+        assert!(!options.accepts(ContentKind::Html));
+        assert!(describe_refusal(ContentKind::Html, Some("text/html")).contains("web page"));
+    }
+
+    #[test]
+    fn an_accepted_archive_keeps_the_extension_its_source_names() {
+        let options = DownloadOptions {
+            accepted_kinds: vec![ContentKind::Archive],
+            ..DownloadOptions::default()
+        };
+        let kind = ContentKind::Archive;
+        let bundle = direct(Some("App.msixbundle"));
+        assert_eq!(
+            saved_file_name(&bundle, "https://example.com/x", kind, &options),
+            "App.msixbundle"
+        );
+        let from_url = direct(None);
+        assert_eq!(
+            saved_file_name(
+                &from_url,
+                "https://example.com/a/source2.msix?x=1",
+                kind,
+                &options
+            ),
+            "source2.msix"
+        );
+    }
+
+    #[test]
+    fn default_callers_still_get_an_extension_forced_from_the_bytes() {
+        let options = DownloadOptions::default();
+        let named = direct(Some("tool"));
+        assert_eq!(
+            saved_file_name(
+                &named,
+                "https://example.com/x",
+                ContentKind::PortableExecutable,
+                &options
+            ),
+            "tool.exe"
+        );
+        assert_eq!(
+            saved_file_name(
+                &named,
+                "https://example.com/x",
+                ContentKind::WindowsInstallerPackage,
+                &options
+            ),
+            "tool.msi"
+        );
+        // An archive is refused before a name is chosen, but were it asked, it is not renamed
+        // after the archive unless the caller accepted archives.
+        assert_eq!(
+            saved_file_name(
+                &named,
+                "https://example.com/x",
+                ContentKind::Archive,
+                &options
+            ),
+            "tool.exe"
         );
     }
 }

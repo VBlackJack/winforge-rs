@@ -32,6 +32,7 @@
 //! There is no async runtime and no PowerShell: downloads are `std::thread` workers over
 //! a blocking HTTP client, and installers are started with [`std::process::Command`].
 
+pub mod bootstrap;
 pub mod download;
 pub mod drivers;
 pub mod elevation;
@@ -45,6 +46,10 @@ pub mod tools;
 pub mod updates;
 pub mod verify;
 
+pub use bootstrap::{
+    ArtifactFetcher, BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapCause, BootstrapFailure,
+    BootstrapFiles, HttpFetcher, bootstrap_options, download_bootstrap,
+};
 pub use download::{
     DownloadEvent, DownloadOptions, DownloadSet, DownloadedArtifact, download_artifact,
     download_plan,

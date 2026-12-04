@@ -216,4 +216,30 @@ mod tests {
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
     }
+
+    #[test]
+    fn a_zip_and_a_web_page_are_told_apart_by_their_first_bytes() {
+        // An MSIX is a ZIP: the signature is tested before any web page marker, and the
+        // two cannot both match, so accepting archives never lets a web page through.
+        assert_eq!(sniff(b"PK\x03\x04<html>"), ContentKind::Archive);
+        assert_eq!(sniff(b"<html>PK\x03\x04"), ContentKind::Html);
+        assert!(!ContentKind::Archive.is_installer());
+    }
+
+    #[test]
+    fn the_default_accepted_kinds_are_exactly_the_installer_kinds() {
+        // `is_installer` and the default `accepted_kinds` of the download stage are one
+        // policy written twice. This keeps them from drifting apart.
+        let kinds = [
+            ContentKind::PortableExecutable,
+            ContentKind::WindowsInstallerPackage,
+            ContentKind::Html,
+            ContentKind::Archive,
+            ContentKind::Unrecognised,
+        ];
+        let options = crate::download::DownloadOptions::default();
+        for kind in kinds {
+            assert_eq!(options.accepts(kind), kind.is_installer(), "{kind:?}");
+        }
+    }
 }

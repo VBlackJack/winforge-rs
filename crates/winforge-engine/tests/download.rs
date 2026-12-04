@@ -670,3 +670,54 @@ fn a_host_the_caller_adds_is_kept_beside_the_catalog_ones() {
     assert!(options.is_host_allowed("objects.githubusercontent.com"));
     assert!(options.is_host_allowed("dl.google.com"));
 }
+
+fn archive_options(root: &Path) -> DownloadOptions {
+    DownloadOptions {
+        accepted_kinds: vec![ContentKind::Archive],
+        ..options(root)
+    }
+}
+
+#[test]
+fn an_accepted_archive_is_saved_under_the_name_its_source_gives() {
+    let server = TestServer::start(|_, _| ok("application/octet-stream", b"PK\x03\x04 package"));
+    let folder = tempfile::tempdir().unwrap();
+    let mut named = source(server.url("/getwinget"), None);
+    named.file_name = Some("App.msixbundle".to_owned());
+
+    let artifact = download_artifact(
+        &named,
+        folder.path(),
+        &archive_options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap();
+
+    assert_eq!(artifact.kind, ContentKind::Archive);
+    assert_eq!(
+        artifact.path.file_name().and_then(|name| name.to_str()),
+        Some("App.msixbundle")
+    );
+    assert_eq!(files_in(folder.path()), ["App.msixbundle"]);
+}
+
+#[test]
+fn accepting_archives_does_not_let_a_web_page_through() {
+    let page = b"<!DOCTYPE html><html><body>moved</body></html>".to_vec();
+    let server = TestServer::start(move |_, _| ok("application/octet-stream", &page));
+    let folder = tempfile::tempdir().unwrap();
+    let mut named = source(server.url("/getwinget"), None);
+    named.file_name = Some("App.msixbundle".to_owned());
+
+    let error = download_artifact(
+        &named,
+        folder.path(),
+        &archive_options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    assert!(matches!(error, EngineError::NotAnInstaller { .. }));
+    assert!(error.to_string().contains("web page"), "{error}");
+    assert!(files_in(folder.path()).is_empty());
+}
