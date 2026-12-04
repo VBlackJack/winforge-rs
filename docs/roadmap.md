@@ -264,8 +264,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   and `dotnet-desktop-runtime9`, withhold the version on purpose, because the version those
   entries mean is in the matched folder's name and the resource inside the file reads a
   sixty-character servicing string. Returning the matched folder's version, which the wildcard
-  branch already computes and discards, would answer them exactly and is a decision not yet
-  taken.
+  branch already computes and discards, would answer those two exactly. **It is not the free
+  change this entry first implied, measured 2026-12-04.** Of the 26 entries whose file rule
+  carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
+  In the other 23 it is not: the wildcard stands for a publisher hash in the 17 entries under
+  the winget package directory, and for a name with the version embedded in the rest, as in
+  `app-*`, `Blender*`, `Python3*`, `jdk-21*` and `UltiMaker Cura*`. The version the branch
+  computes is therefore sound as an ordering key, which is all it is used for, and unsound as
+  an answer. Reporting it would need a new per-entry field in the catalog format saying that
+  this rule's folder name is a version, which buys a version for 3 entries at the cost of a
+  format addition. That trade is the decision not yet taken, and it is larger than it looked.
 - **One detected version carries build metadata and reads as 44 characters.**
   `proton-drive` reports `3.1.0+01410603a462352fe2ba092bf91a7655fb784fc4`, because
   `ProtonDrive.exe` puts a commit hash in its product version string and the reader prefers
