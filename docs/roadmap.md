@@ -111,6 +111,16 @@ project has already decided it cannot sustain at 195 entries.
 
 Each of these is real, reachable by a user, and written down rather than discovered.
 
+- **A download log records the resolved URL, which for a GitHub release is a short-lived
+  credential.** The per-operation log writes the final URL a download arrived at, after every
+  redirect, on both the verified and the unverified branch. Measured 2026-12-04: `github.com`
+  now redirects a release asset to a signed URL carrying a signature and a token in its query
+  string, valid for about an hour. So the log file holds that token until the file is deleted.
+  The exposure is small, the token grants a download of a public asset and expires, but it is a
+  credential written to disk by a program that otherwise writes none. The log should name the
+  URL the catalog declares and the host of the last hop, which is what a reader needs, rather
+  than the resolved URL.
+
 - **On a computer with no package manager, this program installs nothing at all.** Measured
   2026-12-04 on a Windows 11 virtual machine installed from the 25H2 image: winget is absent
   from that image, 186 of the 195 catalog entries name a winget source and are planned to it,
@@ -120,6 +130,11 @@ Each of these is real, reachable by a user, and written down rather than discove
   anything is downloaded, with the tool named: that is honesty, not capability. The entry of
   2026-12-02 in `docs/decisions.md` promised that this case would be answered by installing the
   package manager, and the measured cost of doing so is now written there as an open decision.
+  Since the second measurement of 2026-12-04 the chain itself is no longer the obstacle: it was
+  carried out in one process, winget answered in that same process, and the run could have
+  carried on. What is still open is the mechanism that deploys a package, because this workspace
+  states that it runs no PowerShell and the measured alternative, machine provisioning, serves
+  only profiles created afterwards.
 
 - **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
   machine or Windows Sandbox yet, so the 24 environment restrictions in the catalog never

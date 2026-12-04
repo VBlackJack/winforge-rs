@@ -12,3 +12,7 @@
 [[host]]
 name = "objects.githubusercontent.com"
 reason = "GitHub release assets redirect here from github.com, which 7 catalog entries use"
+
+[[host]]
+name = "release-assets.githubusercontent.com"
+reason = "GitHub moved its release assets here: measured 2026-12-04, github.com now redirects every catalog release asset to this host and the download was refused without it"

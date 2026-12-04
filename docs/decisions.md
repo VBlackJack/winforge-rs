@@ -1212,3 +1212,101 @@ PATH". This contradicts the rule the same workspace states for its other causes,
 owns the words. It is recorded here as its own defect because it is wider than any one error:
 the measured case was a missing package manager, but every spawn failure, timeout and installer
 error reaches the reader the same way.
+
+## 2026-12-04 - Bootstrapping winget is three artifacts, and the earlier entry missed the third
+
+**This corrects a claim made earlier the same day, in the entry on the pre-flight.** That entry
+said that a winget deployed by hand is "still unusable, because its package index is itself
+delivered as a package", and left it there, as though the case were closed. The first half is
+right and the conclusion is wrong: the index is a package, and deploying that package is simply
+the third step of the job. Measured on the same clean machine after the owner decided that
+winget should be bootstrapped.
+
+**The chain that works**, in an elevated process whose user profile is loaded:
+
+1. The framework `Microsoft.WindowsAppRuntime.1.8`, which App Installer 1.29 refuses to deploy
+   without. It is a 107 MB ordinary executable, run with `--msix --license --quiet`, exit 0.
+2. App Installer itself, a 217 MB `.msixbundle`. `dism /Online /Add-ProvisionedAppxPackage`
+   succeeds but serves only future profiles: it does not register the package for the user who
+   is here now. `Add-AppxPackage` does.
+3. The source index, a 4.1 MB package from the winget content network. Without it, `winget
+   source update` reports "Done" for all three sources while deploying nothing, and every search
+   and install answers `0x8a15000f`, "Data required by the source is missing". That is the state
+   the earlier entry mistook for a dead end.
+
+After those three, `winget search` finds packages and `winget install` exits 0. Then
+`winforge install notepad-plus-plus --yes` installed Notepad++ 8.9.9.1 on that machine, read the
+version back through its own detection and wrote a receipt. That is the first installation this
+program has carried out end to end on a computer that started with nothing.
+
+**A second correction, smaller.** The earlier entry said these deployments "need a logged-on
+user profile". The accurate statement is that they need a **loaded** profile: the chain ran with
+nobody logged on, in a scheduled task that loads the profile. What fails is a bare service
+context with no profile at all, which answers "Failed to determine the type of current user's
+profile". The distinction matters because it decides whether a tool that elevates can do this
+work, and the answer is that it can.
+
+**How the error happened, since that is the part worth not repeating.** One route was tried,
+`winget source update`, it reported success, the result was absent, and that was read as "the
+index cannot be deployed" rather than as "this command did not deploy it". It is the same shape
+as the Windows feature error recorded earlier in this file: one tool failing, read as a property
+of the platform. The measurement that settled it was to fetch the index package directly and
+deploy it, which took two commands.
+
+## 2026-12-04 - What a bootstrap can and cannot do, measured in one process
+
+Three questions about bootstrapping winget were settled by measurement rather than by argument,
+on the same clean Windows 11 machine, after the owner decided that the bootstrap should be
+built. They are recorded here because each of them would otherwise have been answered with
+"probably", and each of them changes the design.
+
+**winget resolves inside the process that deployed it.** A single process, whose `PATH` was
+captured before anything was deployed, fetched the three artifacts, deployed all three, and then
+without restarting found `winget.exe`, read `v1.29.290` back from it, and searched the catalog
+successfully. Sixty seconds from start to finish, 327,826,712 bytes fetched. The execution alias
+lives in a folder that is already on the default user `PATH`, and the contents of a folder on
+the `PATH` are read at each call. So a bootstrap can hand the run back to itself: no restart, no
+second command for the reader to type. The earlier end-to-end check had used a separate command
+afterwards, which proved the chain but not this.
+
+**Deploy App Installer last.** The source index was deployed before App Installer, and the chain
+still worked. That ordering is the one worth keeping, because it makes one state unreachable:
+the state where `winget.exe` exists and answers its version while every search and install fails
+with `0x8a15000f`. In that state a probe that asks "can this program start" answers "present",
+nothing in the run mentions an index, and the reader gets one failure per application with no
+cause they can act on. Ordering the artifacts so that the one creating `winget.exe` is deployed
+last means the program is never visible from a machine where it cannot work.
+
+**Provisioning is not a route to this.** `dism /Online /Add-ProvisionedAppxPackage` succeeded for
+both packages, exit 0, and the package folders are present under `C:\Program
+Files\WindowsApps`. winget stayed absent for the user already on that machine, including after a
+full restart, which was verified against the recorded boot time rather than assumed.
+Provisioning stages a package for profiles created afterwards, so it does nothing for the person
+who is here now, which is the only person a bootstrap is for.
+
+**And no digest can be pinned to the source index.** It measured 4,123,955 bytes in the morning
+and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
+snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
+publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 2
+of its 195 catalog entries, so 13 of its 15 direct entries already run on the host allowlist,
+HTTPS and a magic-number sniff alone.
+
+## 2026-12-04 - The allowed GitHub host had moved, and nothing here could have noticed
+
+`catalog/download-hosts.toml` allowed `objects.githubusercontent.com`, with the reason that
+GitHub release assets redirect there from `github.com`. Measured today, they no longer do: a
+release asset now redirects to `release-assets.githubusercontent.com`, through a signed URL
+valid for about an hour. The download stage checks the allowlist at every redirect hop, and the
+match is exact or on a dot boundary, so the new host does not match the old entry. Every one of
+the 7 catalog entries whose direct source is a GitHub release would have been refused with "host
+not allowed".
+
+The new host is now allowed and the old one is kept: it was measured to be unused by these
+links, not measured to be gone.
+
+**Why no test caught this, which is the part worth recording.** All 7 of those entries also
+carry a winget source, and the source order picks winget first, so not one of them reaches its
+direct URL on any machine today. The defect was reachable by nobody and was found only by
+designing something else. It would have become the first failure of the vendor fallback the
+moment that fallback existed, on a machine with no package manager, which is the hardest place
+there is to work out that the cause is an allowlist entry rather than the vendor.
