@@ -124,21 +124,24 @@ pub fn execute<I: Inventory>(
     let mut warnings = Vec::new();
     emit(RunEvent::Started { total });
 
-    let mut downloads = if plan
-        .operations
-        .iter()
-        .any(|operation| operation.source == winforge_core::source::SourceKind::Direct)
-    {
-        download_plan(plan, &job.catalog, &job.download, &|event| {
-            emit(RunEvent::Download(event.clone()));
-        })
-    } else {
-        DownloadSet::empty()
-    };
-
     let mut kind = EndKind::Completed;
     let mut remaining = Vec::new();
-    for (index, operation) in plan.operations.iter().enumerate() {
+    let mut downloads = match fetch_downloads(plan, job, emit) {
+        Ok(set) => set,
+        // A plan the engine refuses whole is not started: nothing is done.
+        Err(error) => {
+            kind = EndKind::Aborted(error.to_string());
+            remaining = ids_from(&plan.operations);
+            DownloadSet::empty()
+        }
+    };
+
+    let runnable: &[Operation] = if matches!(kind, EndKind::Completed) {
+        &plan.operations
+    } else {
+        &[]
+    };
+    for (index, operation) in runnable.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             kind = EndKind::Cancelled;
             remaining = ids_from(&plan.operations[index..]);
@@ -210,6 +213,24 @@ pub fn execute<I: Inventory>(
         receipt_path: receipt_path(&job.receipts_dir, &plan.id),
         remaining,
         warnings,
+    }
+}
+
+fn fetch_downloads(
+    plan: &Plan,
+    job: &RunJob,
+    emit: &(dyn Fn(RunEvent) + Sync),
+) -> winforge_engine::Result<DownloadSet> {
+    if plan
+        .operations
+        .iter()
+        .any(|operation| operation.source == winforge_core::source::SourceKind::Direct)
+    {
+        download_plan(plan, &job.catalog, &job.download, &|event| {
+            emit(RunEvent::Download(event.clone()));
+        })
+    } else {
+        Ok(DownloadSet::empty())
     }
 }
 

@@ -926,3 +926,41 @@ fn a_stop_asked_for_after_the_last_operation_is_a_completed_run() {
             .any(|event| matches!(event, ProgressEvent::Stopped { .. }))
     );
 }
+
+#[test]
+fn a_plan_holding_an_update_is_refused_whole_and_runs_nothing() {
+    use winforge_core::plan::{OfferedUpdate, OperationKind};
+
+    let firefox = application("firefox", 50);
+    let vlc = application("vlc", 50);
+    let catalog = catalog_of(vec![firefox.clone(), vlc.clone()]);
+    let mut update = operation(&firefox, SourceKind::Winget);
+    update.kind = OperationKind::Update;
+    update.offered = Some(OfferedUpdate {
+        installed: winforge_core::version::Version::parse("1.0"),
+        available: winforge_core::version::Version::parse("2.0"),
+    });
+    // A mixed plan: the install is listed first and must not half-run.
+    let plan = plan_of(vec![operation(&vlc, SourceKind::Winget), update]);
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", vec![present("1.0")]);
+    let (driver, log) = winget_driver();
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
+    let mut events = Vec::new();
+
+    let result = executor.run(&plan, DownloadSet::empty(), &RunsToTheEnd, &mut |event| {
+        events.push(event.clone());
+    });
+
+    assert!(matches!(
+        result,
+        Err(EngineError::OperationNotImplemented { app_id }) if app_id == self::app_id("firefox")
+    ));
+    assert!(log.installs.borrow().is_empty());
+    assert!(events.is_empty());
+    assert_eq!(inventory.evaluations_of("vlc"), 0);
+    assert_eq!(inventory.evaluations_of("firefox"), 0);
+}

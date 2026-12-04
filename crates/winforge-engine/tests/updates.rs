@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 use winforge_core::detection::{DetectionRule, FileCandidate, PathRoot};
 use winforge_core::ids::{AppId, Category, Priority};
 use winforge_core::install::InstallSpec;
+use winforge_core::plan::{OfferedUpdate, UpdateGap};
 use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_core::{Application, Version};
 use winforge_engine::updates::{check_run, decode_output};
@@ -382,4 +383,61 @@ fn preferring_winget_itself_changes_nothing() {
         outcome_for(&app, &offers),
         UpdateOutcome::WingetOffersNewer { .. }
     ));
+}
+
+#[test]
+fn every_outcome_maps_to_its_own_offer_or_gap() {
+    let available = Version::parse("2.0");
+    let cases = [
+        (
+            UpdateOutcome::WingetOffersNewer {
+                installed: Version::parse("1.0"),
+                available: available.clone(),
+            },
+            Ok(OfferedUpdate {
+                installed: Version::parse("1.0"),
+                available: available.clone(),
+            }),
+        ),
+        (UpdateOutcome::NotListed, Err(UpdateGap::WingetDidNotList)),
+        (
+            UpdateOutcome::InstalledVersionUnreadable {
+                available: available.clone(),
+            },
+            Err(UpdateGap::InstalledVersionUnreadable {
+                available: available.clone(),
+            }),
+        ),
+        (
+            UpdateOutcome::SeveralInstalls,
+            Err(UpdateGap::SeveralInstalls),
+        ),
+        (UpdateOutcome::RowUnreadable, Err(UpdateGap::RowUnreadable)),
+        (UpdateOutcome::StoreSource, Err(UpdateGap::StoreSource)),
+        (
+            UpdateOutcome::NoWingetSource,
+            Err(UpdateGap::NoWingetSource),
+        ),
+        (
+            UpdateOutcome::PrefersAnotherSource(SourceKind::Chocolatey),
+            Err(UpdateGap::PrefersAnotherSource(SourceKind::Chocolatey)),
+        ),
+    ];
+    // One case per variant: a variant added without a case here fails the match below.
+    for (outcome, _) in &cases {
+        match outcome {
+            UpdateOutcome::WingetOffersNewer { .. }
+            | UpdateOutcome::NotListed
+            | UpdateOutcome::InstalledVersionUnreadable { .. }
+            | UpdateOutcome::SeveralInstalls
+            | UpdateOutcome::RowUnreadable
+            | UpdateOutcome::StoreSource
+            | UpdateOutcome::NoWingetSource
+            | UpdateOutcome::PrefersAnotherSource(_) => {}
+        }
+    }
+    assert_eq!(cases.len(), 8);
+    for (outcome, expected) in cases {
+        assert_eq!(outcome.clone().into_offer_or_gap(), expected, "{outcome:?}");
+    }
 }

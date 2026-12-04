@@ -47,6 +47,7 @@ use winforge_core::plan::Plan;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec};
 
 use crate::error::{EngineError, Result};
+use crate::planner::ensure_only_installs;
 use crate::verify::{
     ContentKind, SNIFF_LENGTH, StreamHasher, describe_refusal, refused_content_type, sniff,
 };
@@ -253,13 +254,22 @@ impl DownloadSet {
 /// Downloads every direct operation of `plan`, concurrently.
 ///
 /// `observer` is called from the worker threads, so it must be safe to share.
-#[must_use]
+///
+/// A plan holding any operation that is not an install is refused whole before anything is
+/// fetched, by the same rule the executor applies ([`ensure_only_installs`]): the rail is
+/// the first thing a plan meets, whichever stage it reaches first.
+///
+/// # Errors
+///
+/// [`EngineError::OperationNotImplemented`] for a plan holding an update. Nothing is
+/// downloaded and no folder is created.
 pub fn download_plan(
     plan: &Plan,
     catalog: &Catalog,
     options: &DownloadOptions,
     observer: &(dyn Fn(&DownloadEvent) + Sync),
-) -> DownloadSet {
+) -> Result<DownloadSet> {
+    ensure_only_installs(plan)?;
     let jobs: Vec<(AppId, DirectSource)> = plan
         .operations
         .iter()
@@ -278,7 +288,7 @@ pub fn download_plan(
 
     let mut set = DownloadSet::empty();
     if jobs.is_empty() {
-        return set;
+        return Ok(set);
     }
 
     let mut options = options.clone();
@@ -311,7 +321,7 @@ pub fn download_plan(
             set.insert(app_id, result);
         }
     }
-    set
+    Ok(set)
 }
 
 fn run_job(

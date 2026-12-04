@@ -101,6 +101,9 @@ skip-cannot-run-silently = Its installer cannot run without a window.
 skip-cannot-detect = This program cannot yet check whether it is already installed here, so it is left alone.
 skip-excluded = It is not meant to be installed on this kind of computer.
 skip-not-in-catalog = It is not in the catalog.
+skip-not-installed = It is not installed, so there is nothing to update.
+skip-no-update-offered = No update is offered for it.
+skip-presence-disputed = This program does not find it, but winget reports it installed with a newer version on offer. The disagreement is reported, not settled.
 
 # Progress.
 progress-heading = Installing

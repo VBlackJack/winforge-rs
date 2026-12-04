@@ -71,8 +71,18 @@ disconnected.
   `winget upgrade` call asks winget, and the verdict is winget's own, attributed to it and
   never asserted as a fact about the world. Measured on the development machine: winget
   offers a newer version for 54 of 195 applications and 141 could not be checked.
-- Updating a selection: not started. It is a plan of install operations, with the twist
-  that some packages need `--id` targeting, which winget prints in a second table.
+- Updating a selection: **the plan is done, 2026-12-03, as `winforge update`; carrying it out
+  is not.** The command shows what it would change and exits, and `Executor::run` refuses any
+  plan holding an update operation, because the executor reads "present" as "done" and would
+  otherwise report success for work it did not do. Measured by running it against real
+  entries: `7-zip` becomes an operation carrying winget's own pair, `git` is left out because
+  detection by running a command is not implemented, and `google-antigravity-ide` is left out
+  as not installed, which is the entry that would have been reinstalled. The reasoning is in
+  `docs/decisions.md`. The second-table twist turned out to be solved already for reading:
+  `parse_offers` anchors on the identifier rather than on a table boundary, so it reads both
+  of winget's tables by the same rules. What is left of the twist is the call, not the parse:
+  a pinned package needs `--include-pinned` and a package wanting another install technology
+  cannot be targeted at all, and neither is reachable until an update is carried out.
 - The installed version is read out of the file's own `VS_VERSIONINFO` resource, and
   `Version::is_newer_than` answers whether one version is a newer release. Neither decides
   the update verdict, on purpose: the version we read and the version winget offers are
@@ -322,6 +332,45 @@ Each of these is real, reachable by a user, and written down rather than discove
   so a reader who knows one will guess wrong about the other. Written down on 2026-12-03
   rather than reconciled, because reconciling them would change answers for no measured
   reason.
+
+- **Three defects stand between an update plan and an update run, and all three were found
+  by attacking the design before it was written rather than by running it.** Read in the
+  code on 2026-12-03, each verified at the line.
+  1. *An update receipt would shadow the install receipt.* `winforge uninstall` takes the
+     most recent receipt entry whose outcome is a success and reads its removal method from
+     it. An update entry with a success outcome therefore hides the install entry that holds
+     the correct method, and after an update-only run of an application WinForge never
+     installed it would offer to remove it. An update entry must carry no uninstall record at
+     all, and the removal lookup must ignore update entries: an update is not a claim of
+     ownership.
+  2. *An interrupted update run would lose every remaining update and consume its own resume
+     state.* `ResumeState` holds bare application identifiers with no operation kind, and
+     `resume_plan` rebuilds the plan with the install planner, where every remaining
+     application is present and so skipped. The plan comes back empty, the run prints that
+     there is nothing left, and the saved state is marked taken up so it is never offered
+     again. The executor writes a resume state on a restart whether or not the feature was
+     designed for it, so this is not avoidable by leaving resume alone.
+  3. *The exit code that means "the update did not happen" is classified as success.*
+     `WINGET_NO_APPLICABLE_UPGRADE` is mapped to `ExitClass::Reported`, which is right for an
+     install, where being already current is nothing wrong, and exactly backwards for an
+     update. Combined with a detection re-read that cannot see a change, it is the one path
+     that would report a clean success for an update that provably did nothing.
+- **An update verdict from a detection re-read is not yet sound, and four things must be
+  settled before one is written.** The project has no version-comparison verdict today:
+  `version_before` and `version_after` are both written to the receipt and read by no
+  decision. The comparison must be `Version::is_newer_than`, never `!=` or `>`, which the
+  type's own doc comment already mandates and explains; the before and after are both this
+  program's own readings of the same rule on the same machine, so comparing them does not
+  break the rule against comparing this program's scheme with winget's. Then: "the version
+  did not change" must split into three facts, no version readable either side, a version
+  read both sides that did not move, and one that moved backwards, because lumping the first
+  into the second reports a refusal to look as an absence of change. There is no settle
+  window on the winget path, so an upgrade whose value lands a second after winget returns
+  reads as unchanged. And the named entries that cannot answer honestly are known in advance:
+  `sysinternals` detects Process Explorer while its winget source is the whole Suite, so any
+  other tool moving leaves the read version identical; `office365` is updated by a background
+  service; `directx` is effectively frozen; and the 27 winget-sourced entries whose detection
+  kind is unsupported never answer `Present` at all.
 
 ## Not planned
 

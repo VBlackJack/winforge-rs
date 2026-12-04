@@ -196,6 +196,8 @@ pub fn operation(application: &Application, source: SourceKind) -> Operation {
     Operation {
         app_id: application.id.clone(),
         app_name: application.name.clone(),
+        kind: winforge_core::plan::OperationKind::Install,
+        offered: None,
         source,
         source_identifier: match source {
             SourceKind::Direct => "https://example.com/setup.exe".to_owned(),

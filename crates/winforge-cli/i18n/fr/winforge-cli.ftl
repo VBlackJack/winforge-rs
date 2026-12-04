@@ -33,6 +33,7 @@ cli-command-profiles = Liste les profils fournis : les noms que --profile accept
 cli-command-save-profile = Écrit une sélection dans un fichier de profil : le fichier qui se place à côté de ce programme pour qu'un double clic l'installe. La sélection se construit comme pour "plan" et "install".
 cli-command-plan =Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
 cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
+cli-command-update = Montre pour quelles applications winget propose une version plus récente, et lesquelles sont laissées de côté et pourquoi. Elle ne met encore rien à jour.
 cli-command-resume = Reprend ce qu'un redémarrage a interrompu : montre le plan de ce qui reste, demande, puis l'installe.
 cli-command-receipts = Montre ce que les installations passées ont fait.
 cli-command-receipts-list = Liste les reçus.
@@ -162,6 +163,15 @@ update-failed-winget-missing = winget n'est pas installé ou ne peut pas démarr
 update-failed-source = winget s'est terminé avec le code de sortie { $exit_code }, aucune mise à jour n'a donc été vérifiée.
 update-failed-run = winget n'a pas pu être exécuté ({ $detail }), aucune mise à jour n'a donc été vérifiée.
 
+update-gap-check-failed = la vérification des mises à jour n'a pas pu s'exécuter, on ne sait donc rien à son sujet
+update-gap-winget-did-not-list = winget ne la liste pas, ce qui ne prouve pas qu'elle soit à jour
+update-gap-installed-version-unreadable = winget la liste (version { $available } proposée) mais n'a pas pu lire la version installée
+update-gap-several-installs = winget la liste deux fois, il y a donc deux installations et non une
+update-gap-row-unreadable = la ligne de winget qui la concerne n'est pas fiable
+update-gap-store-source = winget la liste depuis la source Store, dont les versions ne sont pas comparées
+update-gap-no-winget-source = elle ne déclare aucune source winget
+update-gap-prefers-another-source = elle demande à être mise à jour depuis { $source }, ce que ce programme ne fait pas
+
 ## Pourquoi la détection ne peut pas décider, et pourquoi un installeur ne peut pas s'exécuter sans fenêtre
 
 detection-obstacle-command = la détection par exécution d'une commande n'est pas encore implémentée
@@ -213,6 +223,9 @@ plan-skipped-cannot-run-unattended = son installeur ne peut pas s'exécuter sans
 plan-skipped-detection-unsupported = impossible de savoir si elle est installée, donc elle est laissée telle quelle : { $reason }
 plan-skipped-excluded = ne s'installe pas sur ce type d'ordinateur : { $environment }
 plan-skipped-not-in-catalog = absente du catalogue
+plan-skipped-not-installed = non installée, il n'y a donc rien à mettre à jour
+plan-skipped-no-update-offered = aucune mise à jour prévue, car { $reason }
+plan-skipped-presence-disputed = ce programme ne la trouve pas, mais winget voit { $installed } installée et propose { $available }. Les deux ne sont pas d'accord : le désaccord est signalé ici et non tranché, et rien n'est prévu pour elle
 
 plan-summary =
     { $install } à installer, { $skipped ->
@@ -221,6 +234,28 @@ plan-summary =
        *[other] { $skipped } laissées de côté
     }.
 plan-needs-elevation = Les droits d'administrateur sont nécessaires pour : { $apps }.
+
+update-plan-heading =
+    { $count ->
+        [one] winget propose une version plus récente pour { $count } application, dans cet ordre :
+       *[other] winget propose une version plus récente pour { $count } applications, dans cet ordre :
+    }
+update-plan-operation = { $index }. { $name } ({ $id }) - winget voit { $installed } installée et propose { $available }
+update-plan-operation-no-versions = { $index }. { $name } ({ $id }) - le plan contient une mise à jour pour elle mais ne porte pas les versions de winget
+update-plan-nothing-newer = winget ne propose de version plus récente pour aucune des applications sélectionnées.
+update-plan-not-asked = winget n'a pas été interrogé : aucune application sélectionnée ne déclare de source winget, il n'y avait donc rien à lui demander.
+update-plan-summary =
+    { $offered ->
+        [0] Aucune mise à jour prévue
+        [1] Une mise à jour prévue
+       *[other] { $offered } mises à jour prévues
+    }, { $skipped ->
+        [0] aucune laissée de côté
+        [1] une laissée de côté
+       *[other] { $skipped } laissées de côté
+    }.
+update-plan-not-implemented = Appliquer une mise à jour n'est pas encore implémenté. Cette commande montre seulement ce qui serait fait.
+update-plan-check-failed = La vérification des mises à jour n'a pas pu s'exécuter, ce qui suit n'est donc pas une réponse à la question de savoir si quelque chose est à jour.
 
 ## Résultats, sous forme de proposition après le nom de l'application
 

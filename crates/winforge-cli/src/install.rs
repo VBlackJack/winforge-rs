@@ -488,7 +488,7 @@ impl<I: Inventory> Session<'_, I> {
                 tracker: Mutex::new(ProgressTracker::new()),
                 sink: Mutex::new(self.term.narration()),
             };
-            download_plan(plan, catalog, &options, &|event| reporter.report(event))
+            download_plan(plan, catalog, &options, &|event| reporter.report(event))?
         };
 
         let executor_options = ExecutorOptions {

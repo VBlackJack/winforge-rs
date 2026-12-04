@@ -102,6 +102,9 @@ skip-cannot-run-silently = Son installateur ne peut pas s'exécuter sans fenêtr
 skip-cannot-detect = Ce programme ne sait pas encore vérifier si elle est déjà installée ici, elle est donc laissée de côté.
 skip-excluded = Elle n'est pas prévue pour ce type d'ordinateur.
 skip-not-in-catalog = Elle n'est pas dans le catalogue.
+skip-not-installed = Elle n'est pas installée, il n'y a donc rien à mettre à jour.
+skip-no-update-offered = Aucune mise à jour n'est proposée pour elle.
+skip-presence-disputed = Ce programme ne la trouve pas, mais winget la signale installée avec une version plus récente proposée. Le désaccord est signalé, pas tranché.
 
 # Progression.
 progress-heading = Installation

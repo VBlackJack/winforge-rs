@@ -220,6 +220,9 @@ pub fn skip_reason(reason: &SkipReason) -> String {
         SkipReason::DetectionUnsupported { .. } => fl!("skip-cannot-detect"),
         SkipReason::ExcludedInEnvironment { .. } => fl!("skip-excluded"),
         SkipReason::NotInCatalog => fl!("skip-not-in-catalog"),
+        SkipReason::NotInstalled => fl!("skip-not-installed"),
+        SkipReason::NoUpdateOffered { .. } => fl!("skip-no-update-offered"),
+        SkipReason::PresenceDisputed { .. } => fl!("skip-presence-disputed"),
     }
 }
 

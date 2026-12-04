@@ -273,6 +273,10 @@ impl<I: Inventory> Session<'_, I> {
                 Some(application) => {
                     let cells = match &check {
                         UpdateCheck::Offers(offers) => UpdateCells::of(application, offers),
+                        // Unchanged behaviour: an empty answer, as before the variant existed.
+                        UpdateCheck::NothingToAsk => {
+                            UpdateCells::of(application, &Offers::default())
+                        }
                         UpdateCheck::NotAsked | UpdateCheck::Failed => UpdateCells::none(),
                     };
                     StatusEntry {
@@ -319,7 +323,15 @@ impl<I: Inventory> Session<'_, I> {
     }
 
     /// Asks the update source once, for the whole run, and says why when it cannot answer.
-    fn ask_for_updates(&mut self, applications: &[&Application]) -> Result<UpdateCheck, CliError> {
+    ///
+    /// This is the one place that asks: `status --updates` and `update` both come here, so
+    /// that the three behaviours below cannot drift apart. Nothing wanted is an empty
+    /// answer and not a failure; the question is announced once unless `--quiet`; a failure
+    /// is reported once on the error stream and returned as [`UpdateCheck::Failed`].
+    pub(crate) fn ask_for_updates(
+        &mut self,
+        applications: &[&Application],
+    ) -> Result<UpdateCheck, CliError> {
         let wanted: BTreeSet<String> = applications
             .iter()
             .filter_map(|application| winget_identifier(application))
@@ -327,7 +339,7 @@ impl<I: Inventory> Session<'_, I> {
             .collect();
         // Nothing to ask winget, and a table that matched nothing would read as a failure.
         if wanted.is_empty() {
-            return Ok(UpdateCheck::Offers(Offers::default()));
+            return Ok(UpdateCheck::NothingToAsk);
         }
         // `Terminal::say` itself does not look at `--quiet`: each command decides.
         if !self.options.quiet {
@@ -417,11 +429,15 @@ impl<I: Inventory> Session<'_, I> {
 }
 
 /// What asking for updates came to.
-enum UpdateCheck {
+pub(crate) enum UpdateCheck {
     /// `--updates` was not given.
     NotAsked,
     /// The source could not answer at all.
     Failed,
     /// The source answered.
     Offers(Offers),
+    /// No wanted application declares a winget source, so the source was never asked.
+    /// Nothing is known about what it offers, which an empty [`UpdateCheck::Offers`] would
+    /// have claimed.
+    NothingToAsk,
 }

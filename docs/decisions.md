@@ -728,3 +728,137 @@ hive usually means settings rather than an install.
 **Measured result: 73 of 195 detected**, up from 72, `gimp` being the entry that moved. 73
 present plus 89 available is still 162 of 195, so the 33 entries invisible to both halves of
 `list` are the same 33.
+
+## 2026-12-03 - An update is a second plan, because the first one reads "present" as "done"
+
+`winforge update` was designed on paper, attacked by a read-only reviewer before a line was
+written, and the attack moved the design. This entry is the arbitration, so the increment that
+carries updates out does not have to redo it.
+
+**The finding that set the scope.** An update operation cannot travel through today's
+executor. `Executor::run` detects the application and, if it is present, answers
+`OperationOutcome::AlreadyPresent`, which `is_success` counts as a success; the driver sits
+behind the `else`. For an update the application is present by definition, so a
+`winforge update --yes` would have printed "N succeeded, 0 failed", written a receipt full of
+successes, and never invoked winget once. The planner refuses one stage earlier for the same
+reason: `Present` becomes `SkipReason::AlreadyPresent`. Neither guard is merely missing a
+case; both are inverted. That is why an update is a second planner entry point and will be a
+second executor path, and never a flag on an install operation.
+
+So this increment ships **the plan only**, and `Executor::run` now refuses outright any plan
+holding an operation whose kind is not `Install`, naming the first offender. The refusal is a
+rail rather than a feature: it is what guarantees a plan this code can already build cannot
+report success for work it did not do. It refuses the whole plan, not each operation, because
+a mixed plan must not half-run.
+
+**No `--dry-run` and no `--yes`.** A `--dry-run` that is the only mode a command has implies
+that a non-dry mode exists. The command shows the plan and says in its own words that carrying
+one out is not implemented. Both flags are additive when it is.
+
+**Two new skip reasons, because the existing ones mislead for an update.**
+`SkipReason::AlreadyPresent` is the normal state of an application being updated, and
+"cannot tell whether it is installed, so it is left alone" is the wrong sentence for an
+application the user can see. `NotInstalled` says there is nothing to update;
+`NoUpdateOffered` carries an `UpdateGap` saying what winget could not tell us.
+
+`NotInstalled` is not a hypothetical. Measured on the development machine the same day:
+winget offers a newer version for 54 of the 195 entries, and `google-antigravity-ide` is one
+of them, seen by winget as installed at 1.23.2 with 2.9.0 on offer, while this program's
+detection answers absent. Without a dedicated reason the executor's present-or-install guard
+would have taken the install branch and reinstalled over it. Six more of the 54 are skipped
+because their detection kind is not implemented: `git`, `microsoft-teams`, `ollama`,
+`powershell7`, `vscode` and `wsl2`. Refusing to plan an update is not the same fact as having
+nothing to do, so the report shows skips as prominently as operations.
+
+**`UpdateGap` duplicates `UpdateOutcome` on purpose.** It is that type minus its one success
+variant, plus a case for a check that could not run at all. The alternative was to put
+`UpdateOutcome` itself in a `SkipReason`, which would have made a skip reason able to carry
+"there is an update". The conversion is a single exhaustive match with no catch-all arm, so a
+new `UpdateOutcome` variant forces a decision here rather than falling through.
+
+**The polarity of the existing counts is kept: nothing that is not an offer counts as current.**
+winget's `upgrade` listing names only packages it has an upgrade for, so an application missing
+from it may be current or may be unknown to winget, and the code already refuses to call that
+"up to date". The update plan says "not checked", never "current".
+
+**A check that could not run does not produce an empty plan.** The command exits in failure,
+the same polarity `status --updates` already uses, because an empty plan and a failed check
+look identical at the command-line boundary and a script must not read one as the other.
+
+**The source is asserted, not chosen.** The update planner takes the application's winget
+source directly instead of asking `choose_source`. `PlanOptions::source_order` is settable by
+the caller, and the executor's artifact stage would download and run a vendor installer for a
+`Direct` operation, so an update plan must be unable to hold one. The planner therefore takes
+no plan options at all.
+
+**No dependency resolution.** An update plan is exactly the applications asked for. Updating
+one application must never add an absent one to the plan as an install.
+
+**The update command gets its own words.** Around thirty Fluent keys across the command line
+and the interface say "install", in two languages, and not one of them would fail to compile
+if an update run printed it. The skipped list reuses the `plan-skipped-*` family, which is plan
+vocabulary and not install vocabulary; everything that names the verb is new. Sharing the
+install run loop later means sweeping that vocabulary, as a named step, because nothing else
+will tell us.
+
+**One correction to the review, recorded because the next reader will reach for the same fix.**
+The reviewer asked that the before-and-after comparison be defined as `Version::is_newer_than`
+rather than `!=`, and that the reason be written down. It already is: the doc comment on
+`is_newer_than` says that it, and never `>`, decides an update, and gives the counter-example
+of `3.0.20.0` against `3.0.20`. The primitive exists and is documented. What remains is to use
+it, in the increment that compares anything, which this one does not.
+
+## 2026-12-04 - Never state a conclusion this program did not reach
+
+The update plan was reviewed before it was committed, by a reader whose only job was to attack
+it. The two questions that mattered came back clean, and they were verified rather than
+reasoned about: no path reaches a driver with an update operation, the interface's own worker
+included, and the new command cannot install, download or write anything. What the review
+found instead was a single fault wearing four costumes, and it is worth naming once rather
+than four times.
+
+**Every one of the four said something the program had not established.**
+
+- A skipped line read "no update to apply: the update check could not run, so nothing is known
+  about it". The first clause asserts exactly what the second denies. It now reads "no update
+  planned, because ...", which states what the plan did and not what is true of the world.
+- The summary read "N with a newer version offered by winget, M left out", which is false when
+  winget offered one and the plan left it out anyway. It now says "N updates planned, M left
+  out": the plan reports what the plan holds.
+- "winget offers no newer version for any selected application" was printed even when winget
+  had never been asked, which happens when nothing in the selection declares a winget source.
+  The sentence is now printed only when the question was put, and when it was not, the report
+  says so instead.
+- One operation sentence claimed a newer version with no version in it, for a state no code
+  produces. It now says the plan holds an update but does not carry winget's versions, which is
+  what would actually be wrong if it ever printed.
+
+**A disagreement about presence is reported, not settled.** Measured by running the command:
+winget sees `google-antigravity-ide` installed at 1.23.2 and offers 2.9.0, while this
+program's detection answers absent. The plan said "not installed, so there is nothing to
+update" and said nothing of winget disagreeing, because the planner tested detection before
+looking at the offer. That is a disagreement resolved silently in our own favour, and a silent
+omission in place of a stated limitation is the failure this project's own roadmap singles out
+as its worst. There is now a `SkipReason::PresenceDisputed` carrying winget's pair, and the
+line names both numbers, attributes them to winget, and says the disagreement is reported
+rather than settled. It is deliberately narrow: only an offer of a newer version produces it,
+because without a pair there is nothing to report but the dispute itself.
+
+**One rail, behind every door.** The refusal of a non-install plan is one function,
+`ensure_only_installs`, called at the top of `Executor::run` and at the top of
+`download_plan`. The second door matters because the install path downloads before it executes,
+so a rail only on the executor would not be the first thing a plan meets. Nothing downloads
+for an update plan today, since one can hold only winget operations, but a gate that is relied
+on has to behave like a gate rather than happen to be unreachable.
+
+**The rail's sentence now matches the rail's test.** It fires on any operation that is not an
+install and used to report every one of them as an update, so a third kind would have been
+misnamed. The error is `OperationNotImplemented` and says what the check tests.
+
+**Two things left open on purpose, so they are not rediscovered as surprises.** One fallback
+arm survives in the update planner, for an application whose winget verdict is an offer while
+its winget identifier reads as absent; removing it means either carrying the identifier in the
+verdict or reordering two checks, both wider than this change, and the arm's reason is at least
+factually right if it is ever reached. And the interface asks for downloads only when the plan
+holds a direct source, so for an all-winget update plan its download door is never opened and
+the rail there is decorative; the executor catches it per operation, which is the same outcome.

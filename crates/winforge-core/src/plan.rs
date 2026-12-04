@@ -104,13 +104,53 @@ impl Plan {
     }
 }
 
-/// One application to install.
+/// Which verb an operation is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationKind {
+    /// Put the application on this computer.
+    #[default]
+    Install,
+    /// Bring an application that is already here to a newer version.
+    Update,
+}
+
+impl OperationKind {
+    /// Every variant, for code that needs to walk them all, such as a test that must cover
+    /// each one. It guards nothing by itself: no code maps the kinds exhaustively, so a new
+    /// variant is not forced into this list except by the exhaustive match in its test.
+    pub const ALL: [Self; 2] = [Self::Install, Self::Update];
+}
+
+/// The two versions winget reported for an update.
+///
+/// Both numbers are winget's own, read from winget's own two columns. They are never to be
+/// compared against a version this program read itself: the two sources do not share a
+/// versioning scheme, and a comparison across them would be a guess.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfferedUpdate {
+    /// The version winget sees installed.
+    pub installed: Version,
+    /// The version winget offers.
+    pub available: Version,
+}
+
+/// One application to install or update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Operation {
     /// The application.
     pub app_id: AppId,
     /// Its name, so a receipt reads without the catalog.
     pub app_name: String,
+    /// Which verb this operation is.
+    ///
+    /// Defaults to an install when absent, so a plan written by an older build still reads.
+    #[serde(default)]
+    pub kind: OperationKind,
+    /// The two versions winget reported. Present exactly when `kind` is
+    /// [`OperationKind::Update`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered: Option<OfferedUpdate>,
     /// The source chosen for it.
     pub source: SourceKind,
     /// What that source knows it by.
@@ -179,6 +219,60 @@ pub enum SkipReason {
     },
     /// The catalog does not have it.
     NotInCatalog,
+    /// It is not on this computer, so there is nothing to update. An update must never
+    /// become an install.
+    NotInstalled,
+    /// winget offers nothing newer, or could not say.
+    NoUpdateOffered {
+        /// Why nothing is offered.
+        reason: UpdateGap,
+    },
+    /// Detection does not find it while winget reports it installed and offers a newer
+    /// version. Nothing is planned, and the disagreement is reported rather than settled.
+    ///
+    /// Deliberately narrow: only a winget row that offers a newer version, with both of its
+    /// versions, produces this. A row whose installed version is unreadable, for an
+    /// application detection does not find, stays [`SkipReason::NotInstalled`]: without a
+    /// pair of versions there would be nothing to report but the dispute itself.
+    PresenceDisputed {
+        /// The two versions winget reported.
+        offered: OfferedUpdate,
+    },
+}
+
+/// Why an application the user asked to update has no operation.
+///
+/// It mirrors `UpdateOutcome` (in the engine) minus its one success variant, plus
+/// [`UpdateGap::CheckFailed`] for a check that could not run. It duplicates that type rather
+/// than reusing it because a [`SkipReason`] able to carry "there IS an update" would be a
+/// worse type: every reader of a skip would have to consider a case that cannot occur. The
+/// conversion is one exhaustive match, so a new `UpdateOutcome` variant forces a decision
+/// there.
+///
+/// It is adjacently tagged like `UpdateOutcome`: an internal tag cannot carry the
+/// [`UpdateGap::PrefersAnotherSource`] newtype, whose payload is a bare string.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
+pub enum UpdateGap {
+    /// The update check itself could not run, so nothing is known.
+    CheckFailed,
+    /// winget did not list it. That is NOT proof it is current.
+    WingetDidNotList,
+    /// winget listed it but could not read the installed version.
+    InstalledVersionUnreadable {
+        /// The version winget offers.
+        available: Version,
+    },
+    /// Two rows carry this identifier: two installs, not one.
+    SeveralInstalls,
+    /// The row could not be trusted: truncated, or its own two versions do not compare.
+    RowUnreadable,
+    /// The row came from the Store source, a third versioning scheme.
+    StoreSource,
+    /// The entry declares no winget source.
+    NoWingetSource,
+    /// The entry asks for another source.
+    PrefersAnotherSource(SourceKind),
 }
 
 /// What became of one operation.
@@ -292,12 +386,15 @@ pub enum ResumeReason {
 #[cfg(test)]
 mod tests {
     use super::{
-        OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason, SkippedOperation,
+        OfferedUpdate, Operation, OperationKind, OperationOutcome, OperationReason, Plan, PlanId,
+        ResumeReason, ResumeState, SkipReason, SkippedOperation, UpdateGap,
     };
     use crate::app::Environment;
     use crate::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
     use crate::ids::AppId;
+    use crate::ids::Priority;
     use crate::install::{ExitClass, UnattendedObstacle};
+    use crate::source::SourceKind;
     use crate::version::Version;
     use jiff::Timestamp;
 
@@ -414,5 +511,105 @@ mod tests {
             remaining: vec![AppId::new("vlc").unwrap()],
         };
         assert!(state.has_work());
+    }
+
+    fn update_operation() -> Operation {
+        Operation {
+            app_id: AppId::new("firefox").unwrap(),
+            app_name: "Firefox".to_owned(),
+            kind: OperationKind::Update,
+            offered: Some(OfferedUpdate {
+                installed: Version::parse("1.0.0"),
+                available: Version::parse("1.1.0"),
+            }),
+            source: SourceKind::Winget,
+            source_identifier: "Mozilla.Firefox".to_owned(),
+            priority: Priority::new(50).unwrap(),
+            requires_elevation: false,
+            per_user: false,
+            reason: OperationReason::Requested,
+        }
+    }
+
+    #[test]
+    fn every_operation_kind_is_listed() {
+        // A variant added to OperationKind without being added to ALL fails this
+        // exhaustive match at compile time.
+        for kind in OperationKind::ALL {
+            match kind {
+                OperationKind::Install | OperationKind::Update => {}
+            }
+        }
+        assert_eq!(OperationKind::default(), OperationKind::Install);
+    }
+
+    #[test]
+    fn every_update_gap_round_trips_and_has_its_own_name() {
+        let gaps = [
+            UpdateGap::CheckFailed,
+            UpdateGap::WingetDidNotList,
+            UpdateGap::InstalledVersionUnreadable {
+                available: Version::parse("2.0"),
+            },
+            UpdateGap::SeveralInstalls,
+            UpdateGap::RowUnreadable,
+            UpdateGap::StoreSource,
+            UpdateGap::NoWingetSource,
+            UpdateGap::PrefersAnotherSource(SourceKind::Chocolatey),
+        ];
+        let mut names = Vec::new();
+        for gap in gaps {
+            // A variant added to UpdateGap fails this exhaustive match at compile time.
+            match &gap {
+                UpdateGap::CheckFailed
+                | UpdateGap::WingetDidNotList
+                | UpdateGap::InstalledVersionUnreadable { .. }
+                | UpdateGap::SeveralInstalls
+                | UpdateGap::RowUnreadable
+                | UpdateGap::StoreSource
+                | UpdateGap::NoWingetSource
+                | UpdateGap::PrefersAnotherSource(_) => {}
+            }
+            let value = serde_json::to_value(&gap).unwrap();
+            names.push(value["kind"].as_str().unwrap().to_owned());
+            let text = serde_json::to_string(&SkipReason::NoUpdateOffered {
+                reason: gap.clone(),
+            })
+            .unwrap();
+            assert_eq!(
+                serde_json::from_str::<SkipReason>(&text).unwrap(),
+                SkipReason::NoUpdateOffered { reason: gap }
+            );
+        }
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 8);
+    }
+
+    #[test]
+    fn an_update_operation_round_trips_through_json() {
+        let operation = update_operation();
+        let text = serde_json::to_string(&operation).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["kind"], "update");
+        assert_eq!(value["offered"]["available"], "1.1.0");
+        assert_eq!(serde_json::from_str::<Operation>(&text).unwrap(), operation);
+    }
+
+    #[test]
+    fn an_operation_written_before_updates_existed_reads_as_an_install() {
+        let text = r#"{
+            "app_id": "firefox",
+            "app_name": "Firefox",
+            "source": "winget",
+            "source_identifier": "Mozilla.Firefox",
+            "priority": 50,
+            "requires_elevation": false,
+            "per_user": false,
+            "reason": { "kind": "requested" }
+        }"#;
+        let operation: Operation = serde_json::from_str(text).unwrap();
+        assert_eq!(operation.kind, OperationKind::Install);
+        assert_eq!(operation.offered, None);
     }
 }

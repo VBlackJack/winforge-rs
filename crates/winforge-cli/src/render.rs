@@ -40,6 +40,7 @@ use winforge_core::ids::AppId;
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{
     Operation, OperationOutcome, OperationReason, Plan, ResumeReason, ResumeState, SkipReason,
+    UpdateGap,
 };
 use winforge_core::receipt::{Receipt, ReceiptEntry};
 use winforge_engine::{DownloadEvent, ProgressEvent, RunReport, UpdateCheckError, UpdateOutcome};
@@ -149,6 +150,18 @@ pub fn skip_text(loader: &FluentLanguageLoader, reason: &SkipReason) -> String {
             environment = environment_text(loader, *environment)
         ),
         SkipReason::NotInCatalog => fl!(loader, "plan-skipped-not-in-catalog"),
+        SkipReason::NotInstalled => fl!(loader, "plan-skipped-not-installed"),
+        SkipReason::PresenceDisputed { offered } => fl!(
+            loader,
+            "plan-skipped-presence-disputed",
+            installed = offered.installed.to_string(),
+            available = offered.available.to_string()
+        ),
+        SkipReason::NoUpdateOffered { reason } => fl!(
+            loader,
+            "plan-skipped-no-update-offered",
+            reason = update_gap_text(loader, reason)
+        ),
     }
 }
 
@@ -232,6 +245,29 @@ pub fn detection_blocker_text(loader: &FluentLanguageLoader, blocker: &Detection
     match blocker {
         DetectionBlocker::Unsupported { obstacle } => detection_obstacle_text(loader, *obstacle),
         DetectionBlocker::Failed { failure } => detection_failure_text(loader, failure),
+    }
+}
+
+/// Why an application the user asked to update has no operation, as a clause.
+#[must_use]
+pub fn update_gap_text(loader: &FluentLanguageLoader, gap: &UpdateGap) -> String {
+    match gap {
+        UpdateGap::CheckFailed => fl!(loader, "update-gap-check-failed"),
+        UpdateGap::WingetDidNotList => fl!(loader, "update-gap-winget-did-not-list"),
+        UpdateGap::InstalledVersionUnreadable { available } => fl!(
+            loader,
+            "update-gap-installed-version-unreadable",
+            available = available.to_string()
+        ),
+        UpdateGap::SeveralInstalls => fl!(loader, "update-gap-several-installs"),
+        UpdateGap::RowUnreadable => fl!(loader, "update-gap-row-unreadable"),
+        UpdateGap::StoreSource => fl!(loader, "update-gap-store-source"),
+        UpdateGap::NoWingetSource => fl!(loader, "update-gap-no-winget-source"),
+        UpdateGap::PrefersAnotherSource(source) => fl!(
+            loader,
+            "update-gap-prefers-another-source",
+            source = source.to_string()
+        ),
     }
 }
 
@@ -345,6 +381,128 @@ pub fn plan_report(loader: &FluentLanguageLoader, plan: &Plan, catalog: &Catalog
         ));
     }
     lines.join("\n")
+}
+
+/// What became of the question to winget, for the report of `winforge update`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateCheckState {
+    /// winget was asked and answered.
+    Answered,
+    /// No selected application declares a winget source, so winget was never asked and
+    /// nothing can be said about what it offers.
+    NothingToAsk,
+    /// winget was asked and could not answer.
+    Failed,
+}
+
+/// The plan of `winforge update` as a person reads it: the applications winget offers a
+/// newer version for, each with both of winget's versions said to be winget's, then every
+/// application left out with its reason, then a closing sentence that says carrying out an
+/// update is not implemented.
+///
+/// It shares the `plan-skipped-*` vocabulary with [`plan_report`] and nothing else: the
+/// `install-*` and `plan-operations-*` messages say "to install", which would be false
+/// here. `check` says what became of the question to winget: when it could not run, the
+/// report says first that what follows is not an answer about whether anything is up to
+/// date; when it was never asked, the closing sentence says so. Neither claims that nothing
+/// newer is offered.
+#[must_use]
+pub fn update_plan_report(
+    loader: &FluentLanguageLoader,
+    plan: &Plan,
+    catalog: &Catalog,
+    check: UpdateCheckState,
+) -> String {
+    let check_failed = check == UpdateCheckState::Failed;
+    let mut lines = vec![
+        fl!(loader, "plan-title", id = plan.id.to_string()),
+        String::new(),
+    ];
+    if check_failed {
+        lines.push(fl!(loader, "update-plan-check-failed"));
+        lines.push(String::new());
+    }
+
+    if plan.operations.is_empty() {
+        match check {
+            // Not when winget offered a newer version for an application left out as a
+            // disputed presence: the skip line below says so, and this sentence would deny it.
+            UpdateCheckState::Answered if !holds_a_dispute(plan) => {
+                lines.push(fl!(loader, "update-plan-nothing-newer"));
+            }
+            UpdateCheckState::NothingToAsk => lines.push(fl!(loader, "update-plan-not-asked")),
+            UpdateCheckState::Answered | UpdateCheckState::Failed => {}
+        }
+    } else {
+        lines.push(fl!(
+            loader,
+            "update-plan-heading",
+            count = plan.operations.len()
+        ));
+        for (position, operation) in plan.operations.iter().enumerate() {
+            let index = position + 1;
+            let name = display_name(catalog, &operation.app_id);
+            let line = match &operation.offered {
+                Some(offered) => fl!(
+                    loader,
+                    "update-plan-operation",
+                    index = index,
+                    name = name,
+                    id = operation.app_id.to_string(),
+                    installed = offered.installed.to_string(),
+                    available = offered.available.to_string()
+                ),
+                None => fl!(
+                    loader,
+                    "update-plan-operation-no-versions",
+                    index = index,
+                    name = name,
+                    id = operation.app_id.to_string()
+                ),
+            };
+            lines.push(line);
+        }
+    }
+
+    // One blank line before the skipped list, also when nothing above ended with one.
+    if lines.last().is_none_or(|last| !last.is_empty()) {
+        lines.push(String::new());
+    }
+    if plan.skipped.is_empty() {
+        lines.push(fl!(loader, "plan-skipped-none"));
+    } else {
+        lines.push(fl!(
+            loader,
+            "plan-skipped-heading",
+            count = plan.skipped.len()
+        ));
+        for skipped in &plan.skipped {
+            lines.push(fl!(
+                loader,
+                "plan-skipped",
+                name = display_name(catalog, &skipped.app_id),
+                id = skipped.app_id.to_string(),
+                reason = skip_text(loader, &skipped.reason)
+            ));
+        }
+    }
+
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "update-plan-summary",
+        offered = plan.operations.len(),
+        skipped = plan.skipped.len()
+    ));
+    lines.push(fl!(loader, "update-plan-not-implemented"));
+    lines.join("\n")
+}
+
+/// Whether any application was left out because winget and detection disagree about it.
+fn holds_a_dispute(plan: &Plan) -> bool {
+    plan.skipped
+        .iter()
+        .any(|skipped| matches!(skipped.reason, SkipReason::PresenceDisputed { .. }))
 }
 
 /// What an operation ended as, as a clause that follows the application's name.
@@ -991,9 +1149,10 @@ mod tests {
     use super::{
         detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
         skip_text, stop_lines, table, unattended_obstacle_text, update_check_error_text,
-        update_not_checked_text, update_text,
+        update_gap_text, update_not_checked_text, update_text,
     };
     use crate::locale::{Language, build_loader};
+    use winforge_core::plan::UpdateGap;
 
     /// A report of a run that was told to stop, with `remaining` left in the saved state.
     fn stopped_report(
@@ -1428,6 +1587,82 @@ mod tests {
             ),
             "son installeur ne peut pas s'exécuter sans fenêtre : InstallShield exige un \
              fichier de réponses enregistré avec /r et rejoué avec /s /f1"
+        );
+    }
+
+    fn every_gap() -> Vec<UpdateGap> {
+        vec![
+            UpdateGap::CheckFailed,
+            UpdateGap::WingetDidNotList,
+            UpdateGap::InstalledVersionUnreadable {
+                available: winforge_core::version::Version::parse("2.5.1"),
+            },
+            UpdateGap::SeveralInstalls,
+            UpdateGap::RowUnreadable,
+            UpdateGap::StoreSource,
+            UpdateGap::NoWingetSource,
+            UpdateGap::PrefersAnotherSource(winforge_core::source::SourceKind::Chocolatey),
+        ]
+    }
+
+    #[test]
+    fn every_update_gap_has_a_message_in_both_languages() {
+        let (en, fr) = loaders();
+        let mut english = Vec::new();
+        for gap in every_gap() {
+            let name = format!("{gap:?}");
+            let en_text = update_gap_text(&en, &gap);
+            assert_rendered(&en_text, &update_gap_text(&fr, &gap), &name);
+            english.push(en_text);
+        }
+        english.sort();
+        english.dedup();
+        assert_eq!(
+            english.len(),
+            every_gap().len(),
+            "two gaps share a sentence"
+        );
+    }
+
+    #[test]
+    fn a_gap_with_a_value_shows_it() {
+        let (en, fr) = loaders();
+        let version = UpdateGap::InstalledVersionUnreadable {
+            available: winforge_core::version::Version::parse("2.5.1"),
+        };
+        let source = UpdateGap::PrefersAnotherSource(winforge_core::source::SourceKind::Chocolatey);
+        for loader in [&en, &fr] {
+            assert!(update_gap_text(loader, &version).contains("2.5.1"));
+            assert!(update_gap_text(loader, &source).contains("chocolatey"));
+        }
+    }
+
+    #[test]
+    fn not_listed_by_winget_never_claims_the_application_is_current() {
+        let (en, _) = loaders();
+        let text = update_gap_text(&en, &UpdateGap::WingetDidNotList);
+        assert!(text.contains("does not prove"), "{text}");
+    }
+
+    #[test]
+    fn the_update_skip_reasons_render_in_both_languages() {
+        let (en, fr) = loaders();
+        let reasons = [
+            SkipReason::NotInstalled,
+            SkipReason::NoUpdateOffered {
+                reason: UpdateGap::WingetDidNotList,
+            },
+        ];
+        for reason in &reasons {
+            assert_rendered(&skip_text(&en, reason), &skip_text(&fr, reason), "skip");
+        }
+        assert_eq!(
+            skip_text(&fr, &SkipReason::NotInstalled),
+            "non installée, il n'y a donc rien à mettre à jour"
+        );
+        assert!(
+            skip_text(&en, &reasons[1]).contains("does not prove"),
+            "the gap must reach the sentence"
         );
     }
 }

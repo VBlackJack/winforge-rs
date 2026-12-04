@@ -25,8 +25,8 @@
 //!
 //! - [`cli`] declares the commands and applies the Fluent text to the parser;
 //! - [`session`] holds what a run depends on and dispatches to a command;
-//! - [`query`], [`profiles`], [`save`], [`install`], [`resume`], [`receipts`] and
-//!   [`maintenance`] are the commands;
+//! - [`query`], [`profiles`], [`save`], [`install`], [`update`], [`resume`], [`receipts`]
+//!   and [`maintenance`] are the commands;
 //! - [`render`] turns data into text and is pure;
 //! - [`progress`], [`terminal`], [`data`], [`portable`], [`locale`], [`exit`] and [`error`]
 //!   are the small parts they share.
@@ -49,6 +49,7 @@ pub mod resume;
 pub mod save;
 pub mod session;
 pub mod terminal;
+pub mod update;
 
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};

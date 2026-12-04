@@ -57,6 +57,7 @@ use crate::download::{DownloadSet, DownloadedArtifact};
 use crate::drivers::{DEFAULT_INSTALL_TIMEOUT, DriverReport, DriverSet, InstallRequest};
 use crate::elevation::is_elevated;
 use crate::error::{EngineError, Result};
+use crate::planner::ensure_only_installs;
 use crate::receipts::{
     capture_uninstall, log_relative_path, resume_path, snapshot, write_receipt, write_resume,
 };
@@ -281,9 +282,17 @@ impl<'a, I: Inventory> Executor<'a, I> {
     /// written. A receipt is written after every operation, so a crash leaves the work done
     /// so far on record.
     ///
+    /// A plan holding any operation that is not an install is refused
+    /// whole, before anything runs, so that a mixed plan cannot half-run. This is a rail and
+    /// not a feature: carrying out an update is not implemented, and this guarantees that a
+    /// plan built by `build_update_plan` cannot report success while doing nothing (an
+    /// updated application is present by definition, so the check below for "already
+    /// present" would otherwise answer for it).
+    ///
     /// # Errors
     ///
-    /// Returns an error only when the receipts folder cannot be created, which is checked
+    /// Returns [`EngineError::OperationNotImplemented`] for a plan holding an update. Returns
+    /// another error only when the receipts folder cannot be created, which is checked
     /// before anything is installed.
     pub fn run(
         &self,
@@ -292,6 +301,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         stop: &dyn StopSignal,
         observer: &mut dyn FnMut(&ProgressEvent),
     ) -> Result<RunReport> {
+        ensure_only_installs(plan)?;
         std::fs::create_dir_all(&self.receipts_dir).map_err(|error| {
             EngineError::io(
                 format!("cannot create {}", self.receipts_dir.display()),

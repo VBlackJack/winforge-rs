@@ -33,6 +33,7 @@ cli-command-profiles = List the shipped profiles: the names that --profile accep
 cli-command-save-profile = Write a selection as a profile file: the file that goes next to this program so that a double click installs it. The selection is built as for "plan" and "install".
 cli-command-plan =Show what an installation would do, and what it would not, without doing it.
 cli-command-install = Install applications, after showing the plan and asking.
+cli-command-update = Show which applications winget offers a newer version for, and which are left out and why. It does not update anything yet.
 cli-command-resume = Pick up what a restart interrupted: show the plan for what is left, ask, then install it.
 cli-command-receipts = Show what past installations did.
 cli-command-receipts-list = List the receipts.
@@ -162,6 +163,15 @@ update-failed-winget-missing = winget is not installed or cannot be started, so 
 update-failed-source = winget ended with exit code { $exit_code }, so no update was checked.
 update-failed-run = winget could not be run ({ $detail }), so no update was checked.
 
+update-gap-check-failed = the update check could not run, so nothing is known about it
+update-gap-winget-did-not-list = winget did not list it, which does not prove it is current
+update-gap-installed-version-unreadable = winget lists it (version { $available } offered) but could not read the installed version
+update-gap-several-installs = winget lists it twice, so there are two installs and not one
+update-gap-row-unreadable = winget's row for it could not be trusted
+update-gap-store-source = winget lists it from the Store source, whose versions are not compared
+update-gap-no-winget-source = it declares no winget source
+update-gap-prefers-another-source = it asks to be updated from { $source }, which this program does not do
+
 ## Why detection cannot decide, and why an installer cannot run without a window
 
 detection-obstacle-command = detection by running a command is not implemented yet
@@ -213,9 +223,29 @@ plan-skipped-cannot-run-unattended = its installer cannot run without a window: 
 plan-skipped-detection-unsupported = cannot tell whether it is installed, so it is left alone: { $reason }
 plan-skipped-excluded = not installed on this kind of computer: { $environment }
 plan-skipped-not-in-catalog = not in the catalog
+plan-skipped-not-installed = not installed, so there is nothing to update
+plan-skipped-no-update-offered = no update planned, because { $reason }
+plan-skipped-presence-disputed = this program does not find it, but winget sees { $installed } installed and offers { $available }. The two disagree: that is reported here and not settled, and nothing is planned for it
 
 plan-summary = { $install } to install, { $skipped } left out.
 plan-needs-elevation = Administrator rights are needed for: { $apps }.
+
+update-plan-heading =
+    { $count ->
+        [one] winget offers a newer version for { $count } application, in this order:
+       *[other] winget offers a newer version for { $count } applications, in this order:
+    }
+update-plan-operation = { $index }. { $name } ({ $id }) - winget sees { $installed } installed and offers { $available }
+update-plan-operation-no-versions = { $index }. { $name } ({ $id }) - the plan holds an update for it but does not carry winget's versions
+update-plan-nothing-newer = winget offers no newer version for any selected application.
+update-plan-not-asked = winget was not asked: no selected application declares a winget source, so there was nothing to ask it about.
+update-plan-summary =
+    { $offered ->
+        [one] { $offered } update planned
+       *[other] { $offered } updates planned
+    }, { $skipped } left out.
+update-plan-not-implemented = Carrying out an update is not implemented yet. This command only shows what it would be.
+update-plan-check-failed = The update check could not run, so what follows is not an answer about whether anything is up to date.
 
 ## Outcomes, as a clause after the application name
 

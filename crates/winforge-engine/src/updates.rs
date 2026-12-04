@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use winforge_core::plan::{OfferedUpdate, UpdateGap};
 use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_core::{Application, Version};
 
@@ -170,6 +171,41 @@ pub enum UpdateOutcome {
     NoWingetSource,
     /// The entry asks for another source: [`Application::preferred_update_source`].
     PrefersAnotherSource(SourceKind),
+}
+
+impl UpdateOutcome {
+    /// Splits this verdict into the one that offers an update and the ones that do not:
+    /// `Ok` with winget's two versions for the verdict that offers one, `Err` with the
+    /// reason there is nothing to update for every other.
+    ///
+    /// The conversion is total, so a caller cannot fall back to a made-up reason for a case
+    /// it believes cannot happen. The match is exhaustive on purpose, with no catch-all
+    /// arm: a new [`UpdateOutcome`] variant must decide here whether it offers an update or
+    /// is a gap, instead of being filed under an existing one by default.
+    ///
+    /// # Errors
+    ///
+    /// The [`UpdateGap`] that says why this verdict leaves nothing to update.
+    pub fn into_offer_or_gap(self) -> Result<OfferedUpdate, UpdateGap> {
+        match self {
+            Self::WingetOffersNewer {
+                installed,
+                available,
+            } => Ok(OfferedUpdate {
+                installed,
+                available,
+            }),
+            Self::NotListed => Err(UpdateGap::WingetDidNotList),
+            Self::InstalledVersionUnreadable { available } => {
+                Err(UpdateGap::InstalledVersionUnreadable { available })
+            }
+            Self::SeveralInstalls => Err(UpdateGap::SeveralInstalls),
+            Self::RowUnreadable => Err(UpdateGap::RowUnreadable),
+            Self::StoreSource => Err(UpdateGap::StoreSource),
+            Self::NoWingetSource => Err(UpdateGap::NoWingetSource),
+            Self::PrefersAnotherSource(kind) => Err(UpdateGap::PrefersAnotherSource(kind)),
+        }
+    }
 }
 
 /// Why the update check could not be carried out at all.

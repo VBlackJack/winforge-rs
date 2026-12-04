@@ -194,6 +194,19 @@ pub enum EngineError {
     #[error("no downloaded installer is available for {0}")]
     MissingArtifact(AppId),
 
+    /// A plan holds an operation that is not an installation, which this build cannot carry
+    /// out. The whole plan is refused and nothing runs.
+    ///
+    /// The sentence says what the check tests, that the operation is not an install, and not
+    /// what it is: the check is `kind != Install`, so a third kind would land here too.
+    #[error(
+        "the operation for {app_id} is not an installation, and only installations are implemented"
+    )]
+    OperationNotImplemented {
+        /// The first application whose operation is not an installation.
+        app_id: AppId,
+    },
+
     /// The inventory could not be read.
     #[error("cannot read what is installed: {0}")]
     Inventory(String),

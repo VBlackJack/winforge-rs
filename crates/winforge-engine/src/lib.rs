@@ -55,7 +55,7 @@ pub use drivers::{
 pub use elevation::is_elevated;
 pub use error::{EngineError, Result};
 pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
-pub use planner::{PlanOptions, build_plan};
+pub use planner::{PlanOptions, build_plan, ensure_only_installs};
 pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
     latest_resume, mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,

@@ -44,7 +44,10 @@ use winforge_core::detection::{
 };
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::install::ExitClass;
-use winforge_core::plan::{OperationOutcome, Plan, PlanId, ResumeReason, ResumeState, SkipReason};
+use winforge_core::plan::{
+    OfferedUpdate, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
+    SkipReason, UpdateGap,
+};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
@@ -1077,6 +1080,310 @@ fn a_check_that_cannot_run_is_explained_once_and_every_row_says_not_checked() {
     let entries: Vec<StatusEntry> = serde_json::from_str(&json.out).unwrap();
     assert_eq!(entries[0].update_check_failed, Some(true));
     assert_eq!(entries[0].update, None);
+}
+
+// ---------------------------------------------------------------------------------------
+// update
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn update_names_both_of_winget_versions_and_says_that_carrying_out_is_not_implemented() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run(&["update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome
+            .out
+            .contains("winget sees 26.01 installed and offers 26.06"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("winget offers a newer version for 1 application"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("Carrying out an update is not implemented yet."),
+        "{}",
+        outcome.out
+    );
+    // Nothing of the install vocabulary: this plan installs nothing.
+    assert!(!outcome.out.contains("to install"), "{}", outcome.out);
+    assert!(!outcome.out.contains("To install"), "{}", outcome.out);
+    assert!(!outcome.out.contains("not an answer"), "{}", outcome.out);
+    // The exact assertion behind "update cannot install": there was something to do, and
+    // nothing was started, so the receipts folder was never even created.
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn update_with_nothing_offered_says_so_and_succeeds() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    harness.updates = Some(FakeUpdates(Ok(Offers::default())));
+    let outcome = harness.run(&["update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome
+            .out
+            .contains("winget offers no newer version for any selected application."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("winget did not list it"),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("not an answer"), "{}", outcome.out);
+}
+
+#[test]
+fn update_with_a_failed_check_fails_and_says_it_is_not_an_answer() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    harness.updates = Some(FakeUpdates(Err(UpdateCheckError::WingetMissing)));
+    let outcome = harness.run(&["update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(
+        outcome.out.contains(
+            "The update check could not run, so what follows is not an answer about whether \
+             anything is up to date."
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("no newer version"), "{}", outcome.out);
+    assert!(
+        outcome
+            .out
+            .contains("the update check could not run, so nothing is known about it"),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(
+        outcome.err.matches("winget is not installed").count(),
+        1,
+        "{}",
+        outcome.err
+    );
+
+    let json = harness.run(&["--json", "update", "7-zip"], "");
+    assert_eq!(json.exit, Exit::Failure);
+    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    assert!(plan.operations.is_empty());
+    assert_eq!(plan.skipped.len(), 1);
+    assert_eq!(
+        plan.skipped[0].reason,
+        SkipReason::NoUpdateOffered {
+            reason: UpdateGap::CheckFailed
+        }
+    );
+}
+
+#[test]
+fn update_never_turns_an_absent_application_into_an_install() {
+    // Detection answers absent and winget lists nothing for it: skipped as not installed.
+    let mut harness = Harness::new();
+    harness.updates = Some(FakeUpdates(Ok(Offers::default())));
+    let outcome = harness.run(&["update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome
+            .out
+            .contains("not installed, so there is nothing to update"),
+        "{}",
+        outcome.out
+    );
+    let json = harness.run(&["--json", "update", "7-zip"], "");
+    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    assert!(plan.operations.is_empty(), "{}", json.out);
+    assert_eq!(plan.skipped[0].reason, SkipReason::NotInstalled);
+}
+
+#[test]
+fn update_reports_a_disagreement_about_presence_instead_of_settling_it() {
+    // Winget sees 7-Zip installed with a newer version on offer while this program's
+    // detection answers absent. No install, and not a bare "not installed" either.
+    let mut harness = Harness::new();
+    harness.updates = Some(FakeUpdates(Ok(
+        Offers::default().with_offer("7zip.7zip", winget_offer("26.01", "26.06"))
+    )));
+    let outcome = harness.run(&["update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome.out.contains(
+            "this program does not find it, but winget sees 26.01 installed and offers 26.06. \
+             The two disagree: that is reported here and not settled, and nothing is planned \
+             for it"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("nothing to update"),
+        "{}",
+        outcome.out
+    );
+    // winget did offer a newer version, so "no newer version" would deny the line above.
+    assert!(!outcome.out.contains("no newer version"), "{}", outcome.out);
+    assert!(!harness.receipts_dir().exists());
+    let json = harness.run(&["--json", "update", "7-zip"], "");
+    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    assert!(plan.operations.is_empty(), "{}", json.out);
+    assert_eq!(
+        plan.skipped[0].reason,
+        SkipReason::PresenceDisputed {
+            offered: OfferedUpdate {
+                installed: Version::parse("26.01"),
+                available: Version::parse("26.06"),
+            }
+        }
+    );
+}
+
+#[test]
+fn update_says_when_an_application_has_no_winget_source() {
+    let mut harness = Harness::new();
+    harness.present.insert("NoWingetTool");
+    harness.updates = Some(FakeUpdates(Ok(Offers::default())));
+    let overlay = harness.root.path().join("overlay");
+    fs::create_dir_all(overlay.join("apps")).unwrap();
+    fs::write(
+        overlay.join("apps").join("no-winget-tool.toml"),
+        r#"
+id = "no-winget-tool"
+name = "No Winget Tool"
+category = "utilities"
+description = "An application that declares no winget source"
+priority = 50
+
+[[sources]]
+kind = "chocolatey"
+package = "nowingettool"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "machine_and_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NoWingetTool'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false
+"#,
+    )
+    .unwrap();
+    let outcome = harness.run(
+        &[
+            "--catalog",
+            overlay.to_str().unwrap(),
+            "update",
+            "no-winget-tool",
+        ],
+        "",
+    );
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("it declares no winget source"),
+        "{}",
+        outcome.out
+    );
+    // winget was never asked, so the report must not claim anything about what it offers.
+    assert!(
+        outcome.out.contains("winget was not asked"),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("no newer version"), "{}", outcome.out);
+}
+
+#[test]
+fn update_in_json_is_the_plan_with_its_kind_and_winget_pair() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run(&["--json", "update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome.out.contains("\"kind\": \"update\""),
+        "{}",
+        outcome.out
+    );
+    let plan: Plan = serde_json::from_str(&outcome.out).unwrap();
+    let [operation] = plan.operations.as_slice() else {
+        panic!("expected one operation: {}", outcome.out);
+    };
+    assert_eq!(operation.kind, OperationKind::Update);
+    assert_eq!(operation.source, SourceKind::Winget);
+    assert_eq!(
+        operation.offered,
+        Some(OfferedUpdate {
+            installed: Version::parse("26.01"),
+            available: Version::parse("26.06"),
+        })
+    );
+    // The text report is not printed in this mode.
+    assert!(!outcome.out.contains("not implemented"), "{}", outcome.out);
+}
+
+/// Intentional, not an omission: `update` shows its plan and stops, because carrying out an
+/// update is not implemented. See the matching test in `cli.rs`.
+#[test]
+fn update_deliberately_has_neither_yes_nor_dry_run_until_execution_exists() {
+    let harness = harness_offering_7zip();
+    for flag in ["--yes", "--dry-run"] {
+        let outcome = harness.run(&["update", "7-zip", flag], "");
+        assert_eq!(outcome.exit, Exit::Usage, "{flag}");
+        assert!(outcome.out.is_empty(), "{flag}: {}", outcome.out);
+    }
+}
+
+#[test]
+fn update_with_nothing_selected_is_an_empty_selection_and_not_an_empty_offer() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run(&["update"], "");
+    assert_eq!(outcome.exit, Exit::Failure);
+    assert!(outcome.out.is_empty(), "{}", outcome.out);
+}
+
+#[test]
+fn update_speaks_french_when_asked() {
+    let harness = harness_offering_7zip();
+    let outcome = harness.run_in("fr", &["update", "7-zip"], "");
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(
+        outcome
+            .out
+            .contains("Une mise à jour prévue, aucune laissée de côté."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("winget voit 26.01 installée et propose 26.06"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("n'est pas encore implémenté"),
+        "{}",
+        outcome.out
+    );
 }
 
 #[test]

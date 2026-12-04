@@ -182,6 +182,8 @@ mod tests {
         Operation {
             app_id: AppId::new("tool").unwrap(),
             app_name: "Tool".to_owned(),
+            kind: winforge_core::plan::OperationKind::Install,
+            offered: None,
             source: SourceKind::Direct,
             source_identifier: "https://example.com/tool.exe".to_owned(),
             priority: Priority::new(50).unwrap(),
