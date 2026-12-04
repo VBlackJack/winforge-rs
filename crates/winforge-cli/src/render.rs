@@ -51,6 +51,10 @@ use crate::error::{CliError, chain};
 const KIB: u64 = 1024;
 const MIB: u64 = KIB * 1024;
 const GIB: u64 = MIB * 1024;
+/// A size of 1024.0 units, in tenths: from there the next unit is used.
+const ROLLOVER_TENTHS: u64 = 10_240;
+/// Milliseconds in a second: below it a duration is shown in whole milliseconds.
+const MILLIS_PER_SECOND: u64 = 1000;
 /// How far a column is padded past its longest cell.
 const COLUMN_GAP: usize = 2;
 /// The indent of the detail lines under an operation or a receipt entry.
@@ -67,23 +71,94 @@ pub fn display_name(catalog: &Catalog, id: &AppId) -> String {
         .map_or_else(|| id.to_string(), |application| application.name.clone())
 }
 
+/// Tenths of `unit` in `amount`, rounded half up. Whole numbers all the way, so a boundary
+/// is decided by integer arithmetic and not by the last bits of a float.
+fn rounded_tenths(amount: u64, unit: u64) -> u64 {
+    let tenths = (u128::from(amount) * 10 + u128::from(unit) / 2) / u128::from(unit);
+    u64::try_from(tenths).unwrap_or(u64::MAX)
+}
+
 /// A size in bytes as a short phrase, in the unit that keeps it readable.
+///
+/// The unit is chosen after rounding to one decimal, so a size that would round up to
+/// 1024.0 of a unit is shown as 1.0 of the next one. Each language owns the whole pattern,
+/// decimal separator included: this passes the whole part and the fraction digit as two
+/// numbers and never formats a decimal itself. Fluent's `NUMBER()` is not used: i18n-embed
+/// 0.16.0 does not register it, and fluent-bundle 0.16.0 does not apply its fraction digits
+/// or the locale separator.
 #[must_use]
 pub fn size_text(loader: &FluentLanguageLoader, bytes: u64) -> String {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "a size shown to one decimal does not need the last bits"
-    )]
-    let scaled = |unit: u64| bytes as f64 / unit as f64;
-    if bytes >= GIB {
-        fl!(loader, "size-gib", value = scaled(GIB))
-    } else if bytes >= MIB {
-        fl!(loader, "size-mib", value = scaled(MIB))
-    } else if bytes >= KIB {
-        fl!(loader, "size-kib", value = scaled(KIB))
-    } else {
-        fl!(loader, "size-bytes", value = bytes)
+    if bytes < KIB {
+        return fl!(loader, "size-bytes", value = bytes);
     }
+    let (mut unit, mut key) = if bytes >= GIB {
+        (GIB, SizeUnit::Gib)
+    } else if bytes >= MIB {
+        (MIB, SizeUnit::Mib)
+    } else {
+        (KIB, SizeUnit::Kib)
+    };
+    let mut tenths = rounded_tenths(bytes, unit);
+    if tenths >= ROLLOVER_TENTHS
+        && let Some((next_unit, next_key)) = key.next()
+    {
+        unit = next_unit;
+        key = next_key;
+        tenths = rounded_tenths(bytes, unit);
+    }
+    let (whole, fraction) = (tenths / 10, tenths % 10);
+    match key {
+        SizeUnit::Kib => fl!(loader, "size-kib", whole = whole, fraction = fraction),
+        SizeUnit::Mib => fl!(loader, "size-mib", whole = whole, fraction = fraction),
+        SizeUnit::Gib => fl!(loader, "size-gib", whole = whole, fraction = fraction),
+    }
+}
+
+/// The binary units a size is shown in, smallest first.
+#[derive(Debug, Clone, Copy)]
+enum SizeUnit {
+    Kib,
+    Mib,
+    Gib,
+}
+
+impl SizeUnit {
+    /// The next larger unit and its size in bytes, if there is one.
+    fn next(self) -> Option<(u64, Self)> {
+        match self {
+            Self::Kib => Some((MIB, Self::Mib)),
+            Self::Mib => Some((GIB, Self::Gib)),
+            Self::Gib => None,
+        }
+    }
+}
+
+/// The detail line of a receipt entry: where it came from and how long it took. Under one
+/// second the duration is whole milliseconds, because one decimal of seconds would show a
+/// step of 40 ms as no time at all.
+#[must_use]
+pub fn duration_line(loader: &FluentLanguageLoader, entry: &ReceiptEntry) -> String {
+    let source = entry.source.to_string();
+    let identifier = entry.source_identifier.clone();
+    if entry.duration_ms < MILLIS_PER_SECOND {
+        return fl!(
+            loader,
+            "receipt-entry-source-millis",
+            source = source,
+            identifier = identifier,
+            millis = entry.duration_ms
+        );
+    }
+    let tenths = rounded_tenths(entry.duration_ms, MILLIS_PER_SECOND);
+    let (whole, fraction) = (tenths / 10, tenths % 10);
+    fl!(
+        loader,
+        "receipt-entry-source",
+        source = source,
+        identifier = identifier,
+        whole = whole,
+        fraction = fraction
+    )
 }
 
 /// Lays rows out in columns, each as wide as its longest cell. The last column is not
@@ -1071,21 +1146,7 @@ pub fn receipt_report(loader: &FluentLanguageLoader, receipt: &Receipt) -> Strin
             id = entry.app_id.to_string(),
             outcome = outcome_text(loader, &entry.outcome)
         ));
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "a duration shown to one decimal does not need the last bits"
-        )]
-        let seconds = entry.duration_ms as f64 / 1000.0;
-        lines.push(format!(
-            "{DETAIL_INDENT}{}",
-            fl!(
-                loader,
-                "receipt-entry-source",
-                source = entry.source.to_string(),
-                identifier = entry.source_identifier.clone(),
-                seconds = seconds
-            )
-        ));
+        lines.push(format!("{DETAIL_INDENT}{}", duration_line(loader, entry)));
         if let Some(log) = &entry.log {
             lines.push(format!(
                 "{DETAIL_INDENT}{}",

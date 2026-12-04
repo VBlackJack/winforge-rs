@@ -442,28 +442,41 @@ pub fn state_word(state: &RowState) -> String {
 }
 
 /// The size of a download as the person reads it.
+///
+/// The unit is chosen from the value as it will be shown, so a size one byte below a mebibyte
+/// reads `1.0 MiB` and never `1024.0 KiB`. The language owns the whole pattern, decimal
+/// separator included: this code only hands over the whole part and the fraction digit.
 #[must_use]
 pub fn size_text(bytes: u64) -> String {
     const KIBI: f64 = 1024.0;
+    // The largest whole part a band may show before the next band takes over.
+    const BAND_LIMIT: u32 = 1024;
+    if bytes < 1024 {
+        return fl!("size-bytes", value = bytes.to_string());
+    }
     #[allow(
         clippy::cast_precision_loss,
         reason = "a size shown with one decimal needs no more precision than f64 gives"
     )]
     let value = bytes as f64;
-    if value < KIBI {
-        fl!("size-bytes", value = bytes.to_string())
-    } else if value < KIBI * KIBI {
-        fl!("size-kilobytes", value = format!("{:.1}", value / KIBI))
-    } else if value < KIBI * KIBI * KIBI {
-        fl!(
-            "size-megabytes",
-            value = format!("{:.1}", value / (KIBI * KIBI))
-        )
-    } else {
-        fl!(
-            "size-gigabytes",
-            value = format!("{:.1}", value / (KIBI * KIBI * KIBI))
-        )
+    let (whole, fraction) = split_tenths(value / KIBI);
+    if whole.parse::<u32>().is_ok_and(|n| n < BAND_LIMIT) {
+        return fl!("size-kilobytes", whole = whole, fraction = fraction);
+    }
+    let (whole, fraction) = split_tenths(value / (KIBI * KIBI));
+    if whole.parse::<u32>().is_ok_and(|n| n < BAND_LIMIT) {
+        return fl!("size-megabytes", whole = whole, fraction = fraction);
+    }
+    let (whole, fraction) = split_tenths(value / (KIBI * KIBI * KIBI));
+    fl!("size-gigabytes", whole = whole, fraction = fraction)
+}
+
+/// Rounds to one fraction digit and returns the whole part and the digit as two numbers' text.
+fn split_tenths(value: f64) -> (String, String) {
+    let text = format!("{value:.1}");
+    match text.split_once('.') {
+        Some((whole, fraction)) => (whole.to_owned(), fraction.to_owned()),
+        None => (text, "0".to_owned()),
     }
 }
 

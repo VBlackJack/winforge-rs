@@ -14,8 +14,8 @@ tags = [
     "essential",
     "open-source",
 ]
-maintainer_notes = ['source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T18:31:21Z; Environment={"OS":"Windows 11 Pro 25H2","Scope":"Install 24.09, update to 26.02.00.0, uninstall","Virtualization":"VMware Workstation"}; Identifier=7zip.7zip; InstallationTestedAt=2026-09-07T18:31:21Z; PackageFoundAt=2026-09-07T18:31:21Z', "2026-12-03: searches both install scopes. The key path is an uninstall registration, whose name Windows defines and which is identical in either scope, so a per-user install of the same product registers the same name under HKCU. Measured: this changes no answer on the development machine."]
-last_verified = "2026-12-03"
+maintainer_notes = ['source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T18:31:21Z; Environment={"OS":"Windows 11 Pro 25H2","Scope":"Install 24.09, update to 26.02.00.0, uninstall","Virtualization":"VMware Workstation"}; Identifier=7zip.7zip; InstallationTestedAt=2026-09-07T18:31:21Z; PackageFoundAt=2026-09-07T18:31:21Z', '2026-12-04: the previous rule, the uninstall key named 7-Zip, was right some of the time and wrong the rest. Three runs of the same command on the same clean Windows 11 VM image (build 10.0.26200): in two of them winget installed 7-Zip and exited 0, the registration left was the Windows Installer product GUID only, and winforge then reported the application as not found and counted it failed; in the third, after a revert of the image, winforge reported it installed (version 26.06) and the key named 7-Zip did exist. The App Installer version differed between those runs (1.30.309.0 in the first two, 1.26.509.0 in the third), which is a correlation observed, not a cause established. Which installer winget selects is not known to this project. In a failing run, 7-Zip was installed: C:\Program Files\7-Zip\7z.exe exists with FileVersion and ProductVersion 26.06, and the uninstall registration is HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{23170F69-40C1-2702-2606-000001000000} with DisplayName "7-Zip 26.06 (x64 edition)". The key named 7-Zip did not exist in either registry view and there was no HKCU registration. The GUID encodes the version (2606 is 26.06), so it cannot be pinned without breaking at the next release, and a registry rule carries a single path, so either key cannot be expressed. The rule is now a file rule on Program Files\7-Zip\7z.exe, which does not depend on which registration was left, and the version comes from the version resource of the file itself. Measured: 7z.exe was present under Program Files\7-Zip in both outcomes, in the runs that left the product GUID and in the run that left the 7-Zip key, so the file rule gives the same answer in both outcomes observed; whether it holds for every installer winget might select is not known. Both program folders are named, Program Files and Program Files (x86), so the 64-bit and the 32-bit edition are each found. Not covered: a per-user or relocated install, which is under neither folder.']
+last_verified = "2026-12-04"
 verified = true
 
 [[sources]]
@@ -27,13 +27,17 @@ kind = "chocolatey"
 package = "7zip"
 
 [detection]
-kind = "registry"
-version_key = "DisplayVersion"
+kind = "file"
 
-[detection.path]
-hive = "machine_and_user"
-path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\7-Zip'
-view = "both"
+[[detection.candidates]]
+root = "program_files"
+path = '7-Zip\7z.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = '7-Zip\7z.exe'
+read_version = true
 
 [install]
 family = "package_managed"

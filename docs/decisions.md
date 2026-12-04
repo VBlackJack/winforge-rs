@@ -1362,3 +1362,84 @@ through the package manager API and not a process. Once this program deploys a p
 sentence is false in general. No catalog entry uses that family today, so nothing is wrong on
 any machine, but the model now contradicts itself and the 14 Store entries are the place where
 it will matter. That is left open on purpose and is not decided here.
+
+## 2026-12-04 - Every size this program prints has been wrong since the feature existed
+
+Four keys of the command line called Fluent's `NUMBER()` function. `i18n-embed` 0.16.0 never
+registers Fluent's built-in functions on its bundles, so `NUMBER` was an unknown function and
+Fluent rendered the call literally. Measured on a real run on 2026-12-04:
+
+    WindowsAppRuntimeInstall-x64.exe: 10% ({NUMBER()} MiB of {NUMBER()} MiB)
+
+In both languages, on every size line of every run, for as long as those keys existed. No test
+caught it because no test ever asserted a rendered size.
+
+**The one-line fix does not work, and the reason is worth keeping.** `i18n-embed` does expose a
+hook, `FluentLanguageLoader::with_bundles_mut`, and `FluentBundle::add_builtins` would register
+`NUMBER` through it. But in fluent-bundle 0.16.0 the registered function stores
+`maximumFractionDigits` and nothing in the crate ever reads it, and `FluentNumber::as_string`
+formats with `f64::to_string`, which is locale independent. So registering the builtin would have
+printed `4.123456001281738 MiB`, with a dot in French: a quieter wrong answer in place of a loud
+one. `FluentBundle::set_formatter` is not a way out either, because it is a bare function pointer
+that can capture nothing and the language identifier of the memoizer it is handed is private.
+The version numbers are part of the measurement: this is a crate defect that may be repaired.
+
+**The decision.** Each language owns the whole pattern, separator included, and the code passes
+`$whole` and `$fraction`. The alternative first chosen, a single `size-decimal-separator` key, was
+abandoned under challenge for a reason that is the heart of this entry: the gap check compares key
+sets and **variable** sets, so a key naming no variable is satisfied by any content at all,
+including a dot copied into the French file. It would have replaced a loud failure with a silent
+one, which is the exact trade just refused above. With two variables, a translation that drops one
+fails the gate.
+
+**The lesson, which is larger than the defect.** `i18n-embed` has been reporting this on every run
+all along: it collects the format errors and emits them through `log::error!` on the target
+`i18n_embed::fluent`, naming the message. `WINFORGE_LOG=error` would have printed
+`Reference(Function { id: "NUMBER" })` beside every size line. The oracle existed from the first
+day and nothing ever asserted on it. The repair is therefore not only the four keys: every key of
+every language is now rendered in a test and refused if a brace survives, and a guard refuses any
+Fluent function reference in any `.ftl`, by parsing rather than by searching for a string.
+
+## 2026-12-04 - The catalog's detection rules had never been checked against a real installation
+
+`winforge install 7-zip` was run on a machine where 7-Zip was absent, which had apparently never
+happened. winget installed 7-Zip 26.06, exited 0, the files landed in `C:\Program Files\7-Zip`,
+and winforge answered that the application was not found afterwards, counted the run as failed and
+exited 1.
+
+The rule looked for `HKLM\...\Uninstall\7-Zip`, which is the key the 7-Zip **.exe** installer
+creates. After that failing install the key existed in neither registry view and there was no
+per-user registration either; what existed was
+`HKLM\...\Uninstall\{23170F69-40C1-2702-2606-000001000000}`, the Windows Installer product
+registration, with `DisplayName` "7-Zip 26.06 (x64 edition)". `7z.exe` was in place and carried
+version 26.06 in its own resource.
+
+**And then the same command produced the other registration.** Three runs of `winget install
+7zip.7zip` were measured on the same VM image on 2026-12-04. Two of them, with App Installer
+1.30.309.0, left the product GUID and no `7-Zip` key, and winforge reported the application as not
+found. The third, after a revert to the same snapshot, with the in-box App Installer 1.26.509.0,
+left the `7-Zip` key and winforge reported "installed (version 26.06)". Same catalog, same binary,
+same manifest identifier, opposite answers. Which installer winget picks is therefore not
+something this project knows, and the difference in App Installer version between the runs is a
+correlation that was observed, not a cause that was established. Writing "winget now ships the
+MSI" would be a conclusion this program did not reach.
+
+That makes the registry rule worse than wrong: it was right some of the time, which is how it
+survived. The entry's own notes said the registry choice "changes no answer on the development
+machine", and that was true the day it was written.
+
+The product GUID cannot replace it, because it encodes the version and would break at the next
+release, and `DetectionRule::Registry` carries one path with no list of alternatives. So 7-zip now
+detects by file, with the version read from the file's own resource.
+
+**What this says about the other 194 entries.** Nothing was special about 7-zip except that it is
+the entry everything is demonstrated with, which is why it was finally run for real. Every rule in
+the catalog is a hypothesis about where an application lands, and this project has already had to
+correct that kind of hypothesis nineteen times. The honest statement is that the rules are
+unverified, not that they are right; `docs/roadmap.md` now says so, and says what the only real
+check would be.
+
+**It also exposes the shape of the test suite.** Every test stubs the detector, so the suite proves
+that the engine does the right thing with a detection answer and proves nothing at all about
+whether the answer is right. That is a reasonable place to draw the line for unit tests, and it
+means the catalog needs a different kind of check rather than more of the same.

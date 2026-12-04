@@ -86,9 +86,9 @@ prompt-answers-yes = o, oui, y, yes
 ## Tailles
 
 size-bytes = { $value } o
-size-kib = { NUMBER($value, maximumFractionDigits: 1) } Kio
-size-mib = { NUMBER($value, maximumFractionDigits: 1) } Mio
-size-gib = { NUMBER($value, maximumFractionDigits: 1) } Gio
+size-kib = { $whole },{ $fraction } Kio
+size-mib = { $whole },{ $fraction } Mio
+size-gib = { $whole },{ $fraction } Gio
 
 ## Tableaux et listes
 
@@ -402,7 +402,8 @@ receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, commencé le { $started }
 receipt-finished = Terminé le { $finished }
 receipt-entry = { $name } ({ $id }) : { $outcome }
-receipt-entry-source = source { $source } { $identifier }, { NUMBER($seconds, maximumFractionDigits: 1) } s
+receipt-entry-source = source { $source } { $identifier }, { $whole },{ $fraction } s
+receipt-entry-source-millis = source { $source } { $identifier }, { $millis } ms
 receipt-entry-log = journal : { $path }
 receipt-entry-unverified = l'installeur n'a pas été vérifié par rapport à une empreinte publiée
 receipt-summary =

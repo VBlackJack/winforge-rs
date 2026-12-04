@@ -141,9 +141,9 @@ download-of = { $done } sur { $total }
 download-unknown-size = { $done } téléchargés, taille totale non annoncée
 
 size-bytes = { $value } o
-size-kilobytes = { $value } Ko
-size-megabytes = { $value } Mo
-size-gigabytes = { $value } Go
+size-kilobytes = { $whole },{ $fraction } Kio
+size-megabytes = { $whole },{ $fraction } Mio
+size-gigabytes = { $whole },{ $fraction } Gio
 
 # Résultats, d'abord en un mot.
 outcome-installed = Installée

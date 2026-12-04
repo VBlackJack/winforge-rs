@@ -925,7 +925,7 @@ fn a_download_and_an_installation_are_different_states_on_the_progress_screen() 
     let mut ui = draw(&app, WINDOW);
     assert!(shows(&mut ui, "Downloading"));
     assert!(
-        shows(&mut ui, "1.0 MB of 4.0 MB"),
+        shows(&mut ui, "1.0 MiB of 4.0 MiB"),
         "a download shows its bytes"
     );
     assert!(shows(&mut ui, "Installing"));

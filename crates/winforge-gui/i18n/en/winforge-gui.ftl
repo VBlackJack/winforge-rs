@@ -140,9 +140,9 @@ download-of = { $done } of { $total }
 download-unknown-size = { $done } downloaded, total size not announced
 
 size-bytes = { $value } B
-size-kilobytes = { $value } KB
-size-megabytes = { $value } MB
-size-gigabytes = { $value } GB
+size-kilobytes = { $whole }.{ $fraction } KiB
+size-megabytes = { $whole }.{ $fraction } MiB
+size-gigabytes = { $whole }.{ $fraction } GiB
 
 # Outcomes, as a word first.
 outcome-installed = Installed

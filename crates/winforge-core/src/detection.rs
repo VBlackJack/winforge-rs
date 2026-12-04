@@ -921,4 +921,32 @@ mod tests {
         assert!(super::looks_user_profile_only(rule("obsidian")));
         assert!(!super::looks_user_profile_only(rule("7-zip")));
     }
+
+    #[test]
+    fn the_shipped_catalog_detects_seven_zip_by_file_and_names_its_executable() {
+        // The 7-Zip MSI that winget installs registers under a version-encoded product
+        // GUID, not under the key the .exe installer uses, so a registry rule reported
+        // "not found" after a successful install (measured 2026-12-04).
+        let catalog = crate::catalog::embedded::shipped_catalog().unwrap();
+        let app = catalog
+            .application(&crate::ids::AppId::new("7-zip").unwrap())
+            .unwrap();
+        let DetectionRule::File { candidates } = &app.detection else {
+            panic!(
+                "7-zip must be detected by a file rule, not {:?}",
+                app.detection
+            );
+        };
+        for root in [
+            super::PathRoot::ProgramFiles,
+            super::PathRoot::ProgramFilesX86,
+        ] {
+            assert!(
+                candidates.iter().any(|candidate| {
+                    candidate.root == root && candidate.path.eq_ignore_ascii_case(r"7-Zip\7z.exe")
+                }),
+                "7-zip must name its executable under {root:?}"
+            );
+        }
+    }
 }

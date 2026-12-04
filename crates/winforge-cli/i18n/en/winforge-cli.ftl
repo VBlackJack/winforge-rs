@@ -86,9 +86,9 @@ prompt-answers-yes = y, yes
 ## Sizes
 
 size-bytes = { $value } B
-size-kib = { NUMBER($value, maximumFractionDigits: 1) } KiB
-size-mib = { NUMBER($value, maximumFractionDigits: 1) } MiB
-size-gib = { NUMBER($value, maximumFractionDigits: 1) } GiB
+size-kib = { $whole }.{ $fraction } KiB
+size-mib = { $whole }.{ $fraction } MiB
+size-gib = { $whole }.{ $fraction } GiB
 
 ## Tables and listings
 
@@ -370,7 +370,8 @@ receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, started { $started }
 receipt-finished = Finished { $finished }
 receipt-entry = { $name } ({ $id }): { $outcome }
-receipt-entry-source = source { $source } { $identifier }, took { NUMBER($seconds, maximumFractionDigits: 1) } s
+receipt-entry-source = source { $source } { $identifier }, took { $whole }.{ $fraction } s
+receipt-entry-source-millis = source { $source } { $identifier }, took { $millis } ms
 receipt-entry-log = log: { $path }
 receipt-entry-unverified = the installer was not checked against a published digest
 receipt-summary = { $succeeded } succeeded, { $failed } failed.

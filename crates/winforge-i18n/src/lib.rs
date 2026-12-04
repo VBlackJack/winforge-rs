@@ -217,6 +217,46 @@ impl std::error::Error for CheckError {
     }
 }
 
+/// What one Fluent entry names: the variables it reads and the functions it calls.
+#[derive(Debug, Default)]
+struct Names {
+    variables: BTreeSet<String>,
+    functions: BTreeSet<String>,
+}
+
+/// What every message and term of a Fluent source names, by identifier. A term keeps its
+/// leading dash, so it cannot collide with a message.
+fn entry_names(source: &str) -> Result<BTreeMap<String, (bool, Names)>, usize> {
+    let resource = parser::parse(source).map_err(|(_, errors)| errors.len())?;
+    Ok(resource
+        .body
+        .iter()
+        .filter_map(|entry| {
+            let (key, is_message, value, attributes) = match entry {
+                Entry::Message(message) => (
+                    message.id.name.to_owned(),
+                    true,
+                    message.value.as_ref(),
+                    &message.attributes,
+                ),
+                Entry::Term(term) => (
+                    format!("-{}", term.id.name),
+                    false,
+                    Some(&term.value),
+                    &term.attributes,
+                ),
+                _ => return None,
+            };
+            let mut names = Names::default();
+            value
+                .into_iter()
+                .chain(attributes.iter().map(|attribute| &attribute.value))
+                .for_each(|pattern| pattern_names(pattern, &mut names));
+            Some((key, (is_message, names)))
+        })
+        .collect())
+}
+
 /// Variables each message of a Fluent source names, in its value, its variants and its
 /// attributes, by message identifier.
 ///
@@ -224,56 +264,61 @@ impl std::error::Error for CheckError {
 ///
 /// Returns the number of syntax errors when the source does not parse cleanly.
 pub fn message_variables(source: &str) -> Result<BTreeMap<String, BTreeSet<String>>, usize> {
-    let resource = parser::parse(source).map_err(|(_, errors)| errors.len())?;
-    Ok(resource
-        .body
-        .iter()
-        .filter_map(|entry| match entry {
-            Entry::Message(message) => {
-                let mut names = BTreeSet::new();
-                message
-                    .value
-                    .iter()
-                    .chain(message.attributes.iter().map(|attribute| &attribute.value))
-                    .for_each(|pattern| pattern_variables(pattern, &mut names));
-                Some((message.id.name.to_owned(), names))
-            }
-            _ => None,
-        })
+    Ok(entry_names(source)?
+        .into_iter()
+        .filter(|(_, (is_message, _))| *is_message)
+        .map(|(key, (_, names))| (key, names.variables))
         .collect())
 }
 
-fn pattern_variables(pattern: &Pattern<&str>, names: &mut BTreeSet<String>) {
+/// Functions each message or term of a Fluent source calls, by identifier, leaving out the
+/// entries that call none. A term is named with its leading dash.
+///
+/// # Errors
+///
+/// Returns the number of syntax errors when the source does not parse cleanly.
+pub fn entry_functions(source: &str) -> Result<BTreeMap<String, BTreeSet<String>>, usize> {
+    Ok(entry_names(source)?
+        .into_iter()
+        .filter(|(_, (_, names))| !names.functions.is_empty())
+        .map(|(key, (_, names))| (key, names.functions))
+        .collect())
+}
+
+fn pattern_names(pattern: &Pattern<&str>, names: &mut Names) {
     for element in &pattern.elements {
         if let PatternElement::Placeable { expression } = element {
-            expression_variables(expression, names);
+            expression_names(expression, names);
         }
     }
 }
 
-fn expression_variables(expression: &Expression<&str>, names: &mut BTreeSet<String>) {
+fn expression_names(expression: &Expression<&str>, names: &mut Names) {
     match expression {
         Expression::Select { selector, variants } => {
-            inline_variables(selector, names);
+            inline_names(selector, names);
             for variant in variants {
-                pattern_variables(&variant.value, names);
+                pattern_names(&variant.value, names);
             }
         }
-        Expression::Inline(inline) => inline_variables(inline, names),
+        Expression::Inline(inline) => inline_names(inline, names),
     }
 }
 
-fn inline_variables(inline: &InlineExpression<&str>, names: &mut BTreeSet<String>) {
+fn inline_names(inline: &InlineExpression<&str>, names: &mut Names) {
     let arguments = match inline {
         InlineExpression::VariableReference { id } => {
-            names.insert(id.name.to_owned());
+            names.variables.insert(id.name.to_owned());
             None
         }
         InlineExpression::Placeable { expression } => {
-            expression_variables(expression, names);
+            expression_names(expression, names);
             None
         }
-        InlineExpression::FunctionReference { arguments, .. } => Some(arguments),
+        InlineExpression::FunctionReference { id, arguments } => {
+            names.functions.insert(id.name.to_owned());
+            Some(arguments)
+        }
         InlineExpression::TermReference { arguments, .. } => arguments.as_ref(),
         InlineExpression::StringLiteral { .. }
         | InlineExpression::NumberLiteral { .. }
@@ -285,7 +330,7 @@ fn inline_variables(inline: &InlineExpression<&str>, names: &mut BTreeSet<String
             .iter()
             .chain(arguments.named.iter().map(|named| &named.value))
         {
-            inline_variables(argument, names);
+            inline_names(argument, names);
         }
     }
 }
@@ -408,4 +453,124 @@ fn load_messages(path: &Path) -> Result<Messages, CheckError> {
         path: path.to_owned(),
         errors,
     })
+}
+
+/// One call of a Fluent function in a message or a term.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionReference {
+    /// Language folder the file is in.
+    pub language: String,
+    /// The Fluent file.
+    pub file: PathBuf,
+    /// Message identifier, or term identifier with its leading dash.
+    pub key: String,
+    /// Name of the function, for example the one Fluent spells in capitals for numbers.
+    pub function: String,
+}
+
+impl fmt::Display for FunctionReference {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}: key `{}` calls the Fluent function `{}`",
+            self.file.display(),
+            self.key,
+            self.function
+        )
+    }
+}
+
+/// Result of [`find_function_references`]: what was found, and which files were read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FunctionScan {
+    /// Every function call found, ordered by language, file, then key.
+    pub references: Vec<FunctionReference>,
+    /// Every Fluent file read, so a caller can prove the scan reached where it should.
+    pub scanned: Vec<PathBuf>,
+}
+
+impl FunctionScan {
+    /// Whether no Fluent function is called anywhere.
+    #[must_use]
+    pub fn is_clean(&self) -> bool {
+        self.references.is_empty()
+    }
+}
+
+/// Lists the calls, one per line, with the reason a call is refused.
+impl fmt::Display for FunctionScan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.references.is_empty() {
+            return write!(f, "no Fluent function reference");
+        }
+        write!(
+            f,
+            "{} Fluent function reference(s); the loader does not register the built-in \
+             functions (i18n-embed 0.16.0), so each call is printed literally. Pass plain \
+             variables and let each language own the whole pattern:",
+            self.references.len()
+        )?;
+        for reference in &self.references {
+            write!(f, "\n  {reference}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Finds every call of a Fluent function under `i18n_dir`, whatever its name.
+///
+/// The parser resolves a call whatever the spacing around its parentheses, so this does
+/// not depend on how the call is written. Every function is refused, not only the one
+/// that is known to fail today: the next one would fail the same way.
+///
+/// # Errors
+///
+/// Returns [`CheckError`] when a path is unreadable or a file does not parse.
+pub fn find_function_references(i18n_dir: &Path) -> Result<FunctionScan, CheckError> {
+    let mut scan = FunctionScan::default();
+    for language_dir in read_dir_paths(i18n_dir)?
+        .into_iter()
+        .filter(|path| path.is_dir())
+    {
+        let language = language_dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        for path in ftl_files(&language_dir)? {
+            let source = fs::read_to_string(&path).map_err(|source| CheckError::Io {
+                path: path.clone(),
+                source,
+            })?;
+            let functions = entry_functions(&source).map_err(|errors| CheckError::Parse {
+                path: path.clone(),
+                errors,
+            })?;
+            for (key, names) in functions {
+                for function in names {
+                    scan.references.push(FunctionReference {
+                        language: language.clone(),
+                        file: path.clone(),
+                        key: key.clone(),
+                        function,
+                    });
+                }
+            }
+            scan.scanned.push(path);
+        }
+    }
+    Ok(scan)
+}
+
+/// The Fluent files directly inside a language folder.
+fn ftl_files(language_dir: &Path) -> Result<Vec<PathBuf>, CheckError> {
+    Ok(read_dir_paths(language_dir)?
+        .into_iter()
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|extension| extension == FTL_EXTENSION)
+        })
+        .collect())
 }

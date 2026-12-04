@@ -583,6 +583,62 @@ Each of these is real, reachable by a user, and written down rather than discove
   is the hypothesis this project has already had to correct nineteen times. Named here so that the
   sweep starts from a list: nvm, fnm, Scoop, Volta, and a portable unzip for both entries.
 
+- **The catalog's detection rules have never been checked against a real installation.** On
+  2026-12-04, `winforge install 7-zip` was run for the first time on a machine where 7-Zip was
+  not already present. winget installed it and exited 0, the files landed, and winforge reported
+  that the application was not found afterwards and counted the run as failed. The rule looked
+  for the uninstall key the 7-Zip **.exe** installer creates, and that install had left the
+  Windows Installer product registration instead. A third run on the same image, after a revert,
+  left the `.exe` key and was detected correctly, so the rule was right some of the time, which is
+  how it survived. Which installer winget picks is not something this project knows. The entry is
+  the flagship of the catalog, and nothing caught this because every test stubs the detector. The
+  entry is fixed; the other 194 are in the same position, unmeasured. 19 of them detect by
+  registry, and that is where the same class hides: the rest detect by a file path, which is
+  wrong in a more visible way when it is wrong. What is needed is a sweep that installs an entry
+  on a clean machine and asks the shipped detector, one entry at a time. That is the only check
+  that would have caught this one.
+- **A machine whose winget is registered but unusable is never offered the bootstrap.** The probe
+  fails closed on purpose: only a clean "program not found" from the spawn counts as absent, so a
+  timeout or a non-zero exit means present. That decision predates the bootstrap and its reason is
+  good, since a winget that exits 1 spuriously under concurrency must not trigger a 328 MB
+  download. The consequence the decision did not have to consider before is that the bootstrap,
+  whose whole purpose is to repair a machine that cannot install anything, is withheld from a
+  machine whose winget is present but broken. The specific case to look at is the app execution
+  alias: `winget.exe` exists under the user's `WindowsApps` folder as a stub even when the package
+  is not registered for that user, so spawning it may well fail with something other than "not
+  found". **This is reasoned, not measured.** It was not measured because the state could not be
+  recreated: once the probe VM has been online a few minutes, App Installer is a system app that
+  `Remove-AppxPackage` refuses to remove.
+- **A registry rule cannot name an alternative key.** `DetectionRule::Registry` carries a single
+  `path`. An application that registers under a version-dependent product GUID in one install
+  variant and a stable name in another therefore cannot be detected by registry at all, which is
+  why 7-zip became a file rule. `DetectionRule::File` already takes a list of candidates; the
+  registry rule does not, and the asymmetry is the defect. Found on 2026-12-04.
+- **There is no `ProgramFilesX86` path root.** So a 32-bit application installed under
+  `Program Files (x86)` cannot be named by a file rule. 7-zip is the first entry where this is
+  known to matter and its note says so. Found on 2026-12-04.
+- **A machine without winget is hard to keep, and harder to recognise.** Three things were
+  measured on the probe VM on 2026-12-04, and together they mean the bootstrap has not yet been
+  exercised end to end by the program itself.
+  - The snapshot named "clean, no winget" has the in-box App Installer 1.26.509.0 registered for
+    the account, and `winget.exe` resolves in that account's session. Within about twenty minutes
+    of boot the Microsoft Store had raised it to 1.30.309.0 with no gesture from anybody.
+  - A run launched through the guest tools, which execute outside that account's session, found
+    winget absent and offered the bootstrap. That answer was about the launching context, not
+    about the machine: the user's `WindowsApps` folder is not on that context's path. Everything
+    downstream of the probe then worked for real, against the real hosts: all three artifacts
+    fetched and checked, 328 MB, the failure named its step and its file, the work folder was
+    kept, and the run exited 6 without touching the plan.
+  - The deployment steps could not be reached in that context, because `Add-AppxPackage` needs a
+    loaded user profile and answers `0x80073D19` without one.
+  So what is proven is the download half and the failure half. **The deployment half, including
+  the pinned `PSModulePath`, has not been run by the program on a machine that genuinely lacked
+  winget.** Doing so needs an image whose App Installer is absent before first boot, since by the
+  time a booted machine can be inspected the package is a system app that `Remove-AppxPackage`
+  refuses to remove. Until that measurement exists the feature should be described as untested at
+  its last step, and the earlier claim in `docs/decisions.md` that the chain was measured working
+  rests on the chain being run by hand, not by this program.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary

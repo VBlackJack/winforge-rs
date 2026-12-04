@@ -21,7 +21,7 @@
 //! and the per-user folders are inside a temporary directory. Nothing here reaches the
 //! network.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fs;
 use std::io::Cursor;
@@ -29,14 +29,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use clap::ValueEnum;
 use tempfile::TempDir;
 use winforge_cli::bootstrap::WingetBootstrap;
 use winforge_cli::data::Locations;
 use winforge_cli::error::CliError;
 use winforge_cli::exit::Exit;
 use winforge_cli::install::{FileProbe, ProfileSource, plan_for, resolve_profile_source, select};
+use winforge_cli::locale::{Language, build_loader};
 use winforge_cli::profiles::ProfileListEntry;
 use winforge_cli::query::StatusEntry;
+use winforge_cli::render::{duration_line, size_text};
 use winforge_cli::save::SavedProfile;
 use winforge_cli::session::Services;
 use winforge_core::catalog::embedded::shipped_catalog;
@@ -62,6 +65,7 @@ use winforge_engine::{
     DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, ToolProbe,
     UpdateCheckError, UpdateOutcome, UpdateSource,
 };
+use winforge_i18n::SUPPORTED_LANGUAGES;
 
 /// The command a person would have to run to remove the application of the receipt the
 /// tests write by hand.
@@ -105,29 +109,41 @@ impl Default for FakeInventory {
 #[error("the fake inventory never fails")]
 struct Never;
 
+impl FakeInventory {
+    /// The answer for a rule that looks at the given paths: present when any of them contains
+    /// one of the needles, with the version the fake is set to read at this moment.
+    fn answer(&self, paths: &[&str]) -> DetectionOutcome {
+        let upgraded = self.upgraded.load(Ordering::SeqCst);
+        let hit = self
+            .present
+            .iter()
+            .any(|needle| paths.iter().any(|path| path.contains(needle)));
+        if !hit || (matches!(self.after, AfterUpdate::Vanishes) && upgraded) {
+            return DetectionOutcome::Absent;
+        }
+        let version = match self.after {
+            AfterUpdate::Reads(after) if upgraded => after,
+            _ => self.before,
+        };
+        DetectionOutcome::Present {
+            version: version.map(Version::parse),
+        }
+    }
+}
+
 impl Inventory for FakeInventory {
     type Error = Never;
 
     fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Never> {
         Ok(match rule {
-            DetectionRule::Registry { path, .. } => {
-                if matches!(self.after, AfterUpdate::Vanishes)
-                    && self.upgraded.load(Ordering::SeqCst)
-                {
-                    DetectionOutcome::Absent
-                } else if self.present.iter().any(|needle| path.path.contains(needle)) {
-                    let version = match self.after {
-                        AfterUpdate::Reads(after) if self.upgraded.load(Ordering::SeqCst) => after,
-                        _ => self.before,
-                    };
-                    DetectionOutcome::Present {
-                        version: version.map(Version::parse),
-                    }
-                } else {
-                    DetectionOutcome::Absent
-                }
+            DetectionRule::Registry { path, .. } => self.answer(&[path.path.as_str()]),
+            DetectionRule::File { candidates } => {
+                let paths: Vec<&str> = candidates
+                    .iter()
+                    .map(|candidate| candidate.path.as_str())
+                    .collect();
+                self.answer(&paths)
             }
-            DetectionRule::File { .. } => DetectionOutcome::Absent,
             _ => DetectionOutcome::Unsupported {
                 reason: DetectionObstacle::Command,
             },
@@ -3591,4 +3607,140 @@ fn every_message_exists_in_every_language_with_the_same_variables() {
         untranslated.is_empty(),
         "messages without a translation: {untranslated:#?}"
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// Rendered text: sizes, durations, and every message
+// ---------------------------------------------------------------------------------------
+
+const KIB: u64 = 1024;
+const MIB: u64 = KIB * 1024;
+const GIB: u64 = MIB * 1024;
+
+fn loader_for(language: Language) -> i18n_embed::fluent::FluentLanguageLoader {
+    build_loader(Some(language))
+}
+
+#[test]
+fn sizes_render_in_every_band_with_the_separator_of_each_language() {
+    let english = loader_for(Language::En);
+    let french = loader_for(Language::Fr);
+    let cases: [(u64, &str, &str); 4] = [
+        (512, "512 B", "512 o"),
+        (3 * KIB + KIB / 10 * 4, "3.4 KiB", "3,4 Kio"),
+        (4_300_000, "4.1 MiB", "4,1 Mio"),
+        (2 * GIB + GIB / 2, "2.5 GiB", "2,5 Gio"),
+    ];
+    for (bytes, expected_english, expected_french) in cases {
+        assert_eq!(size_text(&english, bytes), expected_english, "{bytes}");
+        assert_eq!(size_text(&french, bytes), expected_french, "{bytes}");
+    }
+}
+
+#[test]
+fn the_unit_is_chosen_after_rounding() {
+    let english = loader_for(Language::En);
+    let french = loader_for(Language::Fr);
+    let cases: [(u64, &str, &str); 6] = [
+        (KIB - 1, "1023 B", "1023 o"),
+        (KIB, "1.0 KiB", "1,0 Kio"),
+        (MIB - 1, "1.0 MiB", "1,0 Mio"),
+        (MIB, "1.0 MiB", "1,0 Mio"),
+        (GIB - 1, "1.0 GiB", "1,0 Gio"),
+        (GIB, "1.0 GiB", "1,0 Gio"),
+    ];
+    for (bytes, expected_english, expected_french) in cases {
+        assert_eq!(size_text(&english, bytes), expected_english, "{bytes}");
+        assert_eq!(size_text(&french, bytes), expected_french, "{bytes}");
+    }
+}
+
+fn source_line(language: Language, duration_ms: u64) -> String {
+    let mut entry = manual_receipt().entries.remove(0);
+    entry.duration_ms = duration_ms;
+    duration_line(&loader_for(language), &entry)
+}
+
+#[test]
+fn a_receipt_duration_shows_milliseconds_under_one_second_and_seconds_above() {
+    let cases: [(u64, &str, &str); 4] = [
+        (
+            40,
+            "source direct https://example.test/7z.exe, took 40 ms",
+            "source direct https://example.test/7z.exe, 40 ms",
+        ),
+        (
+            999,
+            "source direct https://example.test/7z.exe, took 999 ms",
+            "source direct https://example.test/7z.exe, 999 ms",
+        ),
+        (
+            1000,
+            "source direct https://example.test/7z.exe, took 1.0 s",
+            "source direct https://example.test/7z.exe, 1,0 s",
+        ),
+        (
+            1500,
+            "source direct https://example.test/7z.exe, took 1.5 s",
+            "source direct https://example.test/7z.exe, 1,5 s",
+        ),
+    ];
+    for (duration_ms, expected_english, expected_french) in cases {
+        assert_eq!(source_line(Language::En, duration_ms), expected_english);
+        assert_eq!(source_line(Language::Fr, duration_ms), expected_french);
+    }
+}
+
+/// Renders every message of every language with a stub for each variable it names, and
+/// returns the key and the text. The stubs are numbers in one pass and strings in the
+/// other: Fluent matches variants only on a number or a string selector, so a stub of the
+/// wrong kind would let a broken plural fall through to its default without a sound.
+fn render_every_message(numbers: bool) -> Vec<(String, String, String)> {
+    let mut rendered = Vec::new();
+    for language in SUPPORTED_LANGUAGES {
+        let language_value = Language::from_str(language, true).unwrap();
+        let loader = loader_for(language_value);
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("i18n")
+            .join(language)
+            .join("winforge-cli.ftl");
+        let source = fs::read_to_string(path).unwrap();
+        for (key, variables) in winforge_i18n::message_variables(&source).unwrap() {
+            let text = if numbers {
+                let args: HashMap<&str, f64> =
+                    variables.iter().map(|name| (name.as_str(), 2.0)).collect();
+                loader.get_args(&key, args)
+            } else {
+                let args: HashMap<&str, &str> = variables
+                    .iter()
+                    .map(|name| (name.as_str(), "stub"))
+                    .collect();
+                loader.get_args(&key, args)
+            };
+            rendered.push((language.to_owned(), key, text));
+        }
+    }
+    rendered
+}
+
+#[test]
+fn no_message_renders_an_unresolved_placeholder_or_a_missing_key() {
+    for numbers in [true, false] {
+        let rendered = render_every_message(numbers);
+        assert!(
+            rendered.len() > 2 * 100,
+            "the sweep reached only {} messages",
+            rendered.len()
+        );
+        for (language, key, text) in rendered {
+            assert!(
+                !text.contains('{') && !text.contains('}'),
+                "{language}/{key} renders an unresolved placeholder: {text}"
+            );
+            assert!(
+                !text.starts_with("No localization"),
+                "{language}/{key} is not found: {text}"
+            );
+        }
+    }
 }
