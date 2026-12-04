@@ -754,7 +754,7 @@ mod tests {
         );
         assert_eq!(
             EngineError::Core(CoreError::PriorityOutOfRange(0)).to_string(),
-            "priority 0 is outside the range 1 to 100"
+            "priority 0 is outside the range 1 to 1000"
         );
     }
 

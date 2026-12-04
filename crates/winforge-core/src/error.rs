@@ -18,7 +18,7 @@
 
 use std::path::PathBuf;
 
-use crate::ids::{AppId, IdentifierKind, IdentifierRefusal};
+use crate::ids::{AppId, IdentifierKind, IdentifierRefusal, PRIORITY_MAX, PRIORITY_MIN};
 
 /// Result of a fallible core operation.
 pub type Result<T> = std::result::Result<T, CoreError>;
@@ -37,8 +37,12 @@ pub enum CoreError {
         reason: IdentifierRefusal,
     },
 
-    /// A priority outside the documented 1 to 100 range.
-    #[error("priority {0} is outside the range 1 to 100")]
+    /// A priority outside the range between [`PRIORITY_MIN`] and [`PRIORITY_MAX`].
+    #[error(
+        "priority {0} is outside the range {min} to {max}",
+        min = PRIORITY_MIN,
+        max = PRIORITY_MAX
+    )]
     PriorityOutOfRange(u16),
 
     /// A catalog or profile file could not be read.
