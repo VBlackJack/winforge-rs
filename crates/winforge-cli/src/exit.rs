@@ -34,6 +34,8 @@ pub enum Exit {
     ManualStep,
     /// The user was asked to confirm and did not.
     Declined,
+    /// The plan needs a program this computer does not have, such as winget.
+    MissingTool,
 }
 
 impl Exit {
@@ -47,6 +49,7 @@ impl Exit {
             Self::NeedsElevation => 3,
             Self::ManualStep => 4,
             Self::Declined => 5,
+            Self::MissingTool => 6,
         }
     }
 }
@@ -70,6 +73,7 @@ mod tests {
             Exit::NeedsElevation,
             Exit::ManualStep,
             Exit::Declined,
+            Exit::MissingTool,
         ];
         let mut codes: Vec<u8> = all.iter().map(|exit| exit.code()).collect();
         codes.sort_unstable();

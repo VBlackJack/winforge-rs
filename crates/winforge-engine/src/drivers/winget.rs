@@ -28,7 +28,7 @@ use winforge_core::install::{
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
-use crate::error::Result;
+use crate::error::{EngineError, Result};
 use crate::runner::{ProcessSpec, run_process, run_tool};
 
 const PROGRAM: &str = "winget.exe";
@@ -132,6 +132,20 @@ fn to_strings(values: &[&str]) -> Vec<String> {
 pub fn is_winget_available() -> bool {
     let spec = ProcessSpec::new(PROGRAM, vec!["--version".to_owned()], PROBE_TIMEOUT);
     run_process(&spec).is_ok_and(|result| result.exit_code == 0)
+}
+
+/// Whether `winget.exe` is certainly not on this computer.
+///
+/// This is a different question from [`is_winget_available`], and it is answered the other
+/// way round on purpose. It fails closed: only a clean "program not found" from the spawn
+/// counts as absent. A timeout, a non-zero exit, or any other error means the program is
+/// there, so it answers `false`. A winget that is flaky must keep today's loud
+/// per-operation failure, with its true cause, instead of silently changing what the whole
+/// run does: this repository has measured winget exiting 1 spuriously under concurrency.
+#[must_use]
+pub fn is_winget_absent() -> bool {
+    let spec = ProcessSpec::new(PROGRAM, vec!["--version".to_owned()], PROBE_TIMEOUT);
+    matches!(run_tool(TOOL, &spec), Err(EngineError::ToolMissing { .. }))
 }
 
 impl InstallDriver for WingetDriver {

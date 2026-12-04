@@ -1130,3 +1130,85 @@ reading it from this workspace needs a CIM client, and this workspace forbids un
 that means a dependency. Both entries that used the kind are now answered without it, so the
 cost of leaving it unimplemented is no longer two silent entries. Whether to spend a dependency
 to answer the question directly rather than through a file that tracks it is an open decision.
+
+## 2026-12-04 - A plan may name a tool the machine lacks, and the check belongs in the pre-flight
+
+**Measured first.** On a Windows 11 virtual machine installed from the 25H2 image and never
+touched, `winget` is absent: `Microsoft.DesktopAppInstaller` is not among the 47 provisioned
+packages of that image. On that machine `winforge install ab-download-manager` printed a plan
+naming the winget source, said "1 to install, 0 left out", then "failed: winget is not
+installed or not on the PATH", wrote a receipt and exited 1. That is the primary target of this
+program, a computer with nothing on it, and nothing could be installed on it.
+
+**The executor is right to fail rather than to pick another source.** The reason is structural,
+not rhetorical: downloads run concurrently before the serial install loop, so an operation that
+switched to a direct source mid-run would need an artifact that was never fetched, and would
+have to re-enter the download stage from inside the install loop. A plan that is executed is
+the plan that was shown.
+
+**The source order is deliberately not trimmed at plan time.** Dropping the kinds whose tool is
+absent is the obvious repair and it was refused, for four measured reasons.
+
+- It would replace a true statement at the wrong moment with a false one at the right moment.
+  With winget, Store and chocolatey removed from the order, `choose_source` falls off the end
+  of its loop and yields `NoSupportedSource`, which reads "no source this program can install
+  from". The entry does have a supported winget source. That is worse than today.
+- Saying it properly therefore needs a new `SkipReason` naming the absent tool, which reaches
+  both presentation crates, both translation files and the JSON contract.
+- The window model states that its greyed-out rows are exactly what the plan would skip, and it
+  computes that from the catalog alone. A machine-dependent order breaks that contract silently.
+- The probe is not reliable enough to be allowed to rewrite a whole plan. `is_winget_available`
+  answers false on a timeout and on any non-zero exit, and this repository has already measured
+  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 186 entries at
+  once, where today a flaky winget fails one operation loudly with the true cause.
+
+**Decided: the missing tool is checked once, in the pre-flight, after the plan is shown and
+before anything is downloaded.** The precedent is the elevation check, which is the same shape:
+a fact about this machine, checked once between consent and action, refused with a named remedy
+and its own exit code. The probe fails closed, so anything other than a clean "not found" is
+treated as present, which keeps a flaky tool on today's loud path.
+
+**This is the command line only, and the window is a stated gap rather than an oversight.** The
+graphical pre-flight checks elevation and nothing else, so on a computer with no winget the
+window still fails operation by operation after the downloads. The check is not simply copied
+there, because the window also states, in its own model, that a greyed-out row is exactly what
+the plan would skip, and it computes that from the catalog alone. Giving the window the same
+answer as the command line means deciding what a row looks like when its tool is absent, which
+is a question about the window and not about this check. Two more things this check does not do,
+both deliberate: a dry run never probes, so it still presents a plan this computer cannot carry
+out, which is the price of a dry run that starts no process at all; and a run refused this way
+writes no JSON document, exactly as a run refused for want of rights already does.
+
+**The vendor fallback is deferred, and the measurement is why.** Of 195 entries, 186 carry a
+winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 5
+have an install specification that can run without a window. So a fallback would move a machine
+with no package manager from 0 installable to 5. The other 10 are blocked by nothing but a
+missing installer family or silent arguments in their own catalog entry, which is data, not
+code. Those 10 lines come first: they raise the fallback from 5 to 15 before any machinery is
+written, and they are worth having whatever is decided afterwards.
+
+**The debt of the winget-first decision is now due, and its cost is measured.** The entry of
+2026-12-02 bought winget-first with the promise that "works on a computer with no package
+manager" becomes "installs the package manager if it is missing". That has not been paid, and
+paying it is larger than it looks. Measured on the same virtual machine: App Installer 1.29.290
+is a 216 MB bundle that refuses to deploy until the framework `Microsoft.WindowsAppRuntime.1.8`
+is present, which is a further 107 MB and ships as an ordinary executable. Both deployments
+need a logged-on user profile: run from a service context they fail with "Failed to determine
+the type of current user's profile". And a winget deployed this way is still unusable, because
+its package index is itself delivered as a package: after a successful bootstrap, every search
+and install on that machine answered "Data required by the source is missing", with the index
+absent from the package's local state and still absent after a restart. Bootstrapping winget is
+therefore three deployments, not one, and two of them are of a kind this engine has no driver
+for. Whether to pay that, to change the source order, or to amend the 2026-12-02 entry is an
+open decision and not a refactor.
+
+## 2026-12-04 - An engine failure reaches the reader as English inside a translated sentence
+
+The executor turns every engine error into a string at its boundary, with
+`Settled::failed(error.to_string())`, and the presentation crates interpolate that string into a
+localized line. A French reader therefore gets "echec : winget is not installed or not on the
+PATH". This contradicts the rule the same workspace states for its other causes, where
+`SkipReason` and `UnattendedObstacle` are typed and carry the comment that the presentation layer
+owns the words. It is recorded here as its own defect because it is wider than any one error:
+the measured case was a missing package manager, but every spawn failure, timeout and installer
+error reaches the reader the same way.

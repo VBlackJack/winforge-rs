@@ -14,6 +14,9 @@ tags = [
     "gaming",
     "streaming",
 ]
+maintainer_notes = [
+    'install 2026-12-04: family measured as NSIS on a clean Windows 11 virtual machine. The downloaded installer carries the Nullsoft marker, and running it with the family default /S installed it in 18 seconds with no window, after which C:\Program Files\Parsec\parsecd.exe reads 150.104a.0.0. It was recorded as unknown before, which left the entry unable to fall back to its vendor URL.',
+]
 last_verified = "2026-01-15"
 verified = true
 
@@ -42,6 +45,6 @@ path = 'Parsec\parsecd.exe'
 read_version = true
 
 [install]
-family = "unknown"
+family = "nsis"
 requires_elevation = true
 per_user = false

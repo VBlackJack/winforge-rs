@@ -41,6 +41,7 @@ pub mod planner;
 pub mod receipts;
 pub mod runner;
 pub mod stop;
+pub mod tools;
 pub mod updates;
 pub mod verify;
 
@@ -61,6 +62,7 @@ pub use receipts::{
     latest_resume, mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
 pub use stop::{RunsToTheEnd, StopSignal};
+pub use tools::{SystemTools, ToolProbe, tool_name};
 pub use updates::{
     NoUpdateSource, Offer, Offers, UpdateCheckError, UpdateOutcome, UpdateSource,
     WingetUpdateSource, outcome_for, parse_offers, winget_identifier,

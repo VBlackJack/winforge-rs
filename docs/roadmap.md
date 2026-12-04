@@ -78,7 +78,9 @@ disconnected.
   a failure of its own, because the user asked for a newer version and has nothing. A verdict that
   is neither a success nor a failure never exits 0. Measured by running it against real entries:
   `7-zip` becomes an operation carrying winget's own pair, `git` is left out because detection by
-  running a command is not implemented, and `google-antigravity-ide` is left out as not installed,
+  running a command is not implemented, which is no longer true of `git` since its rule was
+  replaced by a file rule later the same day, and `google-antigravity-ide` is left out as not
+  installed,
   which is the entry that would have been reinstalled. Of the 54 applications winget offered on
   2026-12-03, 47 become operations, 6 are refused because detection is not conclusive and 1
   because detection says it is not installed, and the run says each refusal out loud: refusing is
@@ -108,6 +110,16 @@ project has already decided it cannot sustain at 195 entries.
 ## Known gaps, found by building the thing
 
 Each of these is real, reachable by a user, and written down rather than discovered.
+
+- **On a computer with no package manager, this program installs nothing at all.** Measured
+  2026-12-04 on a Windows 11 virtual machine installed from the 25H2 image: winget is absent
+  from that image, 186 of the 195 catalog entries name a winget source and are planned to it,
+  and the run failed with nothing installed. Only 15 entries carry a vendor URL this program can
+  resolve, and of those only 5 record an installer that can run without a window, so even a
+  fallback would reach 5 of 195. Since 2026-12-04 the run is at least refused once, before
+  anything is downloaded, with the tool named: that is honesty, not capability. The entry of
+  2026-12-02 in `docs/decisions.md` promised that this case would be answered by installing the
+  package manager, and the measured cost of doing so is now written there as an open decision.
 
 - **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
   machine or Windows Sandbox yet, so the 24 environment restrictions in the catalog never

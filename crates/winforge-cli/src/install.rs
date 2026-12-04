@@ -33,9 +33,10 @@ use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::plan::{OperationKind, Plan, ResumeState};
 use winforge_core::receipt::Receipt;
+use winforge_core::source::SourceKind;
 use winforge_engine::{
     DownloadEvent, DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan,
-    download_plan, latest_resume, plan_kind,
+    download_plan, latest_resume, plan_kind, tool_name,
 };
 
 use crate::cli::{InstallArgs, PlanArgs};
@@ -420,6 +421,14 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Started::No(Exit::NeedsElevation));
         }
 
+        // The tools the plan names are checked once, here, after the plan is shown and before
+        // anything is downloaded: a tool that is absent would otherwise fail every operation
+        // that needs it, after the downloads. The probe fails closed, so a tool that is merely
+        // slow or flaky still takes the loud per-operation path.
+        if self.report_missing_tools(plan)? {
+            return Ok(Started::No(Exit::MissingTool));
+        }
+
         let kind = plan_kind(plan)?;
         if !yes && !self.confirm(kind, plan.operations.len())? {
             let text = if kind == OperationKind::Update {
@@ -432,6 +441,56 @@ impl<I: Inventory> Session<'_, I> {
         }
 
         self.carry_out(plan, catalog, extra_hosts).map(Started::Yes)
+    }
+
+    // There is no `update-tool-missing` key beside `install-tool-missing`, on purpose. An update
+    // reaches `confirm_and_run` only after the update check has answered, and on a computer
+    // with no winget that check fails first: the run ends at an empty plan with
+    // `update-failed-winget-missing`. The install wording is therefore unreachable from an
+    // update today. An update variant becomes necessary the day a failed check stops being
+    // fatal.
+    /// Asks the tool probe about each distinct source the plan uses, once per kind, and says
+    /// so for every tool that is absent. Returns whether any is.
+    fn report_missing_tools(&mut self, plan: &Plan) -> Result<bool, CliError> {
+        let mut kinds: Vec<SourceKind> = Vec::new();
+        for operation in &plan.operations {
+            if !kinds.contains(&operation.source) {
+                kinds.push(operation.source);
+            }
+        }
+        // Winget and the Store share one tool: one message per tool, not per kind.
+        let mut missing: Vec<(&'static str, Vec<String>)> = Vec::new();
+        for kind in kinds {
+            let Some(tool) = tool_name(kind) else {
+                continue;
+            };
+            if self.services.tools.is_present(kind) {
+                continue;
+            }
+            let index = missing
+                .iter()
+                .position(|(name, _)| *name == tool)
+                .unwrap_or_else(|| {
+                    missing.push((tool, Vec::new()));
+                    missing.len() - 1
+                });
+            let apps = &mut missing[index].1;
+            for operation in plan.operations.iter().filter(|op| op.source == kind) {
+                if !apps.contains(&operation.app_name) {
+                    apps.push(operation.app_name.clone());
+                }
+            }
+        }
+        for (tool, apps) in &missing {
+            let text = fl!(
+                self.loader,
+                "install-tool-missing",
+                tool = (*tool).to_owned(),
+                apps = apps.join(", ")
+            );
+            self.term.problem(&text)?;
+        }
+        Ok(!missing.is_empty())
     }
 
     /// Says that a run stopped before the end of its plan is waiting, before a new plan is

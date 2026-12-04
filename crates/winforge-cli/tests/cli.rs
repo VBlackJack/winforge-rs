@@ -57,7 +57,8 @@ use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, Unin
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::receipts::{write_receipt, write_resume};
 use winforge_engine::{
-    DriverSet, NoUpdateSource, Offer, Offers, UpdateCheckError, UpdateOutcome, UpdateSource,
+    DriverSet, NoUpdateSource, Offer, Offers, ToolProbe, UpdateCheckError, UpdateOutcome,
+    UpdateSource,
 };
 
 /// The command a person would have to run to remove the application of the receipt the
@@ -187,12 +188,58 @@ impl InstallDriver for FakeWinget {
     }
 }
 
+/// A computer where the tool of every source is there, except those listed as absent.
+#[derive(Clone, Default)]
+struct FakeTools {
+    absent: Vec<SourceKind>,
+    asked: Arc<Mutex<Vec<SourceKind>>>,
+}
+
+impl ToolProbe for FakeTools {
+    fn is_present(&self, kind: SourceKind) -> bool {
+        self.asked.lock().unwrap().push(kind);
+        !self.absent.contains(&kind)
+    }
+}
+
+/// A winget that records installs and succeeds, for the runs that must reach the driver.
+#[derive(Clone, Default)]
+struct RecordingWinget {
+    installs: Arc<Mutex<Vec<String>>>,
+}
+
+impl InstallDriver for RecordingWinget {
+    fn handles(&self, source: SourceKind) -> bool {
+        source == SourceKind::Winget
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        self.installs
+            .lock()
+            .unwrap()
+            .push(request.operation.app_id.to_string());
+        Ok(DriverReport::from_exit(
+            "recording winget",
+            0,
+            ExitClass::Reported,
+        ))
+    }
+
+    fn uninstall(&self, request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        panic!("an uninstall reached the driver: {}", request.identifier);
+    }
+}
+
 struct Harness {
     root: TempDir,
     executable_dir: Option<PathBuf>,
     elevated: bool,
     present: BTreeSet<&'static str>,
     updates: Option<FakeUpdates>,
+    /// The tools this computer lacks, and the kinds the pre-flight asked about.
+    tools: FakeTools,
+    /// A winget that records installs, when the run is allowed to reach the driver.
+    installer: Option<RecordingWinget>,
     /// The fake winget, when the run is allowed to carry out an update.
     winget: Option<FakeWinget>,
     before: Option<&'static str>,
@@ -207,6 +254,8 @@ impl Harness {
             elevated: true,
             present: BTreeSet::new(),
             updates: None,
+            tools: FakeTools::default(),
+            installer: None,
             winget: None,
             before: Some("24.8"),
             after: AfterUpdate::Unchanged,
@@ -257,6 +306,15 @@ impl Harness {
         if let Some(winget) = &self.winget {
             drivers.push(Box::new(winget.clone()));
         }
+        // Both answer for the winget source and the driver set takes the first match, so a run
+        // given both would leave the recording one silently empty.
+        assert!(
+            self.winget.is_none() || self.installer.is_none(),
+            "a harness takes either the fake winget or the recording winget, not both"
+        );
+        if let Some(installer) = &self.installer {
+            drivers.push(Box::new(installer.clone()));
+        }
         let services = Services {
             inventory: FakeInventory {
                 present: self.present.clone(),
@@ -269,6 +327,7 @@ impl Harness {
                 Some(fake) => Box::new(fake.clone()),
                 None => Box::new(NoUpdateSource),
             },
+            tools: Box::new(self.tools.clone()),
             elevated: self.elevated,
             executable_dir: self.executable_dir.clone(),
             locations: self.locations(),
@@ -546,6 +605,7 @@ fn the_plan_speaks_french_when_asked() {
         inventory: FakeInventory::default(),
         drivers: DriverSet::new(),
         updates: Box::new(NoUpdateSource),
+        tools: Box::new(FakeTools::default()),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -817,6 +877,7 @@ fn resume_in_french_speaks_french() {
         inventory: FakeInventory::default(),
         drivers: DriverSet::new(),
         updates: Box::new(NoUpdateSource),
+        tools: Box::new(FakeTools::default()),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -921,6 +982,139 @@ fn a_plan_that_needs_administrator_rights_stops_before_installing_and_says_why()
         outcome.err
     );
     assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn a_plan_that_needs_winget_is_refused_before_anything_is_downloaded_when_winget_is_absent() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(outcome.exit.code(), 6);
+    assert!(
+        outcome.err.contains("Nothing was downloaded"),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("winget is not installed"),
+        "{}",
+        outcome.err
+    );
+    assert!(outcome.err.contains("7-Zip"), "{}", outcome.err);
+    assert!(installer.installs.lock().unwrap().is_empty());
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn the_missing_tool_message_speaks_french_when_asked() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    let outcome = harness.run_in("fr", &["install", "7-zip", "--yes"], "");
+    assert_eq!(outcome.exit, Exit::MissingTool);
+    assert!(
+        outcome
+            .err
+            .contains("Rien n'a été téléchargé : winget n'est pas installé"),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_plan_that_needs_winget_runs_as_before_when_winget_is_present() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--yes"], "");
+
+    assert_ne!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        !outcome.err.contains("Nothing was downloaded"),
+        "{}",
+        outcome.err
+    );
+    assert_eq!(*installer.installs.lock().unwrap(), ["7-zip"]);
+    assert_eq!(*harness.tools.asked.lock().unwrap(), [SourceKind::Winget]);
+}
+
+#[test]
+fn a_plan_of_direct_downloads_is_not_refused_when_winget_is_absent() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget, SourceKind::Store];
+    let overlay = harness.root.path().join("overlay");
+    fs::create_dir_all(overlay.join("apps")).unwrap();
+    fs::write(
+        overlay.join("apps").join("direct-only-tool.toml"),
+        r#"
+id = "direct-only-tool"
+name = "Direct Only Tool"
+category = "utilities"
+description = "An application that is only downloaded from its vendor"
+priority = 50
+
+[[sources]]
+kind = "direct"
+url = "https://example.com/direct-only-tool.exe"
+expected_publisher = "Example Corporation"
+
+[sources.resolver]
+kind = "static"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "machine_and_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DirectOnlyTool'
+view = "both"
+
+[install]
+family = "msi"
+requires_elevation = true
+per_user = false
+"#,
+    )
+    .unwrap();
+
+    // No answer is a refusal, which stops the run before any download: the point is that
+    // the run got as far as the question.
+    let outcome = harness.run(
+        &[
+            "--catalog",
+            overlay.to_str().unwrap(),
+            "install",
+            "direct-only-tool",
+        ],
+        "",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(harness.tools.asked.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -2055,9 +2249,13 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // 15 and 30 rather than 17 and 31 since 2026-12-04: wsl2 and windows-sandbox moved from
     // the windows_feature rule to file rules (read from `catalog validate`). Only wsl2 left
     // the affected set; windows-sandbox still has no supported source.
+    //
+    // 12 and 28 rather than 14 and 30 since 2026-12-04: parsec and git left the gap because
+    // their installer family was measured on a clean virtual machine (nsis and inno_setup),
+    // which supersedes the 2026-12-04 remark above that git was still listed for its family.
     assert!(text.contains("cannot be checked (15)"), "{text}");
-    assert!(text.contains("cannot run without a window (14)"), "{text}");
-    assert!(text.contains("30 of 195 applications"), "{text}");
+    assert!(text.contains("cannot run without a window (12)"), "{text}");
+    assert!(text.contains("28 of 195 applications"), "{text}");
 }
 
 #[test]
@@ -2067,7 +2265,7 @@ fn validate_in_json_carries_the_same_numbers() {
     assert_eq!(outcome.exit, Exit::Success);
     let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
     assert_eq!(value["applications"], 195);
-    assert_eq!(value["gaps"]["affected_applications"], 30);
+    assert_eq!(value["gaps"]["affected_applications"], 28);
     assert_eq!(
         value["gaps"]["no_supported_source"]
             .as_array()

@@ -178,8 +178,8 @@ mod tests {
         assert_eq!(gaps.affected_applications(), EXPECTED_AFFECTED);
     }
 
-    /// 3 applications nothing can install, 17 whose presence cannot be decided and 14
-    /// direct installers with no recorded family, 31 applications in all.
+    /// 3 applications nothing can install, 15 whose presence cannot be decided and 12
+    /// direct installers with no recorded family, 28 applications in all.
     ///
     /// 32 and 45 rather than 31 and 44 since 2026-12-03, on purpose: microsoft-teams moved
     /// from a file rule pointing at classic Teams, which Microsoft retired and which
@@ -197,6 +197,8 @@ mod tests {
     // read from `catalog validate`. Only wsl2 leaves the affected set: windows-sandbox
     // still has no supported source, so it stays in the no-source bucket.
     const EXPECTED_UNSUPPORTED_DETECTION: usize = 15;
-    const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 14;
-    const EXPECTED_AFFECTED: usize = 30;
+    // 12 and 28 rather than 14 and 30 since 2026-12-04: the installer family of parsec and
+    // of git was measured on a clean virtual machine, so both left the unattended gap.
+    const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 12;
+    const EXPECTED_AFFECTED: usize = 28;
 }

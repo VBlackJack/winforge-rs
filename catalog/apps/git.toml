@@ -14,7 +14,10 @@ tags = [
     "essential",
     "open-source",
 ]
-maintainer_notes = ['detection 2026-12-04: measured at C:\Program Files\Git\cmd\git.exe, which reads 2.49.0.windows.1. A Git placed elsewhere (a per-user or portable install, Scoop) answers absent: the rule names the Git for Windows location and nothing else. This replaces a command rule, which the detector never evaluated.']
+maintainer_notes = [
+    'install 2026-12-04: family measured as Inno Setup on a clean Windows 11 virtual machine. The downloaded installer carries the Inno Setup marker, and running it with the family defaults /VERYSILENT /SUPPRESSMSGBOXES /NORESTART installed it in 29 seconds with no window, after which C:\Program Files\Git\cmd\git.exe reads 2.43.0.windows.1. It was recorded as unknown before, which left the entry unable to fall back to its vendor URL.',
+    'detection 2026-12-04: measured at C:\Program Files\Git\cmd\git.exe, which reads 2.49.0.windows.1. A Git placed elsewhere (a per-user or portable install, Scoop) answers absent: the rule names the Git for Windows location and nothing else. This replaces a command rule, which the detector never evaluated.',
+]
 last_verified = "2025-10-03"
 verified = true
 
@@ -43,6 +46,6 @@ path = 'Git\cmd\git.exe'
 read_version = true
 
 [install]
-family = "unknown"
+family = "inno_setup"
 requires_elevation = true
 per_user = false
