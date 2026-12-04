@@ -407,6 +407,7 @@ mod tests {
     use crate::download::DownloadedArtifact;
     use crate::error::EngineError;
     use crate::verify::ContentKind;
+    use crate::verify::InstallerRefusal;
 
     fn saved(artifact: BootstrapArtifact, directory: &Path, bytes: u64) -> DownloadedArtifact {
         DownloadedArtifact {
@@ -548,7 +549,11 @@ mod tests {
         );
         let page = EngineError::NotAnInstaller {
             url: "u".to_owned(),
-            detail: "d".to_owned(),
+            refusal: InstallerRefusal::WrongKind {
+                found: ContentKind::Html,
+                expected: vec![ContentKind::Archive],
+                media: None,
+            },
         };
         assert_eq!(BootstrapCause::from(page), BootstrapCause::WrongContent);
         let status = EngineError::HttpStatus {

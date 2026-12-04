@@ -41,11 +41,10 @@ use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_core::{Application, Version};
 
 use crate::drivers::winget::is_winget_available;
-use crate::error::EngineError;
+use crate::error::{EngineError, RequiredTool};
 use crate::runner::{ProcessSpec, run_tool};
 
 const PROGRAM: &str = "winget.exe";
-const TOOL: &str = "winget";
 const UPGRADE_ARGUMENTS: [&str; 4] = [
     "upgrade",
     "--accept-source-agreements",
@@ -269,7 +268,7 @@ impl UpdateSource for WingetUpdateSource {
         // The runner sends output to a file or nowhere, never to a pipe, so the file is
         // how the table is captured.
         spec.log_path = Some(log.path.clone());
-        let result = run_tool(TOOL, &spec).map_err(|error| match error {
+        let result = run_tool(RequiredTool::Winget, &spec).map_err(|error| match error {
             EngineError::ToolMissing { .. } => UpdateCheckError::WingetMissing,
             other => UpdateCheckError::Run {
                 detail: other.to_string(),

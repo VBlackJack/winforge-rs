@@ -46,10 +46,10 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec};
 
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, IoAction, Result, UrlRefusal};
 use crate::planner::plan_kind;
 use crate::verify::{
-    ContentKind, SNIFF_LENGTH, StreamHasher, describe_refusal, refused_content_type, sniff,
+    ContentKind, InstallerRefusal, SNIFF_LENGTH, StreamHasher, refused_content_type, sniff,
 };
 
 /// How many downloads run at once unless the caller says otherwise.
@@ -395,9 +395,8 @@ pub fn download_artifact(
     options: &DownloadOptions,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<DownloadedArtifact> {
-    fs::create_dir_all(directory).map_err(|error| {
-        EngineError::io(format!("cannot create {}", directory.display()), error)
-    })?;
+    fs::create_dir_all(directory)
+        .map_err(|error| EngineError::io(IoAction::Create, directory, error))?;
 
     let agent = build_agent(options);
     let (response, final_url) = fetch(&agent, &source.url, options)?;
@@ -407,10 +406,10 @@ pub fn download_artifact(
         .get("content-type")
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
-    if let Some(detail) = refused_content_type(content_type.as_deref()) {
+    if let Some(refusal) = refused_content_type(content_type.as_deref()) {
         return Err(EngineError::NotAnInstaller {
             url: final_url,
-            detail: format!("{detail}; the URL served a web page or text instead of an installer"),
+            refusal,
         });
     }
     let total = response.body().content_length();
@@ -423,7 +422,11 @@ pub fn download_artifact(
     if !options.accepts(kind) {
         return Err(EngineError::NotAnInstaller {
             url: final_url,
-            detail: describe_refusal(kind, content_type.as_deref()),
+            refusal: InstallerRefusal::WrongKind {
+                found: kind,
+                expected: options.accepted_kinds.clone(),
+                media: content_type,
+            },
         });
     }
 
@@ -458,7 +461,7 @@ pub fn download_artifact(
     let _ = fs::remove_file(&destination);
     fs::rename(&partial, &destination).map_err(|error| {
         let _ = fs::remove_file(&partial);
-        EngineError::io(format!("cannot save {}", destination.display()), error)
+        EngineError::io(IoAction::Save, &destination, error)
     })?;
 
     Ok(DownloadedArtifact {
@@ -485,7 +488,7 @@ fn write_body(
     options: &DownloadOptions,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(u64, Sha256Digest)> {
-    let io_error = |error| EngineError::io(format!("cannot write {}", partial.display()), error);
+    let io_error = |error| EngineError::io(IoAction::Write, partial, error);
     let mut file = File::create(partial).map_err(io_error)?;
     let mut hasher = StreamHasher::new();
 
@@ -628,29 +631,31 @@ impl Target {
         let (scheme, rest) = text
             .trim()
             .split_once("://")
-            .ok_or_else(|| invalid("no scheme"))?;
+            .ok_or_else(|| invalid(UrlRefusal::NoScheme))?;
         let scheme = scheme.to_ascii_lowercase();
         if scheme != "http" && scheme != "https" {
-            return Err(invalid("only http and https are supported"));
+            return Err(invalid(UrlRefusal::UnsupportedScheme));
         }
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let (authority, remainder) = rest.split_at(end);
         if authority.contains('@') {
-            return Err(invalid("a user name in the URL is not accepted"));
+            return Err(invalid(UrlRefusal::UserInfo));
         }
         if authority.starts_with('[') {
-            return Err(invalid("an IPv6 address is not accepted"));
+            return Err(invalid(UrlRefusal::Ipv6Host));
         }
         let (host, port) = match authority.rsplit_once(':') {
             Some((host, port)) => {
-                let port = port.parse::<u16>().map_err(|_| invalid("invalid port"))?;
+                let port = port
+                    .parse::<u16>()
+                    .map_err(|_| invalid(UrlRefusal::InvalidPort))?;
                 (host, Some(port))
             }
             None => (authority, None),
         };
         let host = host.trim_end_matches('.').to_ascii_lowercase();
         if host.is_empty() {
-            return Err(invalid("no host"));
+            return Err(invalid(UrlRefusal::NoHost));
         }
         let remainder = remainder.split('#').next().unwrap_or_default();
         let path = if remainder.starts_with('/') {
@@ -798,7 +803,7 @@ mod tests {
     use super::{
         DownloadOptions, Target, installer_file_name, sanitize_file_name, saved_file_name,
     };
-    use crate::verify::{ContentKind, describe_refusal};
+    use crate::verify::{ContentKind, InstallerRefusal};
 
     fn direct(file_name: Option<&str>) -> DirectSource {
         DirectSource {
@@ -894,7 +899,15 @@ mod tests {
             ..DownloadOptions::default()
         };
         assert!(!options.accepts(ContentKind::Html));
-        assert!(describe_refusal(ContentKind::Html, Some("text/html")).contains("web page"));
+        assert!(
+            InstallerRefusal::WrongKind {
+                found: ContentKind::Html,
+                expected: vec![ContentKind::Archive],
+                media: Some("text/html".to_owned()),
+            }
+            .to_string()
+            .contains("web page")
+        );
     }
 
     #[test]

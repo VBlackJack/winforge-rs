@@ -48,6 +48,6 @@ pub mod source;
 pub mod version;
 
 pub use app::{Application, Dependency, DependencyKind, EnvironmentRestriction};
-pub use error::{CoreError, Result};
-pub use ids::{AppId, Category, Priority, ProfileName};
+pub use error::{CoreCause, CoreError, Result};
+pub use ids::{AppId, Category, IdentifierKind, IdentifierRefusal, Priority, ProfileName};
 pub use version::Version;

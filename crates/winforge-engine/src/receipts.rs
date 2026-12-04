@@ -42,7 +42,7 @@ use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRec
 use winforge_core::source::SourceKind;
 
 use crate::drivers::{DriverSet, UninstallRequest};
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, IoAction, RequiredTool, Result};
 use crate::planner::{PlanOptions, build_plan};
 use crate::runner::{ProcessSpec, run_tool, split_command_line};
 
@@ -158,9 +158,7 @@ pub struct ResumeScan {
 ///
 /// Returns an error when the folder exists and cannot be listed.
 pub fn scan_resumes(directory: &Path) -> Result<ResumeScan> {
-    let io_error = |error: std::io::Error| {
-        EngineError::io(format!("cannot list {}", directory.display()), error)
-    };
+    let io_error = |error: std::io::Error| EngineError::io(IoAction::List, directory, error);
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -283,8 +281,7 @@ pub fn mark_resume_taken_up(directory: &Path, plan_id: &PlanId) -> Result<()> {
         return Ok(());
     }
     let done = directory.join(format!("{plan_id}{TAKEN_UP_SUFFIX}"));
-    fs::rename(&path, &done)
-        .map_err(|error| EngineError::io(format!("cannot mark {} as done", path.display()), error))
+    fs::rename(&path, &done).map_err(|error| EngineError::io(IoAction::MarkDone, &path, error))
 }
 
 /// Records on a receipt that the application of one entry was removed.
@@ -318,9 +315,8 @@ pub fn mark_removed(
 /// Writes through a temporary file so that a crash leaves the previous version whole.
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| {
-            EngineError::io(format!("cannot create {}", parent.display()), error)
-        })?;
+        fs::create_dir_all(parent)
+            .map_err(|error| EngineError::io(IoAction::Create, parent, error))?;
     }
     let text = serde_json::to_string_pretty(value).map_err(|source| EngineError::Json {
         path: path.to_path_buf(),
@@ -328,14 +324,13 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     })?;
     let temporary = path.with_extension("json.tmp");
     fs::write(&temporary, text)
-        .map_err(|error| EngineError::io(format!("cannot write {}", temporary.display()), error))?;
-    fs::rename(&temporary, path)
-        .map_err(|error| EngineError::io(format!("cannot save {}", path.display()), error))
+        .map_err(|error| EngineError::io(IoAction::Write, &temporary, error))?;
+    fs::rename(&temporary, path).map_err(|error| EngineError::io(IoAction::Save, path, error))
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| EngineError::io(format!("cannot read {}", path.display()), error))?;
+    let text =
+        fs::read_to_string(path).map_err(|error| EngineError::io(IoAction::Read, path, error))?;
     serde_json::from_str(&text).map_err(|source| EngineError::Json {
         path: path.to_path_buf(),
         source,
@@ -588,7 +583,7 @@ fn run_published_command(command: &str, timeout: Duration) -> RemovalOutcome {
 }
 
 fn run_removal(spec: &ProcessSpec) -> RemovalOutcome {
-    match run_tool("the uninstaller", spec) {
+    match run_tool(RequiredTool::Uninstaller, spec) {
         Ok(result) => classify_removal(result.exit_code),
         Err(error) => RemovalOutcome::Failed {
             exit_code: None,

@@ -59,34 +59,86 @@ pub struct Priority(u16);
 /// Characters an identifier may contain, beyond the lower case ASCII letters and digits.
 const ID_EXTRA: [char; 2] = ['-', '.'];
 
-fn validate(kind: &'static str, value: &str) -> Result<(), CoreError> {
-    let refuse = |reason: &'static str| CoreError::InvalidIdentifier {
+/// What an identifier names, as carried by [`CoreError::InvalidIdentifier`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IdentifierKind {
+    /// An [`AppId`].
+    Application,
+    /// A [`Category`].
+    Category,
+    /// A [`ProfileName`].
+    Profile,
+}
+
+impl fmt::Display for IdentifierKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Application => "application",
+            Self::Category => "category",
+            Self::Profile => "profile",
+        })
+    }
+}
+
+/// Why an identifier was refused, as carried by [`CoreError::InvalidIdentifier`].
+///
+/// The `Display` text is English, for logs and maintainers; what a person reads is chosen
+/// by the presentation crates from the variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IdentifierRefusal {
+    /// The text is empty.
+    Empty,
+    /// The text is longer than 64 characters.
+    TooLong,
+    /// The text holds a character other than lower case ASCII letters, digits, hyphens
+    /// and dots.
+    ForbiddenCharacter,
+    /// The text starts or ends with a hyphen or a dot.
+    EdgeSeparator,
+}
+
+impl fmt::Display for IdentifierRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Empty => "it is empty",
+            Self::TooLong => "it is longer than 64 characters",
+            Self::ForbiddenCharacter => {
+                "it may only contain lower case ASCII letters, digits, hyphens and dots"
+            }
+            Self::EdgeSeparator => "it may not start or end with a hyphen or a dot",
+        })
+    }
+}
+
+/// Longest identifier, in bytes.
+const ID_MAX_LENGTH: usize = 64;
+
+fn validate(kind: IdentifierKind, value: &str) -> Result<(), CoreError> {
+    let refuse = |reason: IdentifierRefusal| CoreError::InvalidIdentifier {
         kind,
         value: value.to_owned(),
         reason,
     };
     if value.is_empty() {
-        return Err(refuse("it is empty"));
+        return Err(refuse(IdentifierRefusal::Empty));
     }
-    if value.len() > 64 {
-        return Err(refuse("it is longer than 64 characters"));
+    if value.len() > ID_MAX_LENGTH {
+        return Err(refuse(IdentifierRefusal::TooLong));
     }
     if !value
         .chars()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || ID_EXTRA.contains(&c))
     {
-        return Err(refuse(
-            "it may only contain lower case ASCII letters, digits, hyphens and dots",
-        ));
+        return Err(refuse(IdentifierRefusal::ForbiddenCharacter));
     }
     if value.starts_with(ID_EXTRA) || value.ends_with(ID_EXTRA) {
-        return Err(refuse("it may not start or end with a hyphen or a dot"));
+        return Err(refuse(IdentifierRefusal::EdgeSeparator));
     }
     Ok(())
 }
 
 macro_rules! text_id {
-    ($type:ident, $kind:literal) => {
+    ($type:ident, $kind:expr) => {
         impl $type {
             /// Validates `value` and keeps it.
             ///
@@ -135,9 +187,9 @@ macro_rules! text_id {
     };
 }
 
-text_id!(AppId, "application");
-text_id!(Category, "category");
-text_id!(ProfileName, "profile");
+text_id!(AppId, IdentifierKind::Application);
+text_id!(Category, IdentifierKind::Category);
+text_id!(ProfileName, IdentifierKind::Profile);
 
 impl Priority {
     /// Priority given to an application whose catalog entry does not state one.
@@ -190,7 +242,8 @@ impl From<Priority> for u16 {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppId, Priority};
+    use super::{AppId, IdentifierKind, IdentifierRefusal, Priority};
+    use crate::error::CoreError;
 
     #[test]
     fn accepts_a_catalog_style_identifier() {
@@ -223,5 +276,56 @@ mod tests {
         // would have collapsed the installation order of 78 applications into one value.
         assert_eq!(Priority::new(212).unwrap().get(), 212);
         assert!(Priority::new(101).unwrap() > Priority::new(100).unwrap());
+    }
+
+    #[test]
+    fn identifier_kinds_display_the_nouns_they_replaced() {
+        assert_eq!(IdentifierKind::Application.to_string(), "application");
+        assert_eq!(IdentifierKind::Category.to_string(), "category");
+        assert_eq!(IdentifierKind::Profile.to_string(), "profile");
+    }
+
+    #[test]
+    fn identifier_refusals_display_the_sentences_they_replaced() {
+        assert_eq!(IdentifierRefusal::Empty.to_string(), "it is empty");
+        assert_eq!(
+            IdentifierRefusal::TooLong.to_string(),
+            "it is longer than 64 characters"
+        );
+        assert_eq!(
+            IdentifierRefusal::ForbiddenCharacter.to_string(),
+            "it may only contain lower case ASCII letters, digits, hyphens and dots"
+        );
+        assert_eq!(
+            IdentifierRefusal::EdgeSeparator.to_string(),
+            "it may not start or end with a hyphen or a dot"
+        );
+    }
+
+    #[test]
+    fn each_refusal_is_reported_with_its_closed_cause() {
+        let refusal = |value: &str| match AppId::new(value) {
+            Err(CoreError::InvalidIdentifier { kind, reason, .. }) => (kind, reason),
+            other => panic!("{value:?} should be refused, got {other:?}"),
+        };
+        let long = "a".repeat(65);
+        assert_eq!(
+            refusal(""),
+            (IdentifierKind::Application, IdentifierRefusal::Empty)
+        );
+        assert_eq!(refusal(&long).1, IdentifierRefusal::TooLong);
+        assert_eq!(refusal("Chrome").1, IdentifierRefusal::ForbiddenCharacter);
+        assert_eq!(refusal("-chrome").1, IdentifierRefusal::EdgeSeparator);
+        assert_eq!(
+            crate::ids::Category::new("").unwrap_err().to_string(),
+            "invalid category identifier \"\": it is empty"
+        );
+        assert_eq!(
+            crate::ids::ProfileName::new("A").unwrap_err().to_string(),
+            concat!(
+                "invalid profile identifier \"A\": it may only contain lower case ASCII ",
+                "letters, digits, hyphens and dots"
+            )
+        );
     }
 }

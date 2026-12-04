@@ -124,7 +124,7 @@ impl InstallDriver for ArtifactDriver {
         // A downloaded installer has no package manager to hand a removal back to. The
         // removal of such an application goes through its registered uninstall method.
         Err(EngineError::NoDriver {
-            source_kind: SourceKind::Direct.to_string(),
+            source_kind: SourceKind::Direct,
         })
     }
 }

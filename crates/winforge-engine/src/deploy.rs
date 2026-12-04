@@ -199,8 +199,9 @@ pub enum DeployCause {
     /// The program could not be started, or its log could not be opened.
     #[error("cannot start the program: {detail}")]
     CannotStart {
-        /// Developer text taken from the operating system, for logs. Not for a reader: it is
-        /// in English and cannot be translated.
+        /// Developer text for logs. Not for a reader: it is in English and cannot be
+        /// translated. It is the operating system's own message, preceded by the engine's own
+        /// English "cannot open <path>" when the failure was opening the log.
         detail: String,
     },
     /// The operating system reported no system directory, so `powershell.exe` cannot be
@@ -226,7 +227,9 @@ pub enum CheckCause {
     /// winget could not be started, or its log could not be opened.
     #[error("cannot start winget: {detail}")]
     CannotStart {
-        /// Developer text taken from the operating system, for logs. Not for a reader.
+        /// Developer text for logs. Not for a reader. It is the operating system's own
+        /// message, preceded by the engine's own English "cannot open <path>" when the
+        /// failure was opening the log.
         detail: String,
     },
     /// winget answered with a non-zero exit code other than
@@ -560,7 +563,7 @@ mod tests {
     };
     use crate::bootstrap::{BootstrapArtifact, BootstrapFiles};
     use crate::download::DownloadedArtifact;
-    use crate::error::EngineError;
+    use crate::error::{EngineError, IoAction};
     use crate::runner::{ProcessResult, ProcessSpec};
 
     const ROOT: &str = r"C:\Windows\System32";
@@ -740,7 +743,8 @@ mod tests {
         assert_eq!(failure.step, BootstrapArtifact::Framework);
         assert!(matches!(failure.cause, DeployCause::CannotStart { .. }));
         let io = Err(EngineError::io(
-            "cannot open the log",
+            IoAction::Open,
+            "deploy.log",
             std::io::Error::from(std::io::ErrorKind::PermissionDenied),
         ));
         let failure = deploy(&Fake::new(vec![Ok(0), io])).unwrap_err();

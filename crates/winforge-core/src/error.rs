@@ -18,7 +18,7 @@
 
 use std::path::PathBuf;
 
-use crate::ids::AppId;
+use crate::ids::{AppId, IdentifierKind, IdentifierRefusal};
 
 /// Result of a fallible core operation.
 pub type Result<T> = std::result::Result<T, CoreError>;
@@ -30,11 +30,11 @@ pub enum CoreError {
     #[error("invalid {kind} identifier {value:?}: {reason}")]
     InvalidIdentifier {
         /// What was being named: an application, a profile, a category.
-        kind: &'static str,
+        kind: IdentifierKind,
         /// The text that was refused.
         value: String,
         /// Why it was refused.
-        reason: &'static str,
+        reason: IdentifierRefusal,
     },
 
     /// A priority outside the documented 1 to 100 range.
@@ -77,8 +77,10 @@ pub enum CoreError {
     #[error("profile inheritance forms a cycle: {0}")]
     ProfileCycle(String),
 
-    /// Application dependencies form a cycle, so no installation order exists.
-    #[error("application dependencies form a cycle: {0}")]
+    /// No installation order exists. The text is every application that could not be placed,
+    /// alphabetical and joined with ", ": the applications on a dependency cycle and those
+    /// that depend on one. It is not the cycle itself, and it can be a single name.
+    #[error("application dependencies cannot be ordered; a cycle involves some of {0}")]
     DependencyCycle(String),
 
     /// The embedded catalog is missing a file it declares.
@@ -89,3 +91,260 @@ pub enum CoreError {
 /// A profile name carried by an error, kept as text so an unparsed name can still be
 /// reported back to the user.
 pub type ProfileNameInError = String;
+
+/// Separator [`CoreError::ProfileCycle`] puts between the profile names of its chain.
+const PROFILE_CHAIN_SEPARATOR: &str = " -> ";
+
+/// Separator [`CoreError::DependencyCycle`] puts between the application names it carries.
+const DEPENDENCY_CHAIN_SEPARATOR: &str = ", ";
+
+/// What went wrong, as data and without a sentence.
+///
+/// This is what a presentation layer chooses its words from: one variant per
+/// [`CoreError`] variant, carrying typed fields. It is `Clone` and `Eq`, so it can travel
+/// inside types that derive them. Where the cause is a foreign error (the file system, the
+/// TOML parser), `detail` holds that error's own message, which stays as its author wrote
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoreCause {
+    /// An identifier did not meet the rules of its type.
+    InvalidIdentifier {
+        /// What was being named.
+        kind: IdentifierKind,
+        /// The text that was refused.
+        value: String,
+        /// Why it was refused.
+        reason: IdentifierRefusal,
+    },
+    /// A priority outside the allowed range.
+    PriorityOutOfRange {
+        /// The refused value.
+        value: u16,
+    },
+    /// A catalog or profile file could not be read.
+    Read {
+        /// The file that could not be read.
+        path: PathBuf,
+        /// What the file system classed the failure as, for a branch on it.
+        kind: std::io::ErrorKind,
+        /// The file system's own message.
+        detail: String,
+    },
+    /// A catalog or profile file could not be parsed.
+    Parse {
+        /// The file that could not be parsed.
+        path: PathBuf,
+        /// The parser's own message.
+        detail: String,
+    },
+    /// Two files declare the same application identifier.
+    DuplicateApplication {
+        /// The identifier declared twice.
+        app_id: AppId,
+    },
+    /// A profile, a dependency or a selection names an unknown application.
+    UnknownApplication {
+        /// The identifier that is not in the catalog.
+        app_id: AppId,
+    },
+    /// A profile inherits from a profile the catalog does not have.
+    UnknownProfile {
+        /// The name that is not in the catalog, as it was written.
+        name: String,
+    },
+    /// Profile inheritance forms a cycle.
+    ProfileCycle {
+        /// The profile names, in the order inheritance visited them. The chain is closed:
+        /// the profile that starts the cycle is repeated last.
+        chain: Vec<String>,
+    },
+    /// No installation order exists for the selected applications and their automatic
+    /// dependencies.
+    ///
+    /// This is not a cycle. It is every application still waiting when no application was
+    /// left whose dependencies were all placed, in alphabetical order. That set holds the
+    /// applications on a cycle and also those that only depend on one, so a name in it is
+    /// not necessarily in a cycle. It can hold a single name, for an application that
+    /// depends on itself. Unlike [`CoreCause::ProfileCycle`], nothing here is closed or
+    /// ordered by the dependencies.
+    DependencyOrderImpossible {
+        /// The applications that could not be placed, alphabetical.
+        unorderable: Vec<String>,
+    },
+    /// The embedded catalog is missing a file it declares.
+    MissingEmbeddedFile {
+        /// The name of the missing file.
+        name: String,
+    },
+}
+
+impl CoreError {
+    /// The closed cause of this error, for a presentation layer to word.
+    ///
+    /// The match has no catch-all arm, so a new variant fails to compile here until it is
+    /// given a cause.
+    #[must_use]
+    pub fn cause(&self) -> CoreCause {
+        match self {
+            Self::InvalidIdentifier {
+                kind,
+                value,
+                reason,
+            } => CoreCause::InvalidIdentifier {
+                kind: *kind,
+                value: value.clone(),
+                reason: *reason,
+            },
+            Self::PriorityOutOfRange(value) => CoreCause::PriorityOutOfRange { value: *value },
+            Self::Read { path, source } => CoreCause::Read {
+                path: path.clone(),
+                kind: source.kind(),
+                detail: source.to_string(),
+            },
+            Self::Parse { path, source } => CoreCause::Parse {
+                path: path.clone(),
+                detail: source.to_string(),
+            },
+            Self::DuplicateApplication(app_id) => CoreCause::DuplicateApplication {
+                app_id: app_id.clone(),
+            },
+            Self::UnknownApplication(app_id) => CoreCause::UnknownApplication {
+                app_id: app_id.clone(),
+            },
+            Self::UnknownProfile(name) => CoreCause::UnknownProfile { name: name.clone() },
+            Self::ProfileCycle(chain) => CoreCause::ProfileCycle {
+                chain: split_chain(chain, PROFILE_CHAIN_SEPARATOR),
+            },
+            Self::DependencyCycle(unorderable) => CoreCause::DependencyOrderImpossible {
+                unorderable: split_chain(unorderable, DEPENDENCY_CHAIN_SEPARATOR),
+            },
+            Self::MissingEmbeddedFile(name) => {
+                CoreCause::MissingEmbeddedFile { name: name.clone() }
+            }
+        }
+    }
+}
+
+/// Splits a chain the catalog joined with `separator`. Identifiers cannot contain the
+/// separator, so the split gives back the names that were joined.
+fn split_chain(chain: &str, separator: &str) -> Vec<String> {
+    chain.split(separator).map(str::to_owned).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    use super::{CoreCause, CoreError};
+    use crate::ids::{AppId, IdentifierKind, IdentifierRefusal};
+
+    fn app(text: &str) -> AppId {
+        AppId::new(text).unwrap()
+    }
+
+    /// One error per variant. The match gives each variant an index and has no wildcard, so
+    /// a variant added to the enum stops this test from compiling until it is listed here,
+    /// and the set check proves nothing was left out.
+    fn every_error() -> Vec<CoreError> {
+        const VARIANTS: usize = 10;
+        fn index(error: &CoreError) -> usize {
+            match error {
+                CoreError::InvalidIdentifier { .. } => 0,
+                CoreError::PriorityOutOfRange(_) => 1,
+                CoreError::Read { .. } => 2,
+                CoreError::Parse { .. } => 3,
+                CoreError::DuplicateApplication(_) => 4,
+                CoreError::UnknownApplication(_) => 5,
+                CoreError::UnknownProfile(_) => 6,
+                CoreError::ProfileCycle(_) => 7,
+                CoreError::DependencyCycle(_) => 8,
+                CoreError::MissingEmbeddedFile(_) => 9,
+            }
+        }
+        let errors = vec![
+            CoreError::InvalidIdentifier {
+                kind: IdentifierKind::Profile,
+                value: "Bad".to_owned(),
+                reason: IdentifierRefusal::ForbiddenCharacter,
+            },
+            CoreError::PriorityOutOfRange(0),
+            CoreError::Read {
+                path: PathBuf::from("a.toml"),
+                source: std::io::Error::other("access denied"),
+            },
+            CoreError::Parse {
+                path: PathBuf::from("b.toml"),
+                source: "expected a table".into(),
+            },
+            CoreError::DuplicateApplication(app("chrome")),
+            CoreError::UnknownApplication(app("vlc")),
+            CoreError::UnknownProfile("office".to_owned()),
+            CoreError::ProfileCycle("left -> right -> left".to_owned()),
+            CoreError::DependencyCycle("a, b, c".to_owned()),
+            CoreError::MissingEmbeddedFile("hosts.toml".to_owned()),
+        ];
+        let covered: BTreeSet<usize> = errors.iter().map(index).collect();
+        assert_eq!(covered.len(), VARIANTS);
+        errors
+    }
+
+    fn names(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn every_error_maps_to_its_own_cause() {
+        let expected = vec![
+            CoreCause::InvalidIdentifier {
+                kind: IdentifierKind::Profile,
+                value: "Bad".to_owned(),
+                reason: IdentifierRefusal::ForbiddenCharacter,
+            },
+            CoreCause::PriorityOutOfRange { value: 0 },
+            CoreCause::Read {
+                path: PathBuf::from("a.toml"),
+                kind: std::io::ErrorKind::Other,
+                detail: "access denied".to_owned(),
+            },
+            CoreCause::Parse {
+                path: PathBuf::from("b.toml"),
+                detail: "expected a table".to_owned(),
+            },
+            CoreCause::DuplicateApplication {
+                app_id: app("chrome"),
+            },
+            CoreCause::UnknownApplication { app_id: app("vlc") },
+            CoreCause::UnknownProfile {
+                name: "office".to_owned(),
+            },
+            CoreCause::ProfileCycle {
+                chain: names(&["left", "right", "left"]),
+            },
+            CoreCause::DependencyOrderImpossible {
+                unorderable: names(&["a", "b", "c"]),
+            },
+            CoreCause::MissingEmbeddedFile {
+                name: "hosts.toml".to_owned(),
+            },
+        ];
+        let causes: Vec<CoreCause> = every_error().iter().map(CoreError::cause).collect();
+        assert_eq!(causes, expected);
+    }
+
+    #[test]
+    fn the_dependency_message_claims_only_what_the_payload_proves() {
+        assert_eq!(
+            CoreError::DependencyCycle("a, b".to_owned()).to_string(),
+            "application dependencies cannot be ordered; a cycle involves some of a, b"
+        );
+    }
+
+    #[test]
+    fn a_cause_is_clone_and_eq() {
+        let cause = CoreError::PriorityOutOfRange(7).cause();
+        let copy = cause.clone();
+        assert_eq!(cause, copy);
+        assert_ne!(cause, CoreError::PriorityOutOfRange(8).cause());
+    }
+}

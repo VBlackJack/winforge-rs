@@ -58,7 +58,7 @@ use winforge_core::version::Version;
 use crate::download::{DownloadSet, DownloadedArtifact};
 use crate::drivers::{DEFAULT_INSTALL_TIMEOUT, DriverReport, DriverSet, InstallRequest};
 use crate::elevation::is_elevated;
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, IoAction, Result};
 use crate::planner::plan_kind;
 use crate::receipts::{
     capture_uninstall, log_relative_path, resume_path, snapshot, write_receipt, write_resume,
@@ -321,12 +321,8 @@ impl<'a, I: Inventory> Executor<'a, I> {
     ) -> Result<RunReport> {
         // The shape check only: the kind itself is dispatched per operation in `execute`.
         plan_kind(plan)?;
-        std::fs::create_dir_all(&self.receipts_dir).map_err(|error| {
-            EngineError::io(
-                format!("cannot create {}", self.receipts_dir.display()),
-                error,
-            )
-        })?;
+        std::fs::create_dir_all(&self.receipts_dir)
+            .map_err(|error| EngineError::io(IoAction::Create, &self.receipts_dir, error))?;
 
         let total = plan.operations.len();
         let mut receipt = Receipt {
@@ -555,7 +551,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let Some(driver) = self.drivers.for_source(operation.source) else {
             return Settled::failed(
                 EngineError::NoDriver {
-                    source_kind: operation.source.to_string(),
+                    source_kind: operation.source,
                 }
                 .to_string(),
             );
@@ -643,7 +639,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let Some(driver) = self.drivers.for_source(operation.source) else {
             return Settled::failed(
                 EngineError::NoDriver {
-                    source_kind: operation.source.to_string(),
+                    source_kind: operation.source,
                 }
                 .to_string(),
             );

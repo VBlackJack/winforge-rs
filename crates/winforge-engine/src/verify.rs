@@ -21,6 +21,8 @@
 //! nothing. The check here looks at the `Content-Type` the server sent and at the first
 //! bytes of the body, and names what was really served.
 
+use std::fmt;
+
 use sha2::{Digest, Sha256};
 use winforge_core::source::Sha256Digest;
 
@@ -99,44 +101,92 @@ fn looks_like_html(head: &[u8]) -> bool {
     .any(|tag| text.starts_with(tag))
 }
 
+/// Why bytes were refused as an installer, as carried by
+/// [`EngineError::NotAnInstaller`](crate::error::EngineError::NotAnInstaller).
+///
+/// The `Display` text is English, for logs and maintainers; what a person reads is chosen
+/// by the presentation crates from the variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallerRefusal {
+    /// The `Content-Type` header said the server answered with a web page.
+    DeclaredWebPage {
+        /// The media type, lower case and without parameters.
+        media: String,
+    },
+    /// The `Content-Type` header said the server answered with text.
+    DeclaredText {
+        /// The media type, lower case and without parameters.
+        media: String,
+    },
+    /// The first bytes of the body are not a kind the caller accepts.
+    ///
+    /// `found` can be a kind that is an installer: a caller that accepts only archives
+    /// refuses an executable. `expected` says what would have been accepted, so a reader
+    /// can be told the kind was not the expected one without a contradiction.
+    WrongKind {
+        /// What the first bytes say the body is.
+        found: ContentKind,
+        /// The kinds the caller accepts.
+        expected: Vec<ContentKind>,
+        /// The `Content-Type` header as the server sent it, when there was one.
+        media: Option<String>,
+    },
+}
+
+impl fmt::Display for InstallerRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DeclaredWebPage { media } => write!(
+                f,
+                "it answered with a web page (Content-Type: {media}); the URL served a web page \
+                 or text instead of an installer"
+            ),
+            Self::DeclaredText { media } => write!(
+                f,
+                "it answered with text (Content-Type: {media}); the URL served a web page or \
+                 text instead of an installer"
+            ),
+            Self::WrongKind { found, media, .. } => match found {
+                ContentKind::Html => f.write_str(
+                    "the URL served a web page instead of an installer; the vendor link has \
+                     probably moved",
+                ),
+                ContentKind::Archive => f.write_str(
+                    "the URL served a ZIP archive, which is not an installer that can be run",
+                ),
+                ContentKind::Unrecognised => {
+                    f.write_str(
+                        "the first bytes are neither a Windows executable nor a Windows \
+                         Installer package",
+                    )?;
+                    media
+                        .as_ref()
+                        .map_or(Ok(()), |value| write!(f, " (Content-Type: {value})"))
+                }
+                ContentKind::PortableExecutable | ContentKind::WindowsInstallerPackage => {
+                    f.write_str("the download looks like an installer")
+                }
+            },
+        }
+    }
+}
+
 /// What the `Content-Type` header, when there is one, rules out.
 ///
-/// Returns a description of what the server claims to have served when that cannot be
-/// an installer, and nothing when the header is absent or compatible. An
-/// `application/octet-stream` or an `application/x-msdownload` is compatible: servers
-/// are loose about installers, so only types that are certainly not one are refused.
+/// Returns what the server claims to have served when that cannot be an installer, and
+/// nothing when the header is absent or compatible. An `application/octet-stream` or an
+/// `application/x-msdownload` is compatible: servers are loose about installers, so only
+/// types that are certainly not one are refused.
 #[must_use]
-pub fn refused_content_type(content_type: Option<&str>) -> Option<String> {
+pub fn refused_content_type(content_type: Option<&str>) -> Option<InstallerRefusal> {
     let media = content_type?.split(';').next()?.trim().to_ascii_lowercase();
     let is_page = media == "text/html" || media == "application/xhtml+xml";
     if is_page {
-        return Some("it answered with a web page (Content-Type: ".to_owned() + &media + ")");
+        return Some(InstallerRefusal::DeclaredWebPage { media });
     }
     let is_text =
         media.starts_with("text/") || media == "application/json" || media == "application/xml";
-    is_text.then(|| format!("it answered with text (Content-Type: {media})"))
-}
-
-/// The message for bytes that are not an installer, naming what they look like.
-#[must_use]
-pub fn describe_refusal(kind: ContentKind, content_type: Option<&str>) -> String {
-    match kind {
-        ContentKind::Html => {
-            "the URL served a web page instead of an installer; the vendor link has probably \
-             moved"
-                .to_owned()
-        }
-        ContentKind::Archive => {
-            "the URL served a ZIP archive, which is not an installer that can be run".to_owned()
-        }
-        ContentKind::Unrecognised => format!(
-            "the first bytes are neither a Windows executable nor a Windows Installer package{}",
-            content_type.map_or_else(String::new, |value| format!(" (Content-Type: {value})"))
-        ),
-        ContentKind::PortableExecutable | ContentKind::WindowsInstallerPackage => {
-            "the download looks like an installer".to_owned()
-        }
-    }
+    is_text.then_some(InstallerRefusal::DeclaredText { media })
 }
 
 /// A SHA256 computed while bytes are written.
@@ -167,7 +217,15 @@ impl StreamHasher {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentKind, StreamHasher, describe_refusal, refused_content_type, sniff};
+    use super::{ContentKind, InstallerRefusal, StreamHasher, refused_content_type, sniff};
+
+    fn wrong_kind(found: ContentKind, media: Option<&str>) -> InstallerRefusal {
+        InstallerRefusal::WrongKind {
+            found,
+            expected: vec![ContentKind::Archive],
+            media: media.map(str::to_owned),
+        }
+    }
 
     #[test]
     fn executables_and_installer_packages_are_recognised_by_signature() {
@@ -204,8 +262,83 @@ mod tests {
 
     #[test]
     fn the_refusal_for_a_web_page_says_so() {
-        let message = describe_refusal(ContentKind::Html, Some("text/html"));
+        let message = wrong_kind(ContentKind::Html, Some("text/html")).to_string();
         assert!(message.contains("web page"));
+    }
+
+    #[test]
+    fn installer_refusals_display_the_sentences_they_replaced() {
+        let page = InstallerRefusal::DeclaredWebPage {
+            media: "text/html".to_owned(),
+        };
+        assert_eq!(
+            page.to_string(),
+            "it answered with a web page (Content-Type: text/html); the URL served a web page \
+             or text instead of an installer"
+        );
+        let text = InstallerRefusal::DeclaredText {
+            media: "application/json".to_owned(),
+        };
+        assert_eq!(
+            text.to_string(),
+            "it answered with text (Content-Type: application/json); the URL served a web page \
+             or text instead of an installer"
+        );
+        let content = |kind, media: Option<&str>| wrong_kind(kind, media).to_string();
+        assert_eq!(
+            content(ContentKind::Html, Some("text/html")),
+            "the URL served a web page instead of an installer; the vendor link has probably moved"
+        );
+        assert_eq!(
+            content(ContentKind::Archive, None),
+            "the URL served a ZIP archive, which is not an installer that can be run"
+        );
+        assert_eq!(
+            content(ContentKind::Unrecognised, None),
+            "the first bytes are neither a Windows executable nor a Windows Installer package"
+        );
+        assert_eq!(
+            content(ContentKind::Unrecognised, Some("application/pdf")),
+            "the first bytes are neither a Windows executable nor a Windows Installer package \
+             (Content-Type: application/pdf)"
+        );
+        assert_eq!(
+            content(ContentKind::PortableExecutable, None),
+            "the download looks like an installer"
+        );
+        assert_eq!(
+            content(ContentKind::WindowsInstallerPackage, None),
+            "the download looks like an installer"
+        );
+    }
+
+    #[test]
+    fn the_wrong_kind_text_does_not_depend_on_what_was_expected() {
+        let refusal = |expected| InstallerRefusal::WrongKind {
+            found: ContentKind::PortableExecutable,
+            expected,
+            media: None,
+        };
+        assert_eq!(
+            refusal(vec![ContentKind::Archive]).to_string(),
+            refusal(Vec::new()).to_string()
+        );
+    }
+
+    #[test]
+    fn a_refused_content_type_keeps_its_lower_case_media_type() {
+        assert_eq!(
+            refused_content_type(Some("Text/HTML; charset=utf-8")),
+            Some(InstallerRefusal::DeclaredWebPage {
+                media: "text/html".to_owned()
+            })
+        );
+        assert_eq!(
+            refused_content_type(Some("text/plain")),
+            Some(InstallerRefusal::DeclaredText {
+                media: "text/plain".to_owned()
+            })
+        );
     }
 
     #[test]

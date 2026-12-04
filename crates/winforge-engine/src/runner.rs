@@ -28,7 +28,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, IoAction, RequiredTool, Result};
 
 /// How often a running process is checked for completion.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -159,7 +159,7 @@ pub fn run_process(spec: &ProcessSpec) -> Result<ProcessResult> {
 ///
 /// Returns [`EngineError::ToolMissing`] when the program is not found, and the errors of
 /// [`run_process`] otherwise.
-pub fn run_tool(tool: &'static str, spec: &ProcessSpec) -> Result<ProcessResult> {
+pub fn run_tool(tool: RequiredTool, spec: &ProcessSpec) -> Result<ProcessResult> {
     match run_process(spec) {
         Err(EngineError::Spawn { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
             Err(EngineError::ToolMissing { tool })
@@ -189,16 +189,15 @@ fn apply_output(command: &mut Command, spec: &ProcessSpec) -> Result<()> {
         return Ok(());
     };
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| {
-            EngineError::io(format!("cannot create {}", parent.display()), source)
-        })?;
+        fs::create_dir_all(parent)
+            .map_err(|source| EngineError::io(IoAction::Create, parent, source))?;
     }
     let mut file = open_log(path)?;
     // A failed header is not worth stopping an installation for.
     let _ = writeln!(file, "> {}", spec.display());
     let second = file
         .try_clone()
-        .map_err(|source| EngineError::io(format!("cannot share {}", path.display()), source))?;
+        .map_err(|source| EngineError::io(IoAction::Share, path, source))?;
     command
         .stdout(Stdio::from(file))
         .stderr(Stdio::from(second));
@@ -210,7 +209,7 @@ fn open_log(path: &std::path::Path) -> Result<File> {
         .create(true)
         .append(true)
         .open(path)
-        .map_err(|source| EngineError::io(format!("cannot open {}", path.display()), source))
+        .map_err(|source| EngineError::io(IoAction::Open, path, source))
 }
 
 /// Splits a published command line into the program and the tail that follows it.

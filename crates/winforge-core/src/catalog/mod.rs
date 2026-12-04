@@ -232,6 +232,8 @@ impl Catalog {
                 })
                 .collect();
             if ready.is_empty() {
+                // Not a cycle: every application still waiting, alphabetical, which includes
+                // those that only depend on a cycle.
                 let chain: Vec<String> = remaining.iter().map(ToString::to_string).collect();
                 return Err(CoreError::DependencyCycle(chain.join(", ")));
             }

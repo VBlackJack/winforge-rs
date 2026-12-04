@@ -119,7 +119,7 @@ pub trait InstallDriver {
     /// this method.
     fn upgrade(&self, request: &InstallRequest<'_>) -> Result<DriverReport> {
         Err(EngineError::UpgradeNotSupported {
-            source_kind: request.operation.source.to_string(),
+            source_kind: request.operation.source,
         })
     }
 

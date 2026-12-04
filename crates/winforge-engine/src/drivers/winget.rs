@@ -28,7 +28,7 @@ use winforge_core::install::{
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, RequiredTool, Result};
 use crate::runner::{ProcessSpec, run_process, run_tool};
 
 const PROGRAM: &str = "winget.exe";
@@ -145,7 +145,10 @@ pub fn is_winget_available() -> bool {
 #[must_use]
 pub fn is_winget_absent() -> bool {
     let spec = ProcessSpec::new(PROGRAM, vec!["--version".to_owned()], PROBE_TIMEOUT);
-    matches!(run_tool(TOOL, &spec), Err(EngineError::ToolMissing { .. }))
+    matches!(
+        run_tool(RequiredTool::Winget, &spec),
+        Err(EngineError::ToolMissing { .. })
+    )
 }
 
 impl InstallDriver for WingetDriver {
@@ -160,7 +163,7 @@ impl InstallDriver for WingetDriver {
         );
         let mut spec = ProcessSpec::new(PROGRAM, arguments, request.timeout);
         spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
-        let result = run_tool(TOOL, &spec)?;
+        let result = run_tool(RequiredTool::Winget, &spec)?;
         Ok(report(result.exit_code))
     }
 
@@ -168,7 +171,7 @@ impl InstallDriver for WingetDriver {
         let arguments = self.upgrade_arguments(&request.operation.source_identifier);
         let mut spec = ProcessSpec::new(PROGRAM, arguments, request.timeout);
         spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
-        let result = run_tool(TOOL, &spec)?;
+        let result = run_tool(RequiredTool::Winget, &spec)?;
         Ok(upgrade_report(result.exit_code))
     }
 
@@ -179,7 +182,7 @@ impl InstallDriver for WingetDriver {
             request.timeout,
         );
         spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
-        let result = run_tool(TOOL, &spec)?;
+        let result = run_tool(RequiredTool::Winget, &spec)?;
         Ok(report(result.exit_code))
     }
 }

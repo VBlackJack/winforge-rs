@@ -67,7 +67,7 @@ pub use drivers::{
     UninstallRequest, WingetDriver,
 };
 pub use elevation::{current_account, is_elevated};
-pub use error::{EngineError, Result};
+pub use error::{EngineCause, EngineError, IoAction, RequiredTool, Result, UrlRefusal};
 pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 pub use planner::{PlanOptions, build_plan, plan_kind};
 pub use receipts::{
@@ -80,3 +80,4 @@ pub use updates::{
     NoUpdateSource, Offer, Offers, UpdateCheckError, UpdateOutcome, UpdateSource,
     WingetUpdateSource, outcome_for, parse_offers, winget_identifier,
 };
+pub use verify::InstallerRefusal;

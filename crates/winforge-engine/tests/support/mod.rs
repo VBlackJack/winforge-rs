@@ -340,7 +340,9 @@ impl FakeDriver {
         };
         match next.as_ref().or(queue.front()) {
             Some(Ok(report)) => Ok(report.clone()),
-            Some(Err(EngineError::ToolMissing { tool })) => Err(EngineError::ToolMissing { tool }),
+            Some(Err(EngineError::ToolMissing { tool })) => {
+                Err(EngineError::ToolMissing { tool: *tool })
+            }
             Some(Err(error)) => Err(EngineError::Inventory(error.to_string())),
             None => Ok(self.default_reply.clone()),
         }

@@ -1213,6 +1213,10 @@ owns the words. It is recorded here as its own defect because it is wider than a
 the measured case was a missing package manager, but every spawn failure, timeout and installer
 error reaches the reader the same way.
 
+Resolved in three lots, starting the same day. The first is the entry at the end of this file,
+"Every error now carries a typed cause, and typing them found three lies"; the rendering lots
+follow it.
+
 ## 2026-12-04 - Bootstrapping winget is three artifacts, and the earlier entry missed the third
 
 **This corrects a claim made earlier the same day, in the entry on the pre-flight.** That entry
@@ -1443,3 +1447,69 @@ check would be.
 that the engine does the right thing with a detection answer and proves nothing at all about
 whether the answer is right. That is a reasonable place to draw the line for unit tests, and it
 means the catalog needs a different kind of check rather than more of the same.
+
+## 2026-12-04 - Every error now carries a typed cause, and typing them found three lies
+
+This is the first of three lots closing the entry above, "An engine failure reaches the reader as
+English inside a translated sentence". It adds no user-facing text and no Fluent key: it turns
+every error into a closed cause that a presentation layer can translate, and nothing more. The
+two rendering lots follow.
+
+**The shape.** `CoreError::cause()` and `EngineError::cause()` return `CoreCause` and
+`EngineCause`, both `Clone + PartialEq + Eq` and both produced by a match with no catch-all arm,
+so a variant added later fails to compile until it is given a cause. Every field of every error
+variant survives into its cause. A cause field may hold a sentence in exactly one case, and the
+rule is written into the types: a `detail` field carries the words of the operating system, of
+serde, of the TOML parser or of the transport, because those programs wrote them and this one
+does not get to translate them. Everything else is data.
+
+**The `#[error("...")]` attributes stay, byte for byte.** They serve the logs and `Debug`, which
+are English by decision, and several tests assert them. Each new closed enum therefore carries a
+`Display` that reproduces the exact literal it replaced, and a test pins each one. That is not
+ceremony: the first draft of this lot lost a line-continuation backslash and silently put extra
+spaces into three messages, and those tests are what caught it.
+
+**Three closed sets had escaped the compiler and are now typed.** A URL refusal was one of six
+English literals chosen inside one function; an identifier refusal was one of four, with its kind
+one of three nouns; a missing tool was a bare string. A seventh literal would have compiled,
+passed every test, and reached a French report in English. They are now enums, and that is the
+whole point of the lot: the exhaustive match is worthless if the variant's payload is prose.
+
+**What typing them exposed, which is the part worth keeping.**
+
+`CoreError::DependencyCycle` says "application dependencies form a cycle" and does not carry a
+cycle. Its payload is every application that could not be placed, taken from a sorted set and
+joined alphabetically: for `a` depending on `b`, `b` on `a` and `c` on `a`, it reads `a, b, c`,
+and `c` is on no cycle. A renderer handed that and told it was a cycle would have stated something
+this program never established, which is the one thing the project's rules forbid outright. The
+cause is now named for what it holds, the message says only what is provable (the set cannot be
+ordered, and a cycle exists somewhere inside it, which follows because every remaining application
+depends on another remaining one), and the asymmetry with `ProfileCycle`, whose chain really is
+closed, is documented on both.
+
+A refusal could carry a kind that contradicts the refusal. The download guard refuses content
+whose kind is not accepted, and the bootstrap accepts exactly one kind per artifact, so a vendor
+serving an executable where a ZIP is expected produced a refusal saying "the download looks like
+an installer" inside a sentence saying it did not serve one. That existed before, in prose, where
+nobody had to notice it. The refusal now carries what was found and what was expected, so the
+sentence can be true.
+
+`EngineError::Inventory` has no construction site in production at all. Two tests build it and a
+match arm reads it. It is left in place and recorded here rather than removed, because the right
+answer depends on whether the detector is ever meant to fail that way, which is a question about
+`winforge-detect` and not about error text.
+
+**The limit of the verification, stated because the next lots depend on it.** Nothing in the gate
+refuses English prose pasted into the French file. `find_gaps` compares keys and variable sets
+only, and does not even treat a missing translation as a defect; the sweep test refuses a
+surviving brace. The only thing that catches an untranslated sentence is a hand-written test per
+function, asserting against a list of English words. Each rendering lot has to write its own; it
+inherits nothing.
+
+**Why the command line and the window will duplicate the mapping rather than share it.** `fl!`
+resolves against the calling crate's own configuration and each crate embeds its own assets, and
+`winforge-gui` does not depend on `winforge-cli`. A shared crate would be a third Fluent domain
+with its own guards and its own tests, and the window's loader would not resolve its keys anyway.
+The workspace already paid for this answer once: `texts.rs` carries a twin of every mapping
+function in `render.rs`. The cost accepted here is the same keys written twice and two functions
+that can drift.

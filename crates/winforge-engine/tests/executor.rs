@@ -32,11 +32,11 @@ use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::download::{DownloadSet, DownloadedArtifact};
 use winforge_engine::drivers::DriverSet;
-use winforge_engine::error::EngineError;
+use winforge_engine::error::{EngineError, RequiredTool};
 use winforge_engine::executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 use winforge_engine::receipts::{read_receipt, read_resume};
 use winforge_engine::stop::{RunsToTheEnd, StopSignal};
-use winforge_engine::verify::ContentKind;
+use winforge_engine::verify::{ContentKind, InstallerRefusal};
 
 use support::{
     FakeDriver, FakeInventory, app_id, application, boxed, direct_source, operation, plan_of,
@@ -630,7 +630,9 @@ fn a_missing_package_manager_fails_the_operation_with_a_message_saying_so() {
     let (driver, _) = winget_driver();
     driver.reply(
         "tool",
-        vec![Err(EngineError::ToolMissing { tool: "winget" })],
+        vec![Err(EngineError::ToolMissing {
+            tool: RequiredTool::Winget,
+        })],
     );
 
     let run = execute(
@@ -666,7 +668,11 @@ fn a_failed_download_fails_only_its_own_operation() {
         app_id("squirrel-app"),
         Err(EngineError::NotAnInstaller {
             url: "https://example.com/setup.exe".to_owned(),
-            detail: "the URL served a web page instead of an installer".to_owned(),
+            refusal: InstallerRefusal::WrongKind {
+                found: ContentKind::Html,
+                expected: vec![ContentKind::Archive],
+                media: None,
+            },
         }),
     );
     let mut drivers = DriverSet::new();
@@ -1535,7 +1541,9 @@ fn an_update_the_driver_could_not_start_is_failed_and_not_waited_for() {
     let (driver, _log) = winget_driver();
     driver.reply(
         "firefox",
-        vec![Err(EngineError::ToolMissing { tool: "winget" })],
+        vec![Err(EngineError::ToolMissing {
+            tool: RequiredTool::Winget,
+        })],
     );
 
     let run = execute(

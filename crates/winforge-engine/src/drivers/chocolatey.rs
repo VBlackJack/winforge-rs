@@ -25,7 +25,7 @@ use winforge_core::install::classify_winget_exit_code;
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
-use crate::error::Result;
+use crate::error::{RequiredTool, Result};
 use crate::runner::{ProcessSpec, run_tool};
 
 const PROGRAM: &str = "choco.exe";
@@ -68,7 +68,7 @@ impl InstallDriver for ChocolateyDriver {
         let arguments = Self::install_arguments(&request.operation.source_identifier);
         let mut spec = ProcessSpec::new(PROGRAM, arguments, request.timeout);
         spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
-        let result = run_tool(TOOL, &spec)?;
+        let result = run_tool(RequiredTool::Choco, &spec)?;
         Ok(report(result.exit_code))
     }
 
@@ -79,7 +79,7 @@ impl InstallDriver for ChocolateyDriver {
             request.timeout,
         );
         spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
-        let result = run_tool(TOOL, &spec)?;
+        let result = run_tool(RequiredTool::Choco, &spec)?;
         Ok(report(result.exit_code))
     }
 }
