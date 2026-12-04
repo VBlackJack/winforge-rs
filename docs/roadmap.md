@@ -440,11 +440,23 @@ Each of these is real, reachable by a user, and written down rather than discove
   whenever a plan needs elevation, so the elevated run starts a program whose path is chosen
   through a PATH whose user half is a single value in `HKEY_CURRENT_USER`, needing no elevation to
   change. Not exploitability measured end to end: what is measured is the resolution, the zero
-  length and the directory's permissions. The repair is to resolve the tool once to an absolute
-  path and either refuse a path inside a user-writable directory or record why it is accepted.
-  Written down here because the decision of 2026-12-04 that refused detection by command rests on
-  this distinction, and it would be dishonest to refuse 16 new names while leaving this one
-  unrecorded.
+  length and the directory's permissions. The repair first written here, to resolve the tool once
+  to an absolute path, was measured on 2026-12-04 and is not available for free, so it is an open
+  arbitration rather than a task. What was measured: the real executable is `C:\Program
+  Files\WindowsApps\Microsoft.DesktopAppInstaller_<version>_x64__8wekyb3d8bbwe\winget.exe`, it
+  runs correctly when invoked directly by that absolute path, and its own directory can be listed
+  by an unelevated process. Finding that path is the problem. Enumerating the parent directory
+  fails without elevation. The path is in the registry, but only under `HKEY_CURRENT_USER`, which
+  the unelevated user owns, so reading it there trusts the same attacker as trusting PATH. There
+  is no `App Paths` entry. Resolving the app execution link to its target needs a Windows API
+  call, and this workspace forbids unsafe code, so it needs a dependency. What is achievable in
+  safe code today is narrower and worth stating as its own option: check the shape of what PATH
+  handed over, since the OS alias is a zero-length reparse point in a known directory while a
+  planted executable is a real file, so a substitution can be refused without the real path ever
+  being resolved. The options and their costs are in the working notes; the choice is the owner's
+  because one option spends a dependency and the other accepts a partial mitigation. Written down
+  here because the decision of 2026-12-04 that refused detection by command rests on this
+  distinction, and it would be dishonest to refuse 16 new names while leaving this one unrecorded.
 - **An uninstall command string taken from the registry is executed as a program.** The receipt
   code splits a `QuietUninstallString` and runs the program it names, and for a per-user record
   that string lives in the user's own hive. Same class as the entry above, also found on
