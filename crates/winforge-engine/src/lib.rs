@@ -29,10 +29,14 @@
 //! 4. [`receipts::remove_entry`] takes an application off again, but only by a method
 //!    that can run without a window.
 //!
-//! There is no async runtime and no PowerShell: downloads are `std::thread` workers over
+//! There is no async runtime. This crate runs no PowerShell, with one narrow exception:
+//! [`deploy`] runs it to deploy an MSIX package while bootstrapping winget, authorised in
+//! `docs/decisions.md` (entry of 2026-12-04). Detection, reading anything and installing an
+//! application the catalog names stay without it. Downloads are `std::thread` workers over
 //! a blocking HTTP client, and installers are started with [`std::process::Command`].
 
 pub mod bootstrap;
+pub mod deploy;
 pub mod download;
 pub mod drivers;
 pub mod elevation;
@@ -50,6 +54,10 @@ pub use bootstrap::{
     ArtifactFetcher, BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapCause, BootstrapFailure,
     BootstrapFiles, HttpFetcher, bootstrap_options, download_bootstrap,
 };
+pub use deploy::{
+    CheckCause, DeployCause, DeployFailure, ProcessRunner, SystemRunner, deploy_bootstrap,
+    verify_winget_answers,
+};
 pub use download::{
     DownloadEvent, DownloadOptions, DownloadSet, DownloadedArtifact, download_artifact,
     download_plan,
@@ -58,7 +66,7 @@ pub use drivers::{
     ArtifactDriver, ChocolateyDriver, DriverReport, DriverSet, InstallDriver, InstallRequest,
     UninstallRequest, WingetDriver,
 };
-pub use elevation::is_elevated;
+pub use elevation::{current_account, is_elevated};
 pub use error::{EngineError, Result};
 pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 pub use planner::{PlanOptions, build_plan, plan_kind};

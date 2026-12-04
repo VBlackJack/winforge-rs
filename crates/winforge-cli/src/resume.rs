@@ -39,7 +39,7 @@ use crate::cli::ResumeArgs;
 use crate::error::CliError;
 use crate::error::chain;
 use crate::exit::Exit;
-use crate::install::{ASSUMED_ENVIRONMENT, Started};
+use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, Started};
 use crate::render::{plan_report, resume_intro, resume_row, resume_update_refused, table};
 use crate::session::Session;
 
@@ -115,8 +115,15 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Exit::Success);
         }
 
-        let started =
-            self.confirm_and_run(&plan, &loaded.catalog, &loaded.extra_hosts, args.yes)?;
+        // Neither command has `--install-winget`: an update on a computer with no winget fails
+        // its check before reaching this point, and resume finishes what was already agreed.
+        let started = self.confirm_and_run(
+            &plan,
+            &loaded.catalog,
+            &loaded.extra_hosts,
+            args.yes,
+            BootstrapOffer::NotOffered,
+        )?;
         if matches!(started, Started::Yes(_)) {
             self.mark_taken_up(&state)?;
         }

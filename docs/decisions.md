@@ -1310,3 +1310,55 @@ direct URL on any machine today. The defect was reachable by nobody and was foun
 designing something else. It would have become the first failure of the vendor fallback the
 moment that fallback existed, on a machine with no package manager, which is the hardest place
 there is to work out that the cause is an allowlist entry rather than the vendor.
+
+## 2026-12-04 - PowerShell is allowed for one act, and this entry is the whole permission
+
+This workspace does not run PowerShell. Removing it is the point of this rewrite, the engine
+says so about itself, and until today the rule had no exception. It has one now, authorised by
+the owner on 2026-12-04, and the exception is this: **deploying an MSIX package while
+bootstrapping winget on a computer that has no package manager**. Nothing else.
+
+**The distinction did not exist before this entry.** An earlier draft of the bootstrap design
+argued that the repository already forbade PowerShell for detection but not for installation.
+That was invented. No entry here said it and no rule implied it. It is written down plainly
+because the next reader will check the prohibition, find that the bootstrap breaks it, and be
+right to revert it unless the narrowing is recorded as a decision with its evidence.
+
+**The evidence is that the constraint set had no other solution.** Registering a package for the
+user who is at the keyboard is done through a package manager API. Reaching that API needs a
+dependency, which is not a decision the authors of this program make silently, and the
+dependency the workspace already carries is Win32 only. Machine provisioning was measured twice
+on a clean image: both packages provision with exit 0, the files land under the system package
+folder, and winget stays absent for the user already on that machine, including after a full
+restart checked against the recorded boot time. Provisioning stages a package for profiles
+created afterwards, so it does nothing for the only person a bootstrap is for. The remaining
+choice was between running one PowerShell command and not installing winget at all.
+
+**What the exception does not cover.** It is not a route for detection, which runs 195 times
+with no gesture from the user and must keep reading rather than executing. It is not a route for
+installing an application: an installer the catalog names is still spawned directly. It is one
+act, elevated, asked for by the person in front of the machine, on a computer that cannot
+otherwise install anything. Widening it is a decision of the same weight as this one.
+
+**How narrow it is kept in execution.** The command is one line. `powershell.exe` is run by absolute
+path under the system directory the operating system reports, never by bare name and never through
+the `SystemRoot` environment variable, because this process is elevated and an inherited variable
+could name any folder. The package path travels in an environment variable instead of being
+interpolated into the command. And `PSModulePath` is replaced with the `Modules` folder under that
+same system directory, so that no module directory inherited from whoever launched this program can
+be loaded elevated: `Add-AppxPackage` is not a built-in, it comes from a module that PowerShell
+autoloads by scanning that list in order.
+
+What that last step does **not** do, measured on 2026-12-04 on Windows 11 build 10.0.26200: Windows
+PowerShell prepends its own machine-wide module directory to whatever `PSModulePath` it is given,
+and that directory comes first in the search order. Writing into it already requires administrator
+rights, which is exactly what this step is asking for, so it is not a path by which the exception
+grants anything new. The claim is that the inherited part is gone, not that one directory remains.
+Measured in the same run: under the pin, `Add-AppxPackage` and `Test-Path` both still resolve.
+
+**One consequence to settle rather than leave implicit.** The installer family `Msix` currently
+declares that it cannot run unattended, with the typed obstacle saying a package is deployed
+through the package manager API and not a process. Once this program deploys a package, that
+sentence is false in general. No catalog entry uses that family today, so nothing is wrong on
+any machine, but the model now contradicts itself and the 14 Store entries are the place where
+it will matter. That is left open on purpose and is not decided here.

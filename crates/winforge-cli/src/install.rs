@@ -19,6 +19,10 @@
 //! The order of an installation is fixed and each step stops the ones after it:
 //! the plan is built and shown, then elevation is checked, then the user is asked, then
 //! installers are downloaded, then they run one at a time.
+//!
+//! `install --install-winget` adds one step, between the question and the downloads: on a
+//! computer with no winget, winget is installed first. The tool probe then runs before the
+//! elevation check, because the bootstrap needs administrator rights whatever the plan needs.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -35,10 +39,15 @@ use winforge_core::plan::{OperationKind, Plan, ResumeState};
 use winforge_core::receipt::Receipt;
 use winforge_core::source::SourceKind;
 use winforge_engine::{
-    DownloadEvent, DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan,
-    download_plan, latest_resume, plan_kind, tool_name,
+    BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapFailure, BootstrapFiles, DownloadEvent,
+    DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan, download_plan,
+    latest_resume, plan_kind, tool_name,
 };
 
+use crate::bootstrap::{
+    BOOTSTRAPPED_TOOL, EXPECTED_DOWNLOAD_MEGABYTES, INSTALL_WINGET_FLAG, check_failure_text,
+    deploy_failure_text, download_failure_text,
+};
 use crate::cli::{InstallArgs, PlanArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
@@ -50,6 +59,10 @@ use crate::render::{
     stop_lines, update_command_ids, update_summary,
 };
 use crate::session::Session;
+
+/// The start of the folder the bootstrap artifacts are kept in, followed by the plan
+/// identifier, so that it is unique to the plan, as the plan folders are.
+const BOOTSTRAP_DIRECTORY_PREFIX: &str = "winget-bootstrap-";
 
 /// The computer the plan is built for. Nothing in the workspace detects a virtual machine
 /// or a sandbox yet, so every run assumes a physical one, which restricts nothing.
@@ -71,6 +84,18 @@ impl Started {
             Self::Yes(exit) | Self::No(exit) => exit,
         }
     }
+}
+
+/// What a command that reaches [`Session::confirm_and_run`] can do about a missing winget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BootstrapOffer {
+    /// The command has no flag for it (`update`, `resume`): a missing winget is a refusal,
+    /// and the refusal does not name a flag the command does not have.
+    NotOffered,
+    /// `install` without the flag: a missing winget is a refusal that names the flag.
+    Offered,
+    /// `install --install-winget`: a missing winget is installed first.
+    Requested,
 }
 
 /// How a run ends, from what its receipt holds.
@@ -271,6 +296,66 @@ pub fn plan_for<I: Inventory>(selection: &Selection, inventory: &I) -> Result<Pl
     )?)
 }
 
+/// Asks the tool probe about each distinct source the plan uses, once per kind, and returns
+/// for every tool that is absent the names of the applications that need it.
+///
+/// Winget and the Store share one tool: one entry per tool, not per kind.
+fn missing_tools<I: Inventory>(
+    session: &Session<'_, I>,
+    plan: &Plan,
+) -> Vec<(&'static str, Vec<String>)> {
+    let mut kinds: Vec<SourceKind> = Vec::new();
+    for operation in &plan.operations {
+        if !kinds.contains(&operation.source) {
+            kinds.push(operation.source);
+        }
+    }
+    let mut missing: Vec<(&'static str, Vec<String>)> = Vec::new();
+    for kind in kinds {
+        let Some(tool) = tool_name(kind) else {
+            continue;
+        };
+        if session.services.tools.is_present(kind) {
+            continue;
+        }
+        let index = missing
+            .iter()
+            .position(|(name, _)| *name == tool)
+            .unwrap_or_else(|| {
+                missing.push((tool, Vec::new()));
+                missing.len() - 1
+            });
+        let apps = &mut missing[index].1;
+        for operation in plan.operations.iter().filter(|op| op.source == kind) {
+            if !apps.contains(&operation.app_name) {
+                apps.push(operation.app_name.clone());
+            }
+        }
+    }
+    missing
+}
+
+/// The identifier a bootstrap artifact is reported under: its file name in lower case, which
+/// is a valid identifier for every artifact the engine names.
+fn artifact_id(artifact: BootstrapArtifact) -> Option<AppId> {
+    AppId::new(artifact.file_name().to_ascii_lowercase()).ok()
+}
+
+/// The identifier the post-deployment check is asked about. A true winget operation is
+/// preferred: a Store identifier can only ever answer "no match", which proves that winget
+/// started and nothing more.
+fn check_identifier(plan: &Plan) -> Option<String> {
+    plan.operations
+        .iter()
+        .find(|operation| operation.source == SourceKind::Winget)
+        .or_else(|| {
+            plan.operations
+                .iter()
+                .find(|operation| tool_name(operation.source) == Some(BOOTSTRAPPED_TOOL))
+        })
+        .map(|operation| operation.source_identifier.clone())
+}
+
 /// Says what the download stage is doing, from the threads that do it.
 struct DownloadReporter<'a> {
     loader: &'a FluentLanguageLoader,
@@ -377,20 +462,43 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Exit::Success);
         }
 
-        let started =
-            self.confirm_and_run(&plan, &selection.catalog, &loaded.extra_hosts, args.yes)?;
+        let bootstrap = if args.install_winget {
+            BootstrapOffer::Requested
+        } else {
+            BootstrapOffer::Offered
+        };
+        let started = self.confirm_and_run(
+            &plan,
+            &selection.catalog,
+            &loaded.extra_hosts,
+            args.yes,
+            bootstrap,
+        )?;
         Ok(started.exit())
     }
 
     /// The steps every run of a plan goes through, after the plan has been shown and found
     /// not empty: elevation, the question, then the download and the installation.
+    ///
+    /// `bootstrap` says whether the command can install winget. Only [`BootstrapOffer::Requested`]
+    /// ever does, and only when the probe says winget is absent.
     pub(crate) fn confirm_and_run(
         &mut self,
         plan: &Plan,
         catalog: &Catalog,
         extra_hosts: &[winforge_core::catalog::hosts::DownloadHost],
         yes: bool,
+        bootstrap: BootstrapOffer,
     ) -> Result<Started, CliError> {
+        // With the flag, the probe runs first: the elevation the run needs is
+        // `plan.needs_elevation() || bootstrap_needed`, and it must be announced before any
+        // question rather than discovered after one. Without it the probe stays where it
+        // always was, after the elevation check.
+        let early = (bootstrap == BootstrapOffer::Requested).then(|| missing_tools(self, plan));
+        let bootstrap_needed = early
+            .as_ref()
+            .is_some_and(|missing| missing.iter().any(|(tool, _)| *tool == BOOTSTRAPPED_TOOL));
+
         // Elevation is checked before anything is downloaded or installed, so that a plan
         // never stops half way for lack of rights.
         //
@@ -400,32 +508,51 @@ impl<I: Inventory> Session<'_, I> {
         // per-user installer run through another account writes into that account's
         // profile, so the person at the keyboard would get nothing and detection would then
         // report a failure.
-        if plan.needs_elevation() && !self.services.elevated {
-            let names = elevation_names(plan);
-            let text = if plan_kind(plan)? == OperationKind::Update {
-                fl!(
+        if (plan.needs_elevation() || bootstrap_needed) && !self.services.elevated {
+            // One message, not two: both end with the same remedy, and the bootstrap one is
+            // the one that says nothing was downloaded.
+            if bootstrap_needed {
+                let text = fl!(
                     self.loader,
-                    "update-needs-elevation",
-                    count = names.len(),
-                    apps = names.join(", ")
-                )
+                    "bootstrap-needs-elevation",
+                    tool = BOOTSTRAPPED_TOOL
+                );
+                self.term.problem(&text)?;
             } else {
-                fl!(
-                    self.loader,
-                    "install-needs-elevation",
-                    count = names.len(),
-                    apps = names.join(", ")
-                )
-            };
-            self.term.problem(&text)?;
+                let names = elevation_names(plan);
+                let text = if plan_kind(plan)? == OperationKind::Update {
+                    fl!(
+                        self.loader,
+                        "update-needs-elevation",
+                        count = names.len(),
+                        apps = names.join(", ")
+                    )
+                } else {
+                    fl!(
+                        self.loader,
+                        "install-needs-elevation",
+                        count = names.len(),
+                        apps = names.join(", ")
+                    )
+                };
+                self.term.problem(&text)?;
+            }
             return Ok(Started::No(Exit::NeedsElevation));
         }
 
         // The tools the plan names are checked once, here, after the plan is shown and before
         // anything is downloaded: a tool that is absent would otherwise fail every operation
         // that needs it, after the downloads. The probe fails closed, so a tool that is merely
-        // slow or flaky still takes the loud per-operation path.
-        if self.report_missing_tools(plan)? {
+        // slow or flaky still takes the loud per-operation path. A winget that is going to be
+        // installed is not a refusal.
+        let mut missing = early.unwrap_or_else(|| missing_tools(self, plan));
+        if bootstrap_needed {
+            // Only the winget entry is covered by the flag: any other absent tool is still a
+            // refusal, before anything is downloaded.
+            missing.retain(|(tool, _)| *tool != BOOTSTRAPPED_TOOL);
+        }
+        if !missing.is_empty() {
+            self.report_missing_tools(&missing, bootstrap == BootstrapOffer::Offered)?;
             return Ok(Started::No(Exit::MissingTool));
         }
 
@@ -440,6 +567,10 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Started::No(Exit::Declined));
         }
 
+        if bootstrap_needed && let Some(exit) = self.bootstrap_winget(plan, yes)? {
+            return Ok(Started::No(exit));
+        }
+
         self.carry_out(plan, catalog, extra_hosts).map(Started::Yes)
     }
 
@@ -449,48 +580,197 @@ impl<I: Inventory> Session<'_, I> {
     // `update-failed-winget-missing`. The install wording is therefore unreachable from an
     // update today. An update variant becomes necessary the day a failed check stops being
     // fatal.
-    /// Asks the tool probe about each distinct source the plan uses, once per kind, and says
-    /// so for every tool that is absent. Returns whether any is.
-    fn report_missing_tools(&mut self, plan: &Plan) -> Result<bool, CliError> {
-        let mut kinds: Vec<SourceKind> = Vec::new();
-        for operation in &plan.operations {
-            if !kinds.contains(&operation.source) {
-                kinds.push(operation.source);
-            }
-        }
-        // Winget and the Store share one tool: one message per tool, not per kind.
-        let mut missing: Vec<(&'static str, Vec<String>)> = Vec::new();
-        for kind in kinds {
-            let Some(tool) = tool_name(kind) else {
-                continue;
+    /// Says so for every tool that is absent. `flag_helps` chooses the wording that names
+    /// `--install-winget` as the remedy: only a command that has the flag may say so, and
+    /// only for the tool the flag installs.
+    fn report_missing_tools(
+        &mut self,
+        missing: &[(&'static str, Vec<String>)],
+        flag_helps: bool,
+    ) -> Result<(), CliError> {
+        for (tool, apps) in missing {
+            let text = if flag_helps && *tool == BOOTSTRAPPED_TOOL {
+                fl!(
+                    self.loader,
+                    "install-tool-missing-flag",
+                    tool = (*tool).to_owned(),
+                    apps = apps.join(", "),
+                    flag = INSTALL_WINGET_FLAG
+                )
+            } else {
+                fl!(
+                    self.loader,
+                    "install-tool-missing",
+                    tool = (*tool).to_owned(),
+                    apps = apps.join(", ")
+                )
             };
-            if self.services.tools.is_present(kind) {
-                continue;
-            }
-            let index = missing
-                .iter()
-                .position(|(name, _)| *name == tool)
-                .unwrap_or_else(|| {
-                    missing.push((tool, Vec::new()));
-                    missing.len() - 1
-                });
-            let apps = &mut missing[index].1;
-            for operation in plan.operations.iter().filter(|op| op.source == kind) {
-                if !apps.contains(&operation.app_name) {
-                    apps.push(operation.app_name.clone());
-                }
-            }
+            self.term.problem(&text)?;
         }
-        for (tool, apps) in &missing {
+        Ok(())
+    }
+
+    /// Installs winget on a computer that has none, after the plan was agreed to.
+    ///
+    /// Returns `None` when the run can go on, and the exit when it must stop. Without `--yes`
+    /// it asks a second question that names the size, the hosts and the account the package
+    /// will be registered for. With `--yes` the flag was the agreement and nothing is asked.
+    ///
+    /// The working folder holds about 328 MB of artifacts and the deployment logs. It is
+    /// deleted when the chain succeeds and left in place when it fails, so that the files can
+    /// be looked at.
+    fn bootstrap_winget(&mut self, plan: &Plan, yes: bool) -> Result<Option<Exit>, CliError> {
+        // `bootstrap_needed` implies the plan holds an operation of a source winget drives, so
+        // there is always an identifier; if that ever changes, the refusal says that winget is
+        // missing rather than ending the run in silence.
+        let Some(identifier) = check_identifier(plan) else {
             let text = fl!(
                 self.loader,
                 "install-tool-missing",
-                tool = (*tool).to_owned(),
-                apps = apps.join(", ")
+                tool = BOOTSTRAPPED_TOOL,
+                apps = plan
+                    .operations
+                    .iter()
+                    .map(|operation| operation.app_name.clone())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
             self.term.problem(&text)?;
+            return Ok(Some(Exit::MissingTool));
+        };
+
+        let size = EXPECTED_DOWNLOAD_MEGABYTES.to_string();
+        if !yes && !self.bootstrap_offer_accepted(&size)? {
+            let text = fl!(self.loader, "bootstrap-declined", tool = BOOTSTRAPPED_TOOL);
+            self.term.say(&text)?;
+            return Ok(Some(Exit::Declined));
         }
-        Ok(!missing.is_empty())
+
+        let directory = self
+            .services
+            .bootstrap
+            .work_root()
+            .join(format!("{BOOTSTRAP_DIRECTORY_PREFIX}{}", plan.id.as_str()));
+        let quiet = self.options.quiet;
+        let step = |term: &mut crate::terminal::Terminal<'_>, text: String| {
+            if quiet { Ok(()) } else { term.say(&text) }
+        };
+
+        let text = fl!(
+            self.loader,
+            "bootstrap-step-download",
+            tool = BOOTSTRAPPED_TOOL,
+            size = size
+        );
+        step(&mut self.term, text)?;
+        let downloaded = self.download_bootstrap_files(&directory, quiet);
+        let files = match downloaded {
+            Ok(files) => files,
+            Err(failure) => {
+                log::debug!("bootstrap download failed: {failure:?}");
+                let text = download_failure_text(&self.loader, &failure);
+                return self.bootstrap_failed(&text, &directory);
+            }
+        };
+
+        let text = fl!(
+            self.loader,
+            "bootstrap-step-deploy",
+            tool = BOOTSTRAPPED_TOOL
+        );
+        step(&mut self.term, text)?;
+        if let Err(failure) = self.services.bootstrap.deploy(&files, &directory) {
+            log::debug!("bootstrap deployment failed: {failure:?}");
+            let text = deploy_failure_text(&self.loader, &failure);
+            return self.bootstrap_failed(&text, &directory);
+        }
+
+        let text = fl!(
+            self.loader,
+            "bootstrap-step-check",
+            tool = BOOTSTRAPPED_TOOL
+        );
+        step(&mut self.term, text)?;
+        if let Err(cause) = self.services.bootstrap.verify(&identifier, &directory) {
+            log::debug!("bootstrap check failed: {cause:?}");
+            let text = check_failure_text(&self.loader, &cause);
+            return self.bootstrap_failed(&text, &directory);
+        }
+
+        if let Err(error) = std::fs::remove_dir_all(&directory) {
+            log::warn!("cannot remove {}: {error}", directory.display());
+        }
+        let text = fl!(self.loader, "bootstrap-done", tool = BOOTSTRAPPED_TOOL);
+        step(&mut self.term, text)?;
+        Ok(None)
+    }
+
+    /// Asks the second question: size, hosts and the account the package is registered for.
+    fn bootstrap_offer_accepted(&mut self, size: &str) -> Result<bool, CliError> {
+        let account = self.services.bootstrap.account().map_or_else(
+            || fl!(self.loader, "bootstrap-account-unknown"),
+            |name| fl!(self.loader, "bootstrap-account-known", account = name),
+        );
+        let prompt = fl!(
+            self.loader,
+            "bootstrap-offer",
+            tool = BOOTSTRAPPED_TOOL,
+            size = size.to_owned(),
+            hosts = BOOTSTRAP_HOSTS.join(", "),
+            account = account,
+            hint = fl!(self.loader, "prompt-hint")
+        );
+        self.ask_yes(&prompt)
+    }
+
+    /// Downloads the three artifacts, reporting through the reporter of the plan's own
+    /// downloads, each artifact under an identifier made from its file name.
+    fn download_bootstrap_files(
+        &mut self,
+        directory: &Path,
+        quiet: bool,
+    ) -> Result<BootstrapFiles, BootstrapFailure> {
+        let names: BTreeMap<AppId, String> = BootstrapArtifact::ALL
+            .iter()
+            .filter_map(|artifact| {
+                artifact_id(*artifact).map(|id| (id, artifact.file_name().to_owned()))
+            })
+            .collect();
+        let reporter = DownloadReporter {
+            loader: &self.loader,
+            names: &names,
+            quiet,
+            tracker: Mutex::new(ProgressTracker::new()),
+            sink: Mutex::new(self.term.narration()),
+        };
+        self.services
+            .bootstrap
+            .download(directory, &mut |artifact, done, total| {
+                if let Some(app_id) = artifact_id(artifact) {
+                    reporter.report(&DownloadEvent::Progress {
+                        app_id,
+                        done,
+                        total,
+                    });
+                }
+            })
+    }
+
+    /// Says why winget was not installed and where the files were left, then ends the run as
+    /// a missing tool: the computer and the cause are what they were before.
+    fn bootstrap_failed(
+        &mut self,
+        reason: &str,
+        directory: &Path,
+    ) -> Result<Option<Exit>, CliError> {
+        self.term.problem(reason)?;
+        let kept = fl!(
+            self.loader,
+            "bootstrap-kept",
+            path = directory.display().to_string()
+        );
+        self.term.problem(&kept)?;
+        Ok(Some(Exit::MissingTool))
     }
 
     /// Says that a run stopped before the end of its plan is waiting, before a new plan is
@@ -521,6 +801,9 @@ impl<I: Inventory> Session<'_, I> {
             apps: Vec::new(),
             yes: false,
             dry_run: false,
+            // The portable run never installs winget: it is a double click, and the program
+            // that would be deployed is not something a person agreed to by opening a file.
+            install_winget: false,
         };
         self.install(&args)
     }
@@ -680,5 +963,23 @@ fn waiting_text(loader: &FluentLanguageLoader, state: &ResumeState) -> String {
             count = state.remaining.len(),
             id = state.plan_id.to_string()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use winforge_engine::BootstrapArtifact;
+
+    use super::artifact_id;
+
+    #[test]
+    fn every_bootstrap_artifact_file_name_is_a_valid_progress_identifier() {
+        for artifact in BootstrapArtifact::ALL {
+            assert!(
+                artifact_id(artifact).is_some(),
+                "{} cannot be reported as an identifier",
+                artifact.file_name()
+            );
+        }
     }
 }

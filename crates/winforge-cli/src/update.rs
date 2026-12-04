@@ -38,7 +38,7 @@ use winforge_engine::planner::build_update_plan;
 use crate::cli::UpdateArgs;
 use crate::error::CliError;
 use crate::exit::Exit;
-use crate::install::{ASSUMED_ENVIRONMENT, select};
+use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, select};
 use crate::query::UpdateCheck;
 use crate::render::{UpdateCheckState, update_plan_report};
 use crate::session::Session;
@@ -107,8 +107,15 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(shown);
         }
 
-        let started =
-            self.confirm_and_run(&plan, &selection.catalog, &loaded.extra_hosts, args.yes)?;
+        // Neither command has `--install-winget`: an update on a computer with no winget fails
+        // its check before reaching this point, and resume finishes what was already agreed.
+        let started = self.confirm_and_run(
+            &plan,
+            &selection.catalog,
+            &loaded.extra_hosts,
+            args.yes,
+            BootstrapOffer::NotOffered,
+        )?;
         Ok(started.exit())
     }
 }

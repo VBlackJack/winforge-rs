@@ -324,6 +324,10 @@ pub const WINGET_NO_APPLICABLE_UPGRADE: i32 = -1_978_335_189;
 /// Measured on the development machine on 2026-12-04, not guessed: running
 /// `winget upgrade --id XnSoft.XnViewMP --exact --silent` for a package that `winget list`
 /// had just confirmed was not installed returned this value (0x8A150014).
+///
+/// `winget search --id <id> --exact` answers the same code when nothing matches, which is the
+/// ordinary answer for a Store-sourced identifier on the community source (measured on
+/// 2026-12-04).
 pub const WINGET_NO_INSTALLED_PACKAGE: i32 = -1_978_335_212;
 /// winget: no installer applies to this computer.
 pub const WINGET_NO_APPLICABLE_INSTALLER: i32 = -1_978_335_215;

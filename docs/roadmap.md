@@ -111,6 +111,50 @@ project has already decided it cannot sustain at 195 entries.
 
 Each of these is real, reachable by a user, and written down rather than discovered.
 
+- **Every size this program prints reads `{NUMBER()}` instead of a number.** The three size
+  messages and the duration in a receipt listing call Fluent's `NUMBER()`, which must be
+  registered on the bundle with `add_builtins` and which the loader this program uses never
+  registers. Read in the dependency's own source on 2026-12-04. So "downloaded 4.1 MiB" comes
+  out as "downloaded {NUMBER()} MiB", in both languages, on every download line of every run.
+  Nothing caught it because no test asserts a rendered size.
+
+- **A bootstrap registers winget for the account that elevated, which is not always the person.**
+  Deploying a package without asking for all users registers it for the user of the process
+  token. Someone who elevates with another account's credentials installs winget into that
+  account, and the person at the keyboard still has none. The program does not detect this: it
+  names the account in its question so the reader can stop, and its own check says only that
+  winget answers here, never that the person has it. Reading the token would need either unsafe
+  code or a dependency.
+
+- **A winget that is present but whose source index is broken is still not noticed.** The probe
+  asks whether winget starts, on purpose, because asking whether it can search would declare a
+  machine with no network to have no winget. So a machine whose index is missing answers
+  "present", the run proceeds, and every operation fails with the raw code in its receipt while
+  nothing anywhere says the index is the cause. A bootstrap performed by this program checks the
+  index afterwards, so this is only about machines it did not bootstrap.
+
+- **A bootstrap leaves no receipt.** Three artifacts are deployed and nothing on disk records
+  it, so `winforge receipts` cannot show it and no removal is ever offered. This sits against
+  the decision that installations are recorded so they can be taken back off. The cost is not
+  the receipt format, which would accept it: it is that the end-of-run counters would count
+  winget as an application and a run carries one kind of operation, so a bootstrap wants a
+  record of its own.
+
+- **The model now contradicts itself about MSIX.** The installer family for a package declares
+  that it cannot run without a window because a package is deployed through an API rather than a
+  process. Since 2026-12-04 this program deploys packages, so that sentence is false in general.
+  No catalog entry uses that family, so no answer on any machine is wrong today, and the 14
+  Store entries are where it will matter.
+
+- **Nothing stops two runs at once.** There is no instance lock anywhere, so two bootstraps
+  started together collide in the deployment service, the same way two installations collide in
+  the Windows Installer mutex. The second is already written down as a rule for whoever runs the
+  program; the first is not enforced either.
+
+- **A dry run says nothing about the 328 MB.** `--dry-run` returns before the tool probe, so the
+  one command whose job is to say what would happen is the one command that cannot mention the
+  largest thing a run might do.
+
 - **A download log records the resolved URL, which for a GitHub release is a short-lived
   credential.** The per-operation log writes the final URL a download arrived at, after every
   redirect, on both the verified and the unverified branch. Measured 2026-12-04: `github.com`

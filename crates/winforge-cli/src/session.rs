@@ -33,6 +33,7 @@ use winforge_engine::{
     DriverSet, SystemTools, ToolProbe, UpdateSource, WingetUpdateSource, is_elevated,
 };
 
+use crate::bootstrap::{SystemBootstrap, WingetBootstrap};
 use crate::cli::{CatalogAction, Command, ReceiptsAction};
 use crate::data::{LoadedCatalog, Locations, load_catalog};
 use crate::error::CliError;
@@ -53,6 +54,9 @@ pub struct Services<I: Inventory> {
     /// Says whether the program a source needs is on this computer. A test supplies a fake
     /// that reports a tool absent.
     pub tools: Box<dyn ToolProbe>,
+    /// Downloads and deploys winget for `install --install-winget`. A test supplies a fake,
+    /// so that nothing is downloaded or deployed.
+    pub bootstrap: Box<dyn WingetBootstrap>,
     /// Whether this process holds administrator rights.
     pub elevated: bool,
     /// The folder the executable is in, where a `profile.toml` is looked for.
@@ -73,6 +77,7 @@ impl Services<WindowsInventory> {
             drivers: DriverSet::system(),
             updates: Box::new(WingetUpdateSource),
             tools: Box::new(SystemTools::new()),
+            bootstrap: Box::new(SystemBootstrap),
             elevated: is_elevated(),
             executable_dir: executable_dir(),
             locations: Locations::system()?,

@@ -69,11 +69,47 @@ pub fn is_elevated() -> bool {
     false
 }
 
+/// The user name of the token this process runs under, or `None` when it cannot be read.
+///
+/// It asks the token and not the environment: `USERNAME` and `USERDOMAIN` are inherited from
+/// whoever launched the process, and when an elevation was performed with another account's
+/// credentials they are the values most likely to disagree with the token that decides whose
+/// profile a per-user operation writes into. Same reasoning as the system directory in the
+/// deploy module.
+///
+/// The answer carries no domain: `GetUserName` gives the name alone, which is the string a
+/// person recognises anyway.
+#[cfg(windows)]
+#[must_use]
+pub fn current_account() -> Option<String> {
+    match winsafe::GetUserName() {
+        Ok(name) => Some(name),
+        Err(error) => {
+            log::warn!("cannot read the account name of the process token: {error}");
+            None
+        }
+    }
+}
+
+/// The user name of the token this process runs under.
+///
+/// Accounts are asked of the Windows token. Anywhere else this reports `None`.
+#[cfg(not(windows))]
+#[must_use]
+pub fn current_account() -> Option<String> {
+    None
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     #[test]
     fn the_check_answers_without_panicking() {
         // The answer depends on how the tests were started; only that it can be asked.
         let _ = super::is_elevated();
+    }
+
+    #[test]
+    fn the_account_can_be_asked_without_panicking() {
+        let _ = super::current_account();
     }
 }

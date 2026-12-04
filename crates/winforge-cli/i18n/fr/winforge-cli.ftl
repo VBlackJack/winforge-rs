@@ -303,6 +303,40 @@ install-needs-elevation =
 
 install-tool-missing = Rien n'a été téléchargé : { $tool } n'est pas installé sur cet ordinateur, et le plan en a besoin pour { $apps }. Installez { $tool } puis relancez cette commande.
 
+install-tool-missing-flag = Rien n'a été téléchargé : { $tool } n'est pas installé sur cet ordinateur, et le plan en a besoin pour { $apps }. Installez { $tool }, ou relancez cette commande avec { $flag } et winforge l'installera d'abord.
+
+## Installer winget d'abord
+
+cli-arg-install-install-winget = Installe d'abord winget si cet ordinateur n'en a pas. Avec --yes, cette option vaut accord pour le télécharger et l'installer.
+bootstrap-offer = { $tool } n'est pas installé sur cet ordinateur. winforge peut télécharger environ { $size } Mo depuis { $hosts } et installer { $tool } pour { $account }. Télécharger et installer { $tool } maintenant ? { $hint }
+bootstrap-declined = Annulé. { $tool } n'a pas été installé, et aucune application non plus.
+bootstrap-account-known = le compte { $account }
+bootstrap-account-unknown = un compte que winforge n'a pas pu lire
+bootstrap-needs-elevation = Rien n'a été téléchargé : installer { $tool } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+bootstrap-step-download = Téléchargement d'environ { $size } Mo pour installer { $tool }, cela prend quelques minutes...
+bootstrap-step-deploy = Installation de { $tool }...
+bootstrap-step-check = Vérification que { $tool } répond...
+bootstrap-done = { $tool } est installé et répond.
+bootstrap-failed-download = { $tool } n'a pas été installé : le téléchargement de { $file } a échoué ({ $cause }).
+bootstrap-failed-deploy = { $tool } n'a pas été installé : l'installation de { $file } a échoué ({ $cause }).
+bootstrap-failed-check = { $tool } a été installé mais ne répond pas ({ $cause }).
+bootstrap-kept = Les fichiers téléchargés et les journaux ont été conservés dans { $path }.
+bootstrap-cause-http = le serveur a répondu HTTP { $status }
+bootstrap-cause-network = le réseau a échoué
+bootstrap-cause-too-small = le fichier est trop petit, { $bytes } octets
+bootstrap-cause-refused-host = l'hôte { $host } n'est pas autorisé
+bootstrap-cause-not-https = un lien qui n'est pas en HTTPS a été refusé
+bootstrap-cause-redirects = trop de redirections
+bootstrap-cause-wrong-content = le fichier n'est pas celui qui était attendu
+bootstrap-cause-too-large = le fichier est trop volumineux
+bootstrap-cause-io = un fichier n'a pas pu être écrit
+bootstrap-cause-other = le téléchargement a échoué
+bootstrap-cause-exit = code de sortie { $code }
+bootstrap-cause-hresult = erreur { $code }
+bootstrap-cause-timeout = pas de fin après { $seconds } secondes
+bootstrap-cause-cannot-start = le programme n'a pas pu être lancé
+bootstrap-cause-system-root = le dossier système est introuvable
+
 install-progress-started = [{ $index }/{ $total }] Installation de { $name }...
 install-progress-retrying = Une autre installation est en cours, nouvel essai pour { $name } ({ $attempt } sur { $of })...
 install-progress-waiting = Attente de la fin de l'installation de { $name } (vérification { $attempt })...

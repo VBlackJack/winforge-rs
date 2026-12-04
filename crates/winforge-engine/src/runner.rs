@@ -51,6 +51,13 @@ pub struct ProcessSpec {
     pub log_path: Option<PathBuf>,
     /// How long it may run before it is stopped.
     pub timeout: Duration,
+    /// Variables set in the environment of the child only, as name and value pairs.
+    ///
+    /// Empty by default, so a spec that never touches it behaves exactly as before. They are
+    /// applied to the child on top of the environment it inherits, and the environment of
+    /// this process is never modified: `std::env::set_var` is unsafe in edition 2024, which
+    /// this workspace forbids, and it would race the download threads.
+    pub env: Vec<(String, String)>,
 }
 
 impl ProcessSpec {
@@ -63,6 +70,7 @@ impl ProcessSpec {
             raw_tail: None,
             log_path: None,
             timeout,
+            env: Vec::new(),
         }
     }
 
@@ -100,6 +108,7 @@ pub struct ProcessResult {
 pub fn run_process(spec: &ProcessSpec) -> Result<ProcessResult> {
     let mut command = Command::new(&spec.program);
     command.args(&spec.args);
+    command.envs(spec.env.iter().map(|(name, value)| (name, value)));
     append_raw_tail(&mut command, spec.raw_tail.as_deref());
     command.stdin(Stdio::null());
     apply_output(&mut command, spec)?;
@@ -238,7 +247,7 @@ pub fn split_command_line(command: &str) -> (String, Option<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::split_command_line;
+    use super::{ProcessSpec, run_process, split_command_line};
 
     #[test]
     fn a_quoted_program_path_keeps_its_spaces() {
@@ -265,5 +274,33 @@ mod tests {
             split_command_line("\"a b.exe\""),
             ("a b.exe".to_owned(), None)
         );
+    }
+
+    #[test]
+    fn a_new_spec_has_no_environment() {
+        let spec = ProcessSpec::new("tool.exe", Vec::new(), std::time::Duration::from_secs(1));
+        assert!(spec.env.is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_child_receives_the_variable_and_this_process_does_not() {
+        const NAME: &str = "WINFORGE_RUNNER_TEST_VARIABLE";
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("echo.log");
+        let mut spec = ProcessSpec::new(
+            "cmd.exe",
+            vec!["/C".to_owned(), "echo".to_owned(), format!("%{NAME}%")],
+            std::time::Duration::from_secs(30),
+        );
+        spec.log_path = Some(log.clone());
+        spec.env = vec![(NAME.to_owned(), "forge-env-ok".to_owned())];
+        assert_eq!(run_process(&spec).unwrap().exit_code, 0);
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            text.lines().any(|line| line.trim() == "forge-env-ok"),
+            "{text}"
+        );
+        assert!(std::env::var_os(NAME).is_none());
     }
 }

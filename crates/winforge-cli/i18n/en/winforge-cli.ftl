@@ -293,6 +293,40 @@ install-needs-elevation =
 
 install-tool-missing = Nothing was downloaded: { $tool } is not installed on this computer, and the plan needs it for { $apps }. Install { $tool }, then run this command again.
 
+install-tool-missing-flag = Nothing was downloaded: { $tool } is not installed on this computer, and the plan needs it for { $apps }. Install { $tool }, or run this command again with { $flag } and winforge will install it first.
+
+## Installing winget first
+
+cli-arg-install-install-winget = Install winget first if this computer has none. With --yes, this flag is the agreement to download and install it.
+bootstrap-offer = { $tool } is not installed on this computer. winforge can download about { $size } MB from { $hosts } and install { $tool } for { $account }. Download and install { $tool } now? { $hint }
+bootstrap-declined = Cancelled. { $tool } was not installed, and no application was installed either.
+bootstrap-account-known = the account { $account }
+bootstrap-account-unknown = an account winforge could not read
+bootstrap-needs-elevation = Nothing was downloaded: installing { $tool } needs administrator rights, so close winforge and open it again with "Run as administrator".
+bootstrap-step-download = Downloading about { $size } MB to install { $tool }, this takes a few minutes...
+bootstrap-step-deploy = Installing { $tool }...
+bootstrap-step-check = Checking that { $tool } answers...
+bootstrap-done = { $tool } is installed and answers.
+bootstrap-failed-download = { $tool } was not installed: downloading { $file } failed ({ $cause }).
+bootstrap-failed-deploy = { $tool } was not installed: installing { $file } failed ({ $cause }).
+bootstrap-failed-check = { $tool } was installed but does not answer ({ $cause }).
+bootstrap-kept = The downloaded files and the logs were kept in { $path }.
+bootstrap-cause-http = the server answered HTTP { $status }
+bootstrap-cause-network = the network failed
+bootstrap-cause-too-small = the file is too small, { $bytes } bytes
+bootstrap-cause-refused-host = the host { $host } is not allowed
+bootstrap-cause-not-https = a link that is not HTTPS was refused
+bootstrap-cause-redirects = too many redirects
+bootstrap-cause-wrong-content = the file is not what was expected
+bootstrap-cause-too-large = the file is too large
+bootstrap-cause-io = a file could not be written
+bootstrap-cause-other = the download failed
+bootstrap-cause-exit = exit code { $code }
+bootstrap-cause-hresult = error { $code }
+bootstrap-cause-timeout = no end after { $seconds } seconds
+bootstrap-cause-cannot-start = the program could not be started
+bootstrap-cause-system-root = the system folder is not known
+
 install-progress-started = [{ $index }/{ $total }] Installing { $name }...
 install-progress-retrying = Another installation is running, trying { $name } again ({ $attempt } of { $of })...
 install-progress-waiting = Waiting for { $name } to finish installing (check { $attempt })...

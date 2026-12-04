@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
+use winforge_cli::bootstrap::WingetBootstrap;
 use winforge_cli::data::Locations;
 use winforge_cli::error::CliError;
 use winforge_cli::exit::Exit;
@@ -51,14 +52,15 @@ use winforge_core::plan::{
     SkipReason, UpdateGap,
 };
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
-use winforge_core::source::SourceKind;
+use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::receipts::{write_receipt, write_resume};
 use winforge_engine::{
-    DriverSet, NoUpdateSource, Offer, Offers, ToolProbe, UpdateCheckError, UpdateOutcome,
-    UpdateSource,
+    BootstrapArtifact, BootstrapCause, BootstrapFailure, BootstrapFiles, CheckCause, DeployCause,
+    DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, ToolProbe,
+    UpdateCheckError, UpdateOutcome, UpdateSource,
 };
 
 /// The command a person would have to run to remove the application of the receipt the
@@ -210,7 +212,7 @@ struct RecordingWinget {
 
 impl InstallDriver for RecordingWinget {
     fn handles(&self, source: SourceKind) -> bool {
-        source == SourceKind::Winget
+        matches!(source, SourceKind::Winget | SourceKind::Store)
     }
 
     fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
@@ -230,6 +232,115 @@ impl InstallDriver for RecordingWinget {
     }
 }
 
+/// Where a fake bootstrap fails.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BootstrapFailsAt {
+    Download,
+    Deploy,
+    Check,
+}
+
+/// A bootstrap that downloads nothing and deploys nothing: it records what it was asked and
+/// fails where it was told to.
+#[derive(Clone)]
+struct FakeBootstrap {
+    /// "download", "deploy" and "verify:<identifier>", in the order they happened.
+    calls: Arc<Mutex<Vec<String>>>,
+    /// The working folder the run asked for, which the fake creates the way the real one does.
+    directory: Arc<Mutex<Option<PathBuf>>>,
+    /// The folder working folders are made in: inside the test's own temporary directory.
+    work_root: PathBuf,
+    fails_at: Option<BootstrapFailsAt>,
+    /// The account the system names, or `None` when it names none.
+    account: Option<String>,
+}
+
+impl FakeBootstrap {
+    fn new(work_root: PathBuf) -> Self {
+        Self {
+            calls: Arc::new(Mutex::new(Vec::new())),
+            directory: Arc::new(Mutex::new(None)),
+            work_root,
+            fails_at: None,
+            account: Some(r"LAB\operator".to_owned()),
+        }
+    }
+
+    fn calls(&self) -> Vec<String> {
+        self.calls.lock().unwrap().clone()
+    }
+
+    fn directory(&self) -> Option<PathBuf> {
+        self.directory.lock().unwrap().clone()
+    }
+}
+
+fn saved_artifact(artifact: BootstrapArtifact, directory: &Path) -> DownloadedArtifact {
+    DownloadedArtifact {
+        path: directory.join(artifact.file_name()),
+        sha256: Sha256Digest::from_bytes([0; 32]),
+        bytes: 1,
+        digest_verified: false,
+        final_url: artifact.url().to_owned(),
+        kind: artifact.content_kind(),
+    }
+}
+
+impl WingetBootstrap for FakeBootstrap {
+    fn work_root(&self) -> PathBuf {
+        self.work_root.clone()
+    }
+
+    fn account(&self) -> Option<String> {
+        self.account.clone()
+    }
+
+    fn download(
+        &self,
+        directory: &Path,
+        _on_progress: &mut dyn FnMut(BootstrapArtifact, u64, Option<u64>),
+    ) -> Result<BootstrapFiles, BootstrapFailure> {
+        self.calls.lock().unwrap().push("download".to_owned());
+        *self.directory.lock().unwrap() = Some(directory.to_path_buf());
+        fs::create_dir_all(directory).unwrap();
+        if self.fails_at == Some(BootstrapFailsAt::Download) {
+            return Err(BootstrapFailure {
+                artifact: BootstrapArtifact::Index,
+                cause: BootstrapCause::HttpStatus { status: 404 },
+            });
+        }
+        Ok(BootstrapFiles {
+            framework: saved_artifact(BootstrapArtifact::Framework, directory),
+            index: saved_artifact(BootstrapArtifact::Index, directory),
+            app_installer: saved_artifact(BootstrapArtifact::AppInstaller, directory),
+        })
+    }
+
+    fn deploy(&self, _files: &BootstrapFiles, _log_directory: &Path) -> Result<(), DeployFailure> {
+        self.calls.lock().unwrap().push("deploy".to_owned());
+        if self.fails_at == Some(BootstrapFailsAt::Deploy) {
+            return Err(DeployFailure {
+                step: BootstrapArtifact::AppInstaller,
+                cause: DeployCause::Hresult {
+                    hresult: -2_147_009_255,
+                },
+            });
+        }
+        Ok(())
+    }
+
+    fn verify(&self, identifier: &str, _log_directory: &Path) -> Result<(), CheckCause> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("verify:{identifier}"));
+        if self.fails_at == Some(BootstrapFailsAt::Check) {
+            return Err(CheckCause::ExitCode { code: 7 });
+        }
+        Ok(())
+    }
+}
+
 struct Harness {
     root: TempDir,
     executable_dir: Option<PathBuf>,
@@ -240,6 +351,8 @@ struct Harness {
     tools: FakeTools,
     /// A winget that records installs, when the run is allowed to reach the driver.
     installer: Option<RecordingWinget>,
+    /// What `install --install-winget` does to the computer, which here is nothing.
+    bootstrap: FakeBootstrap,
     /// The fake winget, when the run is allowed to carry out an update.
     winget: Option<FakeWinget>,
     before: Option<&'static str>,
@@ -248,14 +361,17 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let work_root = root.path().join("bootstrap-work");
         Self {
-            root: tempfile::tempdir().unwrap(),
+            root,
             executable_dir: None,
             elevated: true,
             present: BTreeSet::new(),
             updates: None,
             tools: FakeTools::default(),
             installer: None,
+            bootstrap: FakeBootstrap::new(work_root),
             winget: None,
             before: Some("24.8"),
             after: AfterUpdate::Unchanged,
@@ -328,6 +444,7 @@ impl Harness {
                 None => Box::new(NoUpdateSource),
             },
             tools: Box::new(self.tools.clone()),
+            bootstrap: Box::new(self.bootstrap.clone()),
             elevated: self.elevated,
             executable_dir: self.executable_dir.clone(),
             locations: self.locations(),
@@ -606,6 +723,9 @@ fn the_plan_speaks_french_when_asked() {
         drivers: DriverSet::new(),
         updates: Box::new(NoUpdateSource),
         tools: Box::new(FakeTools::default()),
+        bootstrap: Box::new(FakeBootstrap::new(
+            harness.root.path().join("bootstrap-work"),
+        )),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -878,6 +998,9 @@ fn resume_in_french_speaks_french() {
         drivers: DriverSet::new(),
         updates: Box::new(NoUpdateSource),
         tools: Box::new(FakeTools::default()),
+        bootstrap: Box::new(FakeBootstrap::new(
+            harness.root.path().join("bootstrap-work"),
+        )),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -1115,6 +1238,624 @@ per_user = false
         outcome.err
     );
     assert!(harness.tools.asked.lock().unwrap().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------
+// Installing winget first
+// ---------------------------------------------------------------------------------------
+
+/// The winget identifier of the first operation of the plan for `7-zip`, which is what the
+/// bootstrap check is asked about.
+fn seven_zip_winget_identifier() -> String {
+    let selection = select(&shipped_catalog().unwrap(), None, &["7-zip".to_owned()]).unwrap();
+    let plan = plan_for(&selection, &FakeInventory::default()).unwrap();
+    plan.operations
+        .iter()
+        .find(|operation| operation.source == SourceKind::Winget)
+        .unwrap()
+        .source_identifier
+        .clone()
+}
+
+/// An overlay catalog with one application that winget installs and that needs no
+/// administrator rights, which the shipped catalog has none of.
+fn write_unprivileged_winget_overlay(root: &Path) -> PathBuf {
+    let overlay = root.join("overlay");
+    fs::create_dir_all(overlay.join("apps")).unwrap();
+    fs::write(
+        overlay.join("apps").join("user-winget-tool.toml"),
+        r#"
+id = "user-winget-tool"
+name = "User Winget Tool"
+category = "utilities"
+description = "An application winget installs for the current user only"
+priority = 50
+
+[[sources]]
+kind = "winget"
+id = "Example.UserWingetTool"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "machine_and_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserWingetTool'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = false
+per_user = true
+"#,
+    )
+    .unwrap();
+    overlay
+}
+
+/// An overlay catalog with one application that only the Microsoft Store provides.
+fn write_store_only_overlay(root: &Path) -> PathBuf {
+    let overlay = root.join("store-overlay");
+    fs::create_dir_all(overlay.join("apps")).unwrap();
+    fs::write(
+        overlay.join("apps").join("user-store-tool.toml"),
+        r#"
+id = "user-store-tool"
+name = "User Store Tool"
+category = "utilities"
+description = "An application only the Store provides"
+priority = 50
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH4NNS1"
+
+[detection]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "machine_and_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserStoreTool'
+view = "both"
+
+[install]
+family = "package_managed"
+requires_elevation = false
+per_user = true
+"#,
+    )
+    .unwrap();
+    overlay
+}
+
+#[test]
+fn the_flag_and_an_absent_winget_install_winget_then_carry_on_with_the_plan() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    // No input at all: with `--yes` the flag is the agreement, so nothing may be asked.
+    let outcome = harness.run(&["install", "7-zip", "--yes", "--install-winget"], "");
+
+    // The fake inventory never reports the application as installed afterwards, so a run
+    // that got all the way through the driver ends as a failure: the exit that proves the
+    // run went past the bootstrap and was carried out.
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("the installer reported success"),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(
+        harness.bootstrap.calls(),
+        [
+            "download".to_owned(),
+            "deploy".to_owned(),
+            format!("verify:{}", seven_zip_winget_identifier())
+        ]
+    );
+    assert_eq!(*installer.installs.lock().unwrap(), ["7-zip"]);
+    assert!(!outcome.out.contains("now?"), "{}", outcome.out);
+    assert!(
+        outcome.out.contains("winget is installed and answers"),
+        "{}",
+        outcome.out
+    );
+    let directory = harness.bootstrap.directory().unwrap();
+    assert!(
+        !directory.exists(),
+        "the artifacts of a chain that succeeded must be deleted"
+    );
+
+    // The folder is named after the plan, never the plan's own directory: deleting it on
+    // success must not be able to take a resumed run's artifacts with it.
+    let plan_id = fs::read_dir(harness.receipts_dir())
+        .unwrap()
+        .filter_map(|entry| entry.unwrap().file_name().into_string().ok())
+        .filter(|name| !name.ends_with(".resume.json"))
+        .find_map(|name| name.strip_suffix(".json").map(str::to_owned))
+        .expect("the run saved a receipt named after its plan");
+    let folder = directory
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert!(folder.starts_with("winget-bootstrap-"), "{folder}");
+    assert!(
+        folder.contains(&plan_id),
+        "{folder} does not hold {plan_id}"
+    );
+    assert_eq!(directory.parent().unwrap(), harness.bootstrap.work_root);
+}
+
+#[test]
+fn a_store_only_plan_hands_the_store_identifier_to_the_check() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Store];
+    let overlay = write_store_only_overlay(harness.root.path());
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(
+        &[
+            "--catalog",
+            overlay.to_str().unwrap(),
+            "install",
+            "user-store-tool",
+            "--yes",
+            "--install-winget",
+        ],
+        "",
+    );
+
+    // The fake inventory never reports the application as installed afterwards, so a run
+    // that got all the way through the driver ends as a failure: the exit that proves the
+    // run went past the bootstrap and was carried out.
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("the installer reported success"),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(
+        harness.bootstrap.calls(),
+        [
+            "download".to_owned(),
+            "deploy".to_owned(),
+            "verify:9NBLGGH4NNS1".to_owned()
+        ]
+    );
+    assert_eq!(*installer.installs.lock().unwrap(), ["user-store-tool"]);
+}
+
+#[test]
+fn without_a_known_account_the_offer_says_so() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    harness.bootstrap.account = None;
+
+    let outcome = harness.run(&["install", "7-zip", "--install-winget"], "y\nn\n");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("for an account winforge could not read"),
+        "{}",
+        outcome.out
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+}
+
+#[test]
+fn when_the_plan_and_the_bootstrap_both_need_elevation_the_remedy_is_said_once() {
+    let mut harness = Harness::new();
+    harness.elevated = false;
+    harness.tools.absent = vec![SourceKind::Winget];
+
+    let outcome = harness.run(&["install", "7-zip", "--install-winget"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::NeedsElevation,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .err
+            .contains("Nothing was downloaded: installing winget needs administrator rights"),
+        "{}",
+        outcome.err
+    );
+    assert_eq!(
+        outcome.err.matches("Run as administrator").count(),
+        1,
+        "{}",
+        outcome.err
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+}
+
+#[test]
+fn the_flag_changes_nothing_when_winget_is_present() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--yes", "--install-winget"], "");
+
+    assert_ne!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+    assert_eq!(*installer.installs.lock().unwrap(), ["7-zip"]);
+    assert!(
+        !outcome.out.contains("winget is installed"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_flag_with_winget_present_does_not_ask_for_administrator_rights_it_does_not_need() {
+    let mut harness = Harness::new();
+    harness.elevated = false;
+    let overlay = write_unprivileged_winget_overlay(harness.root.path());
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(
+        &[
+            "--catalog",
+            overlay.to_str().unwrap(),
+            "install",
+            "user-winget-tool",
+            "--yes",
+            "--install-winget",
+        ],
+        "",
+    );
+
+    assert_ne!(
+        outcome.exit,
+        Exit::NeedsElevation,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+}
+
+#[test]
+fn without_the_flag_the_refusal_names_it_and_exits_six() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+
+    let outcome = harness.run(&["install", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::MissingTool);
+    assert_eq!(outcome.exit.code(), 6);
+    assert!(outcome.err.contains("--install-winget"), "{}", outcome.err);
+    assert!(
+        outcome.err.contains("Nothing was downloaded"),
+        "{}",
+        outcome.err
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+}
+
+#[test]
+fn the_refusal_that_names_the_flag_speaks_french_when_asked() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+
+    let outcome = harness.run_in("fr", &["install", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::MissingTool);
+    assert!(outcome.err.contains("--install-winget"), "{}", outcome.err);
+    assert!(
+        outcome.err.contains("winforge l'installera d'abord"),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_command_without_the_flag_never_names_it_when_winget_is_absent() {
+    // `resume` reaches the same refusal and has no such flag: its wording must not point at one.
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T101500Z", "2026-12-03T10:15:00Z", &["7-zip"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!outcome.err.contains("--install-winget"), "{}", outcome.err);
+    assert!(harness.bootstrap.calls().is_empty());
+}
+
+#[test]
+fn without_yes_the_offer_is_a_second_question_that_names_size_hosts_and_account() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--install-winget"], "y\ny\n");
+
+    assert_ne!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("Install 1 application now?"),
+        "{}",
+        outcome.out
+    );
+    assert!(outcome.out.contains("about 328 MB"), "{}", outcome.out);
+    assert!(outcome.out.contains("aka.ms"), "{}", outcome.out);
+    assert!(outcome.out.contains(r"LAB\operator"), "{}", outcome.out);
+    assert_eq!(harness.bootstrap.calls().len(), 3);
+    assert_eq!(*installer.installs.lock().unwrap(), ["7-zip"]);
+}
+
+#[test]
+fn a_declined_offer_stops_the_run_like_a_declined_plan() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--install-winget"], "y\nn\n");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(outcome.exit.code(), 5);
+    assert!(
+        outcome.out.contains("winget was not installed"),
+        "{}",
+        outcome.out
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+    assert!(installer.installs.lock().unwrap().is_empty());
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn no_answer_to_the_offer_is_a_refusal() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+
+    // The plan question gets its yes and the offer reads end of file.
+    let outcome = harness.run(&["install", "7-zip", "--install-winget"], "y\n");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(harness.bootstrap.calls().is_empty());
+}
+
+#[test]
+fn the_offer_speaks_french_when_asked() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+
+    let outcome = harness.run_in("fr", &["install", "7-zip", "--install-winget"], "o\nn\n");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("winforge peut télécharger environ 328 Mo"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains(r"pour le compte LAB\operator"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn with_the_flag_the_elevation_the_bootstrap_needs_is_announced_before_any_question() {
+    let mut harness = Harness::new();
+    harness.elevated = false;
+    harness.tools.absent = vec![SourceKind::Winget];
+    let overlay = write_unprivileged_winget_overlay(harness.root.path());
+    let catalog = overlay.to_str().unwrap();
+
+    // The plan itself needs no administrator rights: only the bootstrap does.
+    let flagged = harness.run(
+        &[
+            "--catalog",
+            catalog,
+            "install",
+            "user-winget-tool",
+            "--install-winget",
+        ],
+        "",
+    );
+    assert_eq!(
+        flagged.exit,
+        Exit::NeedsElevation,
+        "{}{}",
+        flagged.out,
+        flagged.err
+    );
+    assert!(
+        flagged
+            .err
+            .contains("installing winget needs administrator rights"),
+        "{}",
+        flagged.err
+    );
+    assert!(!flagged.out.contains("now?"), "{}", flagged.out);
+    assert!(harness.bootstrap.calls().is_empty());
+
+    // Without the flag nothing changed: the same plan on the same computer is still refused
+    // for the missing tool, because it needs no elevation of its own.
+    let plain = harness.run(
+        &["--catalog", catalog, "install", "user-winget-tool", "--yes"],
+        "",
+    );
+    assert_eq!(plain.exit, Exit::MissingTool, "{}{}", plain.out, plain.err);
+}
+
+#[test]
+fn a_failed_download_ends_as_a_missing_tool_and_keeps_the_folder() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    harness.bootstrap.fails_at = Some(BootstrapFailsAt::Download);
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--yes", "--install-winget"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .err
+            .contains("downloading source2.msix failed (the server answered HTTP 404)"),
+        "{}",
+        outcome.err
+    );
+    assert_eq!(harness.bootstrap.calls(), ["download".to_owned()]);
+    assert!(installer.installs.lock().unwrap().is_empty());
+    let directory = harness.bootstrap.directory().unwrap();
+    assert!(directory.exists(), "the folder of a failed chain is kept");
+    assert!(
+        outcome.err.contains(&directory.display().to_string()),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_failed_deployment_names_the_step_and_its_code() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    harness.bootstrap.fails_at = Some(BootstrapFailsAt::Deploy);
+
+    let outcome = harness.run(&["install", "7-zip", "--yes", "--install-winget"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains(
+            "installing Microsoft.DesktopAppInstaller.msixbundle failed (error 0x80073D19)"
+        ),
+        "{}",
+        outcome.err
+    );
+    assert_eq!(
+        harness.bootstrap.calls(),
+        ["download".to_owned(), "deploy".to_owned()]
+    );
+}
+
+#[test]
+fn a_winget_that_does_not_answer_after_the_deployment_is_a_failure() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    harness.bootstrap.fails_at = Some(BootstrapFailsAt::Check);
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+
+    let outcome = harness.run(&["install", "7-zip", "--yes", "--install-winget"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::MissingTool,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .err
+            .contains("winget was installed but does not answer (exit code 7)"),
+        "{}",
+        outcome.err
+    );
+    assert!(installer.installs.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_dry_run_with_the_flag_bootstraps_nothing() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+
+    let outcome = harness.run(&["install", "7-zip", "--install-winget", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success);
+    assert!(harness.bootstrap.calls().is_empty());
 }
 
 #[test]

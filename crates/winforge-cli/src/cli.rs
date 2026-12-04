@@ -165,6 +165,10 @@ pub struct InstallArgs {
     /// Show the plan and stop.
     #[arg(long)]
     pub dry_run: bool,
+    /// Install winget first when this computer has none. The flag is the consent to
+    /// download and deploy it when `--yes` is given.
+    #[arg(long)]
+    pub install_winget: bool,
 }
 
 /// `winforge update`.
@@ -384,6 +388,7 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("save-profile", "force") => fl!(loader, "cli-arg-save-force"),
         ("install", "yes") => fl!(loader, "cli-arg-install-yes"),
         ("install", "dry_run") => fl!(loader, "cli-arg-install-dry-run"),
+        ("install", "install_winget") => fl!(loader, "cli-arg-install-install-winget"),
         ("update", "yes") => fl!(loader, "cli-arg-update-yes"),
         ("update", "dry_run") => fl!(loader, "cli-arg-update-dry-run"),
         ("resume", "yes") => fl!(loader, "cli-arg-resume-yes"),
