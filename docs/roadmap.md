@@ -639,6 +639,27 @@ Each of these is real, reachable by a user, and written down rather than discove
   its last step, and the earlier claim in `docs/decisions.md` that the chain was measured working
   rests on the chain being run by hand, not by this program.
 
+- **Eight catalog entries carry a vendor URL this program will not run, because nobody has
+  watched their installer.** `InstallSpec::can_run_unattended` treats arguments written in the
+  catalog as the author saying they verified them, so an entry whose family is `unknown` can
+  still be installed silently once it states its own switches; `dotnet-sdk`, `roboform` and
+  `steam` do exactly that. Eight do not: `ab-download-manager`, `balena-etcher`,
+  `free-download-manager`, `insomnia`, `signal-desktop`, `tabby`, `ultimaker-cura` and
+  `windows-app-sdk21` each resolve a static vendor URL, record no arguments and keep
+  `family = "unknown"`, so the plan refuses them with `UnattendedObstacle::FamilyNotRecorded`.
+  Seven of the eight also carry a winget source, which the default order tries first, so the
+  gap costs nothing today; it costs the whole direct fallback on a machine where winget is not
+  the answer. The two families that were filled in on 2026-12-04 were filled in by watching:
+  `parsec` installed with `/S` in 18 seconds with no window, `git` with
+  `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` in 29 seconds, both confirmed by the file that
+  appeared and the version it reported. The negative result from the same session is the reason
+  the other eight are still blank: `ab-download-manager` carries the NSIS marker, and `/S`
+  installed nothing at all, the process ending in seconds with no file under `Program Files` nor
+  under the per-user programs folder. **A family marker is evidence about the packer, not proof
+  that its silent switch works**, so each of the eight needs its own run on a real machine, and
+  guessing the family from the marker would write exactly the kind of unverified line this
+  catalog has already been burned by.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary
