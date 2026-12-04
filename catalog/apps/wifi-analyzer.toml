@@ -13,6 +13,7 @@ tags = [
     "wifi",
     "diagnostic",
 ]
+maintainer_notes = ['detection 2026-12-04: the previous family_name WiFiAnalyzer lacked the publisher-ID prefix and used different letter case than the package name, so it could never match. The corrected name 19965MATTHAFNER.WIFIANALYZER was measured on the development machine, where the package is installed at 2.8.3.0 with package family name 19965MATTHAFNER.WIFIANALYZER_gs5k5vmxr2ste. The store_app rule kind itself is still unimplemented, so this value is not yet exercised by any detection run.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -22,7 +23,7 @@ product_id = "9NBLGGH33N0N"
 
 [detection]
 kind = "store_app"
-family_name = "WiFiAnalyzer"
+family_name = "19965MATTHAFNER.WIFIANALYZER"
 
 [install]
 family = "package_managed"

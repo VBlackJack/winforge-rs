@@ -12,7 +12,7 @@ tags = [
     "communication",
     "messaging",
 ]
-maintainer_notes = ["Store ID verified: 9NKSQGP7F2NH - Use Store as primary source"]
+maintainer_notes = ["Store ID verified: 9NKSQGP7F2NH - Use Store as primary source", 'detection 2026-12-04: the previous family_name WhatsAppDesktop lacked the publisher-ID prefix that is part of the package name, so it could never match. The corrected name 5319275A.WhatsAppDesktop was measured on the development machine, where the package is installed at 2.2645.101.0 with package family name 5319275A.WhatsAppDesktop_cv1g1gvanyjgm. The store_app rule kind itself is still unimplemented, so this value is not yet exercised by any detection run.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -26,7 +26,7 @@ product_id = "9NKSQGP7F2NH"
 
 [detection]
 kind = "store_app"
-family_name = "WhatsAppDesktop"
+family_name = "5319275A.WhatsAppDesktop"
 
 [install]
 family = "package_managed"

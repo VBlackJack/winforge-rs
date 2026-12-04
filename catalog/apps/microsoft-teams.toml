@@ -14,7 +14,7 @@ tags = [
     "collaboration",
     "popular",
 ]
-maintainer_notes = ['detection 2026-12-03: the rule pointed at classic Teams under app_data_local, a product Microsoft has retired. Teams now ships as the MSIX package MSTeams_8wekyb3d8bbwe, measured at version 25332.1210.4188.1171, and registers no uninstall key in any hive.', 'detection 2026-12-03: store_app is parsed and reports its typed obstacle rather than an answer, which is the point. A file rule was considered and refused: a full path inside C:\Program Files\WindowsApps probes fine, but the package folder carries the version in its name, so surviving an update needs a wildcard, and the parent folder cannot be listed. The wildcard search turns that refusal into absence rather than a failure. So this entry moves from a confident wrong absent to cannot tell, joining the store_app entries already in that state, and no plan can install or skip it until store detection exists.']
+maintainer_notes = ['detection 2026-12-03: the rule pointed at classic Teams under app_data_local, a product Microsoft has retired. Teams now ships as the MSIX package MSTeams_8wekyb3d8bbwe, measured at version 25332.1210.4188.1171, and registers no uninstall key in any hive.', 'detection 2026-12-03: store_app is parsed and reports its typed obstacle rather than an answer, which is the point. A file rule was considered and refused: a full path inside C:\Program Files\WindowsApps probes fine, but the package folder carries the version in its name, so surviving an update needs a wildcard, and the parent folder cannot be listed. The wildcard search turns that refusal into absence rather than a failure. So this entry moves from a confident wrong absent to cannot tell, joining the store_app entries already in that state, and no plan can install or skip it until store detection exists.', 'detection 2026-12-04: the previous family_name MSTeams_8wekyb3d8bbwe carried the publisher hash, which makes it a package family name and not a package name. The corrected name MSTeams was measured on the development machine, where the package is installed at 25332.1210.4188.1171 with package family name MSTeams_8wekyb3d8bbwe. The store_app rule kind itself is still unimplemented, so this value is not yet exercised by any detection run.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -28,7 +28,7 @@ package = "microsoft-teams"
 
 [detection]
 kind = "store_app"
-family_name = "MSTeams_8wekyb3d8bbwe"
+family_name = "MSTeams"
 
 [install]
 family = "package_managed"

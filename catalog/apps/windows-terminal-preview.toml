@@ -14,6 +14,7 @@ tags = [
     "microsoft",
     "preview",
 ]
+maintainer_notes = ['detection 2026-12-04: the previous family_name carried a dot before Preview that no package uses (the winget id keeps the dot, the package name does not). The corrected name Microsoft.WindowsTerminalPreview was measured on the development machine, where the package is installed at 1.26.3133.0. The store_app rule kind itself is still unimplemented, so this value is not yet exercised by any detection run.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -27,7 +28,7 @@ product_id = "9N8G5RFZ9XK3"
 
 [detection]
 kind = "store_app"
-family_name = "Microsoft.WindowsTerminal.Preview"
+family_name = "Microsoft.WindowsTerminalPreview"
 
 [install]
 family = "package_managed"

@@ -361,6 +361,34 @@ Each of these is real, reachable by a user, and written down rather than discove
   in the catalog. That was 27 of 32 before 2026-12-04, when 15 command rules became file and
   registry rules; what remains is 14 Store package rules, 2 Windows optional feature rules and one
   command rule. Each of these needs its own entry-level answer, not a change to the verdict.
+- **The 17 entries that cannot answer are blocked by a test machine, not by a design.** Measured
+  2026-12-04. For a Store package the question is whether it is registered for this user, and
+  every route that needs no new dependency was measured wrong: the readable package repository in
+  the registry holds 322 keys of which 172 match no package installed for this user, and checking
+  that the folder still exists on disk filters none of them, 171 of the 172 having theirs. For
+  once the file is not the better evidence. The remaining per-user registry sources are short by
+  132 packages, absent, or unrelated. So the only authority is the package API, which this
+  workspace cannot call without either unsafe code, which it forbids, or a dependency. For the 2
+  Windows optional features the obstacle is different and smaller: both leave readable traces,
+  but the feature's own state cannot be read without elevation, so the traces cannot be shown to
+  mean "enabled" rather than "shipped with Windows regardless". That needs one machine where the
+  feature is off. Both halves resolve the same way, on a clean Windows where the missing packages
+  can be installed and a feature can be measured off and then on, and neither resolves by
+  reasoning further here.
+- **Measuring those entries found four declared values that could never have matched, and they
+  are corrected.** The field holding a Store rule's target is named for a package family name but
+  must hold a package name, a point the legacy importer already records and the field's own
+  documentation contradicted until 2026-12-04. Under that rule `cuesplitter`,
+  `whatsapp-desktop` and `wifi-analyzer` each omitted the publisher-ID prefix that is part of
+  the package name, and `microsoft-teams` carried the publisher hash that makes a name a family
+  name instead. All four are now the measured name, which is right whether the detector compares
+  strictly or strips a trailing hash first. Two more are measured and unresolved rather than
+  corrected: `windows-app-sdk21` names a package that does not exist, the installed runtime being
+  the major-version package carrying six side-by-side versions with no field in the rule to
+  choose one, and `nanazip` carries a publisher segment with a repeating fragment that has been
+  there since the first commit and cannot be measured because the package is not installed here.
+  These were found only because the rule kind's refusal was being justified, which is the case
+  for keeping a refusal legible rather than silent.
 - **The settle window's bound is an assurance and not a measurement.** the settle
   timeout is 10 s because nothing in the repository says how long after winget returns the new
   version is written: the 21.5 s measured elsewhere is the listing call and has nothing to do

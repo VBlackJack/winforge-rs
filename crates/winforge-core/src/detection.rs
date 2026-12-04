@@ -186,7 +186,9 @@ pub enum DetectionRule {
     /// An MSIX or `AppX` package is registered for this user. Parsed but not evaluated yet:
     /// it needs the package manager API.
     StoreApp {
-        /// The package family name.
+        /// The package name, for example `Microsoft.WindowsTerminal`, and not the package family
+        /// name, which ends with a publisher hash. The detector must therefore match on the name
+        /// part.
         family_name: String,
     },
     /// A Windows optional feature is enabled. Parsed but not evaluated yet: it needs

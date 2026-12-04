@@ -13,6 +13,7 @@ tags = [
     "audio",
     "cue",
 ]
+maintainer_notes = ['detection 2026-12-04: the previous family_name CUESplitter lacked the publisher-ID prefix that is part of the package name, so it could never match. The corrected name 38812MedievalSoftware.CUESplitter was measured on the development machine, where the package is installed at 2.0.8.0 with package family name 38812MedievalSoftware.CUESplitter_qfb5004rcjhse. The store_app rule kind itself is still unimplemented, so this value is not yet exercised by any detection run.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -26,7 +27,7 @@ product_id = "9NBLGGH43MH5"
 
 [detection]
 kind = "store_app"
-family_name = "CUESplitter"
+family_name = "38812MedievalSoftware.CUESplitter"
 
 [install]
 family = "package_managed"

@@ -989,3 +989,95 @@ and wrong.
 **`DetectionRule::Command` stays in the model** and keeps answering `Unsupported`: it is a serde
 contract and the importer for the old format produces it. Its doc comment now records that the
 design question is settled and the answer is no, instead of saying it needs a design of its own.
+
+## 2026-12-04 - Store package detection stays refused, and four values were corrected
+
+The 14 entries whose detection kind is `StoreApp` answer `Unsupported`. Before leaving them
+there, the question they ask was measured, because a refusal this project keeps has to be a
+refusal it can justify.
+
+The question is not "is this software on the machine" but "is this package registered for this
+user", which is the only question an MSIX package answers. Every route to it that costs no new
+dependency was measured on the development machine and found wrong:
+
+- The package repository readable under the current user's registry holds **322 keys, of which
+  172 match no package installed for this user**, and it keeps several versions of the same
+  package. Filtering it by name prefix would assert 171 absences as presences, and would pick a
+  version that is not the installed one.
+- Checking in addition that the package folder still exists on disk **filters nothing**: 171 of
+  the 172 not-installed keys still have theirs. This is the one place so far where the project's
+  usual rule, that the file is the better evidence, does not hold. The file is present for
+  packages that are not installed.
+- The other per-user sources in the registry are short by 132 of the installed packages, absent
+  altogether, or about something else.
+
+So the only authority is the package API. This workspace forbids unsafe code, so reaching it
+needs a dependency, and a dependency is not a decision this program's authors make silently. The
+refusal stands, and it is now a refusal with a measurement behind it rather than an unfinished
+feature. The registry route is written down here specifically so that it is not tried again by
+someone who sees 322 keys and concludes the answer is free.
+
+**What the measurement cost, and what it paid for.** Seven of the 14 packages turned out to be
+installed here, not three as first counted, and **four of those seven declared a value that could
+never have matched**. The field holding the target is named `family_name`, but the importer for
+the old format already records that the value is a package name and that the detector must
+compare on the name part; a package family name ends with the publisher hash and this field must
+not carry it. Measured against that:
+
+| Entry | Declared | Measured package name | The error |
+|---|---|---|---|
+| `cuesplitter` | `CUESplitter` | `38812MedievalSoftware.CUESplitter` | prefix missing |
+| `whatsapp-desktop` | `WhatsAppDesktop` | `5319275A.WhatsAppDesktop` | prefix missing |
+| `wifi-analyzer` | `WiFiAnalyzer` | `19965MATTHAFNER.WIFIANALYZER` | prefix missing |
+| `microsoft-teams` | `MSTeams_8wekyb3d8bbwe` | `MSTeams` | hash present, the inverse |
+
+All four now hold the measured name, each with the measured version and family name recorded in
+a dated maintainer note so that a later decision to store families instead needs no second
+measurement. The correction is right whether the eventual detector compares the stored value
+strictly or strips a trailing hash first, which is what makes it safe to apply while the rule
+kind is still unimplemented.
+
+**The field's documentation said the false thing and has been corrected.** It read "The package
+family name." That one line misled two readers within an hour on the day it was measured. The
+field name itself is left alone: renaming it, and the TOML key with it, ahead of an
+implementation risks trading one wrong name for another if the package API turns out to want a
+family after all.
+
+**Two entries are measured and deliberately left wrong rather than guessed.**
+`windows-app-sdk21` declares `Microsoft.WindowsAppRuntime.2.1`, and no package of that name
+exists here. What the measurement shows is a naming scheme that changed under the entry: the 1.x
+runtimes are installed as `Microsoft.WindowsAppRuntime.1.7` and `.1.8`, one package per minor
+version, while the 2.x runtime is a single `Microsoft.WindowsAppRuntime.2` carrying six
+side-by-side versions from 2.4.0.0 to 2.7.0.0. So `.2.1` applies the 1.x scheme to a major
+version that never used it. The entry does mean 2.1 in particular, its only source being a
+pinned installer URL for 2.1.3, and 2.1 is not among the six installed. Naming the package
+correctly would therefore need a version field the rule does not have, since the correct name
+`...Runtime.2` would match 2.4 through 2.7 and answer `Present` for a version this entry does
+not mean. That is a gap in the rule, not a typing mistake, which is why it is left declared
+wrong rather than half-corrected. `nanazip` declares a publisher segment holding a
+repeating fragment, unchanged since the first commit, and the package is not installed here, so
+the true value cannot be measured. Both are recorded rather than repaired, because a plausible
+value written without a measurement is the exact defect this repository has now corrected 23
+times.
+
+## 2026-12-04 - Windows feature detection is blocked by a missing negative case
+
+The 2 entries whose detection kind is `WindowsFeature` were measured the same day. Unlike the
+Store packages, the obstacle is not a dependency.
+
+Both features leave traces that an unelevated process can read: for WSL a present `WslService`
+service, `wsl.exe`, `wslapi.dll` and a `C:/Program Files/WSL` executable; for Windows Sandbox a
+`WindowsSandbox.exe` and a `WindowsSandboxClient.exe` carrying a version. A rule of the existing
+`file` or `registry` kind could read any of them.
+
+What cannot be read is the feature's own state. The documented query for it fails without
+elevation for all three feature names tried, and the servicing-packages key is readable but holds
+no matching subkey. So the correlation cannot be established: these traces are known to be
+present on a machine whose feature state is unknown, which does not show that they mean "enabled"
+rather than "shipped with Windows regardless of the feature". One trace is known to be ambiguous
+already, a previous measurement having found that `wsl.exe` is present on this machine whatever
+distribution is installed, and WSL now also arrives as a Store package.
+
+**What is missing is the negative case: one machine where the feature is off.** Writing a rule
+from the positive case alone would be the hypothesis this project refuses, so the 2 entries stay
+refused, and the reason recorded here is a missing measurement rather than a missing design.
