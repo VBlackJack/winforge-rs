@@ -15,6 +15,7 @@ tags = [
     "prerequisite",
 ]
 preferred_update_source = "chocolatey"
+maintainer_notes = ['detection 2026-12-04: measured at C:\ProgramData\chocolatey\choco.exe, which reads 2.7.3. The candidate is deliberately one directory above the one on the PATH: chocolatey\bin\choco.exe is a shim whose resource reads 0.12.1.0 (product Chocolatey Shim), a wrong number that would be reported as the installed version. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2026-01-16"
 verified = true
 
@@ -27,9 +28,12 @@ kind = "chocolatey"
 package = "chocolatey"
 
 [detection]
-kind = "command"
-program = "choco"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_data"
+path = 'chocolatey\choco.exe'
+read_version = true
 
 [install]
 family = "package_managed"

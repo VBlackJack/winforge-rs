@@ -13,6 +13,7 @@ tags = [
     "programming",
     "python",
 ]
+maintainer_notes = ["detection 2026-12-04: measured. The system-drive candidate finds C:\\Python313\\python.exe, which reads 3.13.6; the per-user candidate would find Python312, which reads 3.12.10. Candidates are tried in order and the first that exists answers, so the version reported is the first candidate's greatest folder. Neither candidate can match the Microsoft Store stub, which lives under WindowsApps. The third candidate, Program Files\\Python3*, is where a python.org all-users install lands; it is written but not measured, because no such folder exists on the development machine, and it comes after the two measured candidates so that a measured one always answers first. This replaces a command rule, which the detector never evaluated."]
 last_verified = "2025-10-03"
 verified = true
 
@@ -29,9 +30,22 @@ kind = "store"
 product_id = "9NCVDN91XZQP"
 
 [detection]
-kind = "command"
-program = "python"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "system_drive"
+path = 'Python3*\python.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Python\Python3*\python.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Python3*\python.exe'
+read_version = true
 
 [install]
 family = "package_managed"

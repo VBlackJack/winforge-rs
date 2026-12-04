@@ -14,6 +14,7 @@ tags = [
     "essential",
     "open-source",
 ]
+maintainer_notes = ['detection 2026-12-04: measured at C:\Program Files\Git\cmd\git.exe, which reads 2.49.0.windows.1. A Git placed elsewhere (a per-user or portable install, Scoop) answers absent: the rule names the Git for Windows location and nothing else. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -34,9 +35,12 @@ expected_publisher = "Johannes Schindelin"
 kind = "static"
 
 [detection]
-kind = "command"
-program = "git"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Git\cmd\git.exe'
+read_version = true
 
 [install]
 family = "unknown"

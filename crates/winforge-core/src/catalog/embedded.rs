@@ -164,7 +164,7 @@ mod tests {
         let names: Vec<&str> = gaps.no_supported_source.iter().map(AppId::as_str).collect();
         assert_eq!(names, ["battle-net", "fluent-cleaner", "windows-sandbox"]);
         assert_eq!(gaps.no_supported_source.len(), EXPECTED_NO_SUPPORTED_SOURCE);
-        // 16 detections by command, 14 by Store package, 2 by Windows feature.
+        // 1 detection by command, 14 by Store package, 2 by Windows feature.
         assert_eq!(
             gaps.detection_unsupported.len(),
             EXPECTED_UNSUPPORTED_DETECTION
@@ -176,15 +176,21 @@ mod tests {
         assert_eq!(gaps.affected_applications(), EXPECTED_AFFECTED);
     }
 
-    /// 3 applications nothing can install, 32 whose presence cannot be decided and 14
-    /// direct installers with no recorded family, 45 applications in all.
+    /// 3 applications nothing can install, 17 whose presence cannot be decided and 14
+    /// direct installers with no recorded family, 31 applications in all.
     ///
     /// 32 and 45 rather than 31 and 44 since 2026-12-03, on purpose: microsoft-teams moved
     /// from a file rule pointing at classic Teams, which Microsoft retired and which
     /// therefore answered "absent" with confidence and wrongly, to a `store_app` rule, which
     /// declares that it cannot tell. One more gap and one fewer wrong answer.
+    ///
+    /// 17 and 31 rather than 32 and 45 since 2026-12-04, on purpose: 15 of the 16 command
+    /// rules were converted to file and registry rules, because detection by command was
+    /// refused. `openai-codex` keeps its command rule and stays declared. Fourteen fewer
+    /// applications have a gap rather than fifteen, because `git` still has the gap of an
+    /// installer with no recorded family.
     const EXPECTED_NO_SUPPORTED_SOURCE: usize = 3;
-    const EXPECTED_UNSUPPORTED_DETECTION: usize = 32;
+    const EXPECTED_UNSUPPORTED_DETECTION: usize = 17;
     const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 14;
-    const EXPECTED_AFFECTED: usize = 45;
+    const EXPECTED_AFFECTED: usize = 31;
 }

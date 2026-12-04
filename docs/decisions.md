@@ -402,10 +402,18 @@ go in both directions, three rules moving from registry to file and two the othe
 **The version is read from whichever authority the rest of the system reports.** Measured:
 Glary Utilities' `Integrator.exe` carries `6, 0, 0, 0` in its resource while its uninstall
 record holds `6.36.0.40`; Chrome's `BLBeacon` value holds the last launched version,
-`156.0.8078.80`, not the installed `158.0.8127.91`. Neither wrong number can reach an update
-verdict, because that verdict compares winget's two columns against each other and our version
-never enters it. They would still be shown to a person as the installed version, next to a
-different number from winget, and the right one was free in both cases.
+`156.0.8078.80`, not the installed `158.0.8127.91`. They would still be shown to a person as
+the installed version, next to a different number from winget, and the right one was free in
+both cases.
+
+**This paragraph said, until 2026-12-04, that neither wrong number could reach an update
+verdict, because that verdict compared winget's two columns against each other and our version
+never entered it. That ceased to be true on 2026-12-04**, when an update began to be carried
+out: `update_verdict` compares this program's own reading from before the run with its own
+reading afterwards, and a version that does not move is reported as a failure. A wrong number
+that does not move now produces a failed verdict for an update that worked, every time. The
+sentence is struck rather than deleted because it is the kind a later reader reaches for as a
+licence to tolerate a wrong reading, and it is no longer one.
 
 **Two of the 15 were not defects, and that is the more useful finding.** An uninstall record
 can outlive the files it describes. Windows Firewall Control registers a key, a `DisplayVersion`
@@ -553,6 +561,14 @@ display names on this machine carry accents.
 the only mechanism that answers the question `git` and `nodejs` actually ask, and it is the
 reason those two were written as `Command` rules in the first place.
 
+**Settled on 2026-12-04, and the premise above is withdrawn.** It is measured false: `git` and
+`node` resolve on PATH to `C:\Program Files\Git\cmd\git.exe` and
+`C:\Program Files\nodejs\node.exe`, which is what a file rule names, so running a program
+would have read the same two files. The case the claim was reserved for, a toolchain manager
+putting the binary somewhere per shell, is a case running a program cannot serve either, since
+a per-shell PATH is not in an elevated process's environment. See the entry of 2026-12-04 on
+detection by command.
+
 ## 2026-12-03 - A stable class of key is not a correct key, and only a measurement tells them apart
 
 The stability classes written down earlier today answer "will this name still be there next
@@ -681,6 +697,13 @@ that administrator's hive, so a per-user install of the logged-on user reads as 
 engine already documents that it never changes the identity a process runs under and that the
 relaunch is the caller's decision, and `proton-pass` has read `HKCU` since before this change,
 so the exposure is not new. It now reaches nine rules instead of one.
+
+**The count moved twice on 2026-12-04 and is now eleven.** `steam` became a
+machine-and-user rule when its 32-bit view was removed, and `ollama` was written as a
+current-user rule because its files carry no version resource and its Inno uninstall key
+is in that hive. Counted from the catalog: ten entries search both hives and one searches
+the user hive alone. The number is recorded here because the exposure above scales with
+it, and because a count left stale reads as a measurement.
 
 **Measured result: no answer changes.** 72 of 195 detected, before and after, and each of the
 nine keeps its outcome, `proton-pass` included, which still answers from the user hive with the
@@ -886,3 +909,83 @@ another door.
   the moment an update could run, and a false sentence that no code path produces is a trap for
   the next reader, who would put it back. `MixedOperationKinds` and `UpdateSourceNotWinget` say
   what the two rails actually test.
+
+## 2026-12-04 - Detection by command was measured and refused, and the entries were rewritten
+
+The catalog had 16 entries declaring `kind = "command"`, answered `Unsupported`, so they never
+reported present. Two ways to implement it were considered and both were measured wrong, and
+the entries turned out not to need it.
+
+**The decisive measurement is `adoptopenjdk`, because it refutes both ways at once.** The entry
+installs `EclipseAdoptium.Temurin.21.JDK`. This machine carries `jdk-17.0.16.8-hotspot` and
+three JREs, and no JDK 21. `java` resolves on PATH, so reading the resolved file's resource
+answers present at 17; running `java -version` prints `openjdk version "17.0.16"` and answers
+the same. Both state that an absent application is present, and the engine then skips installing
+it. The rule does not ask the question the entry asks, and no implementation of it can: the
+question is "is the thing my source installs here", and a program name cannot carry a major
+version.
+
+**What PATH resolution answers, measured over the 16.** Five entries would get a correct
+presence and a version agreeing with the program's own answer. Two would get a wrong version:
+`ProgramData\chocolatey\bin\choco.exe` is a shim whose resource reads
+`0.12.1.0` while Chocolatey is at `2.7.3`, and `dotnet.exe` reads `10.0.15`, the host, while the
+SDK is at `10.0.303`. Three would get a false presence: `adoptopenjdk`, and the two desktop
+runtimes, which share one program with one argument list and would answer identically where the
+entries require different answers. Two resolve to a `.cmd` and a `.ps1`, which `CreateProcess`
+cannot start, so honouring `PATHEXT` yields presence without a version and ignoring it yields a
+false absence for two installed applications. **Five of sixteen right, five answers made wrong,
+where today none is wrong.**
+
+**And a wrong version is no longer harmless.** Since an update is carried out, the verdict
+compares this program's own two readings, and a version that does not move is a failure. The
+Chocolatey shim's resource is fixed by its generator and does not move when Chocolatey is
+upgraded, so a successful update would report a failure, every time.
+
+**Executing would also have put the catalog's own names into the elevated process.** Detection
+runs there: `Executor::execute` reads detection before and after each operation, and an
+operation needing elevation is refused unless this process is the elevated one, so for any plan
+that needs elevation the process holding every detection call is elevated. The window makes it
+unconditional, detecting all 195 entries at launch before the user touches anything. Measured on
+this machine, 24 of the 64 PATH entries come from `HKEY_CURRENT_USER` and need no elevation to
+change.
+
+**The honest form of the security argument, which is narrower than it first looked.** The engine
+already executes PATH-resolved programs: three fixed tool names plus a program string taken from
+an uninstall record. So this is not a new capability. What it is, is a change of count and
+timing: 16 names an attacker can read out of the published catalog, resolved at every launch of
+the elevated window, before any consent to install anything. **Detection** reads and never
+executes, and that is the property worth keeping, because detection is what runs 195 times with
+no user gesture behind it.
+
+**The entries were not a missing feature, they were written in the wrong shape.** Fifteen of the
+sixteen are expressible with the `file` and `registry` kinds that already exist, with no model
+change: `ProgramData\chocolatey\choco.exe` one directory above the shim reports
+`2.7.3`; `ollama` has an Inno uninstall key under `HKEY_CURRENT_USER` carrying `0.40.16`, which
+is the authority because its files carry no version resource at all; and the wildcard branch,
+which already parses a matched folder name into a version to pick the greatest, separates
+`dotnet` into its SDK and its two desktop runtimes by directory name, which is exactly what a
+line of program output was supposed to be needed for. `openai-codex` stays declared and
+unimplemented: it is vendored by npm with no version resource and a second staging tree, so a
+presence rule would be fragile.
+
+**A PATH entry is not evidence.** The decision of 2026-12-03 that refused a rule keyed on an
+uninstall record said a record can outlive the files it describes. A PATH entry is one step
+further from the product: a configuration value no installer is obliged to clean, which the user
+can edit by hand. Measured here, the PATH directory of `microsoft-ai-shell` no longer exists at
+all, and `google-antigravity-cli` resolves nothing while its own package folder is gone.
+
+**The three dotnet entries answer present with the version withheld.** The version those entries
+mean is in the folder name, not in the file: the resource inside reads
+`8.0.34-servicing.26522.17+c45b7b239ce0d0b210c0c7b48862804f4a038c78`, which the version parser
+accepts in full, so reading it would present sixty characters as a version. `read_version = false`
+uses a field the model already has. Returning the matched folder's version, which the wildcard
+branch computes and discards, is a separate decision deliberately not taken here.
+
+**Four rules are written and not measured**, because the applications are not installed on this
+machine, and each says so in its own `maintainer_notes` rather than in a commit message. An
+unmeasured rule is a hypothesis, and this repository has corrected 19 rules that were plausible
+and wrong.
+
+**`DetectionRule::Command` stays in the model** and keeps answering `Unsupported`: it is a serde
+contract and the importer for the old format produces it. Its doc comment now records that the
+design question is settled and the answer is no, instead of saying it needs a design of its own.

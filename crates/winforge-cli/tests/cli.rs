@@ -565,9 +565,9 @@ fn the_plan_speaks_french_when_asked() {
 #[test]
 fn a_french_plan_leaves_no_english_sentence_in_what_the_program_says_itself() {
     let harness = Harness::new();
-    // azure-cli: detection by command, which cannot be evaluated; the fake reports the same
-    // for every rule it does not know.
-    let outcome = harness.run_in("fr", &["plan", "azure-cli"], "");
+    // openai-codex: the one entry still detected by command, which cannot be evaluated; the
+    // fake reports the same for every rule it does not know.
+    let outcome = harness.run_in("fr", &["plan", "openai-codex"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     let text = &outcome.out;
     assert!(
@@ -581,7 +581,7 @@ fn a_french_plan_leaves_no_english_sentence_in_what_the_program_says_itself() {
         assert!(!text.contains(english), "{english:?} in {text}");
     }
 
-    let english = harness.run(&["plan", "azure-cli"], "");
+    let english = harness.run(&["plan", "openai-codex"], "");
     assert!(
         english
             .out
@@ -594,7 +594,7 @@ fn a_french_plan_leaves_no_english_sentence_in_what_the_program_says_itself() {
 #[test]
 fn status_in_french_translates_why_it_cannot_tell() {
     let harness = Harness::new();
-    let outcome = harness.run_in("fr", &["status", "azure-cli"], "");
+    let outcome = harness.run_in("fr", &["status", "openai-codex"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     assert!(
         outcome
@@ -608,13 +608,13 @@ fn status_in_french_translates_why_it_cannot_tell() {
 #[test]
 fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
     let harness = Harness::new();
-    let outcome = harness.run(&["--json", "plan", "azure-cli"], "");
+    let outcome = harness.run(&["--json", "plan", "openai-codex"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
     let skipped = value["skipped"].as_array().unwrap();
     let entry = skipped
         .iter()
-        .find(|entry| entry["app_id"] == "azure-cli")
+        .find(|entry| entry["app_id"] == "openai-codex")
         .unwrap();
     assert_eq!(entry["reason"]["kind"], "detection_unsupported");
     assert_eq!(entry["reason"]["reason"]["kind"], "unsupported");
@@ -2046,9 +2046,13 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // rule pointing at classic Teams, which answered "absent" with confidence and wrongly,
     // to a store_app rule, which answers that it cannot tell. That is one more declared gap
     // and one fewer wrong answer. Counts, not ceilings: they follow the catalog.
-    assert!(text.contains("cannot be checked (32)"), "{text}");
+    //
+    // 17 and 31 rather than 32 and 45 since 2026-12-04: 15 command rules became file and
+    // registry rules. 14 fewer applications have a gap rather than 15 because git is still
+    // listed for its installer family.
+    assert!(text.contains("cannot be checked (17)"), "{text}");
     assert!(text.contains("cannot run without a window (14)"), "{text}");
-    assert!(text.contains("45 of 195 applications"), "{text}");
+    assert!(text.contains("31 of 195 applications"), "{text}");
 }
 
 #[test]
@@ -2058,7 +2062,7 @@ fn validate_in_json_carries_the_same_numbers() {
     assert_eq!(outcome.exit, Exit::Success);
     let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
     assert_eq!(value["applications"], 195);
-    assert_eq!(value["gaps"]["affected_applications"], 45);
+    assert_eq!(value["gaps"]["affected_applications"], 31);
     assert_eq!(
         value["gaps"]["no_supported_source"]
             .as_array()

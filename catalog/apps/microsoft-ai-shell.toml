@@ -16,6 +16,7 @@ tags = [
     "openai",
     "shell",
 ]
+maintainer_notes = ["detection 2026-12-04: written but not measured. AI Shell is not installed on the development machine, so the correct answer here is absent. Its winget package is a portable zip, which winget unpacks into a folder named after the package under WinGet\\Packages; the folder name is the one a stale PATH entry on this machine still names. That PATH directory no longer exists, which is why a PATH-based rule was refused. That aish.exe sits at the root of the zip is the vendor's layout and is not measured here. To confirm: install Microsoft.AIShell on a test machine and check the path. This replaces a command rule, which the detector never evaluated."]
 last_verified = "2026-05-29"
 verified = true
 
@@ -24,9 +25,17 @@ kind = "winget"
 id = "Microsoft.AIShell"
 
 [detection]
-kind = "command"
-program = "aish"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\Microsoft.AIShell_Microsoft.Winget.Source_8wekyb3d8bbwe\aish.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinGet\Packages\Microsoft.AIShell_Microsoft.Winget.Source_8wekyb3d8bbwe\aish.exe'
+read_version = true
 
 [install]
 family = "package_managed"

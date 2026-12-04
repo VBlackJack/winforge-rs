@@ -14,6 +14,7 @@ tags = [
     "local-ai",
     "open-source",
 ]
+maintainer_notes = ["detection 2026-12-04: a registry rule because the installed files give no usable version: ollama.exe carries no version resource. The key is the Inno Setup AppId, a vendor constant, in HKCU; measured DisplayVersion is 0.40.16. Trap for the next reader: unins000.exe in the same folder reads FileVersion 51.1054.0.0, which is Inno Setup's own version, not Ollama's. This replaces a command rule, which the detector never evaluated."]
 last_verified = "2026-05-29"
 verified = true
 
@@ -22,9 +23,13 @@ kind = "winget"
 id = "Ollama.Ollama"
 
 [detection]
-kind = "command"
-program = "ollama"
-arguments = ["--version"]
+kind = "registry"
+version_key = "DisplayVersion"
+
+[detection.path]
+hive = "current_user"
+path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{44E83376-CE68-45EB-8FC1-393500EB558C}_is1'
+view = "both"
 
 [install]
 family = "package_managed"

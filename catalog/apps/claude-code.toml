@@ -18,6 +18,7 @@ tags = [
     "development",
     "llm",
 ]
+maintainer_notes = ['detection 2026-12-04: measured at %USERPROFILE%\.local\bin\claude.exe, which reads 2.1.312.0. A copy installed through npm lives elsewhere and answers absent. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -26,9 +27,12 @@ kind = "winget"
 id = "Anthropic.ClaudeCode"
 
 [detection]
-kind = "command"
-program = "claude"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "user_profile"
+path = '.local\bin\claude.exe'
+read_version = true
 
 [install]
 family = "package_managed"

@@ -19,8 +19,8 @@
 //! Two different questions live here and the plan needs both.
 //!
 //! A [`DetectionRule`] answers "is this one application present", per application, the way
-//! the catalog describes it. The shipped catalog detects 145 of its applications by a
-//! file, 18 by a registry key, 16 by running a command, 14 as a Store package and 2 as a
+//! the catalog describes it. The shipped catalog detects 159 of its applications by a
+//! file, 19 by a registry key, 1 by running a command, 14 as a Store package and 2 as a
 //! Windows optional feature. The last three need a subsystem of their own, so they parse
 //! and report [`DetectionOutcome::Unsupported`] rather than silently answering "absent",
 //! which would make the engine install something that is already there.
@@ -170,9 +170,12 @@ pub enum DetectionRule {
         /// The places to look, each relative to a known folder.
         candidates: Vec<FileCandidate>,
     },
-    /// A command runs and its output names the version. Parsed but not evaluated yet:
-    /// running a command is a side effect that the inventory trait cannot mock away, so
-    /// it needs a design of its own.
+    /// A command runs and its output names the version. Parsed and never evaluated, and
+    /// that is a decision (2026-12-04), not a gap: detection reads and does not execute,
+    /// and a program resolved from the PATH is not evidence that the application is
+    /// installed. Kept because the legacy importer produces it and the catalog format
+    /// carries it; it answers [`DetectionOutcome::Unsupported`]. An application that
+    /// needs it is written as a file or registry rule instead.
     Command {
         /// The program to run.
         program: String,

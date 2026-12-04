@@ -180,15 +180,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all 18.**
-- **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what
-  is present and `--available` keeps what is absent and installable, so an application whose
-  detection could not decide appears under neither, with no third bucket and no reason
-  column. Measured 2026-12-03: 73 present plus 89 available is 162 of 195, so **33 entries
-  are invisible to both halves of `list` today**, the 32 whose rule is unsupported and one
-  absent entry nothing can install. This predates the work of that day and is not a
-  consequence of it, but it is the failure mode this project's own detection doctrine singles
-  out as the worst, applied to its own output: a silent omission rather than a stated
-  limitation.
+- **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what is
+  present and `--available` keeps what is absent and installable, so an application whose
+  detection could not decide appears under neither, with no third bucket and no reason column.
+  Remeasured 2026-12-04, after 15 command rules became file and registry rules: **83 present, 95
+  not installed and 17 that cannot tell, which is every one of the 195.** The 17 are invisible to
+  both halves of `list`, together with any absent entry nothing can install. The count was 32
+  unsupported on 2026-12-03 and is 17 now, so the hole narrowed by the conversion without the
+  defect in `list` itself changing at all. This predates the work of that day and is not a
+  consequence of it, but it is the failure mode this project's own detection doctrine singles out
+  as the worst, applied to its own output: a silent omission rather than a stated limitation.
 - **An unattended caller cannot tell "already installed" from "could not decide".** A plan
   with nothing to do prints that it has nothing to do and exits 0, and a non-conclusive
   detection becomes a skip rather than an error, so `winforge install <app>` on a machine
@@ -254,18 +255,27 @@ Each of these is real, reachable by a user, and written down rather than discove
   them is written down and tested against 13 measured files, but it is a rule of thumb, and
   an application that ships a stale resource will report a stale version. Detection by
   registry reads the vendor's own `DisplayVersion` and does not have this problem.
-- **3 of the 73 applications detected on the development machine still show no version**,
-  down from 45 of 57 before 2026-12-03, the detected count having risen from 55 to 73 that
-  same day, first when the 15 wrong rules were corrected and then when four more were
-  repointed at the files that are really there. The three are `epic-games-launcher`,
-  `office365` and `ultimaker-cura`, whose files carry no version resource at all, which no
-  reader can fix.
+- **5 of the 83 applications detected on the development machine show no version, and two of
+  those five are deliberate.** Measured 2026-12-04. The detected count went 55, then 73 on
+  2026-12-03 when 15 wrong rules were corrected and four more were repointed at the files that
+  are really there, then 83 on 2026-12-04 when 15 command rules became file and registry rules.
+  Three of the five are defects nothing can fix: `epic-games-launcher`, `office365` and
+  `ultimaker-cura` carry no version resource at all. The other two, `dotnet-desktop-runtime8`
+  and `dotnet-desktop-runtime9`, withhold the version on purpose, because the version those
+  entries mean is in the matched folder's name and the resource inside the file reads a
+  sixty-character servicing string. Returning the matched folder's version, which the wildcard
+  branch already computes and discards, would answer them exactly and is a decision not yet
+  taken.
 - **One detected version carries build metadata and reads as 44 characters.**
   `proton-drive` reports `3.1.0+01410603a462352fe2ba092bf91a7655fb784fc4`, because
   `ProtonDrive.exe` puts a commit hash in its product version string and the reader prefers
   the product version over the fixed file version, which is `3.1.0.0`. Measured 2026-12-03:
-  it is the only one of the 73 in that state, and it is cosmetic, since an update verdict
-  compares winget's own two columns and never this number. Changing which of the two
+  it is the only one in that state. **It stopped being cosmetic on 2026-12-04.** This entry
+  said the number could not matter because an update verdict compared winget's own two columns
+  and never this one; since an update is carried out, the verdict compares this program's own
+  reading from before the run against its own reading afterwards, and a version that does not
+  move is reported as a failure. This number is read the same way both times, so a successful
+  update of `proton-drive` would be reported as a failure. Changing which of the two
   resources wins would touch all 145 file rules, so it needs its own measurement across the
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashes about one run in six when its tests share threads.**
@@ -338,18 +348,19 @@ Each of these is real, reachable by a user, and written down rather than discove
   rather than reconciled, because reconciling them would change answers for no measured
   reason.
 
-- **An update verdict can only be as honest as the entries it reads, and four are known in
-  advance not to answer.** The verdict itself was built on 2026-12-04 and compares two of this
-  program's own readings with `Version::is_newer_than`, which is sound: both sides are the same
-  rule on the same machine, so it does not compare our scheme with winget's. What no verdict can
-  repair is the entry underneath it. `sysinternals` detects Process Explorer while its winget
-  source is the whole Suite, so any other tool in the Suite moving leaves the read version
-  identical and the run reports that nothing moved. `office365` is updated by a background
-  service, so an update through winget is not how it moves. `directx` is effectively frozen. And
-  the 27 winget-sourced entries whose detection kind is unsupported never answer `Present` at
-  all, so they are refused at the plan rather than mis-verdicted, which is the right failure but
-  still a hole in the catalog. Each of these needs its own entry-level answer, not a change to
-  the verdict.
+- **An update verdict can only be as honest as the entries it reads, and four are known in advance
+  not to answer.** The verdict itself was built on 2026-12-04 and compares two of this program's
+  own readings with `Version::is_newer_than`, which is sound: both sides are the same rule on the
+  same machine, so it does not compare our scheme with winget's. What no verdict can repair is the
+  entry underneath it. `sysinternals` detects Process Explorer while its winget source is the
+  whole Suite, so any other tool in the Suite moving leaves the read version identical and the run
+  reports that nothing moved. `office365` is updated by a background service, so an update through
+  winget is not how it moves. `directx` is effectively frozen. And 12 of the 17 entries whose
+  detection kind is unimplemented carry a winget source and never answer `Present` at all, so they
+  are refused at the plan rather than mis-verdicted, which is the right failure but still a hole
+  in the catalog. That was 27 of 32 before 2026-12-04, when 15 command rules became file and
+  registry rules; what remains is 14 Store package rules, 2 Windows optional feature rules and one
+  command rule. Each of these needs its own entry-level answer, not a change to the verdict.
 - **The settle window's bound is an assurance and not a measurement.** the settle
   timeout is 10 s because nothing in the repository says how long after winget returns the new
   version is written: the 21.5 s measured elsewhere is the listing call and has nothing to do
@@ -418,6 +429,37 @@ Each of these is real, reachable by a user, and written down rather than discove
   `state-installing-note`, `state-checking`, `state-not-attempted` and `state-downloaded`. The
   same test then grows a plan page and a progress page, and a word list that covers them,
   because the leak that survived two sweeps survived for want of exactly such a test.
+
+- **The engine starts `winget` by a name the unelevated user can redirect, inside the elevated
+  process.** Measured 2026-12-04, and found while refusing detection by command rather than by
+  looking for it. The winget driver passes the bare name `winget.exe`, which the runner resolves
+  on PATH. On this machine that resolves to `%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe`, a
+  zero-length app execution link in the user's own profile, and `icacls` on that directory reports
+  the interactive user with full control. The same holds for
+  `%LOCALAPPDATA%\Microsoft\WinGet\Links`. Detection and the drivers run in the elevated process
+  whenever a plan needs elevation, so the elevated run starts a program whose path is chosen
+  through a PATH whose user half is a single value in `HKEY_CURRENT_USER`, needing no elevation to
+  change. Not exploitability measured end to end: what is measured is the resolution, the zero
+  length and the directory's permissions. The repair is to resolve the tool once to an absolute
+  path and either refuse a path inside a user-writable directory or record why it is accepted.
+  Written down here because the decision of 2026-12-04 that refused detection by command rests on
+  this distinction, and it would be dishonest to refuse 16 new names while leaving this one
+  unrecorded.
+- **An uninstall command string taken from the registry is executed as a program.** The receipt
+  code splits a `QuietUninstallString` and runs the program it names, and for a per-user record
+  that string lives in the user's own hive. Same class as the entry above, also found on
+  2026-12-04, also not exploitability measured end to end. The repair is of a piece with it:
+  decide what the program is allowed to be, rather than trusting whatever the record says.
+- **A file rule answers absent for a toolchain manager, and the engine then installs a second
+  copy.** `git` and `nodejs` became file rules on 2026-12-04 naming the vendors' standard paths,
+  which is what the refused command rule would have read anyway. What a command rule was supposed
+  to cover, and does not, is a binary placed somewhere else by nvm, fnm, Scoop, Volta or a
+  portable unzip. nvm for Windows is reached today by accident rather than by design, since it
+  replaces the standard nodejs directory with a symlink and the candidate check follows symlinks;
+  the others are not reached at all. Candidates for them are not written because none of those
+  managers is installed on the development machine, and a candidate written without a measurement
+  is the hypothesis this project has already had to correct nineteen times. Named here so that the
+  sweep starts from a list: nvm, fnm, Scoop, Volta, and a portable unzip for both entries.
 
 ## Not planned
 

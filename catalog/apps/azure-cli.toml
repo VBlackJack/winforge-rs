@@ -15,6 +15,7 @@ tags = [
     "microsoft",
     "enterprise",
 ]
+maintainer_notes = ["detection 2026-12-04: written but not measured. Azure CLI is not installed on the development machine (no Microsoft SDKs\\Azure folder, no winget record), so the correct answer here is absent. The path is the vendor MSI layout: Microsoft SDKs\\Azure\\CLI2\\wbin\\az.cmd, under Program Files for the 64-bit installer and Program Files (x86) for the older 32-bit one. az.cmd is a script with no version resource, so no version is read. Do not point the rule at CLI2\\python.exe: it is the bundled Python and would report Python's version. To confirm: install Azure CLI on a test machine and check that the path exists. This replaces a command rule, which the detector never evaluated."]
 last_verified = "2026-01-21"
 verified = true
 
@@ -27,9 +28,17 @@ kind = "chocolatey"
 package = "azure-cli"
 
 [detection]
-kind = "command"
-program = "az"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Microsoft SDKs\Azure\CLI2\wbin\az.cmd'
+read_version = false
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Microsoft SDKs\Azure\CLI2\wbin\az.cmd'
+read_version = false
 
 [install]
 family = "package_managed"

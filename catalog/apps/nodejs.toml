@@ -13,6 +13,7 @@ tags = [
     "javascript",
     "runtime",
 ]
+maintainer_notes = ['detection 2026-12-04: measured at C:\Program Files\nodejs\node.exe, which reads 24.17.0. A Node.js managed by nvm, fnm or Scoop lives elsewhere and answers absent: the rule names the official installer location and nothing else. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2025-10-03"
 verified = true
 
@@ -25,9 +26,12 @@ kind = "chocolatey"
 package = "nodejs-lts"
 
 [detection]
-kind = "command"
-program = "node"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'nodejs\node.exe'
+read_version = true
 
 [install]
 family = "package_managed"

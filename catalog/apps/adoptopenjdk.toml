@@ -14,6 +14,7 @@ tags = [
     "runtime",
     "open-source",
 ]
+maintainer_notes = ['detection 2026-12-04: the entry installs Temurin 21 (winget EclipseAdoptium.Temurin.21.JDK), so the rule names the jdk-21 folder and not any java on the PATH. Written but not measured: Temurin 21 is not installed on the development machine, which has only jdk-17.0.16.8-hotspot and three JREs, so the correct answer here is absent. The folder layout is taken from the measured jdk-17 sibling (Eclipse Adoptium\jdk-<version>-hotspot\bin\java.exe) and the wildcard stands for the version. To confirm: install Temurin 21 on a test machine and check that this path exists and that java.exe reads 21.x. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -26,9 +27,12 @@ kind = "chocolatey"
 package = "temurin"
 
 [detection]
-kind = "command"
-program = "java"
-arguments = ["-version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Eclipse Adoptium\jdk-21*\bin\java.exe'
+read_version = true
 
 [install]
 family = "package_managed"

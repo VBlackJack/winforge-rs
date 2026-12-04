@@ -15,6 +15,7 @@ tags = [
     "popular",
     "essential",
 ]
+maintainer_notes = ["detection 2026-12-04: the machine-wide candidate is measured at C:\\Program Files\\Microsoft VS Code\\Code.exe, which reads 1.123.2. The per-user candidate is the location of the vendor's user installer, which is not installed on the development machine, so that path is not measured. This replaces a command rule, which the detector never evaluated."]
 last_verified = "2025-10-03"
 verified = true
 
@@ -31,9 +32,17 @@ kind = "store"
 product_id = "9NBLGGH4XCZ6"
 
 [detection]
-kind = "command"
-program = "code"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Microsoft VS Code\Code.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\Microsoft VS Code\Code.exe'
+read_version = true
 
 [install]
 family = "package_managed"

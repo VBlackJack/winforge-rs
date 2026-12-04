@@ -17,6 +17,7 @@ tags = [
     "google",
     "llm",
 ]
+maintainer_notes = ['detection 2026-12-04: written but not measured. The Antigravity CLI is not installed on the development machine, so the correct answer here is absent. Its winget package is a single portable executable, which winget places in a folder named after the package under WinGet\Packages (per user) or Program Files\WinGet\Packages (machine scope). The executable name inside is not known, so the rule accepts any .exe in that folder. The package folder name follows the layout measured for other portable packages here. The Antigravity desktop application under AppData\Local\Programs\antigravity is a different product and is not this entry. To confirm: install Google.AntigravityCLI on a test machine and check the folder and the executable name. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -25,9 +26,17 @@ kind = "winget"
 id = "Google.AntigravityCLI"
 
 [detection]
-kind = "command"
-program = "agy"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Microsoft\WinGet\Packages\Google.AntigravityCLI_Microsoft.Winget.Source_8wekyb3d8bbwe\*.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinGet\Packages\Google.AntigravityCLI_Microsoft.Winget.Source_8wekyb3d8bbwe\*.exe'
+read_version = true
 
 [install]
 family = "package_managed"

@@ -13,7 +13,7 @@ tags = [
     "dotnet",
     "microsoft",
 ]
-maintainer_notes = ["Detection checks if any SDK is installed. Multiple SDK versions can coexist. Winget may fail if any SDK is already present."]
+maintainer_notes = ["2026-12-04: detection targets SDK 9 specifically, because the winget source installs Microsoft.DotNet.SDK.9. Present means a 9.x SDK is here, not any SDK: the earlier note saying any SDK counts was wrong, since it answered present for an application whose own source would install something else. Multiple SDK versions can coexist, and winget may fail if any SDK is already present.", 'detection 2026-12-04: measured on the development machine, which holds SDKs 10.0.115 and 10.0.303 and no 9.x, so the answer here is absent. The version is not read from the file: the resource of a 9.x SDK reads like 9.0.x-servicing.<build>+<commit hash>, which is not a version to show, so read_version is false and a match answers present with no version. This replaces a command rule, which the detector never evaluated. The 9.x match itself is not measured here.']
 last_verified = "2026-01-16"
 verified = true
 
@@ -34,9 +34,12 @@ expected_publisher = "Microsoft Corporation"
 kind = "static"
 
 [detection]
-kind = "command"
-program = "dotnet"
-arguments = ["--version"]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'dotnet\sdk\9.*\dotnet.dll'
+read_version = false
 
 [install]
 family = "unknown"
