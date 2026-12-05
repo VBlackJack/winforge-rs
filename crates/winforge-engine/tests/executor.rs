@@ -39,8 +39,8 @@ use winforge_engine::stop::{RunsToTheEnd, StopSignal};
 use winforge_engine::verify::{ContentKind, InstallerRefusal};
 
 use support::{
-    FakeDriver, FakeInventory, app_id, application, boxed, direct_source, operation, plan_of,
-    present, registered, report, with_family,
+    FailingInventory, FakeDriver, FakeInventory, app_id, application, boxed, direct_source,
+    operation, plan_of, present, registered, report, with_family,
 };
 
 fn options() -> ExecutorOptions {
@@ -1635,4 +1635,38 @@ fn a_plan_of_updates_through_a_direct_source_is_refused_by_plan_kind() {
         result,
         Err(EngineError::UpdateSourceNotWinget { app_id }) if app_id == self::app_id("firefox")
     ));
+}
+
+#[test]
+fn a_failed_lookup_during_a_run_is_typed_by_the_inventory_that_reported_it() {
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let plan = plan_of(vec![update_operation(&firefox)]);
+    let (driver, log) = winget_driver();
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(
+        &catalog,
+        &FailingInventory,
+        &drivers,
+        receipts.path(),
+        options(),
+    );
+
+    let report = executor
+        .run(&plan, DownloadSet::empty(), &RunsToTheEnd, &mut |_| {})
+        .unwrap();
+
+    let OperationOutcome::Failed { detail, .. } =
+        &report.receipt.entry(&app_id("firefox")).unwrap().outcome
+    else {
+        panic!("expected the update to be refused");
+    };
+    assert!(
+        detail.contains("the environment variable ProgramData is not set"),
+        "the typed failure was lost: {detail}"
+    );
+    assert!(!detail.contains("the lookup broke"));
+    assert!(log.installs.borrow().is_empty());
 }

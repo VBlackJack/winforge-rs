@@ -1051,16 +1051,21 @@ Each of these is real, reachable by a user, and written down rather than discove
   work exists to fix is the one path nothing builds. Left open here because closing it adds a
   toolchain download and changes both a versioned file and what the pipeline runs.
 
-- **Four of the five places that ask an inventory to type its own failure are untested.** The
-  trait method that carries a typed detection cause out of `winforge-detect` is proved at one
-  real site, the planner's `decide` reached through `build_plan`, by a double whose lookup fails
-  and whose override answers with a distinctive variant. The other four, the planner's
-  `detection_blocker` on the update path, the executor's `detect`, the command line's `detect`
+- **All five places that ask an inventory to type its own failure are covered, and each cover
+  was proved by reverting the site.** The gap was that four of the five, the planner's
+  `detection_blocker` on the update path, the executor's detect step, the command line's detect
   and the window's `detect_all`, could each be changed back to the untyped call without a single
-  test failing. The reason is the same one that hid the gap in the first place: every shared
-  fake inventory in the suites answers `Ok` and never takes the error arm. Covering them needs a
-  failing double in three more harnesses rather than one, which is why only the cheapest was
-  done; the number to watch is four, not zero.
+  test failing, because every shared fake inventory in the suites answers `Ok` and so never
+  reaches the error arm. Closed on 2026-12-05 with a failing double in three more harnesses,
+  each typing its failure as a variant that `DetectionFailure::lookup_failed` cannot produce.
+  What is worth recording is the verification rather than the tests: for each of the four the
+  production line was replaced by the untyped call and the new test was watched to fail, then
+  restored. The number to watch is zero.
+
+  One of the four asserts on a string rather than on a type. The executor carries its failure
+  detail as a `String`, so that test asserts the typed sentence appears and the untyped one does
+  not. It is the weakest of the four, and it is weak for the reason held open elsewhere in this
+  file: the engine error type is still waiting on an arbitration.
 
 - **A typed detection cause can only be produced inside `winforge-detect`, so typing one of its
   error variants does not by itself reach a reader.** Every consumer of an inventory is generic

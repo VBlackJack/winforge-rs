@@ -21,15 +21,17 @@ mod support;
 use winforge_core::app::{Application, Environment, EnvironmentRestriction};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{
-    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
-    InstalledPackage, Inventory,
+    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome,
 };
 use winforge_core::install::{InstallerFamily, UnattendedObstacle};
 use winforge_core::plan::{OperationReason, Plan, SkipReason};
 use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_engine::planner::{PlanOptions, build_plan};
 
-use support::{FakeInventory, app_id, application, direct_source, present, requires, with_family};
+use support::{
+    FailingInventory, FakeInventory, app_id, application, direct_source, present, requires,
+    with_family,
+};
 
 fn catalog_of(applications: Vec<Application>) -> Catalog {
     let mut catalog = Catalog::new("test");
@@ -327,27 +329,6 @@ fn detection_is_evaluated_once_per_application() {
     let _ = plan_for(&catalog, &["firefox"], &inventory);
 
     assert_eq!(inventory.evaluations_of("firefox"), 1);
-}
-
-/// An inventory whose every lookup fails, and which types that failure itself.
-struct FailingInventory;
-
-impl Inventory for FailingInventory {
-    type Error = std::io::Error;
-
-    fn evaluate(&self, _rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
-        Err(std::io::Error::other("the lookup broke"))
-    }
-
-    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
-        Err(std::io::Error::other("the lookup broke"))
-    }
-
-    fn failure(_error: &Self::Error) -> DetectionFailure {
-        DetectionFailure::MissingEnvironment {
-            variable: "ProgramData".to_owned(),
-        }
-    }
 }
 
 #[test]

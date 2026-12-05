@@ -46,7 +46,8 @@ use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::UninstallMethod;
 use winforge_core::detection::{
-    DetectionObstacle, DetectionOutcome, DetectionRule, InstalledPackage, Inventory,
+    DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule, InstalledPackage,
+    Inventory,
 };
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::install::ExitClass;
@@ -2319,6 +2320,67 @@ fn status_in_json_parses_back_and_names_an_unknown_application() {
     assert_eq!(entries[1].detection, Some(DetectionOutcome::Absent));
     assert_eq!(entries[2].detection, None);
     assert_eq!(entries[2].name, None);
+}
+
+/// An inventory whose every lookup fails, and which types that failure itself.
+struct FailingInventory;
+
+impl Inventory for FailingInventory {
+    type Error = std::io::Error;
+
+    fn evaluate(&self, _rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn failure(_error: &Self::Error) -> DetectionFailure {
+        DetectionFailure::MissingEnvironment {
+            variable: "ProgramData".to_owned(),
+        }
+    }
+}
+
+#[test]
+fn a_failed_lookup_in_status_is_typed_by_the_inventory_that_reported_it() {
+    let harness = Harness::new();
+    let args: Vec<OsString> = ["winforge", "--json", "status", "7-zip"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    let services = Services {
+        inventory: FailingInventory,
+        drivers: DriverSet::new(),
+        updates: Box::new(NoUpdateSource),
+        tools: Box::new(FakeTools::default()),
+        bootstrap: Box::new(FakeBootstrap::new(
+            harness.root.path().join("bootstrap-work"),
+        )),
+        elevated: true,
+        executable_dir: None,
+        locations: harness.locations(),
+    };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut input = Cursor::new(Vec::new());
+
+    let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut input);
+
+    assert_eq!(exit, Exit::Success, "{}", String::from_utf8_lossy(&err));
+    let entries: Vec<StatusEntry> = serde_json::from_slice(&out).unwrap();
+    let [entry] = entries.as_slice() else {
+        panic!("expected one entry");
+    };
+    assert_eq!(
+        entry.detection,
+        Some(DetectionOutcome::Failed {
+            reason: DetectionFailure::MissingEnvironment {
+                variable: "ProgramData".to_owned()
+            }
+        })
+    );
 }
 
 fn winget_offer(installed: &str, available: &str) -> Offer {

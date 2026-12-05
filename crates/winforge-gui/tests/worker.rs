@@ -26,7 +26,10 @@ use std::time::Duration;
 
 use iced::futures::StreamExt;
 use tempfile::TempDir;
-use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
+use winforge_core::detection::{
+    DetectionBlocker, DetectionFailure, DetectionOutcome, DetectionRule, InstalledPackage,
+    Inventory,
+};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{OperationOutcome, WhatRan};
 use winforge_engine::download::DownloadOptions;
@@ -36,7 +39,7 @@ use winforge_engine::drivers::{
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::{ExecutorOptions, ProgressEvent};
 use winforge_engine::planner::{PlanOptions, build_plan};
-use winforge_gui::machine::{Machine, RunJob};
+use winforge_gui::machine::{Machine, Presence, RunJob, detect_all};
 use winforge_gui::worker::{EndKind, RunEvent, execute, spawn_blocking, spawn_run};
 
 use support::{FakeMachine, app_id, application, catalog_of, key_of};
@@ -274,4 +277,41 @@ fn blocking_work_comes_back_as_a_future_without_blocking_the_caller() {
         41 + 1
     }));
     assert_eq!(value, Some(42));
+}
+
+/// An inventory whose every lookup fails, and which types that failure itself.
+struct FailingInventory;
+
+impl Inventory for FailingInventory {
+    type Error = std::io::Error;
+
+    fn evaluate(&self, _rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn failure(_error: &Self::Error) -> DetectionFailure {
+        DetectionFailure::MissingEnvironment {
+            variable: "ProgramData".to_owned(),
+        }
+    }
+}
+
+#[test]
+fn a_failed_lookup_in_the_window_is_typed_by_the_inventory_that_reported_it() {
+    let catalog = catalog_of(vec![application("firefox", "Firefox", "browsers", 50)]);
+
+    let presences = detect_all(&catalog, &FailingInventory);
+
+    assert_eq!(
+        presences.get(&app_id("firefox")),
+        Some(&Presence::Unknown(DetectionBlocker::Failed {
+            failure: DetectionFailure::MissingEnvironment {
+                variable: "ProgramData".to_owned()
+            }
+        }))
+    );
 }

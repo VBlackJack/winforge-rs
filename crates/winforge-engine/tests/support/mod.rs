@@ -29,8 +29,8 @@ use std::rc::Rc;
 
 use winforge_core::app::{Application, Dependency, DependencyKind, Environment};
 use winforge_core::detection::{
-    DetectionOutcome, DetectionRule, FileCandidate, InstallScope, InstalledPackage, Inventory,
-    PathRoot, RegistryView,
+    DetectionFailure, DetectionOutcome, DetectionRule, FileCandidate, InstallScope,
+    InstalledPackage, Inventory, PathRoot, RegistryView,
 };
 use winforge_core::ids::{AppId, Category, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, InstallerFamily};
@@ -345,6 +345,30 @@ impl FakeDriver {
             }
             Some(Err(error)) => Err(EngineError::Inventory(error.to_string())),
             None => Ok(self.default_reply.clone()),
+        }
+    }
+}
+
+/// An inventory whose every lookup fails, and which types that failure itself.
+pub struct FailingInventory;
+
+impl Inventory for FailingInventory {
+    type Error = std::io::Error;
+
+    fn evaluate(
+        &self,
+        _rule: &DetectionRule,
+    ) -> std::result::Result<DetectionOutcome, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn installed_packages(&self) -> std::result::Result<Vec<InstalledPackage>, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn failure(_error: &Self::Error) -> DetectionFailure {
+        DetectionFailure::MissingEnvironment {
+            variable: "ProgramData".to_owned(),
         }
     }
 }

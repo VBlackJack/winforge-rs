@@ -21,7 +21,8 @@ mod support;
 use winforge_core::app::{Application, Environment, EnvironmentRestriction};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{
-    DetectionBlocker, DetectionObstacle, DetectionOutcome, DetectionRule, FileCandidate, PathRoot,
+    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
+    FileCandidate, PathRoot,
 };
 use winforge_core::plan::{
     OfferedUpdate, OperationKind, OperationReason, Plan, SkipReason, UpdateGap,
@@ -33,7 +34,8 @@ use winforge_engine::planner::{build_update_plan, plan_kind};
 use winforge_engine::{Offer, Offers};
 
 use support::{
-    FakeInventory, app_id, application, direct_source, operation, plan_of, present, requires,
+    FailingInventory, FakeInventory, app_id, application, direct_source, operation, plan_of,
+    present, requires,
 };
 
 fn catalog_of(applications: Vec<Application>) -> Catalog {
@@ -456,4 +458,30 @@ fn an_update_of_something_detected_machine_wide_keeps_what_the_install_spec_says
     };
     assert!(!operation.per_user);
     assert!(operation.requires_elevation);
+}
+
+#[test]
+fn a_failed_lookup_on_the_update_path_is_typed_by_the_inventory_that_reported_it() {
+    let catalog = catalog_of(vec![application("tool", 50)]);
+    let offers = Offers::default().with_offer("Example.tool", offer("1.0", "2.0"));
+
+    let plan = build_update_plan(
+        &catalog,
+        &[app_id("tool")],
+        &FailingInventory,
+        Some(&offers),
+        Environment::PhysicalMachine,
+    )
+    .unwrap();
+
+    assert_eq!(
+        skip_reason(&plan, "tool"),
+        &SkipReason::DetectionUnsupported {
+            reason: DetectionBlocker::Failed {
+                failure: DetectionFailure::MissingEnvironment {
+                    variable: "ProgramData".to_owned()
+                }
+            }
+        }
+    );
 }
