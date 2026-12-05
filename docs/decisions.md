@@ -1917,3 +1917,39 @@ registrations with a display name, 150 with a published quiet command, 456 under
 The overlap of 67 is the point: disjointness was a property of that machine, not of the world.
 The 684 agrees with the per-root count taken the same night, 325 in the machine 64-bit root,
 315 in the 32-bit, 44 in the user's.
+
+## A missing French key is not silent, and the claim that it was came from a filtered test run
+
+Written on 2026-12-05, correcting this repository and one commit message of the same day.
+
+Three documents here said that a French Fluent key absent from a translation falls back to
+English in silence, so that the per-family sweeps were the only thing standing between a
+forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
+assert it over the whole file: `winforge-cli/tests/cli.rs:3904` and `winforge-gui/tests/i18n.rs:40`
+each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
+`plan-skipped-` keys fails the suite, and the failure names all six.
+
+The reading that produced the error is worth naming, because it was a reasonable reading of a
+real test. `winforge-i18n/tests/gaps.rs` has a test called
+`a_key_missing_from_a_translation_is_allowed`, and it passes. What it asserts is that such a key
+is not a `defect`. The same report carries it separately under `untranslated`, and that is the
+channel both interfaces check. A test name that says "is allowed" described one field of a
+report, not the policy of the workspace.
+
+The method failure is the part worth keeping. The claim was checked by mutation, which is the
+right instinct, but the mutation was run as `cargo test -p winforge-cli --lib <filter>`. The
+guard lives in an integration target, which `--lib` does not build, and the filter would have
+excluded it anyway. A filtered run against one target is not the suite, and a green or red
+result from it says nothing about the suite. The same shape as the rule already written here
+about pipes hiding an exit code: the command answered a narrower question than the one asked.
+
+The commit message of `ea1a175` carries the false clause, that deleting those French keys
+passed the whole suite. It is left as published. The test that commit added is still worth its
+place, for a reason the commit message understated: the blanket guard compares key sets and
+variables, so it sees a missing key but not prose left in English, not a partial translation,
+and not a Fluent argument the Rust code forgot to pass. Exact equality per variant sees all
+three.
+
+What remains open after the correction is narrower than the entry it replaces, and is recorded
+in the roadmap: nothing asserts that the six `SkipReason` clauses of the command line and the
+eleven of the window are translated rather than merely present.

@@ -831,19 +831,28 @@ Each of these is real, reachable by a user, and written down rather than discove
   without the reader seeing the benefit, and because the next typed variant would have hit the
   same wall.
 
-- **The reason an application was left out is the one vocabulary with no test that it is
-  French.** Every other rendered enum in this workspace has a test that renders a value through
-  both loaders and asserts the two strings differ, which is the only thing that catches a
-  missing French key: `fl!` is checked at compile time against the fallback language only, so a
-  French key that is absent or misspelled falls back to English in silence and the six gate
-  steps still pass. The window renders eleven `skip-` sentences
-  (`winforge-gui/src/texts.rs`, keys at `i18n/*/winforge-gui.ftl`) and **no test in
-  `crates/winforge-gui/tests` mentions `skip_reason` at all**; the command line tests three of
-  its reasons and no more (`winforge-cli/src/render.rs`, the update skip reasons). Both
-  languages are complete and correct today, with eleven keys on each side, counted. The gap is
-  that nothing would notice if that stopped being true. Written down rather than fixed in
-  passing, because the fix is a test for a whole enum in one interface and belongs with the lot
-  that next touches it.
+- **The reason an application was left out is tested for presence, not for being French.** An
+  earlier version of this entry said a missing French key falls back to English in silence and
+  the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
+  left untranslated, over the whole file rather than variant by variant:
+  `winforge-cli/tests/cli.rs:3904` and `winforge-gui/tests/i18n.rs:40` each read
+  `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
+  `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
+  crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
+  defect; the same report carries it under `untranslated`, which is the channel both interfaces
+  check. The claim was drawn from a filtered test run that never built the integration target
+  holding the guard.
+
+  What is genuinely unguarded is narrower and still worth closing: nothing asserts that these
+  sentences are translated rather than merely present. Six `SkipReason` variants are named only
+  in the production match arms of `winforge-cli/src/render.rs` and in no language test
+  (`AlreadyPresent` with and without a version, `NoSupportedSource`, `ExcludedInEnvironment`,
+  `NotInCatalog`, `PresenceDisputed`), and the window renders eleven `skip-` sentences with no
+  test in `crates/winforge-gui/tests` mentioning `skip_reason` at all. English prose copied into
+  the French file would pass every guard there is: the key is present, the variables match, and
+  several of these clauses contain none of the fourteen phrases in the word list. `SkipReason`
+  has no `ALL`, so the fix is an exhaustive constructor fed through the differential helper that
+  already exists at `winforge-cli/src/render.rs:2271`, not a new predicate.
 
 - **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
   renders as "winget could not be run, so no update was checked", and three of its four
