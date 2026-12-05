@@ -26,7 +26,9 @@ use iced::{Element, Length};
 
 use crate::app::{App, Message, Place, Row, RowState, RunState};
 use crate::i18n::fl;
-use crate::texts::{download_progress, log_line, outcome_detail, source_label, state_word};
+use crate::texts::{
+    download_progress, engine_cause, log_line, outcome_detail, source_label, state_word,
+};
 use crate::widgets::{
     Emphasis, LOG_TEXT, SMALL_TEXT, SPACING, STATE_WIDTH, action, boxed, heading, note,
 };
@@ -162,8 +164,8 @@ fn row_view(row: &Row) -> Element<'_, Message> {
                 lines = lines.push(note(detail));
             }
         }
-        RowState::DownloadFailed(detail) => {
-            lines = lines.push(note(detail.clone()));
+        RowState::DownloadFailed(cause) => {
+            lines = lines.push(note(engine_cause(cause)));
         }
         RowState::Waiting
         | RowState::Downloaded

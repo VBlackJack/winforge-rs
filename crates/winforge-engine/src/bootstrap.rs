@@ -540,6 +540,7 @@ mod tests {
         let refused = EngineError::HostNotAllowed {
             host: "evil.net".to_owned(),
             url: "https://evil.net/x".to_owned(),
+            redirected_from: None,
         };
         assert_eq!(
             BootstrapCause::from(refused),

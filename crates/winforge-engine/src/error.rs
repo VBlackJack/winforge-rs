@@ -73,6 +73,38 @@ pub enum IoAction {
     Open,
 }
 
+/// The cause for a file system failure met while doing `action` to `path`.
+fn io_cause(action: IoAction, path: &Path, source: &std::io::Error) -> EngineCause {
+    EngineCause::Io {
+        action,
+        path: path.to_path_buf(),
+        kind: source.kind(),
+        detail: source.to_string(),
+    }
+}
+
+/// The cause for a host outside the allowlist.
+fn refused_host(host: &str, url: &str, redirected_from: Option<&str>) -> EngineCause {
+    EngineCause::HostNotAllowed {
+        host: host.to_owned(),
+        url: url.to_owned(),
+        redirected_from: redirected_from.map(ToOwned::to_owned),
+    }
+}
+
+/// The URL of a refused host as the log has always written it: the starting address and the
+/// address a redirect led to, or the one address.
+struct RedirectedUrl<'a>(Option<&'a str>, &'a str);
+
+impl fmt::Display for RedirectedUrl<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(original) => write!(f, "{original}, through a redirect to {}", self.1),
+            None => f.write_str(self.1),
+        }
+    }
+}
+
 /// The English words for an action on a path, for logs and for [`EngineError`]'s `Display`.
 struct IoContext<'a>(IoAction, &'a Path);
 
@@ -167,12 +199,18 @@ pub enum EngineError {
     },
 
     /// A URL names a host outside the allowlist, possibly through a redirect.
-    #[error("download refused: host {host} is not in the allowlist (from {url})")]
+    #[error(
+        "download refused: host {host} is not in the allowlist (from {})",
+        RedirectedUrl(.redirected_from.as_deref(), .url)
+    )]
     HostNotAllowed {
         /// The host that was refused.
         host: String,
-        /// The URL that named it.
+        /// The one URL that named it: the address the download was redirected to when
+        /// `redirected_from` is set.
         url: String,
+        /// The URL the download started from, when a redirect led to `url`.
+        redirected_from: Option<String>,
     },
 
     /// A URL uses plain HTTP while the options require HTTPS.
@@ -350,12 +388,7 @@ impl EngineError {
                 action,
                 path,
                 source,
-            } => EngineCause::Io {
-                action: *action,
-                path: path.clone(),
-                kind: source.kind(),
-                detail: source.to_string(),
-            },
+            } => io_cause(*action, path, source),
             Self::Json { path, source } => EngineCause::Json {
                 path: path.clone(),
                 line: source.line(),
@@ -366,10 +399,11 @@ impl EngineError {
                 url: url.clone(),
                 reason: *reason,
             },
-            Self::HostNotAllowed { host, url } => EngineCause::HostNotAllowed {
-                host: host.clone(),
-                url: url.clone(),
-            },
+            Self::HostNotAllowed {
+                host,
+                url,
+                redirected_from,
+            } => refused_host(host, url, redirected_from.as_deref()),
             Self::InsecureUrl { url } => EngineCause::InsecureUrl { url: url.clone() },
             Self::TooManyRedirects { url, limit } => EngineCause::TooManyRedirects {
                 url: url.clone(),
@@ -494,8 +528,11 @@ pub enum EngineCause {
     HostNotAllowed {
         /// The host that was refused.
         host: String,
-        /// The URL that named it.
+        /// The one URL that named it: the address the download was redirected to when
+        /// `redirected_from` is set.
         url: String,
+        /// The URL the download started from, when a redirect led to `url`.
+        redirected_from: Option<String>,
     },
     /// A URL uses plain HTTP while the options require HTTPS.
     InsecureUrl {
@@ -697,6 +734,36 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_host_displays_the_literal_it_always_did_with_or_without_a_redirect() {
+        let direct = EngineError::HostNotAllowed {
+            host: "evil.net".to_owned(),
+            url: "https://evil.net/x".to_owned(),
+            redirected_from: None,
+        };
+        assert_eq!(
+            direct.to_string(),
+            "download refused: host evil.net is not in the allowlist (from https://evil.net/x)"
+        );
+        let redirected = EngineError::HostNotAllowed {
+            host: "evil.net".to_owned(),
+            url: "https://evil.net".to_owned(),
+            redirected_from: Some("https://good.example/setup.exe".to_owned()),
+        };
+        assert_eq!(
+            redirected.to_string(),
+            "download refused: host evil.net is not in the allowlist (from https://good.example/setup.exe, through a redirect to https://evil.net)"
+        );
+        assert_eq!(
+            redirected.cause(),
+            EngineCause::HostNotAllowed {
+                host: "evil.net".to_owned(),
+                url: "https://evil.net".to_owned(),
+                redirected_from: Some("https://good.example/setup.exe".to_owned()),
+            }
+        );
+    }
+
+    #[test]
     fn url_refusals_display_the_literals_they_replaced() {
         assert_eq!(UrlRefusal::NoScheme.to_string(), "no scheme");
         assert_eq!(
@@ -808,6 +875,7 @@ mod tests {
             EngineError::HostNotAllowed {
                 host: "evil.net".to_owned(),
                 url: url(),
+                redirected_from: None,
             },
             EngineError::InsecureUrl { url: url() },
             EngineError::TooManyRedirects {
@@ -900,6 +968,7 @@ mod tests {
             EngineCause::HostNotAllowed {
                 host: "evil.net".to_owned(),
                 url: url(),
+                redirected_from: None,
             },
             EngineCause::InsecureUrl { url: url() },
             EngineCause::TooManyRedirects {

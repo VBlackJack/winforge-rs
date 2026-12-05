@@ -328,6 +328,36 @@ fn a_redirect_that_leaves_the_allowlist_is_refused_and_names_the_host() {
 }
 
 #[test]
+fn a_refused_redirect_keeps_the_starting_address_in_a_field_of_its_own() {
+    let server =
+        TestServer::start(|_, port| redirect(&format!("http://localhost:{port}/evil.exe")));
+    let folder = tempfile::tempdir().unwrap();
+    let start = server.url("/setup.exe");
+
+    let error = download_artifact(
+        &source(start.clone(), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    match &error {
+        EngineError::HostNotAllowed {
+            url,
+            redirected_from,
+            ..
+        } => {
+            assert!(url.starts_with("http://localhost"), "{url}");
+            assert!(!url.contains("through a redirect"), "{url}");
+            assert_eq!(redirected_from.as_deref(), Some(start.as_str()));
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    assert!(error.to_string().contains("through a redirect to"));
+}
+
+#[test]
 fn a_redirect_inside_the_allowlist_is_followed() {
     let body = installer_bytes(1_000);
     let payload = body.clone();

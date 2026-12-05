@@ -356,7 +356,7 @@ download-progress-percent = { $name }: { $percent }% ({ $done } of { $total })
 download-progress-bytes = { $name }: { $done } received
 download-finished = { $name }: downloaded ({ $size }), not checked against a published digest
 download-finished-verified = { $name }: downloaded ({ $size }) and checked against its published digest
-download-failed = { $name }: the download failed: { $message }
+download-failed = { $name }: the download failed. { $message }
 
 ## Receipts
 
@@ -491,6 +491,7 @@ engine-error-json = Cannot process { $path }: { $detail }
 engine-error-json-at = Cannot process { $path }, at line { $line }, column { $column }: { $detail }
 engine-error-invalid-url = The download address "{ $url }" was refused: { $reason }.
 engine-error-host-not-allowed = The download was refused: the host { $host } is not on the list of allowed hosts (from { $url }).
+engine-error-host-not-allowed-redirect = The download was refused: the host { $host } is not on the list of allowed hosts. { $original } redirected to { $url }.
 engine-error-insecure-url = The download was refused: { $url } is not an HTTPS address.
 engine-error-too-many-redirects =
     { $limit ->

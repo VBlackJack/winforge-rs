@@ -508,10 +508,10 @@ pub fn log_line(line: &LogLine) -> String {
             name = name.as_str(),
             size = size_text(*bytes)
         ),
-        LogLine::DownloadFailed { name, message } => fl!(
+        LogLine::DownloadFailed { name, cause } => fl!(
             "log-download-failed",
             name = name.as_str(),
-            detail = message.as_str()
+            detail = engine_cause(cause)
         ),
         LogLine::Installing { name } => fl!("log-installing", name = name.as_str()),
         LogLine::Retrying { name, attempt, of } => fl!(
@@ -775,8 +775,16 @@ fn attended_only_cause(app_id: &str, obstacle: UnattendedObstacle) -> String {
     )
 }
 
-fn host_cause(host: &str, url: &str) -> String {
-    fl!("cause-engine-host-not-allowed", host = host, url = url)
+fn host_cause(host: &str, url: &str, redirected_from: Option<&str>) -> String {
+    match redirected_from {
+        None => fl!("cause-engine-host-not-allowed", host = host, url = url),
+        Some(original) => fl!(
+            "cause-engine-host-not-allowed-redirect",
+            host = host,
+            url = url,
+            original = original
+        ),
+    }
 }
 
 /// Why the engine stopped, as a sentence. The `detail` of a failure that came from the system,
@@ -809,7 +817,11 @@ fn engine_cause_text(cause: &EngineCause) -> String {
             detail,
         } => json_cause(&path.display().to_string(), (*line, *column), detail),
         EngineCause::InvalidUrl { url, reason } => invalid_url_cause(url, *reason),
-        EngineCause::HostNotAllowed { host, url } => host_cause(host, url),
+        EngineCause::HostNotAllowed {
+            host,
+            url,
+            redirected_from,
+        } => host_cause(host, url, redirected_from.as_deref()),
         EngineCause::InsecureUrl { url } => {
             fl!("cause-engine-insecure-url", url = url.as_str())
         }

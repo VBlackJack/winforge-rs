@@ -1005,11 +1005,11 @@ pub fn download_text(
                 )
             })
         }
-        DownloadEvent::Failed { app_id, message } => Some(fl!(
+        DownloadEvent::Failed { app_id, cause } => Some(fl!(
             loader,
             "download-failed",
             name = name(app_id),
-            message = message.clone()
+            message = engine_cause_text(loader, cause)
         )),
         DownloadEvent::Progress { .. } => None,
     }
@@ -1777,13 +1777,36 @@ fn digest_mismatch_text(
 }
 
 /// A download refused because its address names a host outside the allowlist.
-fn host_not_allowed_text(loader: &FluentLanguageLoader, host: &str, url: &str) -> String {
+fn invalid_url_text(loader: &FluentLanguageLoader, url: &str, reason: UrlRefusal) -> String {
     fl!(
         loader,
-        "engine-error-host-not-allowed",
-        host = host.to_owned(),
-        url = url.to_owned()
+        "engine-error-invalid-url",
+        url = url.to_owned(),
+        reason = url_refusal_text(loader, reason)
     )
+}
+
+fn host_not_allowed_text(
+    loader: &FluentLanguageLoader,
+    host: &str,
+    url: &str,
+    redirected_from: Option<&str>,
+) -> String {
+    match redirected_from {
+        None => fl!(
+            loader,
+            "engine-error-host-not-allowed",
+            host = host.to_owned(),
+            url = url.to_owned()
+        ),
+        Some(original) => fl!(
+            loader,
+            "engine-error-host-not-allowed-redirect",
+            host = host.to_owned(),
+            url = url.to_owned(),
+            original = original.to_owned()
+        ),
+    }
 }
 
 /// A download refused because it redirected too often.
@@ -1858,13 +1881,12 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
             column,
             detail,
         } => json_failure_text(loader, path, *line, *column, detail),
-        EngineCause::InvalidUrl { url, reason } => fl!(
-            loader,
-            "engine-error-invalid-url",
-            url = url.clone(),
-            reason = url_refusal_text(loader, *reason)
-        ),
-        EngineCause::HostNotAllowed { host, url } => host_not_allowed_text(loader, host, url),
+        EngineCause::InvalidUrl { url, reason } => invalid_url_text(loader, url, *reason),
+        EngineCause::HostNotAllowed {
+            host,
+            url,
+            redirected_from,
+        } => host_not_allowed_text(loader, host, url, redirected_from.as_deref()),
         EngineCause::InsecureUrl { url } => {
             fl!(loader, "engine-error-insecure-url", url = url.clone())
         }
@@ -2900,6 +2922,43 @@ mod cause_tests {
         PathBuf::from("C:\\data\\receipts\\x.json")
     }
 
+    #[test]
+    fn a_failed_download_is_worded_from_its_cause_in_each_language() {
+        use std::collections::BTreeMap;
+        use winforge_engine::DownloadEvent;
+
+        use super::download_text;
+        let (en, fr) = loaders();
+        let event = DownloadEvent::Failed {
+            app_id: AppId::new("app-one").unwrap(),
+            cause: EngineCause::HostNotAllowed {
+                host: "evil.example".to_owned(),
+                url: "https://evil.example".to_owned(),
+                redirected_from: Some(url()),
+            },
+        };
+        let names = BTreeMap::new();
+        let english = download_text(&en, &event, &names).unwrap();
+        let french = download_text(&fr, &event, &names).unwrap();
+        assert_eq!(
+            english,
+            concat!(
+                "app-one: the download failed. The download was refused: the host evil.example ",
+                "is not on the list of allowed hosts. https://example.com/setup.exe redirected to ",
+                "https://evil.example."
+            )
+        );
+        assert_eq!(
+            french,
+            concat!(
+                "app-one : le téléchargement a échoué. Téléchargement refusé : l'hôte evil.example ",
+                "ne figure pas dans la liste des hôtes autorisés. https://example.com/setup.exe ",
+                "redirige vers https://evil.example."
+            )
+        );
+        assert!(!french.contains("through a redirect"));
+    }
+
     fn url() -> String {
         "https://example.com/setup.exe".to_owned()
     }
@@ -3010,6 +3069,7 @@ mod cause_tests {
             EngineCause::HostNotAllowed {
                 host: "evil.example".to_owned(),
                 url: url(),
+                redirected_from: None,
             },
             EngineCause::InsecureUrl { url: url() },
             EngineCause::TooManyRedirects {
@@ -3134,6 +3194,11 @@ mod cause_tests {
                 detail: FOREIGN.to_owned(),
             });
         }
+        causes.push(EngineCause::HostNotAllowed {
+            host: "evil.example".to_owned(),
+            url: "https://evil.example/x".to_owned(),
+            redirected_from: Some(url()),
+        });
         causes.push(EngineCause::Json {
             path: path(),
             line: 0,

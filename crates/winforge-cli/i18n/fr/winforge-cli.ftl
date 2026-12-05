@@ -370,7 +370,7 @@ download-progress-percent = { $name } : { $percent } % ({ $done } sur { $total }
 download-progress-bytes = { $name } : { $done } reçus
 download-finished = { $name } : téléchargée ({ $size }), non vérifiée par rapport à une empreinte publiée
 download-finished-verified = { $name } : téléchargée ({ $size }) et vérifiée par rapport à son empreinte publiée
-download-failed = { $name } : le téléchargement a échoué : { $message }
+download-failed = { $name } : le téléchargement a échoué. { $message }
 
 ## Reçus
 
@@ -544,6 +544,7 @@ engine-error-json = Impossible de traiter { $path } : { $detail }
 engine-error-json-at = Impossible de traiter { $path }, à la ligne { $line }, colonne { $column } : { $detail }
 engine-error-invalid-url = L'adresse de téléchargement "{ $url }" a été refusée : { $reason }.
 engine-error-host-not-allowed = Téléchargement refusé : l'hôte { $host } ne figure pas dans la liste des hôtes autorisés (depuis { $url }).
+engine-error-host-not-allowed-redirect = Téléchargement refusé : l'hôte { $host } ne figure pas dans la liste des hôtes autorisés. { $original } redirige vers { $url }.
 engine-error-insecure-url = Téléchargement refusé : { $url } n'est pas une adresse HTTPS.
 engine-error-too-many-redirects =
     { $limit ->

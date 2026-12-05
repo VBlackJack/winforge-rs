@@ -325,6 +325,7 @@ duration-seconds =
     }
 cause-engine-invalid-url = L'adresse de téléchargement { $url } a été refusée : { $reason }.
 cause-engine-host-not-allowed = Téléchargement refusé : l'hôte { $host } (issu de { $url }) ne figure pas dans la liste des hôtes autorisés.
+cause-engine-host-not-allowed-redirect = Téléchargement refusé : { $original } redirige vers { $url }, et l'hôte { $host } ne figure pas dans la liste des hôtes autorisés.
 cause-engine-insecure-url = Téléchargement refusé : { $url } n'utilise pas HTTPS.
 cause-engine-too-many-redirects =
     { $limit ->

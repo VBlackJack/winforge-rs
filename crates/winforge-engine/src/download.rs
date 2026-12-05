@@ -46,7 +46,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec};
 
-use crate::error::{EngineError, IoAction, Result, UrlRefusal};
+use crate::error::{EngineCause, EngineError, IoAction, Result, UrlRefusal};
 use crate::planner::plan_kind;
 use crate::verify::{
     ContentKind, InstallerRefusal, SNIFF_LENGTH, StreamHasher, refused_content_type, sniff,
@@ -223,8 +223,8 @@ pub enum DownloadEvent {
     Failed {
         /// The application.
         app_id: AppId,
-        /// What went wrong, in English.
-        message: String,
+        /// What went wrong, as data: the presentation layer words it.
+        cause: EngineCause,
     },
 }
 
@@ -373,7 +373,7 @@ fn run_job(
         }),
         Err(error) => observer(&DownloadEvent::Failed {
             app_id: app_id.clone(),
-            message: error.to_string(),
+            cause: error.cause(),
         }),
     }
     result
@@ -704,11 +704,8 @@ impl Target {
             let current = self.to_string();
             return Err(EngineError::HostNotAllowed {
                 host: self.host.clone(),
-                url: if current == original {
-                    current
-                } else {
-                    format!("{original}, through a redirect to {current}")
-                },
+                redirected_from: (current != original).then(|| original.to_owned()),
+                url: current,
             });
         }
         Ok(())

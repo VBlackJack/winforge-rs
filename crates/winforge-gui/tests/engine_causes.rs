@@ -114,6 +114,7 @@ fn every_engine_cause() -> Vec<EngineCause> {
         EngineCause::HostNotAllowed {
             host: "evil.example".to_owned(),
             url: url(),
+            redirected_from: None,
         },
         EngineCause::InsecureUrl { url: url() },
         EngineCause::TooManyRedirects {
@@ -1246,4 +1247,62 @@ fn a_failure_with_no_exit_code_shows_its_detail_alone_whatever_its_class() {
         }
     }
     use_language("en");
+}
+
+#[test]
+fn a_refused_redirect_names_both_addresses_and_leaves_no_english_in_french() {
+    let _turn = turn();
+    let cause = EngineCause::HostNotAllowed {
+        host: "evil.example".to_owned(),
+        url: "https://evil.example".to_owned(),
+        redirected_from: Some("https://example.com/setup.exe".to_owned()),
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&cause),
+        concat!(
+            "Download refused: https://example.com/setup.exe redirected to ",
+            "https://evil.example, and the host evil.example is not on the list of allowed hosts."
+        )
+    );
+    use_language("fr");
+    let french = engine_cause(&cause);
+    assert_eq!(
+        french,
+        concat!(
+            "Téléchargement refusé : https://example.com/setup.exe redirige vers ",
+            "https://evil.example, et l'hôte evil.example ne figure pas dans la liste des ",
+            "hôtes autorisés."
+        )
+    );
+    assert!(!french.contains("through a redirect"));
+    use_language("en");
+}
+
+#[test]
+fn a_failed_download_is_kept_as_a_cause_and_worded_in_the_language_shown() {
+    use winforge_gui::app::{LogLine, RowState};
+    use winforge_gui::texts::{log_line, state_word};
+    let _turn = turn();
+    let cause = EngineCause::ToolMissing {
+        tool: RequiredTool::Winget,
+    };
+    let line = LogLine::DownloadFailed {
+        name: "Alpha".to_owned(),
+        cause: cause.clone(),
+    };
+    use_language("fr");
+    assert_eq!(
+        log_line(&line),
+        "Alpha : téléchargement échoué. winget n'est pas installé ou n'est pas dans le PATH."
+    );
+    assert_eq!(
+        state_word(&RowState::DownloadFailed(cause.clone())),
+        "Téléchargement échoué"
+    );
+    use_language("en");
+    assert_eq!(
+        log_line(&line),
+        "Alpha: download failed. winget is not installed or is not on the PATH."
+    );
 }

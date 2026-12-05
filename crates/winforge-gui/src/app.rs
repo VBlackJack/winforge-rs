@@ -197,8 +197,8 @@ pub enum RowState {
     },
     /// It ended, with this outcome.
     Finished(OperationOutcome),
-    /// Its download failed, in the engine's words.
-    DownloadFailed(String),
+    /// Its download failed, for this cause.
+    DownloadFailed(EngineCause),
     /// The run ended before it was attempted.
     NotAttempted,
 }
@@ -240,8 +240,8 @@ pub enum LogLine {
     DownloadFailed {
         /// The application's name.
         name: String,
-        /// The engine's words.
-        message: String,
+        /// Why, as data: the window words it in the language shown.
+        cause: EngineCause,
     },
     /// An installation began.
     Installing {
@@ -1251,12 +1251,12 @@ fn apply_download(run: &mut RunState, event: DownloadEvent) {
             }
             run.log.push(LogLine::DownloadFinished { name, bytes });
         }
-        DownloadEvent::Failed { app_id, message } => {
+        DownloadEvent::Failed { app_id, cause } => {
             let name = run.name_of(&app_id);
             if let Some(row) = run.row_mut(&app_id) {
-                row.state = RowState::DownloadFailed(message.clone());
+                row.state = RowState::DownloadFailed(cause.clone());
             }
-            run.log.push(LogLine::DownloadFailed { name, message });
+            run.log.push(LogLine::DownloadFailed { name, cause });
         }
     }
 }
