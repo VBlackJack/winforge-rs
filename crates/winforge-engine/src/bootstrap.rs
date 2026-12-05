@@ -42,6 +42,13 @@
 //! Every attempt starts again from the constant URL of the artifact. The GitHub hop of App
 //! Installer is a signed URL valid for about an hour, and a cached copy would be a stale
 //! credential.
+// The figures stated in the module documentation above (the "No pinned digest" section, where the
+// repository "pins a digest on only 2 of its 21 direct sources today") are locked by
+// `crates/winforge-cli/tests/documented_figures.rs`. They are listed here, in one block,
+// because a `//` line does not appear in the rendered documentation. Edit the sentence and
+// these lines together.
+// figure: digest-pinned-entries = 2
+// figure: direct-sources = 21
 
 use std::fs;
 use std::path::{Path, PathBuf};

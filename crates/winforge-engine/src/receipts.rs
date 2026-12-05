@@ -94,6 +94,12 @@ pub fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<PathBuf> {
 /// merely older. The number went to 2 on 2026-12-03, when the reasons a plan skips an
 /// application stopped being English sentences and became named causes.
 ///
+/// The serialized shape of a receipt changed again on 2026-12-05, with the number left at 2:
+/// an unverified update's blocker became a typed cause instead of a string. The detection
+/// obstacle inside that cause became a tagged map instead of a bare string on the same day,
+/// but no run writes one into a receipt today: an unsupported entry is skipped at plan time,
+/// so the shape of the obstacle that changed on disk is the plan's.
+///
 /// # Errors
 ///
 /// Returns an error when the file cannot be read, is not a receipt, or was written in a

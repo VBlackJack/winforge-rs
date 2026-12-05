@@ -1530,7 +1530,7 @@ nobody had to notice it. The refusal now carries what was found and what was exp
 sentence can be true.
 
 `EngineError::Inventory` has no construction site in production at all. Two tests build it and
-three match arms read it (`bootstrap.rs:257`, `error.rs:475` and `:855`); this line said one. It is left in place and recorded here rather than removed, because the right
+three match arms read it (`bootstrap.rs:264`, `error.rs:475` and `:855`); this line said one. It is left in place and recorded here rather than removed, because the right
 answer depends on whether the detector is ever meant to fail that way, which is a question about
 `winforge-detect` and not about error text.
 
@@ -1635,7 +1635,7 @@ fields they trust, and only one of them was wrong.
 
 ## 2026-12-05 - Whether widening a serialised enum is free depends on how it is tagged, and on who writes it
 
-A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:103`), so it
+A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:109`), so it
 can never be raised: raising it would make every receipt already on disk unreadable, and the
 reader would be told the file is corrupt rather than that it is newer than this program. That
 turns every serialised type into a thing that can be added to but not changed.
@@ -1666,7 +1666,7 @@ a promise that every variant added after it will be payload-free, forever. The e
 the format that are externally tagged and unit-only (`SourceKind`, `ExitClass`,
 `UnattendedObstacle`) are therefore frozen in a way a fallback variant would not lift.
 `DetectionObstacle` was listed here as a fourth and should not have been: it is internally
-tagged at `winforge-core/src/detection.rs:290` and carries a fallback at `:307`, so it is in
+tagged at `winforge-core/src/detection.rs:305` and carries a fallback at `:325`, so it is in
 the other group. Corrected on 2026-12-05 by listing every `#[serde(tag = ...)]` in the
 workspace instead of trusting this sentence. The internally tagged ones (`DetectionFailure`, `DetectionBlocker`,
 `SkipReason`) are the ones where a fallback is worth adding. Also measured: the fallback

@@ -17,8 +17,9 @@
 //! Where an application comes from.
 //!
 //! The catalog lists the sources an application can be installed from, and a configured
-//! order decides which one is tried. The shipped catalog resolves 185 of its 195
-//! applications through winget and only 21 through a vendor URL, so winget is the default
+//! order decides which one is tried. The shipped catalog lists a winget source for 186 of
+//! its 195 applications and a vendor URL for only 21, of which 15 are a URL this program
+//! can follow and the other six parse as unsupported (see below), so winget is the default
 //! first choice and a vendor URL the fallback: the opposite order would mean writing and
 //! re-verifying a resolver per vendor for the whole catalog, which is the work nobody has
 //! been doing. Nothing in the shipped catalog had been re-verified for six months when it
@@ -30,6 +31,16 @@
 //! endpoint. A declarative language for all four is a programming language without a type
 //! checker. Until one is designed, such a source parses into [`UrlResolver::Unsupported`]
 //! and the catalog validator names it as a gap rather than pretending to support it.
+// The figures stated in the module documentation above (the sentence that begins "The shipped
+// catalog lists": the applications, those with a winget source, those with a vendor URL, and
+// those whose vendor URL this program can follow)
+// are locked by `crates/winforge-cli/tests/documented_figures.rs`. They are listed here, in
+// one block, because a `//` line does not appear in the rendered documentation. Edit the
+// sentence and these lines together.
+// figure: winget-sources = 186
+// figure: catalog-applications = 195
+// figure: direct-sources = 21
+// figure: direct-resolvable = 15
 
 use std::fmt;
 

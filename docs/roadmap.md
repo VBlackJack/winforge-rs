@@ -678,7 +678,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:491`), and over a created set taken from two complete
+  (`crates/winforge-engine/src/receipts.rs:497`), and over a created set taken from two complete
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -689,11 +689,11 @@ Each of these is real, reachable by a user, and written down rather than discove
   all. It would be strong enough to guard the single-new-registration fallback, which a
   day-granular date is not. It is **not** strong enough to guard an exact name, and the earlier
   claim here that it was is wrong. When nothing looks created the pool is the whole of `after`
-  (`receipts.rs:494`) and only an exact name survives there; a registration chosen from an
+  (`receipts.rs:500`) and only an exact name survives there; a registration chosen from an
   unnarrowed pool is pre-existing by construction, so its key always predates the before sweep
   and a recency test would refuse every one of those matches. That would delete the behaviour
   asserted by `an_exact_name_match_is_still_accepted_when_nothing_looks_created`
-  (`receipts.rs:886`). Any recency rule has to be scoped to candidates from a narrowed pool.
+  (`receipts.rs:892`). Any recency rule has to be scoped to candidates from a narrowed pool.
 
   Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
   identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
@@ -742,7 +742,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
-  failure needs no sweep loss at all.** `receipts.rs:556` accepts a lone created registration on
+  failure needs no sweep loss at all.** `receipts.rs:562` accepts a lone created registration on
   zero name evidence, deliberately outside the version veto and deliberately still reachable when
   a root was missed. Nothing requires that registration to be the application's. Two paths reach
   it with a genuinely new stranger: a `WindowsFeature` source, where `capture_uninstall` maps the
@@ -771,7 +771,7 @@ Each of these is real, reachable by a user, and written down rather than discove
 
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
-  (`crates/winforge-core/src/source.rs:55`), so declaring a direct source does not mean taking
+  (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking
   it. Measured on the shipped catalog on 2026-12-05: 195 application files, 21 declare a direct <!-- figure: catalog-applications = 195 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
   detects by `store_app`, which the inventory answers `Unsupported`
@@ -783,10 +783,10 @@ Each of these is real, reachable by a user, and written down rather than discove
 
   Windows Sandbox was named here too, through the `WindowsFeature` arm, and that was wrong.
   `SourceSpec::is_supported` answers false for a feature source
-  (`crates/winforge-core/src/source.rs:135`), `Application::is_installable` is
+  (`crates/winforge-core/src/source.rs:146`), `Application::is_installable` is
   `any(SourceSpec::is_supported)` (`crates/winforge-core/src/app.rs:102`), and `choose_source`
   skips with `NoSupportedSource` when that is false
-  (`crates/winforge-engine/src/planner.rs:410`). `catalog/apps/windows-sandbox.toml` declares
+  (`crates/winforge-engine/src/planner.rs:419`). `catalog/apps/windows-sandbox.toml` declares
   exactly one source, the feature one, so no operation is ever built for it, the executor never
   settles one, and no uninstall record can exist to be acted on. Corrected after a challenge on
   2026-12-05. It is the second wrong figure in this one area in a day, and the reason is worth
@@ -1043,7 +1043,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   why 7-zip became a file rule. `DetectionRule::File` already takes a list of candidates; the
   registry rule does not, and the asymmetry is the defect. Found on 2026-12-04.
 - ~~**There is no `ProgramFilesX86` path root.**~~ Withdrawn on 2026-12-05: the root exists
-  (`winforge-core/src/detection.rs:134`) and 21 catalog candidates name it, 7-zip's second <!-- figure: program-files-x86-candidates = 21 -->
+  (`winforge-core/src/detection.rs:148`) and 21 catalog candidates name it, 7-zip's second <!-- figure: program-files-x86-candidates = 21 -->
   candidate among them. This line was written on 2026-12-04 alongside the registry-alternative
   defect above, which is real, and was never checked against the enum. It is kept struck
   through rather than deleted because it is the clearest case in this file of a gap asserted
@@ -1174,11 +1174,11 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **Of the eight English shapes in `RemovalOutcome::Failed.message`, six are reachable, and
   the exit code is not the duplication it looks like.** Measured on 2026-12-05, the same
   scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
-  be produced by a run of this program. The malformed product code at `receipts.rs:649` is
+  be produced by a run of this program. The malformed product code at `receipts.rs:655` is
   refused by a guard weaker than the one the detector already applied: `is_braced_guid`
   (`winforge-detect/src/uninstall.rs:49`) demands an exact length, five groups of exact lengths
   and hex only, so a code that fails the engine's looser check cannot have come out of the
-  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:730`
+  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:736`
   is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
   is only reached after the manager mapped to one of those two. Both are correct guards worth
   keeping; neither is a clause a reader meets. The window reaches none of the eight: it has no
@@ -1242,7 +1242,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   because a wait on a running process failed. Measured as reachable in principle rather than
   observed: a failing `try_wait` is rare and this has not been seen. Noted also because
   `run_tool` is called by the winget and chocolatey drivers, by the removal path
-  (`winforge-engine/src/receipts.rs:674`) and by the update check
+  (`winforge-engine/src/receipts.rs:680`) and by the update check
   (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
   directly, so a downloaded installer that has vanished between the download and the run
   surfaces as a spawn failure and never as a missing tool. This line said the winget and
@@ -1284,10 +1284,10 @@ Each of these is real, reachable by a user, and written down rather than discove
 - ~~**A typed detection cause can only be produced inside `winforge-detect`, so typing one of
   its error variants does not by itself reach a reader.**~~ Closed, and this line outlived the
   fix it asked for. The fix was the trait method with a default, and it is in the code:
-  `Inventory::failure` (`winforge-core/src/detection.rs:665`) defaults to
+  `Inventory::failure` (`winforge-core/src/detection.rs:683`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1014`, `winforge-engine/src/planner.rs:313` and `:390`,
+  `winforge-engine/src/executor.rs:1014`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:197`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
@@ -1459,7 +1459,7 @@ defining one is a product decision rather than an engineering note.
   does not lift that: it only promises that every variant added after it will carry no
   payload, forever. If any of them needs to carry a payload one day, that shape has to change
   before the freeze. `DetectionObstacle` used to be named here and in `docs/decisions.md` as a
-  fourth; it is internally tagged (`detection.rs:290`) and already carries a fallback, so it
+  fourth; it is internally tagged (`detection.rs:305`) and already carries a fallback, so it
   is not frozen that way. Corrected on 2026-12-05 by listing the tags rather than trusting
   the earlier list.
 - **`--json` prints a whole receipt**, so these shapes are a contract for a script reading

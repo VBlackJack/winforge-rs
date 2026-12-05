@@ -30,6 +30,9 @@
 //! the sentence says they were measured on: the date is provenance. A retracted value, or the
 //! result of an event that cannot be recomputed, is left unmarked and is invisible here.
 //!
+//! Figures stated in a Rust doc comment are locked the same way, with a second marker form: a
+//! plain `//` line, `figure: name = value`, which rustdoc never renders. See `RUST_SOURCES`.
+//!
 //! Nothing is counted from the text of a file: the catalog goes through the typed model and
 //! the Fluent files through the real parser.
 
@@ -41,7 +44,7 @@ use std::path::{Path, PathBuf};
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::embedded::shipped_catalog;
-use winforge_core::detection::{DetectionRule, HiveScope, PathRoot};
+use winforge_core::detection::{DetectionRule, HiveScope, PathRoot, looks_user_profile_only};
 use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_core::{Application, EnvironmentRestriction};
 
@@ -49,6 +52,42 @@ use winforge_core::{Application, EnvironmentRestriction};
 const DOCUMENTS: [&str; 2] = [ROADMAP, DECISIONS];
 const ROADMAP: &str = "docs/roadmap.md";
 const DECISIONS: &str = "docs/decisions.md";
+
+/// The Rust sources that carry figure markers, relative to the repository root, each with the
+/// number of markers it must hold. A renamed or deleted marker changes the number and fails
+/// the guard, for the reason `EXPECTED_ROADMAP_MARKERS` gives.
+///
+/// The form is a plain `//` comment line, `// figure: name = value`, never a `///` or `//!`
+/// line, so that nothing appears in the rendered documentation. It loses one property of the
+/// Markdown form. In Markdown the marker sits on the claim's own line, so whoever edits the
+/// sentence sees it. In Rust it sits in one contiguous comment block below the doc block, so
+/// that block must name which sentences it covers, and whoever edits a sentence there has to
+/// look below the doc comment for the markers.
+const RUST_SOURCES: [(&str, usize); 5] = [
+    (DETECTION_SOURCE, EXPECTED_DETECTION_MARKERS),
+    (SOURCE_SOURCE, EXPECTED_SOURCE_MARKERS),
+    (WINGET_DRIVER_SOURCE, EXPECTED_WINGET_DRIVER_MARKERS),
+    (PLANNER_SOURCE, EXPECTED_PLANNER_MARKERS),
+    (BOOTSTRAP_SOURCE, EXPECTED_BOOTSTRAP_MARKERS),
+];
+const DETECTION_SOURCE: &str = "crates/winforge-core/src/detection.rs";
+const SOURCE_SOURCE: &str = "crates/winforge-core/src/source.rs";
+const WINGET_DRIVER_SOURCE: &str = "crates/winforge-engine/src/drivers/winget.rs";
+const PLANNER_SOURCE: &str = "crates/winforge-engine/src/planner.rs";
+const BOOTSTRAP_SOURCE: &str = "crates/winforge-engine/src/bootstrap.rs";
+const EXPECTED_DETECTION_MARKERS: usize = 5;
+const EXPECTED_SOURCE_MARKERS: usize = 4;
+const EXPECTED_WINGET_DRIVER_MARKERS: usize = 1;
+const EXPECTED_PLANNER_MARKERS: usize = 2;
+const EXPECTED_BOOTSTRAP_MARKERS: usize = 2;
+
+/// The folder walked for Rust sources, relative to the repository root. Every `.rs` file under
+/// it is read, so a marker in a file that `RUST_SOURCES` does not list is found and refused
+/// instead of being ignored.
+const RUST_ROOT: &str = "crates";
+
+/// The line prefix of a marker in a Rust source. A `///` or `//!` line does not start with it.
+const RUST_MARKER: &str = "// figure: ";
 
 /// The marker that opens a claim about the catalog or the assets as they are now.
 const MARKER: &str = "<!-- figure: ";
@@ -276,6 +315,26 @@ fn add_structure_measurements(
     );
     put("catalog-profiles", catalog.profiles().count());
     put(
+        "elevation-required-entries",
+        count(&|a| a.install.requires_elevation),
+    );
+    put(
+        "detection-store-app-rules",
+        count(&|a| matches!(a.detection, DetectionRule::StoreApp { .. })),
+    );
+    put(
+        "detection-command-rules",
+        count(&|a| matches!(a.detection, DetectionRule::Command { .. })),
+    );
+    put(
+        "detection-windows-feature-rules",
+        count(&|a| matches!(a.detection, DetectionRule::WindowsFeature { .. })),
+    );
+    put(
+        "per-user-false-with-user-profile-detection",
+        count(&|a| !a.install.per_user && looks_user_profile_only(&a.detection)),
+    );
+    put(
         "sandbox-restricted-entries",
         count(&|a| restricted_in_sandbox(a, true)),
     );
@@ -417,7 +476,7 @@ fn measurements() -> BTreeMap<&'static str, String> {
 
 /// One marker found in a document.
 struct Marker {
-    file: &'static str,
+    file: String,
     line: usize,
     name: String,
     value: String,
@@ -438,7 +497,7 @@ fn markers_in(file: &'static str) -> Vec<Marker> {
                 .split_once(" = ")
                 .unwrap_or_else(|| panic!("{file}:{line}: a marker is not `name = value`"));
             found.push(Marker {
-                file,
+                file: file.to_owned(),
                 line,
                 name: name.to_owned(),
                 value: value.to_owned(),
@@ -449,8 +508,60 @@ fn markers_in(file: &'static str) -> Vec<Marker> {
     found
 }
 
+/// Every marker of one Rust source, in file order. Only a line that, once indented, starts
+/// with `// figure: ` is a marker, so a doc comment that quotes the form is not one.
+fn rust_markers_in(file: &str) -> Vec<Marker> {
+    let mut found = Vec::new();
+    for (index, text) in read_text(file).lines().enumerate() {
+        let line = index + 1;
+        let Some(rest) = text.trim_start().strip_prefix(RUST_MARKER) else {
+            continue;
+        };
+        let (name, value) = rest
+            .split_once(" = ")
+            .unwrap_or_else(|| panic!("{file}:{line}: a marker is not `name = value`"));
+        found.push(Marker {
+            file: file.to_owned(),
+            line,
+            name: name.trim().to_owned(),
+            value: value.trim().to_owned(),
+        });
+    }
+    found
+}
+
+/// Every `.rs` file under `RUST_ROOT`, recursively, as a path relative to the repository root
+/// with `/` separators, sorted.
+fn rust_files() -> Vec<String> {
+    fn walk(directory: &Path, root: &Path, found: &mut Vec<String>) {
+        let entries = fs::read_dir(directory)
+            .unwrap_or_else(|error| panic!("{} is unreadable: {error}", directory.display()));
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, root, found);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let relative = path
+                    .strip_prefix(root)
+                    .expect("a walked path is under the repository root");
+                found.push(relative.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    let root = repository_root();
+    let mut found = Vec::new();
+    walk(&root.join(RUST_ROOT), &root, &mut found);
+    found.sort();
+    found
+}
+
+/// Every marker of every document and of every Rust source under `RUST_ROOT`, listed or not.
 fn all_markers() -> Vec<Marker> {
-    DOCUMENTS.into_iter().flat_map(markers_in).collect()
+    let documents = DOCUMENTS.into_iter().flat_map(markers_in);
+    let sources = rust_files()
+        .into_iter()
+        .flat_map(|file| rust_markers_in(&file));
+    documents.chain(sources).collect()
 }
 
 #[test]
@@ -501,6 +612,37 @@ fn the_documents_carry_the_expected_number_of_markers() {
             "{file}: a marker was renamed, deleted, added or moved"
         );
     }
+    for (file, expected) in RUST_SOURCES {
+        assert_eq!(
+            rust_markers_in(file).len(),
+            expected,
+            "{file}: a marker was renamed, deleted, added or moved"
+        );
+    }
+}
+
+#[test]
+fn no_rust_file_outside_the_list_carries_a_marker() {
+    let files = rust_files();
+    // The walk is recursive: a file four folders down must be among those read, or a guard
+    // that stopped at the first level would pass while reading almost nothing.
+    for nested in [WINGET_DRIVER_SOURCE, DETECTION_SOURCE] {
+        assert!(
+            files.iter().any(|file| file == nested),
+            "the walk of {RUST_ROOT} did not reach {nested}"
+        );
+    }
+    let listed: BTreeSet<&str> = RUST_SOURCES.iter().map(|(file, _)| *file).collect();
+    let unlisted: Vec<String> = files
+        .iter()
+        .filter(|file| !listed.contains(file.as_str()))
+        .flat_map(|file| rust_markers_in(file))
+        .map(|marker| format!("{}:{} names `{}`", marker.file, marker.line, marker.name))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "markers in a file that RUST_SOURCES does not list, add it with its count: {unlisted:#?}"
+    );
 }
 
 #[test]

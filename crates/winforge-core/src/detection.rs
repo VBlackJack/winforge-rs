@@ -19,11 +19,16 @@
 //! Two different questions live here and the plan needs both.
 //!
 //! A [`DetectionRule`] answers "is this one application present", per application, the way
-//! the catalog describes it. The shipped catalog detects 159 of its applications by a
-//! file, 19 by a registry key, 1 by running a command, 14 as a Store package and 2 as a
-//! Windows optional feature. The last three need a subsystem of their own, so they parse
-//! and report [`DetectionOutcome::Unsupported`] rather than silently answering "absent",
-//! which would make the engine install something that is already there.
+//! the catalog describes it. The shipped catalog detects 162 of its applications by a
+//! file, 18 by a registry key, 14 as a Store package and 1 by running a command, and none
+//! as a Windows optional feature. The Store-package and Windows-optional-feature rules
+//! are blocked by a dependency, not by missing code: reading a Store package needs the
+//! package API and a Windows feature's state needs a CIM client, and this workspace
+//! forbids unsafe code, so either one means spending a dependency, which has not been
+//! decided. They parse and report [`DetectionOutcome::Unsupported`] rather than silently
+//! answering "absent", which would make the engine install something that is already
+//! there. The command rule is not a gap
+//! of that kind: it is refused by a decision, and [`DetectionRule::Command`] records why.
 //!
 //! An [`Inventory`] answers "what is installed at all", by reading the uninstall
 //! registry. That is what an uninstall receipt is built from, and it is the trait the
@@ -34,6 +39,15 @@
 //! `UninstallString` that opens a window and waits. [`UninstallMethod`] keeps those two
 //! cases apart so that the engine runs the first and hands the second to the user as a
 //! command to run.
+// The figures stated in the module documentation above (the sentence that begins "The shipped
+// catalog detects") are locked by `crates/winforge-cli/tests/documented_figures.rs`. They
+// are listed here, in one block, because a `//` line does not appear in the rendered
+// documentation. Edit the sentence and these lines together.
+// figure: detection-file-rules = 162
+// figure: detection-registry-rules = 18
+// figure: detection-store-app-rules = 14
+// figure: detection-command-rules = 1
+// figure: detection-windows-feature-rules = 0
 
 use std::fmt;
 
@@ -191,8 +205,9 @@ pub enum DetectionRule {
         /// part.
         family_name: String,
     },
-    /// A Windows optional feature is enabled. Parsed but not evaluated yet: it needs
-    /// DISM.
+    /// A Windows optional feature is enabled. Parsed but not evaluated yet: its state is
+    /// readable without elevation through the CIM class `Win32_OptionalFeature`, and a CIM
+    /// client would be a dependency, which the project has not decided to spend.
     WindowsFeature {
         /// The feature name.
         feature: String,
@@ -299,7 +314,10 @@ pub enum DetectionObstacle {
     #[error("detection of a Store package is not implemented; it needs the package manager API")]
     StoreApp,
     /// Detection of a Windows optional feature.
-    #[error("detection of a Windows optional feature is not implemented; it needs DISM")]
+    #[error(
+        "detection of a Windows optional feature is not implemented; reading its state needs a \
+         CIM client, which is a dependency"
+    )]
     WindowsFeature,
     /// A kind of obstacle this version of the program does not know. It only occurs when
     /// reading something written by a newer version, and is not a rule kind: it is
