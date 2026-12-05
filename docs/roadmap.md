@@ -480,11 +480,21 @@ Each of these is real, reachable by a user, and written down rather than discove
   nothing looks created, which happens with three roots read perfectly, on a repair run, on an
   installer that registers nothing, and on a per-user application detected at machine scope.
   Only an exact name is accepted there, which is a mitigation and not a repair. Second, a loss
-  of individual entries rather than of a whole root leaves a created set small enough to look
-  ordinary, and nothing that reasons about roots can see it. The one signal that would is the
-  `InstallDate` of the candidate, which this program reads nowhere today and which 82 of the 82
-  Windows Installer registrations here publish, that being exactly the class whose misfire runs
-  a removal without asking.
+  below the level of a whole root leaves a created set small enough to look ordinary, and
+  nothing that reasons about roots can see it. That second one was described here as individual
+  entries failing to open, and that description was wrong in a way worth correcting: the
+  dominant reason a single key will not open is an access control entry denying this user,
+  which is deterministic, so it fails in both sweeps alike and the entry never reaches the
+  created set at all. Its own items below give the shape that is actually reachable, the signal
+  that was refused for it, and the one that should replace it.
+
+  Two holes neither guard touches, named here because nothing else names them. A registration
+  created between the two sweeps by somebody else, Windows Update or a vendor's auto-updater or
+  a prerequisite the installer itself registers, is a genuine stranger in the created set and no
+  veto based on how recent it is can refuse it, because it really was created in that window.
+  And the single-new-registration fallback still accepts a lone candidate on no name evidence
+  at all, which makes it the branch most worth strengthening once a trustworthy recency signal
+  exists.
 - **Ten catalog rules already name the exact registration that `find_registration` is left to
   guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key
   under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`: `proton-vpn.toml` detects
@@ -505,6 +515,78 @@ Each of these is real, reachable by a user, and written down rather than discove
   for any of them is a catalog entry rather than a change to the detector. Written down
   because the wrong reading was about to be used to size how much of the catalog a version
   check could protect.
+- **The key enumeration can stop early and say nothing, and this is the reachable shape of a
+  loss below root level.** `windows-registry` 0.100.0 builds a `KeyIterator` that captures the
+  subkey count and the longest name once, then in `next` returns `None` for any non-zero result
+  from `RegEnumKeyExW`, with only a `debug_assert_eq!` separating end-of-keys from a real error.
+  A release build compiles that assertion out, so any error ends the iteration silently at that
+  index. `read_children` consumes it with a bare `for name in names` and so cannot tell a
+  complete root from a truncated one. The loss is a contiguous tail of one root by enumeration
+  index, it can be large, and the root still contributes entries to the before sweep, so
+  `before_missed_a_root` cannot see it either. Read in the dependency's own source on
+  2026-12-05, not inferred.
+
+  Measured the same day, and this is why it is a guard rather than a repair: `RegQueryInfoKey`
+  reports 364, 370 and 44 subkeys for the three roots and enumeration yields 364, 370 and 44, so
+  nothing is truncated on this machine right now. The longest subkey names are 63, 53 and 69
+  characters against a buffer sized once from the initial maximum, which is one plausible way in:
+  a longer name created by another process during the sweep returns `ERROR_MORE_DATA`, which is
+  not zero.
+
+  The repair is to stop inferring the loss from candidate metadata and detect it at its source.
+  `winsafe::HKEY::RegQueryInfoKey` returns `num_sub_keys`, and `winsafe` is already a dependency
+  of this crate with the `advapi` feature enabled, so comparing the count against the number of
+  names actually read costs one extra key open per root. Worth doing before anything further is
+  built on top of guessing.
+- **`InstallDate` was proposed as a per-candidate corroboration on 2026-12-05 and refused.**
+  Recorded so it is not proposed again. The argument that settles it is not about cost: a
+  containment match is only ever attempted over the created set, and when both sweeps are
+  complete nothing in that set can be stale, because everything in it genuinely appeared between
+  the two sweeps. So such a veto can only fire on a candidate that reached the created set
+  through a sweep loss; a root-level loss already removes both containment tiers, so its entire
+  remaining reach is the sub-root loss of the item above, which is better detected at its source.
+
+  The measured limits, in case the idea returns in another form. 176 of the 357 exposed
+  registrations publish a trimmed, calendar-valid `YYYYMMDD`, so 49 percent. 14 more publish
+  `12/5/2024`, which is locale-ambiguous and all from one vendor family, and one publishes
+  `2026-01-25`. Discord publishes `20252701`, month 27, so parsing has to mean validating a
+  calendar date rather than counting eight digits, or the veto fires on vendor nonsense and
+  refuses a correct match. The window would have to be three days rather than two, since a run
+  across midnight would otherwise refuse the application's own fresh registration.
+
+  Cost was not the objection and should not be re-raised as one. `jiff` is already a workspace
+  dependency and already in the engine, so local time and calendar validation need nothing new.
+  And `InstalledPackage` is serialised nowhere: its `Serialize` and `Deserialize` derives are
+  unused, the only consumer of `installed_packages` is `snapshot`, and what reaches a file is
+  `UninstallRecord`. Adding a field to it is not a format change and does not belong in the
+  pre-freeze list below.
+- **The signal that should replace it: the uninstall key's own last-write time.** Measured on
+  2026-12-05 before any code, because the design rests on a property of Windows rather than of
+  this program. Calling `RegQueryInfoKey` on every subkey of the three roots: all **357** exposed
+  registrations return a non-zero, plausible last-write time, none was unqueryable with
+  `KEY_QUERY_VALUE` and `KEY_ENUMERATE_SUB_KEYS`, and exactly one had been written that day. By
+  year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
+  key was last written before the before sweep was taken" would refuse 356 of those 357, while a
+  registration genuinely created during the run cannot be refused by it.
+
+  Against the refused date: 357 of 357 rather than 176, minutes rather than a day, a 64-bit
+  integer written by the kernel rather than vendor text in three shapes, and no locale surface at
+  all. It is also strong enough to guard the single-new-registration fallback and an exact name,
+  which a day-granular date is not.
+
+  Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
+  identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
+  that is an operating-system install or migration, so last-write is a modification time and must
+  never be presented as an install date. And the one key written that day was an auto-updater's,
+  which is the concurrent-writer case: an unrelated process touching a stale key makes it look
+  recent. The veto's window would be the seconds between the two sweeps rather than a day, so the
+  exposure is small, but it is real and unmeasured.
+
+  One constraint on how it can be built. The workspace forbids unsafe code, so borrowing the
+  `windows-registry` handle through `as_raw` and `winsafe::HKEY::from_ptr` is not available
+  however convenient. The safe route is to open each key through `winsafe` itself, which the
+  measurement showed costs nothing noticeable across 357 keys, and `winsafe::HKEY::RegQueryInfoKey`
+  then serves both this and the truncation guard above through one call.
 - **`DetectionRule::is_supported()` lists its supported kinds instead of asking
   `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
   would make it answer "unsupported" while `obstacle()` answers `None`, breaking the
