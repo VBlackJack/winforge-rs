@@ -437,10 +437,15 @@ fn find_registration<'a>(
     if wanted.is_empty() {
         return None;
     }
+    // Only an exact name survives a pool the installation did not narrow. Without that
+    // narrowing a name that merely contains another is speculation over the whole
+    // machine, and what gets chosen here is a method that will later run unattended.
     let tier = |package: &InstalledPackage| -> Option<u8> {
         let registered = normalised(&package.display_name);
         if registered == wanted {
             Some(0)
+        } else if !diffed {
+            None
         } else if registered.contains(&wanted) {
             Some(1)
         } else if registered.len() >= MIN_PARTIAL_NAME && wanted.contains(&registered) {
@@ -720,7 +725,11 @@ mod tests {
 
     #[test]
     fn two_equally_good_candidates_in_an_unnarrowed_scan_give_no_answer() {
-        let after = vec![package("a", "Tool (x86)"), package("b", "Tool (x64)")];
+        // Both registrations carry the identical display name on purpose. An unnarrowed
+        // scan only keeps exact name matches, so only identical names tie at the best
+        // tier and reach the ambiguity guard. Distinct names such as "Tool (x86)" match
+        // nothing here and would turn this test vacuous.
+        let after = vec![package("a", "Tool"), package("b", "Tool")];
         assert!(find_registration("Tool", &after, &after).is_none());
     }
 
@@ -736,5 +745,39 @@ mod tests {
         let before = vec![present.clone()];
         let after = vec![present, first, second];
         assert!(find_registration("Tool", &before, &after).is_none());
+    }
+
+    #[test]
+    fn an_unnarrowed_scan_does_not_hand_over_a_loosely_named_stranger() {
+        // The sweep found nothing new, so the match runs over the whole machine with no
+        // narrowing at all. A name that merely contains the wanted one proves nothing.
+        // Git and GitHub Desktop come from different vendors and are different products,
+        // yet the second name contains the first, so only the exact-name rule keeps it out.
+        let stranger = package("a", "GitHub Desktop");
+        let before = vec![stranger.clone()];
+        let after = vec![stranger];
+        assert!(find_registration("Git", &before, &after).is_none());
+    }
+
+    #[test]
+    fn an_unnarrowed_scan_does_not_hand_over_a_stranger_named_by_a_part_of_the_wanted_name() {
+        let stranger = package("a", "Visual Studio");
+        let before = vec![stranger.clone()];
+        let after = vec![stranger];
+        assert!(find_registration("Visual Studio Code", &before, &after).is_none());
+    }
+
+    #[test]
+    fn an_exact_name_match_is_still_accepted_when_nothing_looks_created() {
+        let exact = package("a", "Visual Studio Code");
+        let other = package("b", "Microsoft Visual Studio Code (User)");
+        let before = vec![exact.clone(), other.clone()];
+        let after = vec![exact, other];
+        assert_eq!(
+            find_registration("Visual Studio Code", &before, &after)
+                .unwrap()
+                .key,
+            "a"
+        );
     }
 }
