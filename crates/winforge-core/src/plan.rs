@@ -246,6 +246,54 @@ pub enum SkipReason {
     Unknown,
 }
 
+impl SkipReason {
+    /// One reason per distinct sentence a skip can be rendered as, so that a language check
+    /// can walk every one of them.
+    ///
+    /// It holds 11 reasons, and not one per variant (there are 10): the two forms of
+    /// [`Self::AlreadyPresent`], with and without a version, are listed separately, because
+    /// each is its own sentence in both interfaces. A `match` can be
+    /// exhaustive over the variants while the rendered text is not, and this list exists for
+    /// the text.
+    ///
+    /// It is a function and not a constant like `UnattendedObstacle::ALL`, because several
+    /// variants carry a payload that a constant array cannot build. The payloads here are
+    /// samples (built with the infallible [`Version::parse`]): what matters is which sentence
+    /// each reason reaches. It exists for exhaustiveness and language checks and is not used
+    /// in production.
+    #[must_use]
+    pub fn all() -> Vec<Self> {
+        vec![
+            Self::AlreadyPresent {
+                version: Some(Version::parse("1.2.3")),
+            },
+            Self::AlreadyPresent { version: None },
+            Self::NoSupportedSource,
+            Self::CannotRunUnattended {
+                obstacle: UnattendedObstacle::NeedsWindow,
+            },
+            Self::DetectionUnsupported {
+                reason: DetectionBlocker::Unknown,
+            },
+            Self::ExcludedInEnvironment {
+                environment: Environment::HyperV,
+            },
+            Self::NotInCatalog,
+            Self::NotInstalled,
+            Self::NoUpdateOffered {
+                reason: UpdateGap::WingetDidNotList,
+            },
+            Self::PresenceDisputed {
+                offered: OfferedUpdate {
+                    installed: Version::parse("1.0.0"),
+                    available: Version::parse("2.0.0"),
+                },
+            },
+            Self::Unknown,
+        ]
+    }
+}
+
 /// Why an application the user asked to update has no operation.
 ///
 /// It mirrors `UpdateOutcome` (in the engine) minus its one success variant, plus
@@ -770,6 +818,38 @@ mod tests {
         value.as_object_mut().unwrap().remove("kind");
         let read: ResumeState = serde_json::from_value(value).unwrap();
         assert_eq!(read.kind, OperationKind::Install);
+    }
+
+    #[test]
+    fn every_skip_reason_is_listed_once_per_rendered_sentence() {
+        let reasons = SkipReason::all();
+        for reason in &reasons {
+            // Adding a variant without listing it in all() fails this match to compile.
+            match reason {
+                SkipReason::AlreadyPresent { .. }
+                | SkipReason::NoSupportedSource
+                | SkipReason::CannotRunUnattended { .. }
+                | SkipReason::DetectionUnsupported { .. }
+                | SkipReason::ExcludedInEnvironment { .. }
+                | SkipReason::NotInCatalog
+                | SkipReason::NotInstalled
+                | SkipReason::NoUpdateOffered { .. }
+                | SkipReason::PresenceDisputed { .. }
+                | SkipReason::Unknown => {}
+            }
+        }
+        // The compiler cannot see a dropped Some/None pair: the two are one variant.
+        assert_eq!(reasons.len(), 11);
+        assert!(
+            reasons
+                .iter()
+                .any(|reason| matches!(reason, SkipReason::AlreadyPresent { version: Some(_) }))
+        );
+        assert!(
+            reasons
+                .iter()
+                .any(|reason| matches!(reason, SkipReason::AlreadyPresent { version: None }))
+        );
     }
 
     #[test]

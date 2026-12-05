@@ -2812,6 +2812,45 @@ mod tests {
         );
     }
 
+    /// Walks `SkipReason::all()`, so a new reason is checked in both languages without
+    /// anyone remembering to list it here.
+    ///
+    /// Limitation: this does not close all 11 keys. Four of them interpolate a clause that
+    /// is itself translated (`plan-skipped-cannot-run-unattended`,
+    /// `plan-skipped-detection-unsupported`, `plan-skipped-excluded` and
+    /// `plan-skipped-no-update-offered`). For those, English prose left in the wrapper still
+    /// renders differently from the English text, because the inner clause is French, so the
+    /// differential assertion of `assert_rendered` cannot see it and only the word list can.
+    /// The other seven are standalone sentences, where the differential assertion is fully
+    /// effective.
+    #[test]
+    fn every_skip_reason_reads_in_french() {
+        let (en, fr) = loaders();
+        for reason in SkipReason::all() {
+            let debug = format!("{reason:?}");
+            let name = debug
+                .split([' ', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            let french = skip_text(&fr, &reason);
+            assert_rendered(&skip_text(&en, &reason), &french, &name);
+            for word in ENGLISH_WORDS {
+                // "installer" is also the French infinitive, which this sentence ends with, so
+                // that one phrase cannot tell the two languages apart here. The other thirteen
+                // still can, and the differential assertion above is fully effective for this
+                // standalone sentence.
+                if word == "installer" && matches!(reason, SkipReason::NoSupportedSource) {
+                    continue;
+                }
+                assert!(
+                    !french.contains(word),
+                    "{word:?} left in {french:?} for {reason:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_french_removal_blocker_has_no_english_left_in_it() {
         let fr = build_loader(Some(Language::Fr));
