@@ -287,7 +287,7 @@ pub fn looks_user_profile_only(rule: &DetectionRule) -> bool {
 /// English, for logs and maintainers; what a person reads is chosen by the presentation
 /// crates from the variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
-#[serde(rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DetectionObstacle {
     /// Detection by running a command.
     #[error(
@@ -301,6 +301,12 @@ pub enum DetectionObstacle {
     /// Detection of a Windows optional feature.
     #[error("detection of a Windows optional feature is not implemented; it needs DISM")]
     WindowsFeature,
+    /// A kind of obstacle this version of the program does not know. It only occurs when
+    /// reading something written by a newer version, and is not a rule kind: it is
+    /// deliberately absent from [`DetectionObstacle::ALL`].
+    #[serde(other)]
+    #[error("this program read a detection obstacle it does not know")]
+    Unknown,
 }
 
 impl DetectionObstacle {
@@ -366,6 +372,11 @@ pub enum DetectionFailure {
         /// What went wrong, as the `Display` of the error this workspace produced.
         detail: String,
     },
+    /// A cause this version of the program does not know. It only occurs when reading
+    /// something written by a newer version, and it says nothing about what happened.
+    #[serde(other)]
+    #[error("this program read a detection failure it does not know")]
+    Unknown,
 }
 
 impl DetectionFailure {
@@ -397,6 +408,11 @@ pub enum DetectionBlocker {
         /// What went wrong.
         failure: DetectionFailure,
     },
+    /// A blocker this version of the program does not know. It only occurs when reading
+    /// something written by a newer version, and it says nothing about what happened.
+    #[serde(other)]
+    #[error("this program read a detection blocker it does not know")]
+    Unknown,
 }
 
 /// What evaluating a [`DetectionRule`] found.
@@ -597,6 +613,53 @@ mod tests {
     };
     use crate::version::Version;
 
+    #[test]
+    fn an_unknown_tag_with_unknown_fields_reads_as_the_fallback_variant() {
+        let future = r#"{"kind":"a_future_reason","detail":"x","extra":{"nested":[1,2]}}"#;
+        assert_eq!(
+            serde_json::from_str::<DetectionFailure>(future).unwrap(),
+            DetectionFailure::Unknown
+        );
+        assert_eq!(
+            serde_json::from_str::<DetectionBlocker>(future).unwrap(),
+            DetectionBlocker::Unknown
+        );
+        assert_eq!(
+            serde_json::from_str::<DetectionObstacle>(future).unwrap(),
+            DetectionObstacle::Unknown
+        );
+    }
+
+    #[test]
+    fn a_known_detection_cause_still_round_trips_next_to_the_fallback() {
+        let failure = DetectionFailure::PathUnreadable {
+            path: r"C:\Vendor".to_owned(),
+            detail: "access denied".to_owned(),
+        };
+        let json = serde_json::to_string(&failure).unwrap();
+        assert_eq!(
+            serde_json::from_str::<DetectionFailure>(&json).unwrap(),
+            failure
+        );
+
+        let blocker = DetectionBlocker::Failed { failure };
+        let json = serde_json::to_string(&blocker).unwrap();
+        assert_eq!(
+            serde_json::from_str::<DetectionBlocker>(&json).unwrap(),
+            blocker
+        );
+
+        for obstacle in DetectionObstacle::ALL {
+            let json = serde_json::to_string(&obstacle).unwrap();
+            assert!(json.starts_with(r#"{"kind":""#), "{json}");
+            assert_eq!(
+                serde_json::from_str::<DetectionObstacle>(&json).unwrap(),
+                obstacle
+            );
+        }
+        assert!(!DetectionObstacle::ALL.contains(&DetectionObstacle::Unknown));
+    }
+
     fn package(
         quiet: Option<&str>,
         plain: Option<&str>,
@@ -713,6 +776,9 @@ mod tests {
                 | DetectionObstacle::WindowsFeature => {
                     assert!(obstacles.contains(&obstacle));
                 }
+                DetectionObstacle::Unknown => {
+                    panic!("the fallback is not a rule kind and must not be in ALL")
+                }
             }
         }
         assert!(!rules[0].is_supported());
@@ -785,7 +851,7 @@ mod tests {
         };
         let value = serde_json::to_value(&outcome).unwrap();
         assert_eq!(value["state"], "unsupported");
-        assert_eq!(value["reason"], "windows_feature");
+        assert_eq!(value["reason"]["kind"], "windows_feature");
     }
 
     #[test]

@@ -239,6 +239,11 @@ pub enum SkipReason {
         /// The two versions winget reported.
         offered: OfferedUpdate,
     },
+    /// A reason this version of the program does not know. It only occurs when reading
+    /// something written by a newer version, and it says nothing about why the application
+    /// was left out.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Why an application the user asked to update has no operation.
@@ -511,6 +516,30 @@ mod tests {
     use crate::version::Version;
     use jiff::Timestamp;
 
+    #[test]
+    fn an_unknown_skip_reason_reads_as_the_fallback_variant() {
+        let future = r#"{"kind":"a_future_reason","detail":"x","extra":{"nested":[1,2]}}"#;
+        assert_eq!(
+            serde_json::from_str::<SkipReason>(future).unwrap(),
+            SkipReason::Unknown
+        );
+    }
+
+    #[test]
+    fn a_known_skip_reason_still_round_trips_next_to_the_fallback() {
+        for reason in [
+            SkipReason::NotInstalled,
+            SkipReason::DetectionUnsupported {
+                reason: DetectionBlocker::Unsupported {
+                    obstacle: DetectionObstacle::Command,
+                },
+            },
+        ] {
+            let json = serde_json::to_string(&reason).unwrap();
+            assert_eq!(serde_json::from_str::<SkipReason>(&json).unwrap(), reason);
+        }
+    }
+
     fn ts(text: &str) -> Timestamp {
         text.parse().unwrap()
     }
@@ -750,7 +779,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(value["kind"], "detection_unsupported");
-        assert_eq!(value["reason"]["obstacle"], "command");
+        assert_eq!(value["reason"]["obstacle"]["kind"], "command");
     }
 
     #[test]

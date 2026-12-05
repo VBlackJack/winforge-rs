@@ -815,7 +815,7 @@ fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
         .unwrap();
     assert_eq!(entry["reason"]["kind"], "detection_unsupported");
     assert_eq!(entry["reason"]["reason"]["kind"], "unsupported");
-    assert_eq!(entry["reason"]["reason"]["obstacle"], "command");
+    assert_eq!(entry["reason"]["reason"]["obstacle"]["kind"], "command");
 }
 
 // ---------------------------------------------------------------------------------------

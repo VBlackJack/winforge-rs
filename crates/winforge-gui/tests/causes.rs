@@ -33,7 +33,7 @@ use winforge_gui::texts::{
 /// variant added to the enum stops this file from compiling until it is listed here, and the
 /// set check proves nothing was left out.
 fn every_failure() -> Vec<DetectionFailure> {
-    const VARIANTS: usize = 8;
+    const VARIANTS: usize = 9;
     fn index(failure: &DetectionFailure) -> usize {
         match failure {
             DetectionFailure::NoCandidate => 0,
@@ -44,6 +44,7 @@ fn every_failure() -> Vec<DetectionFailure> {
             DetectionFailure::RegistryUnreadable { .. } => 5,
             DetectionFailure::UnsupportedPlatform => 6,
             DetectionFailure::Other { .. } => 7,
+            DetectionFailure::Unknown => 8,
         }
     }
     let failures = vec![
@@ -69,6 +70,7 @@ fn every_failure() -> Vec<DetectionFailure> {
         DetectionFailure::Other {
             detail: "the detail as it came".to_owned(),
         },
+        DetectionFailure::Unknown,
     ];
     let covered: BTreeSet<usize> = failures.iter().map(index).collect();
     assert_eq!(covered.len(), VARIANTS);
@@ -114,6 +116,13 @@ fn every_cause_has_a_message_in_both_languages() {
             );
             texts.push((format!("{obstacle:?}"), text));
         }
+        // The fallbacks are not rule kinds, so they are not in ALL and are checked on their own.
+        let text = detection_obstacle_cause(DetectionObstacle::Unknown);
+        assert_a_sentence(&text, "DetectionObstacle::Unknown");
+        texts.push(("DetectionObstacle::Unknown".to_owned(), text));
+        let text = detection_blocker_cause(&DetectionBlocker::Unknown);
+        assert_a_sentence(&text, "DetectionBlocker::Unknown");
+        texts.push(("DetectionBlocker::Unknown".to_owned(), text));
         for obstacle in UnattendedObstacle::ALL {
             let text = unattended_obstacle_cause(obstacle);
             assert_a_sentence(&text, &format!("{obstacle:?}"));

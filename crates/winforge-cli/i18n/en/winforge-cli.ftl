@@ -187,6 +187,9 @@ detection-failure-path-unreadable = could not look at { $path }: { $detail }
 detection-failure-registry-unreadable = could not read the registry key { $key }: { $detail }
 detection-failure-unsupported-platform = this inventory reads the Windows registry and only works on Windows
 detection-failure-other = { $detail }
+detection-failure-unknown = this program read a reason it does not know
+detection-obstacle-unknown = this program read a reason it does not know
+detection-blocker-unknown = this program read a reason it does not know
 unattended-obstacle-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 unattended-obstacle-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
 unattended-obstacle-family-not-recorded = the catalog does not record which installer family this is
@@ -227,6 +230,7 @@ plan-skipped-detection-unsupported = cannot tell whether it is installed, so it 
 plan-skipped-excluded = not installed on this kind of computer: { $environment }
 plan-skipped-not-in-catalog = not in the catalog
 plan-skipped-not-installed = not installed, so there is nothing to update
+plan-skipped-unknown = this program read a reason it does not know
 plan-skipped-no-update-offered = no update planned, because { $reason }
 plan-skipped-presence-disputed = this program does not find it, but winget sees { $installed } installed and offers { $available }. The two disagree: that is reported here and not settled, and nothing is planned for it
 

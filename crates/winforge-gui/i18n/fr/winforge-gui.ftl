@@ -105,6 +105,7 @@ skip-not-in-catalog = Elle n'est pas dans le catalogue.
 skip-not-installed = Elle n'est pas installée, il n'y a donc rien à mettre à jour.
 skip-no-update-offered = Aucune mise à jour n'est proposée pour elle.
 skip-presence-disputed = Ce programme ne la trouve pas, mais winget la signale installée avec une version plus récente proposée. Le désaccord est signalé, pas tranché.
+skip-unknown = Ce programme a lu une raison qu'il ne connaît pas.
 
 # Progression.
 progress-heading = Installation
@@ -270,6 +271,9 @@ cause-detection-path-unreadable = Impossible d'examiner { $path } : { $detail }
 cause-detection-registry-unreadable = Impossible de lire la clé de registre { $key } : { $detail }
 cause-detection-unsupported-platform = Cet inventaire lit le registre Windows et ne fonctionne que sous Windows.
 cause-detection-other = { $detail }
+cause-detection-failure-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-detection-obstacle-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-detection-blocker-unknown = Ce programme a lu une raison qu'il ne connaît pas.
 cause-unattended-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
 cause-unattended-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
 cause-unattended-family-not-recorded = le catalogue n'indique pas de quelle famille d'installateur il s'agit

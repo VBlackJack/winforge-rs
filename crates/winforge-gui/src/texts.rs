@@ -89,6 +89,7 @@ pub fn detection_obstacle_cause(obstacle: DetectionObstacle) -> String {
         DetectionObstacle::Command => fl!("cause-detection-command"),
         DetectionObstacle::StoreApp => fl!("cause-detection-store-app"),
         DetectionObstacle::WindowsFeature => fl!("cause-detection-windows-feature"),
+        DetectionObstacle::Unknown => fl!("cause-detection-obstacle-unknown"),
     }
 }
 
@@ -123,6 +124,7 @@ pub fn detection_failure_cause(failure: &DetectionFailure) -> String {
         DetectionFailure::Other { detail } => {
             fl!("cause-detection-other", detail = detail.as_str())
         }
+        DetectionFailure::Unknown => fl!("cause-detection-failure-unknown"),
     }
 }
 
@@ -132,6 +134,7 @@ pub fn detection_blocker_cause(blocker: &DetectionBlocker) -> String {
     match blocker {
         DetectionBlocker::Unsupported { obstacle } => detection_obstacle_cause(*obstacle),
         DetectionBlocker::Failed { failure } => detection_failure_cause(failure),
+        DetectionBlocker::Unknown => fl!("cause-detection-blocker-unknown"),
     }
 }
 
@@ -228,6 +231,7 @@ pub fn skip_reason(reason: &SkipReason) -> String {
         SkipReason::NotInstalled => fl!("skip-not-installed"),
         SkipReason::NoUpdateOffered { .. } => fl!("skip-no-update-offered"),
         SkipReason::PresenceDisputed { .. } => fl!("skip-presence-disputed"),
+        SkipReason::Unknown => fl!("skip-unknown"),
     }
 }
 

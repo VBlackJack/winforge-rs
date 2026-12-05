@@ -187,6 +187,9 @@ detection-failure-path-unreadable = impossible d'examiner { $path } : { $detail 
 detection-failure-registry-unreadable = impossible de lire la clé de registre { $key } : { $detail }
 detection-failure-unsupported-platform = cet inventaire lit le registre Windows et ne fonctionne que sous Windows
 detection-failure-other = { $detail }
+detection-failure-unknown = ce programme a lu une raison qu'il ne connaît pas
+detection-obstacle-unknown = ce programme a lu une raison qu'il ne connaît pas
+detection-blocker-unknown = ce programme a lu une raison qu'il ne connaît pas
 unattended-obstacle-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
 unattended-obstacle-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
 unattended-obstacle-family-not-recorded = le catalogue n'indique pas de quelle famille d'installeur il s'agit
@@ -227,6 +230,7 @@ plan-skipped-detection-unsupported = impossible de savoir si elle est installée
 plan-skipped-excluded = ne s'installe pas sur ce type d'ordinateur : { $environment }
 plan-skipped-not-in-catalog = absente du catalogue
 plan-skipped-not-installed = non installée, il n'y a donc rien à mettre à jour
+plan-skipped-unknown = ce programme a lu une raison qu'il ne connaît pas
 plan-skipped-no-update-offered = aucune mise à jour prévue, car { $reason }
 plan-skipped-presence-disputed = ce programme ne la trouve pas, mais winget voit { $installed } installée et propose { $available }. Les deux ne sont pas d'accord : le désaccord est signalé ici et non tranché, et rien n'est prévu pour elle
 

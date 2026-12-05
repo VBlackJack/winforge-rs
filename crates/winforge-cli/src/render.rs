@@ -245,6 +245,7 @@ pub fn skip_text(loader: &FluentLanguageLoader, reason: &SkipReason) -> String {
             "plan-skipped-no-update-offered",
             reason = update_gap_text(loader, reason)
         ),
+        SkipReason::Unknown => fl!(loader, "plan-skipped-unknown"),
     }
 }
 
@@ -278,6 +279,7 @@ pub fn detection_obstacle_text(
         DetectionObstacle::Command => fl!(loader, "detection-obstacle-command"),
         DetectionObstacle::StoreApp => fl!(loader, "detection-obstacle-store-app"),
         DetectionObstacle::WindowsFeature => fl!(loader, "detection-obstacle-windows-feature"),
+        DetectionObstacle::Unknown => fl!(loader, "detection-obstacle-unknown"),
     }
 }
 
@@ -322,6 +324,7 @@ pub fn detection_failure_text(loader: &FluentLanguageLoader, failure: &Detection
         DetectionFailure::Other { detail } => {
             fl!(loader, "detection-failure-other", detail = detail.clone())
         }
+        DetectionFailure::Unknown => fl!(loader, "detection-failure-unknown"),
     }
 }
 
@@ -331,6 +334,7 @@ pub fn detection_blocker_text(loader: &FluentLanguageLoader, blocker: &Detection
     match blocker {
         DetectionBlocker::Unsupported { obstacle } => detection_obstacle_text(loader, *obstacle),
         DetectionBlocker::Failed { failure } => detection_failure_text(loader, failure),
+        DetectionBlocker::Unknown => fl!(loader, "detection-blocker-unknown"),
     }
 }
 
@@ -2198,7 +2202,7 @@ mod tests {
     /// so a variant added to the enum stops this test from compiling until it is listed
     /// here, and the set check proves nothing was left out.
     fn every_failure() -> Vec<DetectionFailure> {
-        const VARIANTS: usize = 8;
+        const VARIANTS: usize = 9;
         fn index(failure: &DetectionFailure) -> usize {
             match failure {
                 DetectionFailure::NoCandidate => 0,
@@ -2209,6 +2213,7 @@ mod tests {
                 DetectionFailure::RegistryUnreadable { .. } => 5,
                 DetectionFailure::UnsupportedPlatform => 6,
                 DetectionFailure::Other { .. } => 7,
+                DetectionFailure::Unknown => 8,
             }
         }
         let failures = vec![
@@ -2234,6 +2239,7 @@ mod tests {
             DetectionFailure::Other {
                 detail: "the detail as it came".to_owned(),
             },
+            DetectionFailure::Unknown,
         ];
         let covered: BTreeSet<usize> = failures.iter().map(index).collect();
         assert_eq!(covered.len(), VARIANTS);
@@ -2519,6 +2525,12 @@ mod tests {
                 &format!("{obstacle:?}"),
             );
         }
+        // The fallback is not a rule kind, so it is not in ALL and is checked on its own.
+        assert_rendered(
+            &detection_obstacle_text(&en, DetectionObstacle::Unknown),
+            &detection_obstacle_text(&fr, DetectionObstacle::Unknown),
+            "DetectionObstacle::Unknown",
+        );
     }
 
     #[test]
@@ -2575,6 +2587,12 @@ mod tests {
                 detection_failure_text(&fr, &failure)
             );
         }
+        let (en, fr) = loaders();
+        assert_rendered(
+            &detection_blocker_text(&en, &DetectionBlocker::Unknown),
+            &detection_blocker_text(&fr, &DetectionBlocker::Unknown),
+            "DetectionBlocker::Unknown",
+        );
     }
 
     #[test]
@@ -2836,6 +2854,7 @@ mod tests {
             SkipReason::NoUpdateOffered {
                 reason: UpdateGap::WingetDidNotList,
             },
+            SkipReason::Unknown,
         ];
         for reason in &reasons {
             assert_rendered(&skip_text(&en, reason), &skip_text(&fr, reason), "skip");
