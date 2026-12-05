@@ -123,6 +123,7 @@ fn no_key_renders_with_a_brace_left_in_any_language() {
             .expect("the Fluent file reads");
         let keys = message_variables(&source).expect("the Fluent file parses");
         winforge_gui::i18n::use_language(language);
+        assert_eq!(winforge_gui::i18n::current_language(), language);
         for (key, variables) in &keys {
             // Zero, one and many: each plural category of a selector gets rendered.
             for stub in [0_i64, 1, 2] {
@@ -153,6 +154,7 @@ fn render_every_message(numbers: bool) -> Vec<(String, String, String)> {
             .expect("the Fluent file reads");
         let keys = message_variables(&source).expect("the Fluent file parses");
         winforge_gui::i18n::use_language(language);
+        assert_eq!(winforge_gui::i18n::current_language(), language);
         for (key, variables) in &keys {
             let mut arguments = HashMap::new();
             for name in variables {

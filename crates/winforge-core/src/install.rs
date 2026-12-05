@@ -544,7 +544,10 @@ mod tests {
                 obstacle
             );
             assert!(!obstacle.to_string().is_empty());
-            // Adding a variant without listing it in ALL fails this match to compile.
+            // A variant added to the enum fails this match to compile until it has an arm. That is
+            // all the compiler forces: it does not force an entry in ALL, and a variant with an arm
+            // but no entry is silently never exercised. Keeping ALL whole is a second step the
+            // compiler does not hold.
             match obstacle {
                 UnattendedObstacle::ResponseFileRequired
                 | UnattendedObstacle::DeployedByPackageManager

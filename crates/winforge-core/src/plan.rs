@@ -118,8 +118,8 @@ pub enum OperationKind {
 
 impl OperationKind {
     /// Every variant, for code that needs to walk them all, such as a test that must cover
-    /// each one. It guards nothing by itself: no code maps the kinds exhaustively, so a new
-    /// variant is not forced into this list except by the exhaustive match in its test.
+    /// each one. It guards nothing by itself: no code maps the kinds exhaustively, and the
+    /// exhaustive match in its test forces only its own arm, never an entry here.
     pub const ALL: [Self; 2] = [Self::Install, Self::Update];
 }
 
@@ -824,7 +824,11 @@ mod tests {
     fn every_skip_reason_is_listed_once_per_rendered_sentence() {
         let reasons = SkipReason::all();
         for reason in &reasons {
-            // Adding a variant without listing it in all() fails this match to compile.
+            // A variant added to the enum fails this match to compile until it has an arm. That is
+            // all the compiler forces: it does not force an entry in all(), and a variant with an
+            // arm but no entry is silently never exercised. The count asserted below is a hand-
+            // written literal, so keeping all() whole takes a second step the compiler does not
+            // hold.
             match reason {
                 SkipReason::AlreadyPresent { .. }
                 | SkipReason::NoSupportedSource
@@ -950,8 +954,10 @@ mod tests {
 
     #[test]
     fn every_program_that_ran_has_its_own_name() {
-        // A variant added to WhatRan without being added here fails this exhaustive match at
-        // compile time.
+        // A variant added to WhatRan fails this exhaustive match to compile until it has an arm.
+        // That is all the compiler forces: it does not force an entry in the list below, and the
+        // count asserted at the end is a hand-written literal, so a variant with an arm but no
+        // entry is silently never exercised.
         let mut names = Vec::new();
         for (what_ran, name) in [
             (WhatRan::Winget, "winget"),
@@ -975,8 +981,9 @@ mod tests {
 
     #[test]
     fn every_operation_kind_is_listed() {
-        // A variant added to OperationKind without being added to ALL fails this
-        // exhaustive match at compile time.
+        // A variant added to OperationKind fails this exhaustive match to compile until it has an
+        // arm. That is all the compiler forces: it does not force an entry in ALL, so a variant
+        // with an arm but no entry is silently never exercised.
         for kind in OperationKind::ALL {
             match kind {
                 OperationKind::Install | OperationKind::Update => {}
@@ -1001,7 +1008,10 @@ mod tests {
         ];
         let mut names = Vec::new();
         for gap in gaps {
-            // A variant added to UpdateGap fails this exhaustive match at compile time.
+            // A variant added to UpdateGap fails this exhaustive match to compile until it has an
+            // arm. That is all the compiler forces: it does not force an entry in the list above,
+            // and the count asserted at the end is a hand-written literal, so a variant with an arm
+            // but no entry is silently never exercised.
             match &gap {
                 UpdateGap::CheckFailed
                 | UpdateGap::WingetDidNotList

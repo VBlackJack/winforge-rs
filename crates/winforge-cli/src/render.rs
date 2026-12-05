@@ -2210,9 +2210,11 @@ mod tests {
         assert!(table(&[]).is_empty());
     }
 
-    /// One failure per variant. The match gives each variant an index and has no wildcard,
-    /// so a variant added to the enum stops this test from compiling until it is listed
-    /// here, and the set check proves nothing was left out.
+    /// One failure per variant. The match gives each variant an index and has no wildcard, so a
+    /// variant added to the enum stops this file compiling until the match has an arm for it. That
+    /// is all the compiler forces: it does not force an entry in the list, and a variant with an
+    /// arm but no entry is silently never exercised. The count is a hand-written literal, so
+    /// keeping the guard whole takes two steps and the compiler holds only the first.
     fn every_failure() -> Vec<DetectionFailure> {
         const VARIANTS: usize = 9;
         fn index(failure: &DetectionFailure) -> usize {
@@ -2771,6 +2773,23 @@ mod tests {
     ];
 
     #[test]
+    fn every_english_word_occurs_in_the_english_messages() {
+        // Not lowercased: every sweep over ENGLISH_WORDS does a bare, case-sensitive
+        // `contains`, so a lowercasing guard would certify an entry they can never match.
+        // The file is read whole, comments and keys included, so a negative verdict is
+        // exact and a positive one is weak.
+        let english = include_str!("../i18n/en/winforge-cli.ftl");
+        let vacuous: Vec<&&str> = ENGLISH_WORDS
+            .iter()
+            .filter(|word| !english.contains(**word))
+            .collect();
+        assert!(
+            vacuous.is_empty(),
+            "entries that match nothing: {vacuous:?}"
+        );
+    }
+
+    #[test]
     fn a_french_skip_reason_has_no_english_left_in_it() {
         let fr = build_loader(Some(Language::Fr));
         let mut reasons: Vec<SkipReason> = UnattendedObstacle::ALL
@@ -2956,7 +2975,12 @@ mod tests {
         let (en, fr) = loaders();
         let mut english = Vec::new();
         for gap in every_gap() {
-            let name = format!("{gap:?}");
+            let variant = format!("{gap:?}");
+            let name = variant
+                .split([' ', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
             let en_text = update_gap_text(&en, &gap);
             assert_rendered(&en_text, &update_gap_text(&fr, &gap), &name);
             english.push(en_text);
@@ -3137,9 +3161,11 @@ mod cause_tests {
 
     /// One cause per variant, with the foreign detail as [`FOREIGN`].
     ///
-    /// The match gives each variant an index and has no wildcard, so a variant added to the
-    /// enum stops this test from compiling until it is listed here, and the set check proves
-    /// nothing was left out.
+    /// The match gives each variant an index and has no wildcard, so a variant added to the enum
+    /// stops this file compiling until the match has an arm for it. That is all the compiler
+    /// forces: it does not force an entry in the list, and a variant with an arm but no entry is
+    /// silently never exercised. The count is a hand-written literal, so keeping the guard whole
+    /// takes two steps and the compiler holds only the first.
     fn every_engine_cause() -> Vec<EngineCause> {
         const VARIANTS: usize = 23;
         fn index(cause: &EngineCause) -> usize {

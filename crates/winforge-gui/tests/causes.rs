@@ -30,8 +30,12 @@ use winforge_gui::texts::{
 };
 
 /// One failure per variant. The match has no wildcard and gives each variant an index, so a
-/// variant added to the enum stops this file from compiling until it is listed here, and the
-/// set check proves nothing was left out.
+/// variant added to the enum stops this file from compiling until the match has an arm for
+/// it. That is all the compiler forces: it does not force an entry in the list below, and
+/// `VARIANTS` is a hand-written count. The developer who fixes the build by adding an arm to
+/// `index` leaves the list and the count as they were, and the set check still passes with the
+/// new variant never exercised. Keeping the guard honest takes two steps, the arm and the list
+/// entry, and the compiler holds only the first.
 fn every_failure() -> Vec<DetectionFailure> {
     const VARIANTS: usize = 9;
     fn index(failure: &DetectionFailure) -> usize {
@@ -82,7 +86,7 @@ const ENGLISH_WORDS: [&str; 9] = [
     "cannot",
     "not implemented",
     "needs",
-    "The catalog",
+    "the catalog",
     "installer",
     "response file",
     "package manager",
@@ -163,5 +167,22 @@ fn every_cause_has_a_message_in_both_languages() {
                 "{word:?} left in the French text of {variant}: {french:?}"
             );
         }
+    }
+}
+
+/// The English message file, read whole: its comments and its keys included. The sweep above
+/// reads rendered output instead, so a word that occurs only here and in no message value is
+/// still certified. A negative verdict is exact, a positive one is weak.
+const ENGLISH_FTL: &str = include_str!("../i18n/en/winforge-gui.ftl");
+
+#[test]
+fn every_english_word_occurs_in_the_english_messages() {
+    // The sweep matches case-sensitively, so this check must too: an entry that differs
+    // from the message text by its case would scan for nothing.
+    for word in ENGLISH_WORDS {
+        assert!(
+            ENGLISH_FTL.contains(word),
+            "{word:?} occurs nowhere in the English messages, so the sweep never matches it"
+        );
     }
 }

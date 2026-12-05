@@ -59,8 +59,12 @@ fn url() -> String {
 }
 
 /// One cause per variant. The match has no wildcard and gives each variant an index, so a
-/// variant added to the enum stops this file from compiling until it is listed here, and the
-/// set check proves nothing was left out.
+/// variant added to the enum stops this file from compiling until the match has an arm for
+/// it. That is all the compiler forces: it does not force an entry in the list below, and
+/// the count is a hand-written literal. The developer who fixes the build by adding an arm to
+/// the index match leaves the list and the count as they were, and the set check still
+/// passes with the new variant never exercised. Keeping the guard honest takes two steps, the
+/// arm and the list entry, and the compiler holds only the first.
 fn engine_index(cause: &EngineCause) -> usize {
     match cause {
         EngineCause::Core { .. } => 0,
@@ -907,27 +911,31 @@ fn every_branch_of_the_nested_enums_is_a_sentence_in_both_languages() {
     let _turn = turn();
     let engine = engine_branches();
     let core = core_branches();
-    for language in ["en", "fr"] {
+    let mut english = Vec::new();
+    let mut french = Vec::new();
+    for (language, texts) in [("en", &mut english), ("fr", &mut french)] {
         use_language(language);
         for cause in &engine {
-            assert_a_sentence(&engine_cause(cause), &format!("{cause:?}"));
+            let text = engine_cause(cause);
+            assert_a_sentence(&text, &format!("{cause:?}"));
+            texts.push((format!("{cause:?}"), text));
         }
         for cause in &core {
-            assert_a_sentence(&core_cause(cause), &format!("{cause:?}"));
+            let text = core_cause(cause);
+            assert_a_sentence(&text, &format!("{cause:?}"));
+            texts.push((format!("{cause:?}"), text));
         }
     }
-    use_language("fr");
-    for cause in &engine {
-        let what = format!("{cause:?}");
-        // A message from the system stays as it came: take it out before looking for English.
-        let text = engine_cause(cause).replace(WINDOWS_DETAIL, "");
-        assert_no_english_word(&text, &what);
-    }
-    for cause in &core {
-        let text = core_cause(cause).replace(WINDOWS_DETAIL, "");
-        assert_no_english_word(&text, &format!("{cause:?}"));
-    }
     use_language("en");
+    // The zip is order-safe by construction: both vectors are filled by the same two loops
+    // over the same two slices, so entry n of each is the same cause. The two branch counts
+    // are already pinned against literals where the lists are built.
+    for ((what, english), (_, french)) in english.iter().zip(&french) {
+        // Compared as rendered: stripping the system detail here would weaken the check.
+        assert_ne!(english, french, "{what} is not translated");
+        // A message from the system stays as it came: take it out before looking for English.
+        assert_no_english_word(&french.replace(WINDOWS_DETAIL, ""), what);
+    }
 }
 
 #[test]
@@ -1182,8 +1190,10 @@ fn the_branch_lists_hold_every_variant_of_every_nested_enum() {
     assert_eq!(obstacles.len(), 4);
 }
 
-/// Every class, listed through a match with no wildcard so that a class added to the enum stops
-/// this file from compiling until it is listed here.
+/// Every class, listed through a match with no wildcard, so that a class added to the enum
+/// stops this file from compiling until the match has an arm for it. That is all the compiler
+/// forces: it does not force an entry in the list below, and the count asserted at the end is
+/// a hand-written literal, so a class with an arm but no entry is silently never exercised.
 fn every_exit_class() -> Vec<winforge_core::install::ExitClass> {
     use winforge_core::install::ExitClass;
     fn index(class: ExitClass) -> usize {

@@ -87,3 +87,20 @@ fn every_skip_reason_has_a_sentence_in_both_languages() {
         }
     }
 }
+
+/// The English message file, read whole: its comments and its keys included. The sweep above
+/// reads rendered output instead, so a word that occurs only here and in no message value is
+/// still certified. A negative verdict is exact, a positive one is weak.
+const ENGLISH_FTL: &str = include_str!("../i18n/en/winforge-gui.ftl");
+
+#[test]
+fn every_english_word_occurs_in_the_english_messages() {
+    // The sweep matches case-sensitively, so this check must too: an entry that differs
+    // from the message text by its case would scan for nothing.
+    for word in ENGLISH_WORDS {
+        assert!(
+            ENGLISH_FTL.contains(word),
+            "{word:?} occurs nowhere in the English messages, so the sweep never matches it"
+        );
+    }
+}

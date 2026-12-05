@@ -1057,8 +1057,15 @@ mod tests {
     #[test]
     fn versions_that_differ_only_past_the_first_number_do_not_disagree() {
         // Regression guard for the measurement behind the first-number rule: these real
-        // pairs would be wrongly refused by strict equality.
-        for (registered, detected) in [("6.5.3", "6.5.3.16364"), ("7.6.10.0", "7.6.10.500")] {
+        // pairs would be wrongly refused by strict equality. The first two agree on their
+        // first three numbers, so comparing the first three would accept them too. Zoom
+        // shifts its third number, so it alone separates comparing the first number from
+        // comparing the first three.
+        for (registered, detected) in [
+            ("6.5.3", "6.5.3.16364"),
+            ("7.6.10.0", "7.6.10.500"),
+            ("6.4.64378", "6.4.10.64378"),
+        ] {
             let registered = Version::parse(registered);
             let detected = Version::parse(detected);
             assert!(!versions_disagree(Some(&registered), Some(&detected)));

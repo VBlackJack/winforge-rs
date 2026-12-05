@@ -214,6 +214,7 @@ fn the_after_page_of_an_update_run_never_says_installation_in_either_language() 
         ),
     ] {
         use_language(language);
+        assert_eq!(winforge_gui::i18n::current_language(), language);
         let mut ui = draw(&app, WINDOW);
         if let Some(text) = text_containing_any(&mut ui, words) {
             panic!("the {language} after page of an update run said {text:?}");

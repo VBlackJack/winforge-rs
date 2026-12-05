@@ -856,9 +856,11 @@ mod tests {
         }
     }
 
-    /// One error per variant. The match gives each variant an index and has no wildcard, so
-    /// a variant added to the enum stops this test from compiling until it is listed here,
-    /// and the set check proves nothing was left out.
+    /// One error per variant. The match gives each variant an index and has no wildcard, so a
+    /// variant added to the enum stops this file compiling until the match has an arm for it. That
+    /// is all the compiler forces: it does not force an entry in the list, and a variant with an
+    /// arm but no entry is silently never exercised. The count is a hand-written literal, so
+    /// keeping the guard whole takes two steps and the compiler holds only the first.
     fn every_error() -> Vec<EngineError> {
         let json = serde_json::from_str::<u8>("x").unwrap_err();
         let errors = vec![

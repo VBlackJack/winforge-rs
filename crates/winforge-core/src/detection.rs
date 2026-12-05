@@ -877,8 +877,10 @@ mod tests {
 
     #[test]
     fn every_hive_scope_resolves_and_every_hive_is_reachable() {
-        // A variant added to HiveScope without being added to ALL fails this exhaustive
-        // match at compile time.
+        // A variant added to HiveScope fails this exhaustive match to compile until it has an arm.
+        // That is all the compiler forces: it does not force an entry in ALL, and the length
+        // literal below is hand-written, so a variant with an arm but no entry is silently never
+        // exercised.
         for scope in HiveScope::ALL {
             match scope {
                 HiveScope::LocalMachine
@@ -907,8 +909,10 @@ mod tests {
         let obstacles: Vec<DetectionObstacle> =
             rules.iter().filter_map(DetectionRule::obstacle).collect();
         assert_eq!(obstacles.len(), rules.len());
-        // A variant added to the enum without being added to ALL fails this exhaustive
-        // match at compile time, and one missing from the mapping above fails here.
+        // A variant added to the enum fails this exhaustive match to compile until it has an arm.
+        // That is all the compiler forces: it does not force an entry in ALL, so a variant with an
+        // arm but no entry is silently never exercised. A rule kind missing from the mapping above
+        // fails here.
         for obstacle in DetectionObstacle::ALL {
             match obstacle {
                 DetectionObstacle::Command
@@ -1164,7 +1168,10 @@ mod tests {
     fn every_removal_blocker_has_a_message_and_is_listed() {
         for blocker in RemovalBlocker::all() {
             assert!(!blocker.to_string().is_empty(), "{blocker:?}");
-            // Adding a variant without listing it in all() fails this match to compile.
+            // A variant added to the enum fails this match to compile until it has an arm. That is
+            // all the compiler forces: it does not force an entry in all(), and a variant with an
+            // arm but no entry is silently never exercised. Keeping all() whole is a second step
+            // the compiler does not hold.
             match blocker {
                 RemovalBlocker::NotInstalledByThisRun
                 | RemovalBlocker::MethodNotRecorded
