@@ -667,9 +667,11 @@ fn remove_with_manager(
                 exit_code: report.exit_code,
                 restart_pending: true,
             },
-            // Silent for the update classes on purpose: `winget uninstall` is classified by
-            // `classify_winget_exit_code`, which never gives them, and a removal that did
-            // not succeed is a failure with winget's own message whatever the class.
+            // The update classes are merged here on purpose: `winget uninstall` is classified by
+            // `classify_winget_exit_code`, which never gives them, and a removal that did not
+            // succeed is a failure whatever the class. The message is this program's own English
+            // and not winget's: `exit_sentence` is built from the name of the program that ran
+            // and its exit code, and the run sent stdout and stderr to a null sink.
             _ => RemovalOutcome::Failed {
                 exit_code: Some(report.exit_code),
                 message: report.exit_sentence(),
