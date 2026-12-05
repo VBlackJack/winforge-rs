@@ -84,29 +84,46 @@ pub fn plan(ci: bool) -> Vec<Step> {
                 "warnings",
             ]),
         },
-        // The interface tests run on one thread, and the rest of the workspace does not.
+        // The interface tests run on one thread and draw through the software renderer.
+        // The rest of the workspace does neither.
         //
-        // Measured 2026-12-03 on the interface test binary: 1 crash in 6 runs with the
-        // default thread count, a STATUS_ACCESS_VIOLATION inside the test binary rather
-        // than a failed assertion, and 10 runs out of 10 clean on one thread.
+        // The software renderer comes from `.cargo/config.toml`, which sets
+        // ICED_TEST_BACKEND to tiny-skia; iced_test reads it. Left alone, iced_renderer's
+        // fallback tries wgpu first and iced_wgpu's headless constructor builds a fresh
+        // wgpu::Instance, adapter, Device and Queue per Simulator, 25 per run of the
+        // interface binary at 0.77 s each.
         //
-        // Measured 2026-12-05, all with `cargo test -p winforge-gui -- --test-threads=1`:
-        // 1 crash in 9 runs on one thread. The crash exited 0xc0000005,
-        // STATUS_ACCESS_VIOLATION, in the interface test binary, after
-        // the_log_is_collapsed_until_it_is_opened reported ok. The other 8 runs were clean.
-        // The two measurements have different sizes and are not combined.
+        // Diagnosed 2026-12-05 from a faulting stack, captured by running the binary under
+        // the Win32 debug API because the fault leaves no Application Error event behind.
+        // The faulting thread is three frames deep and not one of them is ours:
+        // RtlUserThreadStart, BaseThreadInitThunk, nvoglv64.dll+0xa3b748. The access is an
+        // execute of an address inside no loaded module, so an NVIDIA driver worker thread
+        // called a stale code pointer. The wgpu process maps nvoglv64.dll, NVIDIA's
+        // installable client driver, and ow-graphics-vulkan.dll, a third-party Vulkan layer
+        // injected into it, 75 modules against 28 on tiny-skia, which maps neither. The
+        // fault is in this machine's graphics stack, below iced and below wgpu, so no
+        // change to this project's test support could have reached it.
         //
-        // So one thread lowers the rate of the fault and does not eliminate it. A single
-        // red run of this step is not by itself evidence of a regression. The support
-        // module already holds a mutex so that only one renderer exists at a time, and it
-        // is not enough, so the fault is still below us, in the renderer or in the test
-        // harness of the toolkit. It is a workaround and the cause is unexplained; it is
-        // recorded as a known defect in docs/roadmap.md.
+        // Measured 2026-12-05, every figure from runs taken that day on this build, each
+        // with its own denominator:
+        //   - `cargo test -p winforge-gui -- --test-threads=1` on wgpu: 20 runs, 20 clean.
+        //   - `cargo test -p winforge-gui` on the default thread count, wgpu: 40 runs,
+        //     39 clean and one exit 101, which is the i18n race below, not this crash.
+        //   - the interface binary alone under the debugger, one thread, wgpu: 43 runs,
+        //     1 access violation, the one the stack above came from.
+        //   - the same under tiny-skia: 200 runs, 200 clean, mean 3.55 s against 32.6 s.
+        //   - 1200 renderer create and destroy cycles and nothing else: no fault, so that
+        //     churn alone is not what trips it.
         //
-        // Nothing is lost by it: the same runs took 47 to 107 seconds on one thread
-        // against 51 to 96 with threads, because that mutex already serialised the slow
-        // part. A gate that fails one run in six is worth less than a minute of wall
-        // clock.
+        // One thread stays, and no longer for the crash. It is for a race of this
+        // project's own: i18n::use_language rebuilds the Fluent bundles in process-wide
+        // state and every app_with calls it, so concurrent tests can look a text up
+        // mid-rebuild and miss it. That is the exit 101 above, measured once in 40 runs.
+        // It is ours and it is fixable; until it is, one thread holds it off, and it costs
+        // nothing because the renderer mutex already serialised the slow part and the
+        // software renderer removed most of that part.
+        //
+        // Both are recorded as known defects in docs/roadmap.md.
         Step {
             name: "cargo test --workspace --exclude winforge-gui",
             action: Action::Cargo(vec!["test", "--workspace", "--exclude", "winforge-gui"]),

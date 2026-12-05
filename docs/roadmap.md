@@ -372,21 +372,51 @@ Each of these is real, reachable by a user, and written down rather than discove
   update of `proton-drive` would be reported as a failure. Changing which of the two
   resources wins would touch all 162 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 162 -->
   13 files the current rule was tested against, not a local fix for one entry.
-- **The interface test binary crashes, and one thread lowers the rate without removing it.**
-  Measured 2026-12-03 on the default thread count: 1 crash in 6 runs. Measured 2026-12-03 on
-  a single thread: 10 clean runs out of 10. Measured 2026-12-05, all with
-  `cargo test -p winforge-gui -- --test-threads=1`: 1 crash in 9 runs, exiting 0xc0000005,
-  `STATUS_ACCESS_VIOLATION` inside the test binary after
-  `the_log_is_collapsed_until_it_is_opened` reported ok, the other 8 runs clean. The two
-  single-thread samples have different sizes and contradict the earlier claim, so they are
-  not averaged: one thread lowers the rate and does not eliminate it, and a single red run of
-  that step is not by itself evidence of a regression. The fault is not a failed assertion,
-  and the test support already holds a mutex so that only one renderer exists at a time,
-  which is not enough. So the fault is below this project, in the renderer or in the
-  toolkit's test harness, and it is **unexplained**. The gate runs those tests on one
-  thread, which costs nothing because the mutex already serialised the slow part, but that
-  is a workaround and not a diagnosis. Whether the same fault can reach the real window is
-  unknown, and will stay unknown until somebody opens one.
+- **The interface test binary crashed in this machine's graphics driver, and the tests now
+  draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
+  had to be captured by running the binary under the Win32 debug API: the fault leaves no
+  Application Error event behind (checked the Application log from 2026-11-28, 17061 events,
+  8 crash records, none of them this binary) and this machine has no debugger installed and
+  no permission to add a Windows Error Reporting LocalDumps key. The faulting thread is
+  three frames deep and not one of them is ours: `RtlUserThreadStart`,
+  `BaseThreadInitThunk`, `nvoglv64.dll+0xa3b748`. The access is an **execute** of
+  `0x0e64ff60`, an address inside no loaded module, so an NVIDIA driver worker thread called
+  a stale code pointer. The process that renders through wgpu maps 75 modules, among them
+  `nvoglv64.dll`, NVIDIA's installable client driver, which is what serves Vulkan on
+  Windows, and `ow-graphics-vulkan.dll`, an Overwolf Vulkan layer injected into the test
+  process; through the software renderer it maps 28 and neither of those. So the fault is
+  below iced and below wgpu, in this machine's graphics stack. The earlier guess that it sat
+  "in the renderer or in the toolkit's test harness" was half right: it is in a renderer,
+  the vendor's, not iced's.
+  Figures, all measured on 2026-12-05 on this build, each with its own denominator and never
+  pooled across settings: `cargo test -p winforge-gui -- --test-threads=1` on wgpu, 20 runs,
+  20 clean; the interface binary alone under the debugger on one thread on wgpu, 43 runs,
+  1 access violation, the one the stack above came from; the same binary under
+  `ICED_TEST_BACKEND=tiny-skia`, 200 runs, 200 clean, mean 3.55 s against 32.6 s. A
+  reproducer that did nothing but build and drop 1200 renderers, one per freshly spawned
+  thread as libtest does, produced no fault at all, so the create and destroy churn is not
+  sufficient on its own and the exact trigger inside the driver is still unnamed.
+  `.cargo/config.toml` now sets `ICED_TEST_BACKEND=tiny-skia`, which takes the vendor driver
+  out of the test process altogether and cut the interface binary from 19 s to 2.16 s. The
+  2026-12-03 claim of 10 clean runs out of 10 on one thread and the 2026-12-05 claim of
+  1 crash in 9 are both left standing as what they were: two small samples of a setting that
+  lowered the rate without touching the cause.
+  **What is no longer unknown:** the real window cannot take this path. `iced_wgpu` creates
+  a device in exactly two places, the headless constructor that `iced_test` calls once per
+  `draw()` and the window compositor that `winforge_gui::run` calls once at startup. The
+  repeated create and destroy only ever happened in tests.
+
+- **`i18n::use_language` races with text lookups, and that, not the crash, is why the
+  interface tests run on one thread.** Found on 2026-12-05 while measuring the crash above:
+  one run in 40 with the default thread count failed with exit 101, a panic and not an
+  access violation, in
+  `a_run_whose_thread_vanished_ends_with_a_plain_sentence_not_a_frozen_screen`, where a text
+  that is always drawn was not found. `use_language` calls `i18n_embed::select`, which
+  rebuilds the Fluent bundles in process-wide state, and every `app_with` calls it, so with
+  35 tests running at once a lookup that lands during a rebuild misses. This one is this
+  project's own and it is fixable; until it is fixed the single thread of that gate step is
+  what holds it off, which means the thread setting now rests on a diagnosis rather than on
+  the unexplained crash. Measured once in 40 runs, a figure to read as a floor.
 
 - **The uninstall sweep reports a partial result as a complete one, and the caller it was
   built for is where that becomes dangerous.** `installed_packages` opens three roots, sets

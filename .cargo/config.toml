@@ -3,3 +3,20 @@
 
 [alias]
 xtask = "run --package xtask --"
+
+# The interface tests draw through the software renderer, not through the GPU.
+#
+# iced_test reads ICED_TEST_BACKEND and hands it to the headless renderer constructor.
+# Left alone, iced_renderer's fallback tries wgpu first, and iced_wgpu's headless
+# constructor builds a fresh wgpu::Instance, adapter, Device and Queue for every Simulator,
+# 25 of them per run of the interface test binary. That is what loaded this machine's
+# NVIDIA driver into the test process, and a driver worker thread there called a stale code
+# pointer: diagnosed 2026-12-05 from a faulting stack, recorded in docs/roadmap.md and
+# above the step in xtask/src/gate.rs. It also cost 0.77 s per renderer, nearly the whole
+# run time of that binary.
+#
+# This is not a force = true entry, so an environment variable set by hand still wins:
+# `$env:ICED_TEST_BACKEND = "wgpu"` puts the hardware path back for anyone who wants to
+# measure it again.
+[env]
+ICED_TEST_BACKEND = "tiny-skia"
