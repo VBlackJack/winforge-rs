@@ -17,8 +17,8 @@
 //! The inventory on Windows.
 
 use winforge_core::detection::{
-    DetectionObstacle, DetectionOutcome, DetectionRule, Hive, InstallScope, InstalledPackage,
-    Inventory, RegistryView,
+    DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule, Hive, InstallScope,
+    InstalledPackage, Inventory, RegistryView,
 };
 
 use crate::error::DetectError;
@@ -139,6 +139,10 @@ impl Inventory for WindowsInventory {
             })
         }
     }
+
+    fn failure(error: &DetectError) -> DetectionFailure {
+        DetectionFailure::from(error)
+    }
 }
 
 fn read_children(
@@ -224,6 +228,19 @@ mod tests {
         fn drop(&mut self) {
             let _ = CURRENT_USER.remove_tree(&self.path);
         }
+    }
+
+    #[test]
+    fn errors_are_typed_through_the_inventory_override() {
+        let error = DetectError::MissingEnvironment {
+            name: "ProgramData".to_owned(),
+        };
+        assert_eq!(
+            WindowsInventory::failure(&error),
+            DetectionFailure::MissingEnvironment {
+                variable: "ProgramData".to_owned()
+            }
+        );
     }
 
     #[test]

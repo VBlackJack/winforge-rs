@@ -21,7 +21,8 @@ mod support;
 use winforge_core::app::{Application, Environment, EnvironmentRestriction};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{
-    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome,
+    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
+    InstalledPackage, Inventory,
 };
 use winforge_core::install::{InstallerFamily, UnattendedObstacle};
 use winforge_core::plan::{OperationReason, Plan, SkipReason};
@@ -326,4 +327,51 @@ fn detection_is_evaluated_once_per_application() {
     let _ = plan_for(&catalog, &["firefox"], &inventory);
 
     assert_eq!(inventory.evaluations_of("firefox"), 1);
+}
+
+/// An inventory whose every lookup fails, and which types that failure itself.
+struct FailingInventory;
+
+impl Inventory for FailingInventory {
+    type Error = std::io::Error;
+
+    fn evaluate(&self, _rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+        Err(std::io::Error::other("the lookup broke"))
+    }
+
+    fn failure(_error: &Self::Error) -> DetectionFailure {
+        DetectionFailure::MissingEnvironment {
+            variable: "ProgramData".to_owned(),
+        }
+    }
+}
+
+#[test]
+fn a_failed_lookup_is_typed_by_the_inventory_that_reported_it() {
+    let catalog = catalog_of(vec![application("firefox", 50)]);
+    let selection = vec![app_id("firefox")];
+
+    let plan = build_plan(
+        &catalog,
+        &selection,
+        &FailingInventory,
+        Environment::PhysicalMachine,
+        &PlanOptions::default(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        skip_reason(&plan, "firefox"),
+        &SkipReason::DetectionUnsupported {
+            reason: DetectionBlocker::Failed {
+                failure: DetectionFailure::MissingEnvironment {
+                    variable: "ProgramData".to_owned()
+                }
+            }
+        }
+    );
 }

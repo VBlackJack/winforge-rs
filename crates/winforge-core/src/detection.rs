@@ -603,15 +603,86 @@ pub trait Inventory {
     ///
     /// Returns an error when the registry could not be read at all.
     fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error>;
+
+    /// Turns an error this inventory reported into the failure a plan and a report keep.
+    ///
+    /// Code that consumes an inventory generically only sees [`Self::Error`] as an opaque
+    /// type, so it cannot tell one cause from another. An implementation that can type its
+    /// own errors should override this and return the matching [`DetectionFailure`]
+    /// variant, which both interfaces translate. The default flattens the error to the
+    /// untyped [`DetectionFailure::Other`], keeping only its text.
+    fn failure(error: &Self::Error) -> DetectionFailure {
+        DetectionFailure::lookup_failed(error)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
-        HiveScope, InstallScope, InstalledPackage, RegistryPath, RegistryView, UninstallMethod,
+        HiveScope, InstallScope, InstalledPackage, Inventory, RegistryPath, RegistryView,
+        UninstallMethod,
     };
     use crate::version::Version;
+
+    /// An inventory that keeps the default `failure`.
+    struct Untyped;
+
+    impl Inventory for Untyped {
+        type Error = std::io::Error;
+
+        fn evaluate(&self, _rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+            Ok(DetectionOutcome::Absent)
+        }
+
+        fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+            Ok(Vec::new())
+        }
+    }
+
+    /// An inventory that types its own error by overriding `failure`.
+    struct Typed;
+
+    impl Inventory for Typed {
+        type Error = std::io::Error;
+
+        fn evaluate(&self, _rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+            Ok(DetectionOutcome::Absent)
+        }
+
+        fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Self::Error> {
+            Ok(Vec::new())
+        }
+
+        fn failure(_error: &Self::Error) -> DetectionFailure {
+            DetectionFailure::UnsupportedPlatform
+        }
+    }
+
+    /// Reaches `failure` the way the consumers do: through the type parameter only.
+    fn failure_through<I: Inventory>(error: &I::Error) -> DetectionFailure {
+        I::failure(error)
+    }
+
+    #[test]
+    fn an_inventory_that_does_not_override_failure_flattens_to_other() {
+        let error = std::io::Error::other("the lookup broke");
+        assert_eq!(
+            failure_through::<Untyped>(&error),
+            DetectionFailure::Other {
+                detail: "the lookup broke".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn an_inventory_that_overrides_failure_gets_its_typed_variant_through() {
+        let error = std::io::Error::other("the lookup broke");
+        assert_eq!(
+            failure_through::<Typed>(&error),
+            DetectionFailure::UnsupportedPlatform
+        );
+    }
 
     #[test]
     fn an_unknown_tag_with_unknown_fields_reads_as_the_fallback_variant() {

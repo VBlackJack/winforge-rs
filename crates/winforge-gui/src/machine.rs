@@ -33,7 +33,7 @@ use std::sync::atomic::AtomicBool;
 
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionOutcome, Inventory};
+use winforge_core::detection::{DetectionBlocker, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::version::Version;
@@ -194,7 +194,7 @@ pub fn detect_all<I: Inventory>(catalog: &Catalog, inventory: &I) -> BTreeMap<Ap
             let presence = match inventory.evaluate(&application.detection) {
                 Ok(outcome) => Presence::from_outcome(outcome),
                 Err(error) => Presence::Unknown(DetectionBlocker::Failed {
-                    failure: DetectionFailure::lookup_failed(&error),
+                    failure: I::failure(&error),
                 }),
             };
             (application.id.clone(), presence)

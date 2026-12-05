@@ -27,7 +27,7 @@
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{
-    DetectionBlocker, DetectionFailure, DetectionOutcome, Inventory, looks_user_profile_only,
+    DetectionBlocker, DetectionOutcome, Inventory, looks_user_profile_only,
 };
 use winforge_core::ids::AppId;
 use winforge_core::install::UnattendedObstacle;
@@ -310,7 +310,7 @@ fn detection_blocker<I: Inventory>(
         }
         Ok(DetectionOutcome::Failed { reason }) => DetectionBlocker::Failed { failure: reason },
         Err(error) => DetectionBlocker::Failed {
-            failure: DetectionFailure::lookup_failed(&error),
+            failure: I::failure(&error),
         },
     };
     Err(SkipReason::DetectionUnsupported { reason: blocker })
@@ -387,7 +387,7 @@ fn decide<I: Inventory>(
         Err(error) => {
             return Decision::Skip(SkipReason::DetectionUnsupported {
                 reason: DetectionBlocker::Failed {
-                    failure: DetectionFailure::lookup_failed(&error),
+                    failure: I::failure(&error),
                 },
             });
         }

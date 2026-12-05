@@ -45,7 +45,7 @@ use std::time::{Duration, Instant};
 
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionFailure, DetectionOutcome, Inventory};
+use winforge_core::detection::{DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{
@@ -1010,7 +1010,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         match self.inventory.evaluate(&application.detection) {
             Ok(outcome) => outcome,
             Err(error) => DetectionOutcome::Failed {
-                reason: DetectionFailure::lookup_failed(&error),
+                reason: I::failure(&error),
             },
         }
     }

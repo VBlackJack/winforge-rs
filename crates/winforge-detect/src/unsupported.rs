@@ -17,7 +17,9 @@
 //! The inventory on a host that is not Windows: it exists so the workspace builds, and
 //! refuses to answer.
 
-use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
+use winforge_core::detection::{
+    DetectionFailure, DetectionOutcome, DetectionRule, InstalledPackage, Inventory,
+};
 
 use crate::error::DetectError;
 
@@ -43,6 +45,10 @@ impl Inventory for WindowsInventory {
     fn installed_packages(&self) -> Result<Vec<InstalledPackage>, DetectError> {
         Err(DetectError::UnsupportedPlatform)
     }
+
+    fn failure(error: &DetectError) -> DetectionFailure {
+        DetectionFailure::from(error)
+    }
 }
 
 #[cfg(test)]
@@ -56,5 +62,14 @@ mod tests {
             inventory.installed_packages(),
             Err(DetectError::UnsupportedPlatform)
         ));
+    }
+
+    #[test]
+    fn the_refusal_is_typed_as_unsupported_platform() {
+        let error = WindowsInventory::new().installed_packages().unwrap_err();
+        assert_eq!(
+            WindowsInventory::failure(&error),
+            DetectionFailure::UnsupportedPlatform
+        );
     }
 }

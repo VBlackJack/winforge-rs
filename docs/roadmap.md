@@ -725,6 +725,33 @@ Each of these is real, reachable by a user, and written down rather than discove
   `run_process` directly, so a downloaded installer that has vanished between the download and
   the run surfaces as a spawn failure and never as a missing tool.
 
+- **Nothing compiles the file that exists so this workspace compiles elsewhere.**
+  `winforge-detect/src/unsupported.rs` is behind `#[cfg(not(windows))]`, and so are its tests.
+  Measured on 2026-12-05: `rustup target list --installed` gives only `x86_64-pc-windows-msvc`,
+  `rust-toolchain.toml` pins a channel and two components and names no target, and
+  `.github/workflows/ci.yml` runs one job on `windows-latest`. Neither this machine nor the
+  pipeline has ever built that file. The code is not what stops it:
+  `cargo check --target x86_64-unknown-linux-gnu -p winforge-detect` resolves the whole
+  dependency graph and compiles the host build scripts, then fails only on the missing standard
+  library, because the two Windows-only crates are already declared under
+  `[target.'cfg(windows)'.dependencies]`. One installed target and a `targets` key would close
+  it, with `--all-targets` so the `#[cfg(test)]` code is compiled as well. Written down now
+  because that file is the only producer of `DetectionFailure::UnsupportedPlatform`, and the
+  only place where the work of 2026-12-05 changes anything a reader sees: the one path that
+  work exists to fix is the one path nothing builds. Left open here because closing it adds a
+  toolchain download and changes both a versioned file and what the pipeline runs.
+
+- **Four of the five places that ask an inventory to type its own failure are untested.** The
+  trait method that carries a typed detection cause out of `winforge-detect` is proved at one
+  real site, the planner's `decide` reached through `build_plan`, by a double whose lookup fails
+  and whose override answers with a distinctive variant. The other four, the planner's
+  `detection_blocker` on the update path, the executor's `detect`, the command line's `detect`
+  and the window's `detect_all`, could each be changed back to the untyped call without a single
+  test failing. The reason is the same one that hid the gap in the first place: every shared
+  fake inventory in the suites answers `Ok` and never takes the error arm. Covering them needs a
+  failing double in three more harnesses rather than one, which is why only the cheapest was
+  done; the number to watch is four, not zero.
+
 - **A typed detection cause can only be produced inside `winforge-detect`, so typing one of its
   error variants does not by itself reach a reader.** Every consumer of an inventory is generic
   over the trait and sees its error as an opaque type, so each one flattens it with
