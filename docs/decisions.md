@@ -1779,7 +1779,7 @@ the other direction: an after sweep that is partial leaves nothing looking creat
 match is made against an incomplete list with no narrowing at all. The sound condition is
 neither "the before sweep succeeded" nor "the after sweep succeeded" but "both covered the
 same roots", and nothing carries that fact today. A trait method with a default would carry
-it without touching any of the nine implementations, which is the shape to reach for. And
+it without touching any of the eleven implementations, which is the shape to reach for. And
 underneath all of it the match is a name heuristic, so a single stale registration whose name
 matches better is still accepted with confidence; the version detection already read is in
 scope where the record is captured and would corroborate the pick.
@@ -1864,7 +1864,7 @@ ordinary shape of a repair run and of every per-user application whose detection
 the machine. Coverage equality holds in all of those cases and would wave them through.
 
 **The trait method would have defaulted to a falsehood.** The default has to be "I read
-everything", or all nine implementations have to change, which is the cost the default exists
+everything", or all eleven implementations have to change, which is the cost the default exists
 to avoid. Measured: there are nine, two of them production, one per platform, and seven test
 doubles. So eight would claim full coverage without meaning it, and the ninth cannot be driven
 from a test, because `registry::open` is a free function with no seam while
@@ -2092,7 +2092,7 @@ root or a collapsed pair took it away.
 points, with the match refusing the containment tiers when the count is not zero. This answers
 the two objections that sank the earlier defaulted-trait version, since a test double that
 builds its own list reports zero truthfully and counting at every point sees a failed listing.
-It was still refused: it changes a trait signature across nine implementations, and the only
+It was still refused: it changes a trait signature across eleven implementations, and the only
 branch that produces a non-zero count cannot be reached from any test, because the roots are
 opened through a free function with no seam. That is a guard that can report zero forever while
 everybody trusts it, which is the failure mode of the design it was meant to replace. It is also
@@ -2243,6 +2243,18 @@ The capability claim said the signal was strong enough to guard an exact name. I
 nothing looks created the pool is the whole of the after sweep and only an exact name survives
 there, and such a registration is pre-existing by construction, so a recency test would refuse
 every one of those matches and delete a deliberate behaviour that has a test.
+
+### A figure three older entries in this file carried, recounted
+
+Those entries weigh a change to the `Inventory` trait signature against the number of
+implementations that would have to change, and all three said nine. Counted today there are
+eleven: the real Windows inventory, the stand-in for another host, and nine doubles across the
+core, the command line, the engine and the window. The three entries now say eleven.
+
+The figure was right when it was written. It grew by tonight's own work, which added a failing
+double to three test harnesses and removed one duplicate. That strengthens the argument those
+entries were making rather than weakening it: every test double added to prove something about
+the trait is another implementation that a signature change has to touch.
 
 ### What this opens
 

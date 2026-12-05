@@ -533,22 +533,41 @@ Each of these is real, reachable by a user, and written down rather than discove
   a longer name created by another process during the sweep returns `ERROR_MORE_DATA`, which is
   not zero.
 
-  The detection half was built the same day. `installed_packages` asks
-  `winsafe::HKEY::RegQueryInfoKey` for each root's subkey count and compares it against the
-  number of names `read_children` actually walked, warning when the walk came up short. It costs
-  one extra key open per root and needed no new dependency, and it settles the question that had
-  to come first: a truncated root is no longer indistinguishable from a complete one.
+  **Repaired the same day, at the source rather than around it.** A first attempt compared each
+  root's subkey count against the number of names walked and warned on a shortfall, which could
+  only ever guess, because a walk and a later count are two operations at two moments. It was
+  replaced within hours: the listing now goes through `winsafe::HKEY::RegEnumKeyEx`, whose items
+  are `SysResult<String>` and whose `grab` maps every non-success code to `YieldLast(Err(e))`, so
+  an error is a value. The loss is reported where it happens. `winsafe` was already a dependency
+  of this crate, so nothing was added to the graph.
 
-  Three things it deliberately does not do, each of them the next piece of work rather than an
-  oversight. It changes nothing a caller sees: `readable`, the failure list and the returned
-  packages are untouched, because a sweep that confesses through its return value was refused
-  earlier and this is only the diagnostic half. It cannot prove truncation: the walk and the
-  count are two operations at two moments, so a key added by another writer in between produces
-  the same shortfall, which is reachable precisely when an after sweep follows an installer that
-  is still writing, and the warning now names both causes instead of calling the result
-  incomplete. And the comparison itself has no test, because nothing is truncated on this
-  machine and forcing a short walk would need a fault-injection seam that was ruled out; only
-  its two inputs are covered, each by a test that was checked against a mutation.
+  It recovers as well as reports. A fresh iterator re-queries the longest subkey name, so the
+  whole listing is walked again, at most three times and without waiting, and only a persistent
+  error is logged. Names alone are collected before any child is opened, so a retry cannot
+  duplicate a package. That matters because the predicted cause, a name longer than a buffer
+  sized once at walk start, is exactly the kind of failure a second walk does not repeat.
+
+  Two facts the repair established that are worth keeping. The access mask needs `QUERY_VALUE` as
+  well as `ENUMERATE_SUB_KEYS`, because the iterator sizes its buffer with `RegQueryInfoKey`, and
+  `ENUMERATE_SUB_KEYS` alone gives `ERROR_ACCESS_DENIED` on a machine root; the real-registry
+  test caught that on its first run. And a winsafe walk ends by index exhaustion rather than by an
+  error code (`winsafe-0.0.29/src/kernel/privs.rs:196`), so an error item is a real failure, which
+  also means a subkey deleted mid-walk shrinks the real count below the frozen one and yields
+  `ERROR_NO_MORE_ITEMS` like any other failure. The retry is what makes a concurrent deletion
+  harmless, so the error warning can mean a deletion as well as a truncation.
+
+  The error path is now tested without the registry, because the walk and the retry are separated
+  into functions taking an iterator and a producer. Against the real registry the collector yields
+  as many names as `RegQueryInfoKey` reports for every root, and a 200-character subkey name
+  survives whole, which is the buffer path the predicted failure runs through. Every test was
+  checked against a mutation.
+
+  **One open decision, which is not mine to take because it removes tests.** The shortfall
+  comparison from the first attempt is still in place, with its comment and warning corrected: a
+  short walk is no longer evidence of a lost tail, only of a key added between the walk and the
+  later count, which is harmless. It therefore reports nothing anybody needs, and it costs one
+  extra key open per root. Removing it would delete `subkey_count` and its four tests, so it waits
+  for an arbitration rather than being quietly dropped.
 - **Nothing the window logs can be read, and that bounds every warning in the detector.**
   `winforge-gui` never initialises a logger. `init_logging` lives in `winforge-cli` and is
   called only from its `main`, so in the window every `log::` call is a no-op: the `log` crate
@@ -621,7 +640,8 @@ Each of these is real, reachable by a user, and written down rather than discove
   measurement showed costs nothing noticeable across 357 keys, and `winsafe::HKEY::RegQueryInfoKey`
   then serves both this and the truncation guard above through one call.
 - **Both the recency veto and a truncation flag were refused on 2026-12-05, and the repair
-  belongs in the enumerator instead.** The decisive finding, read in the dependency's own source
+  belonged in the enumerator instead, where it was then built.** The decisive finding, read in the
+  dependency's own source
   and verified again before this was written: `winsafe::HKEY::RegEnumKeyEx` returns
   `SysResult<impl DoubleEndedIterator<Item = SysResult<String>>>`, and its `grab` maps
   `co::ERROR::SUCCESS` to `Yield(Ok(name))` and every other code to `YieldLast(Err(e))`
