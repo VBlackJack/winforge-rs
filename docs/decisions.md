@@ -1597,3 +1597,54 @@ detail and nothing else.
 The command line never had the defect: both of its sites match on `exit_code` and discard
 `class`. Worth recording, because it means the two presentation layers had diverged on which
 fields they trust, and only one of them was wrong.
+
+## 2026-12-05 - Whether widening a serialised enum is free depends on how it is tagged, and on who writes it
+
+A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:102`), so it
+can never be raised: raising it would make every receipt already on disk unreadable, and the
+reader would be told the file is corrupt rather than that it is newer than this program. That
+turns every serialised type into a thing that can be added to but not changed.
+
+Adding a field is safe in both directions when it carries `#[serde(default,
+skip_serializing_if = "Option::is_none")]`, and nothing here uses `deny_unknown_fields`.
+Adding a variant to a serialised enum is not, and `#[serde(other)]` is a weaker remedy than it
+looks. Read in the versions this workspace pins, serde_derive 1.0.229 and serde_json 1.0.154:
+
+- **Internally tagged** (`#[serde(tag = "kind")]`) is fully protected. The whole value is
+  buffered before the tag is dispatched, and the unit arm's visitor drains every remaining
+  entry with `IgnoredAny` on a path that has no error case. An unknown tag with unknown payload
+  fields, nested to any depth, lands on the fallback variant.
+- **Externally tagged** (the default, with only `rename_all`) is protected only against future
+  unit variants. A future variant that carries a payload arrives as a map, whose
+  `unit_variant` defers to deserializing `()`, and that accepts only `null`. The old reader
+  errors.
+
+So for an externally tagged enum, `#[serde(other)]` does not buy forward compatibility. It buys
+a promise that every variant added after it will be payload-free, forever. The enums already in
+the format that are externally tagged and unit-only (`SourceKind`, `ExitClass`,
+`UnattendedObstacle`, `DetectionObstacle`) are therefore frozen in a way a fallback variant
+would not lift. The internally tagged ones (`DetectionFailure`, `DetectionBlocker`,
+`SkipReason`) are the ones where a fallback is worth adding. Also measured: the fallback
+variant stays addressable by its own name, so its tag string becomes reserved and can never
+later carry a payload.
+
+**What actually keeps a detection cause out of a receipt today, which is not what it looks
+like.** The type chain is already complete: `ReceiptEntry.outcome` holds an
+`OperationOutcome`, whose `Skipped` variant holds a `SkipReason`, whose `DetectionUnsupported`
+variant holds a `DetectionBlocker`, which holds a `DetectionFailure` or a
+`DetectionObstacle`. Nothing cuts that chain. What keeps those types out of the written format
+is that **nothing in this workspace ever constructs `OperationOutcome::Skipped`**: every
+mention of it is a reader, in the two presentation crates. So the guard is not a type boundary,
+it is an absence of one line, and the window already has a bucket waiting for the value. The
+first time a run records a skip on a receipt, eight types enter the on-disk format at once,
+none of them with a fallback variant.
+
+Both types are already in the machine-readable output, though: a `Plan` is printed whole by
+`--json`, and `Plan.skipped` carries `SkipReason` from the planner. So the claim to make is
+narrow. They reach no file on disk, because only receipts and resume states are written; they
+do reach a script reading stdout today.
+
+The rule for this program: before widening a serialised enum, ask how it is tagged and whether
+anything writes the type that would carry it. Internally tagged and unwritten is free to widen
+now. Externally tagged is frozen whatever is added. And an enum kept out of a file by a missing
+constructor rather than by a type is not protected, it is merely unused.
