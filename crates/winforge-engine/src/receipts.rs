@@ -34,7 +34,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{InstalledPackage, Inventory, UninstallMethod};
+use winforge_core::detection::{InstalledPackage, Inventory, RemovalBlocker, UninstallMethod};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
 use winforge_core::plan::{OperationKind, Plan, PlanId, ResumeState};
@@ -505,8 +505,8 @@ pub enum RemovalOutcome {
     ShowToUser {
         /// The command to show, when the registry published one.
         command: Option<String>,
-        /// Why it was not run, in English.
-        reason: String,
+        /// Why it was not run.
+        blocker: RemovalBlocker,
     },
 }
 
@@ -529,13 +529,13 @@ pub fn remove_entry(
     if entry.kind != OperationKind::Install || !entry.outcome.is_success() {
         return RemovalOutcome::ShowToUser {
             command: None,
-            reason: format!("{} was not installed by this run", entry.app_name),
+            blocker: RemovalBlocker::NotInstalledByThisRun,
         };
     }
     let Some(record) = &entry.uninstall else {
         return RemovalOutcome::ShowToUser {
             command: None,
-            reason: format!("no way of removing {} was recorded", entry.app_name),
+            blocker: RemovalBlocker::MethodNotRecorded,
         };
     };
     match &record.method {
@@ -549,11 +549,11 @@ pub fn remove_entry(
         } => remove_with_manager(manager, identifier, drivers, timeout),
         UninstallMethod::Manual { command } => RemovalOutcome::ShowToUser {
             command: Some(command.clone()),
-            reason: "this uninstaller opens a window, so it is not run unattended".to_owned(),
+            blocker: RemovalBlocker::PublishesNoQuietCommand,
         },
         UninstallMethod::None => RemovalOutcome::ShowToUser {
             command: None,
-            reason: "the application publishes no way of removing it".to_owned(),
+            blocker: RemovalBlocker::PublishesNoMethod,
         },
     }
 }
@@ -640,7 +640,9 @@ fn remove_with_manager(
         other => {
             return RemovalOutcome::ShowToUser {
                 command: None,
-                reason: format!("the package manager {other} is not one this version can drive"),
+                blocker: RemovalBlocker::ManagerNotSupported {
+                    manager: other.to_owned(),
+                },
             };
         }
     };

@@ -36,7 +36,7 @@ use crate::data::read_receipts;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::query::parse_app_id;
-use crate::render::{engine_cause_text, receipt_report, receipt_row, table};
+use crate::render::{engine_cause_text, receipt_report, receipt_row, removal_blocker_text, table};
 use crate::session::Session;
 
 /// How a removal ended, as `--json` prints it.
@@ -63,7 +63,9 @@ pub struct RemovalReport {
     /// The command to run by hand, when there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    /// What the engine said, in English, for a failure or a removal left to the person.
+    /// English on purpose, because this struct is printed by `--json`: for a failure, what the
+    /// engine said; for a removal left to the person, the `Display` of the `RemovalBlocker`
+    /// from `winforge-core`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     /// Whether the computer has to restart for the removal to finish.
@@ -331,12 +333,12 @@ impl<I: Inventory> Session<'_, I> {
                     restart_pending: false,
                 })
             }
-            RemovalOutcome::ShowToUser { command, reason } => {
+            RemovalOutcome::ShowToUser { command, blocker } => {
                 let text = fl!(
                     self.loader,
                     "uninstall-by-hand",
                     name = name.clone(),
-                    reason = reason.clone()
+                    reason = removal_blocker_text(&self.loader, &blocker)
                 );
                 self.term.say(&text)?;
                 if let Some(command) = &command {
@@ -351,7 +353,8 @@ impl<I: Inventory> Session<'_, I> {
                     app_id: entry.app_id.clone(),
                     status: RemovalStatus::ByHand,
                     command,
-                    message: Some(reason),
+                    // The report is machine-readable, so it stays English whatever the language.
+                    message: Some(blocker.to_string()),
                     restart_pending: false,
                 })
             }

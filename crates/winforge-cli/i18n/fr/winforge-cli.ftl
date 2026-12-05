@@ -451,6 +451,11 @@ uninstall-by-hand = { $name } n'a pas été retirée : { $reason }
 uninstall-by-hand-command = Lancez vous-même cette commande pour la retirer :
 uninstall-by-hand-none = { $name } ne publie aucune commande à lancer : utilisez Paramètres Windows, Applications installées.
 uninstall-already-removed = { $name } a déjà été retirée ({ $moment } UTC) : rien à faire.
+removal-blocker-not-installed-by-this-run = elle n'a pas été installée par cette exécution
+removal-blocker-method-not-recorded = aucun moyen de la retirer n'a été enregistré
+removal-blocker-publishes-no-quiet-command = elle ne publie aucune commande qui la retire sans fenêtre
+removal-blocker-publishes-no-method = l'application ne publie aucun moyen de la retirer
+removal-blocker-manager-not-supported = le gestionnaire de paquets { $manager } n'est pas un de ceux que cette version sait piloter
 
 ## Catalogue
 

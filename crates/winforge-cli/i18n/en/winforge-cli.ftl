@@ -408,6 +408,11 @@ uninstall-by-hand = { $name } was not removed: { $reason }
 uninstall-by-hand-command = Run this command yourself to remove it:
 uninstall-by-hand-none = { $name } publishes no command to run: use Windows Settings, Installed apps.
 uninstall-already-removed = { $name } was already removed ({ $moment } UTC): nothing to do.
+removal-blocker-not-installed-by-this-run = it was not installed by this run
+removal-blocker-method-not-recorded = no way of removing it was recorded
+removal-blocker-publishes-no-quiet-command = it publishes no command that removes it without a window
+removal-blocker-publishes-no-method = the application publishes no way of removing it
+removal-blocker-manager-not-supported = the package manager { $manager } is not one this version can drive
 
 ## Catalog
 

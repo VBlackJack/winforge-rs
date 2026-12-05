@@ -35,7 +35,8 @@ use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::CatalogGaps;
 use winforge_core::detection::{
-    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, UninstallMethod,
+    DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, RemovalBlocker,
+    UninstallMethod,
 };
 use winforge_core::error::{CoreCause, CoreError};
 use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
@@ -266,6 +267,26 @@ pub fn unattended_obstacle_text(
             fl!(loader, "unattended-obstacle-family-not-recorded")
         }
         UnattendedObstacle::NeedsWindow => fl!(loader, "unattended-obstacle-needs-window"),
+    }
+}
+
+/// Why a removal was handed back to the person, as a clause.
+#[must_use]
+pub fn removal_blocker_text(loader: &FluentLanguageLoader, blocker: &RemovalBlocker) -> String {
+    match blocker {
+        RemovalBlocker::NotInstalledByThisRun => {
+            fl!(loader, "removal-blocker-not-installed-by-this-run")
+        }
+        RemovalBlocker::MethodNotRecorded => fl!(loader, "removal-blocker-method-not-recorded"),
+        RemovalBlocker::PublishesNoQuietCommand => {
+            fl!(loader, "removal-blocker-publishes-no-quiet-command")
+        }
+        RemovalBlocker::PublishesNoMethod => fl!(loader, "removal-blocker-publishes-no-method"),
+        RemovalBlocker::ManagerNotSupported { manager } => fl!(
+            loader,
+            "removal-blocker-manager-not-supported",
+            manager = manager.clone()
+        ),
     }
 }
 
@@ -2052,7 +2073,7 @@ mod tests {
     use i18n_embed::fluent::FluentLanguageLoader;
     use winforge_core::Version;
     use winforge_core::detection::{
-        DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome,
+        DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, RemovalBlocker,
     };
     use winforge_core::install::UnattendedObstacle;
     use winforge_core::plan::SkipReason;
@@ -2061,7 +2082,7 @@ mod tests {
 
     use super::{
         detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
-        outcome_text, skip_text, stop_lines, table, unattended_obstacle_text,
+        outcome_text, removal_blocker_text, skip_text, stop_lines, table, unattended_obstacle_text,
         update_check_error_text, update_gap_text, update_not_checked_text, update_text,
     };
     use crate::locale::{Language, build_loader};
@@ -2789,6 +2810,56 @@ mod tests {
             "son installeur ne peut pas s'exécuter sans fenêtre : InstallShield exige un \
              fichier de réponses enregistré avec /r et rejoué avec /s /f1"
         );
+    }
+
+    #[test]
+    fn a_french_removal_blocker_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        for blocker in RemovalBlocker::all() {
+            let text = removal_blocker_text(&fr, &blocker);
+            for word in ENGLISH_WORDS {
+                assert!(
+                    !text.contains(word),
+                    "{word:?} left in {text:?} for {blocker:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_removal_blocker_reads_in_french() {
+        let fr = build_loader(Some(Language::Fr));
+        // Exact text, because the English-word sweep cannot see a missing French key for
+        // clauses that share no phrase with it, and a dropped argument would render the
+        // literal placeholder.
+        let expected: [(RemovalBlocker, &str); 5] = [
+            (
+                RemovalBlocker::NotInstalledByThisRun,
+                "elle n'a pas été installée par cette exécution",
+            ),
+            (
+                RemovalBlocker::MethodNotRecorded,
+                "aucun moyen de la retirer n'a été enregistré",
+            ),
+            (
+                RemovalBlocker::PublishesNoQuietCommand,
+                "elle ne publie aucune commande qui la retire sans fenêtre",
+            ),
+            (
+                RemovalBlocker::PublishesNoMethod,
+                "l'application ne publie aucun moyen de la retirer",
+            ),
+            (
+                RemovalBlocker::ManagerNotSupported {
+                    manager: "sample".to_owned(),
+                },
+                "le gestionnaire de paquets sample n'est pas un de ceux que cette \
+                 version sait piloter",
+            ),
+        ];
+        for (blocker, text) in &expected {
+            assert_eq!(&removal_blocker_text(&fr, blocker), text, "{blocker:?}");
+        }
     }
 
     #[test]

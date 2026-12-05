@@ -580,6 +580,57 @@ impl UninstallMethod {
     }
 }
 
+/// Why a removal was handed back to the person instead of being run.
+///
+/// One variant per cause. The `Display` text is English, for logs and for the machine-readable
+/// report; what a person reads is chosen by the presentation crates from the variant. No
+/// variant names the application, because the sentence that carries the cause already does.
+///
+/// This type is never persisted, so it carries no serde derive and must not gain one. It has
+/// no `Unknown` variant for the same reason: nothing reads it back from a newer build. It has
+/// no free-text variant either: every cause is typed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Error)]
+pub enum RemovalBlocker {
+    /// The entry records no installation made by this run, so there is nothing to remove.
+    #[error("it was not installed by this run")]
+    NotInstalledByThisRun,
+    /// The receipt records no way of removing the application.
+    #[error("no way of removing it was recorded")]
+    MethodNotRecorded,
+    /// The application publishes a removal command only in a form that needs a window.
+    #[error("it publishes no command that removes it without a window")]
+    PublishesNoQuietCommand,
+    /// The application publishes no way of removing it.
+    #[error("the application publishes no way of removing it")]
+    PublishesNoMethod,
+    /// The package manager that installed it is not one this version can drive.
+    #[error("the package manager {manager} is not one this version can drive")]
+    ManagerNotSupported {
+        /// The manager, as recorded in the receipt.
+        manager: String,
+    },
+}
+
+impl RemovalBlocker {
+    /// Every blocker, so that a test can prove each one has a message.
+    ///
+    /// This is a function and not a constant like `UnattendedObstacle::ALL`, because
+    /// [`Self::ManagerNotSupported`] holds a `String`, which a constant array cannot build.
+    /// The manager name here is a sample: the exhaustiveness is over the variants.
+    #[must_use]
+    pub fn all() -> [Self; 5] {
+        [
+            Self::NotInstalledByThisRun,
+            Self::MethodNotRecorded,
+            Self::PublishesNoQuietCommand,
+            Self::PublishesNoMethod,
+            Self::ManagerNotSupported {
+                manager: "sample".to_owned(),
+            },
+        ]
+    }
+}
+
 /// Reading what is installed on this computer.
 ///
 /// The Windows implementation is in `winforge-detect`. Tests use their own, which is why
@@ -621,7 +672,7 @@ mod tests {
     use super::{
         DetectionBlocker, DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule,
         HiveScope, InstallScope, InstalledPackage, Inventory, RegistryPath, RegistryView,
-        UninstallMethod,
+        RemovalBlocker, UninstallMethod,
     };
     use crate::version::Version;
 
@@ -1088,6 +1139,21 @@ mod tests {
                 }),
                 "7-zip must name its executable under {root:?}"
             );
+        }
+    }
+
+    #[test]
+    fn every_removal_blocker_has_a_message_and_is_listed() {
+        for blocker in RemovalBlocker::all() {
+            assert!(!blocker.to_string().is_empty(), "{blocker:?}");
+            // Adding a variant without listing it in all() fails this match to compile.
+            match blocker {
+                RemovalBlocker::NotInstalledByThisRun
+                | RemovalBlocker::MethodNotRecorded
+                | RemovalBlocker::PublishesNoQuietCommand
+                | RemovalBlocker::PublishesNoMethod
+                | RemovalBlocker::ManagerNotSupported { .. } => {}
+            }
         }
     }
 }

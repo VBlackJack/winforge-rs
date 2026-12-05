@@ -20,7 +20,7 @@ mod support;
 
 use std::time::Duration;
 
-use winforge_core::detection::UninstallMethod;
+use winforge_core::detection::{RemovalBlocker, UninstallMethod};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{OperationOutcome, PlanId};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
@@ -185,9 +185,9 @@ fn a_windowed_uninstaller_is_handed_to_the_user_and_never_run() {
     let outcome = remove_entry(&windowed, &DriverSet::new(), TIMEOUT);
 
     match outcome {
-        RemovalOutcome::ShowToUser { command, reason } => {
+        RemovalOutcome::ShowToUser { command, blocker } => {
             assert_eq!(command.as_deref(), Some("\"C:\\Tool\\unins000.exe\""));
-            assert!(reason.contains("window"));
+            assert_eq!(blocker, RemovalBlocker::PublishesNoQuietCommand);
         }
         other => panic!("unexpected outcome {other:?}"),
     }
@@ -200,11 +200,17 @@ fn an_application_with_no_recorded_method_is_not_removed() {
 
     assert!(matches!(
         remove_entry(&none, &DriverSet::new(), TIMEOUT),
-        RemovalOutcome::ShowToUser { command: None, .. }
+        RemovalOutcome::ShowToUser {
+            command: None,
+            blocker: RemovalBlocker::PublishesNoMethod
+        }
     ));
     assert!(matches!(
         remove_entry(&unknown, &DriverSet::new(), TIMEOUT),
-        RemovalOutcome::ShowToUser { command: None, .. }
+        RemovalOutcome::ShowToUser {
+            command: None,
+            blocker: RemovalBlocker::MethodNotRecorded
+        }
     ));
 }
 
@@ -224,7 +230,10 @@ fn an_update_entry_is_never_removed_even_with_a_method_on_it() {
 
     assert!(matches!(
         remove_entry(&update, &DriverSet::new(), TIMEOUT),
-        RemovalOutcome::ShowToUser { command: None, .. }
+        RemovalOutcome::ShowToUser {
+            command: None,
+            blocker: RemovalBlocker::NotInstalledByThisRun
+        }
     ));
 }
 
@@ -244,7 +253,10 @@ fn an_entry_that_was_not_installed_is_never_removed() {
 
     assert!(matches!(
         remove_entry(&failed, &DriverSet::new(), TIMEOUT),
-        RemovalOutcome::ShowToUser { .. }
+        RemovalOutcome::ShowToUser {
+            blocker: RemovalBlocker::NotInstalledByThisRun,
+            ..
+        }
     ));
 }
 
