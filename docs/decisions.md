@@ -16,12 +16,17 @@ where no package manager has the application.
 
 | Source present | Entries |
 | --- | --- |
-| winget | 185 (94.9%) |
-| Chocolatey | 153 |
+| winget | 186 (95.4%) |
+| Chocolatey | 152 |
 | Microsoft Store | 29 |
 | vendor URL | 21 (10.8%) |
-| winget but no vendor URL | 167 (85.6%) |
-| neither winget nor a vendor URL | 7 |
+| winget but no vendor URL | 168 (86.2%) |
+| neither winget nor a vendor URL | 6 |
+
+Four of these six rows read 185, 153, 167 and 7 until 2026-12-05, when they were re-measured
+from the same 195 entries. This is the table the rest of this repository cites for
+"winget-first", and it was the outlier: `docs/roadmap.md` and the deferral entry below both
+already said 186.
 
 Of the 21 vendor URLs, 11 are pinned to a version that has already moved on. Two are not
 installers at all: one is a ZIP archive and one is an online bootstrapper that downloads
@@ -175,6 +180,10 @@ same: receive it, double click. One signed binary accrues reputation instead of 
 **Decided.** `winforge-core` holds the catalog, and `winforge-engine` holds source
 resolution and download. The split that remains is `core`, `detect`, `engine`, `i18n`,
 `cli` and `xtask`.
+
+Corrected on 2026-12-05: the workspace has seven members, because `winforge-gui` was added
+by the decision of the same day recorded below. The heading's count still happens to read
+six, and the sentence above omitted the crate the next entry commits to building.
 
 **Why.** The first version is a catalog loader, a registry scan, a downloader and a process
 runner. A separate catalog crate buys a "no input or output" boundary that embedding the
@@ -358,7 +367,8 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 139 entries that register nothing for winget to match. And matching nothing is
+shown for the 162 entries that register nothing for winget to match (139 when this was
+written, before 15 command rules and 2 feature rules became file rules). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
 a run where nothing is upgradable looks exactly like a run whose output could not be read,
 and a run-wide failure that can be wrong is worth less than the count of unchecked
@@ -387,6 +397,10 @@ identifier") turned out to cover four of them.
 | A version hardcoded in a folder name | `glary-utilities` |
 | Wrong hive, or a key name that was never the real one | `keepassxc`, `proton-pass`, `proton-mail-bridge`, `google-chrome` |
 | Nothing is wrong: the product really is absent | `windows-firewall-control`, `google-antigravity-ide` |
+
+The rows above account for 14 entries, not the 15 the prose around this table names. The
+missing row was never written down, and the one entry it would hold cannot be recovered from
+this file. Noticed on 2026-12-05; recorded rather than guessed at.
 
 **The rule that replaces the opening diagnosis.** It is not registry against file. A name
 that is a vendor constant is stable, and a name that an installer generated or that carries a
@@ -584,7 +598,8 @@ installed and reported absent, which is the answer this project fears most.
 
 **How it was found matters more than the fix.** It did not come from a list of suspects.
 Arbitration 11 asks whether a registry rule should be able to name more than one hive, so the
-19 remaining registry rules were measured against both hives. The result was that none of them
+18 remaining registry rules were measured against both hives (this line said 19 until
+2026-12-05; the catalog holds 18). The result was that none of them
 is blind today, which argues the asymmetry is latent. But the same sweep put four entries in
 an "absent in both hives" column, and checking whether those four were really absent found
 that one of them was installed. A measurement aimed at one question answered a different one.
@@ -698,12 +713,14 @@ engine already documents that it never changes the identity a process runs under
 relaunch is the caller's decision, and `proton-pass` has read `HKCU` since before this change,
 so the exposure is not new. It now reaches nine rules instead of one.
 
-**The count moved twice on 2026-12-04 and is now eleven.** `steam` became a
+**The count moved twice on 2026-12-04 and reaches ten entries.** `steam` became a
 machine-and-user rule when its 32-bit view was removed, and `ollama` was written as a
 current-user rule because its files carry no version resource and its Inno uninstall key
-is in that hive. Counted from the catalog: ten entries search both hives and one searches
-the user hive alone. The number is recorded here because the exposure above scales with
-it, and because a count left stale reads as a measurement.
+is in that hive. Counted from the catalog on 2026-12-05: nine entries search both hives and
+one, `ollama`, searches the user hive alone, so ten rules touch `HKCU`. The number is
+recorded here because the exposure above scales with it, and because a count left stale reads
+as a measurement. This paragraph said eleven, and ten plus one, which is the stale count it
+warns against; `docs/roadmap.md` said nine and was right.
 
 **Measured result: no answer changes.** 72 of 195 detected, before and after, and each of the
 nine keeps its outcome, `proton-pass` included, which still answers from the user hive with the
@@ -817,11 +834,13 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** Around thirty Fluent keys across the command line
-and the interface say "install", in two languages, and not one of them would fail to compile
-if an update run printed it. The skipped list reuses the `plan-skipped-*` family, which is plan
-vocabulary and not install vocabulary; everything that names the verb is new. Sharing the
-install run loop later means sweeping that vocabulary, as a named step, because nothing else
+**The update command gets its own words.** 68 Fluent keys across the command line and the
+interface carry "install" in their name, 55 in the command line and 13 in the window, counted
+on 2026-12-05; this line said around thirty, which was never measured and was low even when
+written. They exist in two languages, and not one of them would fail to compile if an update
+run printed it, which is the point. The skipped list reuses the `plan-skipped-*` family,
+which is plan vocabulary and not install vocabulary; everything that names the verb is new.
+Sharing the install run loop later means sweeping that vocabulary, as a named step, because nothing else
 will tell us.
 
 **One correction to the review, recorded because the next reader will reach for the same fix.**
@@ -1057,8 +1076,11 @@ not mean. That is a gap in the rule, not a typing mistake, which is why it is le
 wrong rather than half-corrected. `nanazip` declares a publisher segment holding a
 repeating fragment, unchanged since the first commit, and the package is not installed here, so
 the true value cannot be measured. Both are recorded rather than repaired, because a plausible
-value written without a measurement is the exact defect this repository has now corrected 23
-times.
+value written without a measurement is the exact defect this repository has corrected many
+times. Two figures for how many are in these documents, nineteen here and in the roadmap and
+23 in this paragraph, and neither was counted: the count lives in the git history of
+`catalog/apps/`, which has no tag to measure between, so the number is left unstated rather
+than picked. Noted 2026-12-05.
 
 ## 2026-12-04 - Windows feature detection was refused for a reason that was not true
 
@@ -1180,18 +1202,20 @@ out, which is the price of a dry run that starts no process at all; and a run re
 writes no JSON document, exactly as a run refused for want of rights already does.
 
 **The vendor fallback is deferred, and the measurement is why.** Of 195 entries, 186 carry a
-winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 5
+winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 7
 have an install specification that can run without a window. So a fallback would move a machine
-with no package manager from 0 installable to 5. The other 10 are blocked by nothing but a
+with no package manager from 0 installable to 7. The other 8 are blocked by nothing but a
 missing installer family or silent arguments in their own catalog entry, which is data, not
-code. Those 10 lines come first: they raise the fallback from 5 to 15 before any machinery is
+code. Those 8 lines come first: they raise the fallback from 7 to 15 before any machinery is
 written, and they are worth having whatever is decided afterwards.
 
 **The debt of the winget-first decision is now due, and its cost is measured.** The entry of
 2026-12-02 bought winget-first with the promise that "works on a computer with no package
 manager" becomes "installs the package manager if it is missing". That has not been paid, and
 paying it is larger than it looks. Measured on the same virtual machine: App Installer 1.29.290
-is a 216 MB bundle that refuses to deploy until the framework `Microsoft.WindowsAppRuntime.1.8`
+is a 216 MB bundle (given as 217 MB further down this file; neither reading has been
+re-measured, and doing so needs the virtual machine) that refuses to deploy until the
+framework `Microsoft.WindowsAppRuntime.1.8`
 is present, which is a further 107 MB and ships as an ordinary executable. Both deployments
 need a logged-on user profile: run from a service context they fail with "Failed to determine
 the type of current user's profile". And a winget deployed this way is still unusable, because
@@ -1308,9 +1332,11 @@ not allowed".
 The new host is now allowed and the old one is kept: it was measured to be unused by these
 links, not measured to be gone.
 
-**Why no test caught this, which is the part worth recording.** All 7 of those entries also
-carry a winget source, and the source order picks winget first, so not one of them reaches its
-direct URL on any machine today. The defect was reachable by nobody and was found only by
+**Why no test caught this, which is the part worth recording.** 6 of those 7 entries also
+carry a winget source, and the source order picks winget first, so they never reach their
+direct URL on any machine today. The seventh, `fluent-cleaner`, has no winget source and is
+one of the three entries with nothing but a direct URL; it is spared for a different reason,
+being refused as a `.zip`. This paragraph said all 7, measured 2026-12-05. The defect was reachable by nobody and was found only by
 designing something else. It would have become the first failure of the vendor fallback the
 moment that fallback existed, on a machine with no package manager, which is the hardest place
 there is to work out that the cause is an allowlist entry rather than the vendor.
@@ -1494,8 +1520,8 @@ an installer" inside a sentence saying it did not serve one. That existed before
 nobody had to notice it. The refusal now carries what was found and what was expected, so the
 sentence can be true.
 
-`EngineError::Inventory` has no construction site in production at all. Two tests build it and a
-match arm reads it. It is left in place and recorded here rather than removed, because the right
+`EngineError::Inventory` has no construction site in production at all. Two tests build it and
+three match arms read it (`bootstrap.rs:257`, `error.rs:475` and `:855`); this line said one. It is left in place and recorded here rather than removed, because the right
 answer depends on whether the detector is ever meant to fail that way, which is a question about
 `winforge-detect` and not about error text.
 
@@ -1600,7 +1626,7 @@ fields they trust, and only one of them was wrong.
 
 ## 2026-12-05 - Whether widening a serialised enum is free depends on how it is tagged, and on who writes it
 
-A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:102`), so it
+A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:103`), so it
 can never be raised: raising it would make every receipt already on disk unreadable, and the
 reader would be told the file is corrupt rather than that it is newer than this program. That
 turns every serialised type into a thing that can be added to but not changed.
@@ -1865,16 +1891,16 @@ the machine. Coverage equality holds in all of those cases and would wave them t
 
 **The trait method would have defaulted to a falsehood.** The default has to be "I read
 everything", or all eleven implementations have to change, which is the cost the default exists
-to avoid. Measured: there are nine, two of them production, one per platform, and seven test
-doubles. So eight would claim full coverage without meaning it, and the ninth cannot be driven
-from a test, because `registry::open` is a free function with no seam while
+to avoid. Measured on 2026-12-05: there are eleven, two of them production, one per platform,
+and nine test doubles. So ten would claim full coverage without meaning it, and the eleventh
+cannot be driven from a test, because `registry::open` is a free function with no seam while
 `with_root_resolver` and `with_file_version_reader` are real injection points. A defaulted
 method is right where its default is lossy but true, as `Inventory::failure` is. Here it would
 be false.
 
 **And it would have measured the wrong thing.** A coverage signal keyed on opening a root says
 nothing about `read_children`, which returns silently when enumerating the opened key fails
-(`winforge-detect/src/windows.rs:154-160`). A root can be opened, counted as covered, and
+(`winforge-detect/src/windows.rs:171`). A root can be opened, counted as covered, and
 contribute nothing. The flag would have reported three of three in the very case it exists to
 catch. That failure mode was not in the earlier note.
 
@@ -1904,8 +1930,11 @@ correction that ships the defect it corrects is worth recording as such.
 
 ## The measurement, which this repository already had and had not read
 
-The entry of 2026-07 measured 357 registrations on a working computer: 132 with a quiet
-command, 82 removable through Windows Installer, 141 that are neither. The note above this one
+The entry of 2026-12-02 measured 357 registrations on a working computer: 132 with a quiet
+command, 82 removable through Windows Installer, 141 that are neither. There is no 2026-07
+entry in this file; this line named one until 2026-12-05. The 141 is corrected to 143 further
+down and was never changed in the table itself, so the table and the correction disagree and
+the table is the one a reader meets first. The note above this one
 said the union of the first two was never counted and fell between 132 and 214. It was
 counted: the third row is the complement, so the union is 357 minus 141, and the two sets were
 disjoint on that machine. The number was in the table all along.
@@ -1945,7 +1974,7 @@ Written on 2026-12-05, correcting this repository and one commit message of the 
 Three documents here said that a French Fluent key absent from a translation falls back to
 English in silence, so that the per-family sweeps were the only thing standing between a
 forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
-assert it over the whole file: `winforge-cli/tests/cli.rs:3904` and `winforge-gui/tests/i18n.rs:40`
+assert it over the whole file: `winforge-cli/tests/cli.rs:3971` and `winforge-gui/tests/i18n.rs:40`
 each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
 `plan-skipped-` keys fails the suite, and the failure names all six.
 
@@ -1970,9 +1999,13 @@ variables, so it sees a missing key but not prose left in English, not a partial
 and not a Fluent argument the Rust code forgot to pass. Exact equality per variant sees all
 three.
 
-What remains open after the correction is narrower than the entry it replaces, and is recorded
-in the roadmap: nothing asserts that the six `SkipReason` clauses of the command line and the
-eleven of the window are translated rather than merely present.
+What this entry then recorded as still open was also false, and the roadmap now says so.
+Measured 2026-12-05: `every_skip_reason_reads_in_french`
+(`winforge-cli/src/render.rs:2827`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`crates/winforge-gui/tests/skip_reasons.rs:57`) each walk `SkipReason::all` and assert the
+French text differs from the English and carries no phrase from the word list. Both
+interfaces assert exactly what this paragraph said nothing asserted. A correction that only
+narrows a claim is still a claim, and this one was not re-measured.
 
 ## 2026-12-05 - A version veto that corroborates the uninstall match, applied after the choice and never before it
 
@@ -2274,3 +2307,68 @@ destructive, the mitigation recorded earlier in this file is a log line, and in 
 is no log sink at all. What that argues for is recording the strength of the evidence behind a
 stored method and refusing to act on weak evidence unattended, which is a receipt-format decision
 and so belongs before the freeze.
+
+## 2026-12-05 - Every checkable figure in these two documents was audited, and the measured ones held
+
+**What was done.** Every sentence in `docs/roadmap.md` and `docs/decisions.md` that asserts a
+quantity or a checkable fact was extracted and split in two: those that can be settled by a
+command in this repository, and those that describe this machine or the outside world. The
+first group was settled. The second was listed with the command that would settle it, and not
+guessed at.
+
+**Why it was done.** Four wrong figures were found by accident in one day. Each was found while
+looking at something else, which means the rate at which this file is wrong was unknown. An
+audit replaces that unknown with a number.
+
+**The result.** Of the claims settled by command, these were wrong, and all are corrected
+above and in the roadmap:
+
+| Figure | Said | Measured |
+| --- | --- | --- |
+| entries with a winget source | 185 | 186 |
+| entries with Chocolatey | 153 | 152 |
+| winget but no vendor URL | 167 | 168 |
+| neither winget nor a vendor URL | 7 | 6 |
+| file detection rules | 139 and 145 | 162 |
+| registry detection rules | 19 | 18 |
+| entries with an unimplemented kind | 17 | 15 |
+| entries with a wildcard candidate | 18 and 26 | 25 |
+| environment restrictions, and entries holding them | 24 and 17 | 28 and 18 |
+| direct entries that can install unattended | 5 | 7 |
+| `Inventory` implementations | nine | eleven |
+| rules that touch `HKCU` | eleven | ten |
+| tests naming `subkey_count` | four | three |
+| Fluent keys named for install | around thirty | 68 |
+| `proton-drive`'s version string | 44 characters | 46 |
+| GitHub-release entries that also carry winget | all 7 | 6 of 7 |
+| reachable `RemovalOutcome::Failed` shapes | five of eight | six of eight |
+| workspace members | six | seven |
+
+Four claims were not numbers but assertions about the code, and were false: that every printed
+size still renders `{NUMBER()}`, which was repaired on 2026-12-04; that there is no
+`ProgramFilesX86` path root, which exists and which 21 catalog candidates name; that
+consumers still flatten a typed detection failure with `lookup_failed`, which the trait method
+closed; and that nothing asserts the skip reasons are translated rather than present, which
+both interfaces assert. `run_tool` was said to be called only by two drivers and is also
+called by the removal path and the update check. `DownloadEvent::Failed` was counted as an
+English free-text field and carries a typed cause.
+
+Eleven file-and-line citations no longer pointed at what they named, most of them in
+`winforge-engine/src/receipts.rs` and shifted by about ten lines, which is what happens when
+prose is written against a file that then grows above the cited line.
+
+**Two figures cannot be settled here and are left unsettled.** The App Installer bundle is
+216 MB in one entry of this file and 217 MB in another, and re-measuring it needs the virtual
+machine and a download. The number of plausible-and-wrong catalog rules corrected is nineteen
+in one place and 23 in another, and it lives in the git history of `catalog/apps/`, which has
+no tag to measure between. Neither was resolved by choosing the more convenient value.
+
+**What the shape of the errors says, which is the part worth keeping.** Not one of the wrong
+figures came from a command that was run and misread. Every one came from a figure that was
+derived, carried forward, or written from the shape of a neighbouring fact. The four catalog
+counts went stale on a single day, when 15 command rules and 2 feature rules became file
+rules, and nothing recomputed the sentences that cited them. Three claims were retractions
+that only narrowed an earlier claim and were never re-measured, which is how a corrected line
+stays wrong. The rule this adds to the two already recorded today: **a count of anything the
+catalog or the code holds carries the date it was taken, and a retraction is a new claim that
+needs its own command.**

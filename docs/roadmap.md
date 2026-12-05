@@ -111,12 +111,16 @@ project has already decided it cannot sustain at 195 entries.
 
 Each of these is real, reachable by a user, and written down rather than discovered.
 
-- **Every size this program prints reads `{NUMBER()}` instead of a number.** The three size
-  messages and the duration in a receipt listing call Fluent's `NUMBER()`, which must be
-  registered on the bundle with `add_builtins` and which the loader this program uses never
-  registers. Read in the dependency's own source on 2026-12-04. So "downloaded 4.1 MiB" comes
-  out as "downloaded {NUMBER()} MiB", in both languages, on every download line of every run.
-  Nothing caught it because no test asserts a rendered size.
+- **Every size this program printed read `{NUMBER()}` instead of a number, and that was
+  repaired on 2026-12-04.** The three size messages and the duration in a receipt listing
+  called Fluent's `NUMBER()`, which must be registered on the bundle with `add_builtins` and
+  which the loader this program uses never registers. Read in the dependency's own source on
+  2026-12-04. So "downloaded 4.1 MiB" came out as "downloaded {NUMBER()} MiB", in both
+  languages, on every download line of every run. Nothing caught it because no test asserted
+  a rendered size. The four keys now take a whole part and a fraction part, no `.ftl` in this
+  workspace contains a Fluent function reference, and the loader refuses one. The entry of
+  2026-12-04 in `docs/decisions.md` records the repair. This line was left in the present
+  tense for a day after the repair landed, which is the drift this file is meant to prevent.
 
 - **A bootstrap registers winget for the account that elevated, which is not always the person.**
   Deploying a package without asking for all users registers it for the user of the process
@@ -169,8 +173,8 @@ Each of these is real, reachable by a user, and written down rather than discove
   2026-12-04 on a Windows 11 virtual machine installed from the 25H2 image: winget is absent
   from that image, 186 of the 195 catalog entries name a winget source and are planned to it,
   and the run failed with nothing installed. Only 15 entries carry a vendor URL this program can
-  resolve, and of those only 5 record an installer that can run without a window, so even a
-  fallback would reach 5 of 195. Since 2026-12-04 the run is at least refused once, before
+  resolve, and of those only 7 record an installer that can run without a window, so even a
+  fallback would reach 7 of 195. Since 2026-12-04 the run is at least refused once, before
   anything is downloaded, with the tool named: that is honesty, not capability. The entry of
   2026-12-02 in `docs/decisions.md` promised that this case would be answered by installing the
   package manager, and the measured cost of doing so is now written there as an open decision.
@@ -181,9 +185,11 @@ Each of these is real, reachable by a user, and written down rather than discove
   only profiles created afterwards.
 
 - **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
-  machine or Windows Sandbox yet, so the 24 environment restrictions in the catalog never
+  machine or Windows Sandbox yet, so the 28 environment restrictions in the catalog never
   trigger. On a physical machine the answer happens to be right; inside Sandbox or a guest
-  it is wrong, and 17 applications that should be kept out would be offered.
+  it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a
+  hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
+  inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
 - **The command line is the accessible path and does not yet reach everything the window
   does.** Audited 2026-12-03 by walking every gesture the window can perform and looking
   for its equivalent command. Three holes, in order of how early a person meets them:
@@ -247,17 +253,18 @@ Each of these is real, reachable by a user, and written down rather than discove
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 18 entries that use a wildcard, not by all 145 file rules as
+  install. It was reached by the 25 entries that use a wildcard, not by all 162 file rules as
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
-  2026-12-03 as true for all 18.**
+  2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
+  both were taken before 15 command rules and 2 feature rules became file rules.
 - **A non-conclusive application disappears from `list` entirely.** `--installed` keeps what is
   present and `--available` keeps what is absent and installable, so an application whose
   detection could not decide appears under neither, with no third bucket and no reason column.
   Remeasured 2026-12-04, after 15 command rules became file and registry rules: **85 present, 95
   not installed and 15 that cannot tell, which is every one of the 195.** The 15 are invisible to
   both halves of `list`, together with any absent entry nothing can install. The count was 32
-  unsupported on 2026-12-03 and is 17 now, so the hole narrowed by the conversion without the
+  unsupported on 2026-12-03 and is 15 now, so the hole narrowed by the conversion without the
   defect in `list` itself changing at all. This predates the work of that day and is not a
   consequence of it, but it is the failure mode this project's own detection doctrine singles out
   as the worst, applied to its own output: a silent omission rather than a stated limitation.
@@ -287,7 +294,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 139 of the 195 entries
+  unknown to winget, or known but unmatched to any installed entry. 162 of the 195 entries
   are detected by file and register nothing for winget to match, so for most of the catalog
   "no row" is not evidence of anything. The command therefore reports "winget offers X",
   "not listed by winget" and the named reasons, and counts what it could not check.
@@ -337,16 +344,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   mean is in the matched folder's name and the resource inside the file reads a sixty-character
   servicing string. Returning the matched folder's version, which the wildcard
   branch already computes and discards, would answer those two exactly. **It is not the free
-  change this entry first implied, measured 2026-12-04.** Of the 26 entries whose file rule
+  change this entry first implied, measured 2026-12-04.** Of the 25 entries whose file rule
   carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
-  In the other 23 it is not: the wildcard stands for a publisher hash in the 17 entries under
+  In the other 22 it is not: the wildcard stands for a publisher hash in the 17 entries under
   the winget package directory, and for a name with the version embedded in the rest, as in
   `app-*`, `Blender*`, `Python3*`, `jdk-21*` and `UltiMaker Cura*`. The version the branch
   computes is therefore sound as an ordering key, which is all it is used for, and unsound as
   an answer. Reporting it would need a new per-entry field in the catalog format saying that
   this rule's folder name is a version, which buys a version for 3 entries at the cost of a
   format addition. That trade is the decision not yet taken, and it is larger than it looked.
-- **One detected version carries build metadata and reads as 44 characters.**
+- **One detected version carries build metadata and reads as 46 characters.**
   `proton-drive` reports `3.1.0+01410603a462352fe2ba092bf91a7655fb784fc4`, because
   `ProtonDrive.exe` puts a commit hash in its product version string and the reader prefers
   the product version over the fixed file version, which is `3.1.0.0`. Measured 2026-12-03:
@@ -356,7 +363,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 145 file rules, so it needs its own measurement across the
+  resources wins would touch all 162 file rules, so it needs its own measurement across the
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashes about one run in six when its tests share threads.**
   Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out
@@ -566,7 +573,8 @@ Each of these is real, reachable by a user, and written down rather than discove
   comparison from the first attempt is still in place, with its comment and warning corrected: a
   short walk is no longer evidence of a lost tail, only of a key added between the walk and the
   later count, which is harmless. It therefore reports nothing anybody needs, and it costs one
-  extra key open per root. Removing it would delete `subkey_count` and its four tests, so it waits
+  extra key open per root. Removing it would delete `subkey_count` and the three tests that name
+  it, and would leave the two tests of the walked count without a purpose, so it waits
   for an arbitration rather than being quietly dropped.
 - **Nothing the window logs can be read, and that bounds every warning in the detector.**
   `winforge-gui` never initialises a logger. `init_logging` lives in `winforge-cli` and is
@@ -609,7 +617,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:481`), and over a created set taken from two complete
+  (`crates/winforge-engine/src/receipts.rs:491`), and over a created set taken from two complete
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -620,11 +628,11 @@ Each of these is real, reachable by a user, and written down rather than discove
   all. It would be strong enough to guard the single-new-registration fallback, which a
   day-granular date is not. It is **not** strong enough to guard an exact name, and the earlier
   claim here that it was is wrong. When nothing looks created the pool is the whole of `after`
-  (`receipts.rs:483`) and only an exact name survives there; a registration chosen from an
+  (`receipts.rs:494`) and only an exact name survives there; a registration chosen from an
   unnarrowed pool is pre-existing by construction, so its key always predates the before sweep
   and a recency test would refuse every one of those matches. That would delete the behaviour
   asserted by `an_exact_name_match_is_still_accepted_when_nothing_looks_created`
-  (`receipts.rs:869`). Any recency rule has to be scoped to candidates from a narrowed pool.
+  (`receipts.rs:886`). Any recency rule has to be scoped to candidates from a narrowed pool.
 
   Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
   identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
@@ -673,7 +681,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
-  failure needs no sweep loss at all.** `receipts.rs:545` accepts a lone created registration on
+  failure needs no sweep loss at all.** `receipts.rs:556` accepts a lone created registration on
   zero name evidence, deliberately outside the version veto and deliberately still reachable when
   a root was missed. Nothing requires that registration to be the application's. Two paths reach
   it with a genuinely new stranger: a `WindowsFeature` source, where `capture_uninstall` maps the
@@ -951,7 +959,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   left the `.exe` key and was detected correctly, so the rule was right some of the time, which is
   how it survived. Which installer winget picks is not something this project knows. The entry is
   the flagship of the catalog, and nothing caught this because every test stubs the detector. The
-  entry is fixed; the other 194 are in the same position, unmeasured. 19 of them detect by
+  entry is fixed; the other 194 are in the same position, unmeasured. 18 of them detect by
   registry, and that is where the same class hides: the rest detect by a file path, which is
   wrong in a more visible way when it is wrong. What is needed is a sweep that installs an entry
   on a clean machine and asks the shipped detector, one entry at a time. That is the only check
@@ -973,9 +981,12 @@ Each of these is real, reachable by a user, and written down rather than discove
   variant and a stable name in another therefore cannot be detected by registry at all, which is
   why 7-zip became a file rule. `DetectionRule::File` already takes a list of candidates; the
   registry rule does not, and the asymmetry is the defect. Found on 2026-12-04.
-- **There is no `ProgramFilesX86` path root.** So a 32-bit application installed under
-  `Program Files (x86)` cannot be named by a file rule. 7-zip is the first entry where this is
-  known to matter and its note says so. Found on 2026-12-04.
+- ~~**There is no `ProgramFilesX86` path root.**~~ Withdrawn on 2026-12-05: the root exists
+  (`winforge-core/src/detection.rs:134`) and 21 catalog candidates name it, 7-zip's second
+  candidate among them. This line was written on 2026-12-04 alongside the registry-alternative
+  defect above, which is real, and was never checked against the enum. It is kept struck
+  through rather than deleted because it is the clearest case in this file of a gap asserted
+  from the shape of a neighbouring gap instead of from a command.
 - **A machine without winget is hard to keep, and harder to recognise.** Three things were
   measured on the probe VM on 2026-12-04, and together they mean the bootstrap has not yet been
   exercised end to end by the program itself.
@@ -1030,7 +1041,8 @@ Each of these is real, reachable by a user, and written down rather than discove
   carrying thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`,
   three sites carrying two sentences for
   `RunReport.warnings`, two sites carrying three shapes for `ProgressEvent::Notice.message`,
-  and one for `DownloadEvent::Failed.message`. `OperationOutcome::UpdateUnverified.blocker`
+  and nothing for `DownloadEvent::Failed`, which this line counted once and which carries a
+  typed `EngineCause`, not a message. `OperationOutcome::UpdateUnverified.blocker`
   was on this list and came off it on 2026-12-05: it now carries a `DetectionBlocker`, which
   both interfaces already translated. The five reasons came off the same day, for a reason
   worth keeping: that field is the only member of this family that could be closed
@@ -1093,14 +1105,14 @@ Each of these is real, reachable by a user, and written down rather than discove
   (`7-Zip 26.01 (x64)`, `WinRAR 6.23 (64-bit)`, `Opera Stable 125.0.5729.21`), which is a third
   channel nobody has costed.
 
-- **Of the eight English shapes in `RemovalOutcome::Failed.message`, five are reachable, and
+- **Of the eight English shapes in `RemovalOutcome::Failed.message`, six are reachable, and
   the exit code is not the duplication it looks like.** Measured on 2026-12-05, the same
   scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
-  be produced by a run of this program. The malformed product code at `receipts.rs:569` is
+  be produced by a run of this program. The malformed product code at `receipts.rs:649` is
   refused by a guard weaker than the one the detector already applied: `is_braced_guid`
   (`winforge-detect/src/uninstall.rs:49`) demands an exact length, five groups of exact lengths
   and hex only, so a code that fails the engine's looser check cannot have come out of the
-  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:650`
+  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:730`
   is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
   is only reached after the manager mapped to one of those two. Both are correct guards worth
   keeping; neither is a clause a reader meets. The window reaches none of the eight: it has no
@@ -1123,7 +1135,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   `DetectError::UnsupportedPlatform` is "this inventory reads the Windows registry and only
   works on Windows", with no payload at all, so nothing about it is foreign and typing it costs
   one variant and one key per interface. The other, `NoUninstallRegistry`, is not the single
-  frame around a system detail it looks like: `winforge-detect/src/windows.rs:117-140` joins one
+  frame around a system detail it looks like: `winforge-detect/src/windows.rs:118-158` joins, at line 156, one
   entry per registry root with "; ", and each entry is already the `Display` of a
   `DetectError::Registry`, so there are two layers of this program's English around each system
   message, and a list rather than one detail. Typing it honestly means carrying the roots and
@@ -1157,9 +1169,13 @@ Each of these is real, reachable by a user, and written down rather than discove
   `NotFound`, without distinguishing them, so a reader could be told a tool is not installed
   because a wait on a running process failed. Measured as reachable in principle rather than
   observed: a failing `try_wait` is rare and this has not been seen. Noted also because
-  `run_tool` is used only by the winget and chocolatey drivers, while the artifact driver calls
-  `run_process` directly, so a downloaded installer that has vanished between the download and
-  the run surfaces as a spawn failure and never as a missing tool.
+  `run_tool` is called by the winget and chocolatey drivers, by the removal path
+  (`winforge-engine/src/receipts.rs:674`) and by the update check
+  (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
+  directly, so a downloaded installer that has vanished between the download and the run
+  surfaces as a spawn failure and never as a missing tool. This line said the winget and
+  chocolatey drivers were the only callers until 2026-12-05, which hid the removal path, the
+  one path a whole entry of `docs/decisions.md` is about.
 
 - **Nothing compiles the file that exists so this workspace compiles elsewhere.**
   `winforge-detect/src/unsupported.rs` is behind `#[cfg(not(windows))]`, and so are its tests.
@@ -1193,25 +1209,23 @@ Each of these is real, reachable by a user, and written down rather than discove
   not. It is the weakest of the four, and it is weak for the reason held open elsewhere in this
   file: the engine error type is still waiting on an arbitration.
 
-- **A typed detection cause can only be produced inside `winforge-detect`, so typing one of its
-  error variants does not by itself reach a reader.** Every consumer of an inventory is generic
-  over the trait and sees its error as an opaque type, so each one flattens it with
-  `DetectionFailure::lookup_failed`, which produces `Other` and discards whatever the conversion
-  would have decided: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1016`, `winforge-engine/src/planner.rs:313` and `:390`,
-  `winforge-gui/src/machine.rs:197`. The typed conversion runs at only two production sites,
-  both inside the Windows inventory, so a refusal that leaves `evaluate` as an error loses its
-  type at the boundary. The fix is a trait method with a default that keeps today's behaviour,
-  so the four test doubles that implement the trait do not change, and the real inventory
-  overrides it. Written down because it explains why the typed vocabulary has been growing
-  without the reader seeing the benefit, and because the next typed variant would have hit the
-  same wall.
+- ~~**A typed detection cause can only be produced inside `winforge-detect`, so typing one of
+  its error variants does not by itself reach a reader.**~~ Closed, and this line outlived the
+  fix it asked for. The fix was the trait method with a default, and it is in the code:
+  `Inventory::failure` (`winforge-core/src/detection.rs:665`) defaults to
+  `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
+  call `I::failure`: `winforge-cli/src/session.rs:220`,
+  `winforge-engine/src/executor.rs:1014`, `winforge-engine/src/planner.rs:313` and `:390`,
+  `winforge-gui/src/machine.rs:197`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
+  grep: the only occurrences outside the trait default are the constructor itself and one
+  mapping inside `winforge-detect`. The item above, which records the five sites as covered and
+  the number to watch as zero, is the current state; this one contradicted it in the same file.
 
 - **The reason an application was left out is tested for presence, not for being French.** An
   earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
-  `winforge-cli/tests/cli.rs:3904` and `winforge-gui/tests/i18n.rs:40` each read
+  `winforge-cli/tests/cli.rs:3971` and `winforge-gui/tests/i18n.rs:40` each read
   `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
   `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
   crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
@@ -1219,16 +1233,18 @@ Each of these is real, reachable by a user, and written down rather than discove
   check. The claim was drawn from a filtered test run that never built the integration target
   holding the guard.
 
-  What is genuinely unguarded is narrower and still worth closing: nothing asserts that these
-  sentences are translated rather than merely present. Six `SkipReason` variants are named only
-  in the production match arms of `winforge-cli/src/render.rs` and in no language test
-  (`AlreadyPresent` with and without a version, `NoSupportedSource`, `ExcludedInEnvironment`,
-  `NotInCatalog`, `PresenceDisputed`), and the window renders eleven `skip-` sentences with no
-  test in `crates/winforge-gui/tests` mentioning `skip_reason` at all. English prose copied into
-  the French file would pass every guard there is: the key is present, the variables match, and
-  several of these clauses contain none of the fourteen phrases in the word list. `SkipReason`
-  has no `ALL`, so the fix is an exhaustive constructor fed through the differential helper that
-  already exists at `winforge-cli/src/render.rs:2271`, not a new predicate.
+  The narrower claim this entry then made is also false, and that is the part worth recording.
+  It said that nothing asserts these sentences are translated rather than merely present, that
+  six `SkipReason` variants appear in no language test, that no test under
+  `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
+  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:265`);
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:2827`) walks it and asserts
+  the French differs from the English through `assert_rendered` and carries no phrase from the
+  word list; `every_skip_reason_has_a_sentence_in_both_languages`
+  (`crates/winforge-gui/tests/skip_reasons.rs:57`) walks it in both languages and asserts the
+  same. Both interfaces assert exactly what this entry said nothing asserted. The entry was
+  written once, corrected once for a different reason, and never re-measured: a retraction that
+  only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
   surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:2756`, 14 entries)
@@ -1294,6 +1310,27 @@ Each of these is real, reachable by a user, and written down rather than discove
   because the next person to find it should find this line rather than assume it is the same
   defect as the three above. It is not: those were addressed to a user and claimed to hold a
   third party's words.
+- **This file's own figures were audited on 2026-12-05, and the ones produced by a command
+  held.** Every quantitative or checkable claim in this file and in `docs/decisions.md` was
+  extracted and settled by command where a command could settle it. Seventeen figures were
+  wrong, six assertions about the code were false, and eleven file-and-line citations pointed
+  at the wrong line. The entry of 2026-12-05 in `docs/decisions.md` lists all of them with the
+  measured value. What the corrections share is that not one wrong figure came from misreading
+  a command: each was derived, carried forward from a day when the thing counted changed, or
+  written from the shape of a neighbouring fact. **The standing rule from it: a count of
+  anything the catalog or the code holds carries the date it was taken, and a retraction that
+  only narrows an earlier claim is a new claim that needs its own command.** Two figures could
+  not be settled here and are left unsettled rather than chosen: the App Installer bundle size,
+  which needs the virtual machine, and the number of catalog rules corrected for being
+  plausible and wrong, which lives in a git history with no tag to measure between.
+- **Eight catalog counts in these two files carry no date of their own, and the thing they
+  count moves.** The wildcard, file-rule, restriction, unattended-installer and Fluent-key
+  counts all drifted without anything noticing, and four of them drifted on one day, when 15
+  command rules and 2 feature rules became file rules. A count of the catalog is a measurement
+  of one commit's catalog. The cheap guard is a test that recomputes the counts this file
+  states and fails when they move, which would turn a stale sentence into a red gate; it is
+  not written, and whether a documentation figure deserves a test is a judgement, not an
+  obvious yes.
 
 ## Before the first release freezes the on-disk format
 
