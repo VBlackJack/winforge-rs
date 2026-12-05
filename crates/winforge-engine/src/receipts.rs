@@ -380,11 +380,21 @@ pub fn capture_uninstall(
         OperationKind::Install => {}
         OperationKind::Update => return None,
     }
+    // Windows features are not installable yet, so this is not reached today. The guard keeps
+    // the capture from falling through to the registry on the day they become installable:
+    // no registration created by enabling a feature carries a method that would disable the
+    // feature, which is what a stored uninstall command promises.
+    if source == SourceKind::WindowsFeature {
+        return None;
+    }
     let registration = find_registration(&application.name, detected, before, after);
     let manager = match source {
         SourceKind::Winget | SourceKind::Store => Some(WINGET_MANAGER),
         SourceKind::Chocolatey => Some(CHOCOLATEY_MANAGER),
-        SourceKind::Direct | SourceKind::WindowsFeature => None,
+        SourceKind::Direct => None,
+        // The guard above means this cannot be reached. Revisit both arms together when
+        // features become installable.
+        SourceKind::WindowsFeature => return None,
     };
     if let Some(manager) = manager {
         return Some(UninstallRecord {
@@ -760,7 +770,14 @@ mod tests {
 
     use winforge_core::version::Version;
 
-    use super::{before_missed_a_root, find_registration, versions_disagree};
+    use winforge_core::app::Application;
+    use winforge_core::detection::{DetectionRule, FileCandidate, PathRoot, UninstallMethod};
+    use winforge_core::ids::{AppId, Category, Priority};
+    use winforge_core::install::InstallSpec;
+    use winforge_core::plan::OperationKind;
+    use winforge_core::source::SourceKind;
+
+    use super::{before_missed_a_root, capture_uninstall, find_registration, versions_disagree};
 
     fn package(key: &str, name: &str) -> InstalledPackage {
         InstalledPackage {
@@ -1058,5 +1075,89 @@ mod tests {
         let detected = Version::parse("7.2.0");
         let found = find_registration("Widget", Some(&detected), &before, &after);
         assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
+    }
+
+    fn sandbox_application() -> Application {
+        Application {
+            id: AppId::new("windows-sandbox").unwrap(),
+            name: "Windows Sandbox".to_owned(),
+            category: Category::new("utility").unwrap(),
+            description: "A disposable desktop.".to_owned(),
+            homepage: None,
+            sources: Vec::new(),
+            detection: DetectionRule::File {
+                candidates: vec![FileCandidate {
+                    root: PathRoot::System,
+                    path: "WindowsSandbox.exe".to_owned(),
+                    read_version: false,
+                }],
+            },
+            install: InstallSpec::default(),
+            priority: Priority::new(50).unwrap(),
+            default_required: false,
+            tags: Vec::new(),
+            dependencies: Vec::new(),
+            environment_restrictions: Vec::new(),
+            known_issues: Vec::new(),
+            maintainer_notes: Vec::new(),
+            preferred_update_source: None,
+            last_verified: None,
+            verified: false,
+        }
+    }
+
+    /// Sweeps in which exactly one registration, quietly uninstallable, appeared between
+    /// the two scans. The fallback of `find_registration` accepts it on no name evidence.
+    fn one_stranger_appears() -> (Vec<InstalledPackage>, Vec<InstalledPackage>) {
+        let mut stranger = package("b", "Unrelated Tool");
+        stranger.quiet_uninstall_string = Some("unrelated.exe /quiet".to_owned());
+        let before = vec![package("a", "Something Else")];
+        let after = vec![package("a", "Something Else"), stranger];
+        (before, after)
+    }
+
+    #[test]
+    fn a_windows_feature_source_records_no_uninstall_method() {
+        let (before, after) = one_stranger_appears();
+        let application = sandbox_application();
+        assert!(find_registration(&application.name, None, &before, &after).is_some());
+        let record = capture_uninstall(
+            OperationKind::Install,
+            &application,
+            None,
+            SourceKind::WindowsFeature,
+            "Containers-DisposableClientVM",
+            &before,
+            &after,
+        );
+        assert_eq!(record, None);
+    }
+
+    #[test]
+    fn a_direct_source_adopts_a_lone_new_registration_whatever_its_name() {
+        // This pins today's behaviour of a fallback that is recorded as the weakest line in
+        // the matcher, not an endorsement of it.
+        let (before, after) = one_stranger_appears();
+        let record = capture_uninstall(
+            OperationKind::Install,
+            &sandbox_application(),
+            None,
+            SourceKind::Direct,
+            "",
+            &before,
+            &after,
+        )
+        .unwrap();
+        assert_eq!(
+            record.method,
+            UninstallMethod::QuietCommand {
+                command: "unrelated.exe /quiet".to_owned()
+            }
+        );
+        assert_eq!(record.registered_as.as_deref(), Some("Unrelated Tool"));
+        assert_eq!(
+            record.uninstall_string.as_deref(),
+            Some("unrelated.exe /quiet")
+        );
     }
 }
