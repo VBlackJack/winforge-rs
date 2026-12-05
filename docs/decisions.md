@@ -1910,13 +1910,33 @@ said the union of the first two was never counted and fell between 132 and 214. 
 counted: the third row is the complement, so the union is 357 minus 141, and the two sets were
 disjoint on that machine. The number was in the table all along.
 
-Counted again on 2026-12-05, on the computer this work is being done on, by reading the three
-uninstall roots and treating a key named as a GUID as the Windows Installer signal: 684
-registrations with a display name, 150 with a published quiet command, 456 under a GUID key,
-67 carrying both, so **539 of 684, four in five, carry a method that would run unattended**.
-The overlap of 67 is the point: disjointness was a property of that machine, not of the world.
-The 684 agrees with the per-root count taken the same night, 325 in the machine 64-bit root,
-315 in the 32-bit, 44 in the user's.
+Counted again on 2026-12-05, and then corrected later the same night, because the recount was
+wrong in two ways at once and the figure it produced should not be used.
+
+It read 684 registrations with a display name, 150 with a published quiet command, 456 under a
+GUID key, 67 carrying both, and concluded 539 of 684, four in five. Both inputs were wrong.
+The population is wrong: `build_package` drops every record with `SystemComponent` set to 1,
+so of those 684 only **357** ever become an `InstalledPackage` and can be chosen as an
+uninstall match. The Windows Installer test is wrong too: the code requires
+`WindowsInstaller == 1` **and** a key named as a braced GUID, where the recount accepted the
+GUID name alone, which counts 373 rather than 456 even on the inflated population.
+
+Measured with the code's own predicate, on the population the code's own filter leaves:
+**214 of 357, three in five, carry a method that would run unattended** - 82 through Windows
+Installer and 132 with a quiet command, disjoint here, so 143 carry neither.
+
+Two things follow, and the second is the one worth keeping. The overlap of 67 that this entry
+made its point of was an artefact of the loose GUID test; on the real predicate the two sets
+are disjoint on this machine after all, so the 2026-07 row was not refuted. And that row,
+357 with 132 quiet and 82 Windows Installer, reproduces exactly: it had measured the
+population that reaches the match, and this recount replaced a right number with a wrong one
+while believing it was correcting it. Its arithmetic was off by two as well, since 132 plus 82
+is 214 and not the 216 that 357 minus 141 gives; the complement is 143.
+
+The method failure is the part that generalises, and it is the same one this file already has a
+heading for. `docs/roadmap.md` had recorded the `SystemComponent` filter and its exact effect,
+327 of 684, before either count was taken. The measurement was in the repository and was not
+read, twice.
 
 ## A missing French key is not silent, and the claim that it was came from a filtered test run
 
@@ -1999,10 +2019,20 @@ the justification put the protection at 93 percent, from the chance that two reg
 picked anywhere on the machine share a major version. That draw does not happen. The wrong
 candidate is drawn from the entries whose name contains the wanted one, which is overwhelmingly
 the same vendor, and one vendor's entries share a major by construction. Enumerating the real
-collisions instead of modelling them gave six cases on this machine where both versions are
-readable, of which the veto refuses five; the one it accepts is GitHub CLI against Git, both at
-major 2, which is the blind spot itself and not bad luck. Six cases are a demonstration, not a
-rate.
+collisions instead of modelling them gave, after a second correction described below, three
+cases on this machine where both versions are readable, of which the veto refuses two: Git
+against Gitleaks, and Git against Logitech G HUB, whose normalised name contains `git` at
+`lo-git-echghub`. The one it accepts is GitHub CLI against Git, both at major 2, which is the
+blind spot itself and not bad luck. Three cases are a demonstration, not a rate.
+
+The second correction, recorded because the first draft of this entry was committed with the
+wrong number in it: the enumeration was first run over the 684 records that carry a display
+name, and gave six cases. Three of those six were `SystemComponent` records, which
+`build_package` drops, so they never become an `InstalledPackage` and could never have been
+chosen by this function. On the 357 records that do reach it, three cases remain. The commit
+that introduced the veto, `94ec8bd`, carries the figure of five in six in its message and is
+left as published; the conclusion it supports is unchanged, since the veto still fires on some
+collisions and is still blind to the same-vendor sibling.
 
 So the veto is kept because it costs nothing and cannot misfire, and it is recorded as weak. It
 does not close the defect above it. What wants fixing is `installed_packages` answering `Ok`

@@ -398,8 +398,14 @@ Each of these is real, reachable by a user, and written down rather than discove
   or `WindowsFeature`, because a package-manager source builds its method from the source
   identifier and has only its two display fields poisoned. No total failure is needed: one
   unreadable root out of three is enough and the sweep still answers `Ok`. Counted here on
-  2026-12-05, 325 named registrations in the 64-bit machine root, 315 in the 32-bit one and 44
-  in the user's, so losing the 32-bit root alone makes 315 records look created.
+  2026-12-05 and then corrected the same night, because the first count used the wrong
+  population. What reaches this comparison is what `build_package` returns, and it drops every
+  record with `SystemComponent` set to 1, which is the item further down this file that had
+  already measured the effect and that two later counts did not read. On the population that
+  actually reaches the match: 163 registrations in the 64-bit machine root, 150 in the 32-bit
+  one and 44 in the user's, 357 in all, against 325, 315, 44 and 684 counted by display name
+  alone. So losing the 32-bit root alone makes 150 records look created, not 315. The shape of
+  the defect is unchanged and every figure describing its size was about 1.9 times too large.
 
   A first sweep that fails completely is the same mechanism at its limit. A second sweep that
   fails is the opposite and milder: nothing matches and no record is written, so
@@ -434,12 +440,17 @@ Each of these is real, reachable by a user, and written down rather than discove
   number alone wrongly refuses 0 of 24 correct matches here, against 6 of 24 for strict
   equality, and that 0 was read with a proxy rather than the engine's own version reader. Its
   benefit was obtained by enumerating the collisions instead of modelling them as a uniform
-  draw: of the 6 containment collisions on this machine where both versions are readable, the
-  veto refuses 5. The one it accepts is GitHub CLI against Git, both at major 2, and that is
-  the shape of its blind spot rather than bad luck. A name that contains another is usually the
-  same vendor, and one vendor's entries share a major by construction. An earlier note here put
-  the protection at 93 percent, derived from the chance that two entries picked anywhere on the
-  machine share a major; that draw does not happen and the figure is gone.
+  draw: of the 3 containment collisions on this machine where both versions are readable, the
+  veto refuses 2, Git against Gitleaks and Git against Logitech G HUB, the second because
+  `logitechghub` contains `git` at `lo-git-echghub`. The one it accepts is GitHub CLI against
+  Git, both at major 2, and that is the shape of its blind spot rather than bad luck. A name
+  that contains another is usually the same vendor, and one vendor's entries share a major by
+  construction. Two figures were withdrawn on the way to these three cases. The first put the
+  protection at 93 percent, derived from the chance that two entries picked anywhere on the
+  machine share a major, and that draw does not happen. The second said 5 of 6, and was
+  enumerated over records that carry a display name rather than records that reach the match;
+  the three it added were `SystemComponent` entries that `build_package` drops, so they could
+  never have been chosen. Three cases on one machine are a demonstration, not a rate.
 
   Worth seeing while reading that measurement: tier 1 has no minimum name length at all,
   `MIN_PARTIAL_NAME` guards only tier 2. So the catalog's `Git` is a tier-1 substring of
