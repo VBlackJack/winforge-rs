@@ -1617,15 +1617,6 @@ fn receipt_source_text(loader: &FluentLanguageLoader, kind: SourceKind) -> Strin
     }
 }
 
-/// A program the engine needs, as a noun phrase.
-fn required_tool_text(loader: &FluentLanguageLoader, tool: RequiredTool) -> String {
-    match tool {
-        RequiredTool::Winget => fl!(loader, "required-tool-winget"),
-        RequiredTool::Choco => fl!(loader, "required-tool-choco"),
-        RequiredTool::Uninstaller => fl!(loader, "required-tool-uninstaller"),
-    }
-}
-
 /// What the first bytes of a download say it is, as a noun phrase.
 fn content_kind_text(loader: &FluentLanguageLoader, kind: ContentKind) -> String {
     match kind {
@@ -1919,11 +1910,11 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
             expected,
             actual,
         } => digest_mismatch_text(loader, url, expected, actual),
-        EngineCause::ToolMissing { tool } => fl!(
-            loader,
-            "engine-error-tool-missing",
-            tool = required_tool_text(loader, *tool)
-        ),
+        EngineCause::ToolMissing { tool } => match tool {
+            RequiredTool::Winget => fl!(loader, "engine-error-tool-missing-winget"),
+            RequiredTool::Choco => fl!(loader, "engine-error-tool-missing-choco"),
+            RequiredTool::Uninstaller => fl!(loader, "engine-error-tool-missing-uninstaller"),
+        },
         EngineCause::Spawn {
             program,
             kind,
@@ -3354,6 +3345,34 @@ mod cause_tests {
         assert!(
             !text.contains('{') && !text.contains('$') && !text.contains("No localization"),
             "{cause:?} renders as {text:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_uninstaller_claims_neither_the_path_nor_an_installation() {
+        let (en, fr) = loaders();
+        let uninstaller = EngineCause::ToolMissing {
+            tool: RequiredTool::Uninstaller,
+        };
+        let winget = EngineCause::ToolMissing {
+            tool: RequiredTool::Winget,
+        };
+        for loader in [&en, &fr] {
+            let text = engine_cause_text(loader, &uninstaller);
+            let lowered = text.to_lowercase();
+            assert!(!text.contains("PATH"), "{text:?}");
+            assert!(!lowered.contains("installed"), "{text:?}");
+            assert!(!lowered.contains("installé"), "{text:?}");
+            let looked_up = engine_cause_text(loader, &winget);
+            assert!(looked_up.contains("PATH"), "{looked_up:?}");
+        }
+        assert_eq!(
+            engine_cause_text(&en, &uninstaller),
+            "The uninstall program recorded in the receipt could not be found."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &uninstaller),
+            "Le programme de désinstallation enregistré dans le reçu est introuvable."
         );
     }
 

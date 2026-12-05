@@ -1280,6 +1280,33 @@ fn a_refused_redirect_names_both_addresses_and_leaves_no_english_in_french() {
 }
 
 #[test]
+fn a_missing_uninstaller_claims_neither_the_path_nor_an_installation() {
+    let _turn = turn();
+    let missing = EngineCause::ToolMissing {
+        tool: RequiredTool::Uninstaller,
+    };
+    for language in ["en", "fr"] {
+        use_language(language);
+        let text = engine_cause(&missing);
+        let lowered = text.to_lowercase();
+        assert!(!text.contains("PATH"), "{language}: {text:?}");
+        assert!(!lowered.contains("installed"), "{language}: {text:?}");
+        assert!(!lowered.contains("installé"), "{language}: {text:?}");
+    }
+    use_language("en");
+    assert_eq!(
+        engine_cause(&missing),
+        "The uninstall program this receipt recorded could not be found."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&missing),
+        "Le programme de désinstallation enregistré dans ce reçu est introuvable."
+    );
+    use_language("en");
+}
+
+#[test]
 fn a_failed_download_is_kept_as_a_cause_and_worded_in_the_language_shown() {
     use winforge_gui::app::{LogLine, RowState};
     use winforge_gui::texts::{log_line, state_word};

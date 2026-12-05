@@ -509,7 +509,9 @@ engine-error-network = The request to { $url } failed: { $detail }
 engine-error-not-an-installer = The download from { $url } was refused: { $reason }.
 engine-error-too-large = The download from { $url } was refused: it is larger than { $limit }, the most that is allowed.
 engine-error-digest-mismatch = The file from { $url } does not match the SHA256 digest the catalog pins: expected { $expected }, received { $actual }.
-engine-error-tool-missing = { $tool } is not installed or is not on the PATH.
+engine-error-tool-missing-winget = winget is not installed or is not on the PATH.
+engine-error-tool-missing-choco = choco is not installed or is not on the PATH.
+engine-error-tool-missing-uninstaller = The uninstall program recorded in the receipt could not be found.
 engine-error-spawn = Cannot start { $program }: { $detail }
 engine-error-spawn-not-found = Cannot start { $program }: it was not found.
 engine-error-spawn-denied = Cannot start { $program }: access is denied.
@@ -533,10 +535,6 @@ url-refusal-user-info = a user name in the address is not accepted
 url-refusal-ipv6-host = an IPv6 address is not accepted
 url-refusal-invalid-port = the port is not a number from 0 to 65535
 url-refusal-no-host = it has no host
-
-required-tool-winget = winget
-required-tool-choco = choco
-required-tool-uninstaller = The uninstall program recorded in the receipt
 
 installer-refusal-declared-web-page = the server answered with a web page (Content-Type: { $media }), not an installer
 installer-refusal-declared-text = the server answered with text (Content-Type: { $media }), not an installer

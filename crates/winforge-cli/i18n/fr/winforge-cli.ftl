@@ -562,7 +562,9 @@ engine-error-network = La requête vers { $url } a échoué : { $detail }
 engine-error-not-an-installer = Le téléchargement depuis { $url } a été refusé : { $reason }.
 engine-error-too-large = Le téléchargement depuis { $url } a été refusé : il dépasse { $limit }, le maximum autorisé.
 engine-error-digest-mismatch = Le fichier venant de { $url } ne correspond pas à l'empreinte SHA256 fixée par le catalogue : attendue { $expected }, reçue { $actual }.
-engine-error-tool-missing = { $tool } n'est pas installé ou n'est pas dans le PATH.
+engine-error-tool-missing-winget = winget n'est pas installé ou n'est pas dans le PATH.
+engine-error-tool-missing-choco = choco n'est pas installé ou n'est pas dans le PATH.
+engine-error-tool-missing-uninstaller = Le programme de désinstallation enregistré dans le reçu est introuvable.
 engine-error-spawn = Impossible de lancer { $program } : { $detail }
 engine-error-spawn-not-found = Impossible de lancer { $program } : il est introuvable.
 engine-error-spawn-denied = Impossible de lancer { $program } : l'accès est refusé.
@@ -586,10 +588,6 @@ url-refusal-user-info = un nom d'utilisateur dans l'adresse n'est pas accepté
 url-refusal-ipv6-host = une adresse IPv6 n'est pas acceptée
 url-refusal-invalid-port = le port n'est pas un nombre de 0 à 65535
 url-refusal-no-host = il n'y a pas d'hôte
-
-required-tool-winget = winget
-required-tool-choco = choco
-required-tool-uninstaller = Le programme de désinstallation enregistré dans le reçu
 
 installer-refusal-declared-web-page = le serveur a répondu par une page web (Content-Type: { $media }), pas par un installeur
 installer-refusal-declared-text = le serveur a répondu par du texte (Content-Type: { $media }), pas par un installeur
