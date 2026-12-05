@@ -26,6 +26,7 @@ use crate::files::{EnvironmentRoots, FileVersionReader, RootResolver, evaluate_c
 use crate::registry::{self, Bitness};
 use crate::uninstall::build_package;
 use crate::version_resource::ResourceVersion;
+use winsafe::{HKEY, co};
 
 const UNINSTALL_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 
@@ -122,7 +123,21 @@ impl Inventory for WindowsInventory {
             match registry::open(hive, UNINSTALL_KEY, bitness) {
                 Ok(Some(parent)) => {
                     readable = true;
-                    read_children(&parent, scope, view, &mut packages);
+                    let walked = read_children(&parent, scope, view, &mut packages);
+                    // `windows_registry::KeyIterator` cannot tell the end of the keys from an
+                    // error: in a release build any failure of `RegEnumKeyExW` ends the walk
+                    // silently. A short walk is a signal to investigate, not proof of
+                    // truncation: a key added by another writer during the sweep produces the
+                    // same shortfall, so this must never become a refusal or a failure.
+                    if let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness)
+                        && expected > walked
+                    {
+                        log::warn!(
+                            "the uninstall registry ({scope:?}, {view:?}) walked {walked} of \
+                             {expected} subkeys; either the listing stopped early or another \
+                             writer added a key during the sweep"
+                        );
+                    }
                 }
                 Ok(None) => readable = true,
                 Err(error) => {
@@ -145,20 +160,26 @@ impl Inventory for WindowsInventory {
     }
 }
 
+/// Walks the subkeys of `parent`, pushes the packages it can build, and returns the number of
+/// subkey names the iterator yielded. That is names walked, not packages pushed:
+/// `build_package` filters some entries out, so only the first number can be compared with a
+/// subkey count.
 fn read_children(
     parent: &windows_registry::Key,
     scope: InstallScope,
     view: RegistryView,
     packages: &mut Vec<InstalledPackage>,
-) {
+) -> u32 {
     let names = match parent.keys() {
         Ok(names) => names,
         Err(error) => {
             log::warn!("cannot list the uninstall registry ({scope:?}, {view:?}): {error}");
-            return;
+            return 0;
         }
     };
+    let mut walked = 0_u32;
     for name in names {
+        walked = walked.saturating_add(1);
         match parent.open(&name) {
             Ok(child) => {
                 let entry = registry::read_entry(&child);
@@ -169,6 +190,42 @@ fn read_children(
             Err(error) => log::warn!("skipping the uninstall entry {name}: {error}"),
         }
     }
+    walked
+}
+
+/// Asks Windows how many subkeys the key at `path` has. A diagnostic aid: any failure to
+/// open or query the key is a quiet `None`, never an error for the caller.
+fn subkey_count(hive: Hive, path: &str, bitness: Bitness) -> Option<u32> {
+    let root = match hive {
+        Hive::LocalMachine => HKEY::LOCAL_MACHINE,
+        Hive::CurrentUser => HKEY::CURRENT_USER,
+        Hive::ClassesRoot => HKEY::CLASSES_ROOT,
+    };
+    let view = match bitness {
+        Bitness::Bits64 => co::KEY::WOW64_64KEY,
+        Bitness::Bits32 => co::KEY::WOW64_32KEY,
+    };
+    let key = root
+        .RegOpenKeyEx(
+            Some(path),
+            co::REG_OPTION::NoValue,
+            co::KEY::QUERY_VALUE | co::KEY::ENUMERATE_SUB_KEYS | view,
+        )
+        .ok()?;
+    let mut count = 0_u32;
+    key.RegQueryInfoKey(
+        None,
+        Some(&mut count),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .ok()?;
+    Some(count)
 }
 
 #[cfg(test)]
@@ -238,6 +295,82 @@ mod tests {
         fn drop(&mut self) {
             let _ = CURRENT_USER.remove_tree(&self.path);
         }
+    }
+
+    /// Creates `count` children under the test key, each with a display name.
+    fn add_named_children(test: &TestKey, count: u32) {
+        for index in 0..count {
+            let child = CURRENT_USER
+                .create(format!("{}\\child-{index}", test.path))
+                .unwrap();
+            child
+                .set_string("DisplayName", format!("Child {index}"))
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn read_children_returns_the_number_of_names_it_walked() {
+        let test = TestKey::new("walked");
+        add_named_children(&test, 3);
+        let mut packages = Vec::new();
+        let walked = read_children(
+            &test.key(),
+            InstallScope::User,
+            RegistryView::Bits64,
+            &mut packages,
+        );
+        assert_eq!(walked, 3);
+        assert_eq!(packages.len(), 3);
+    }
+
+    #[test]
+    fn the_walked_count_includes_entries_that_build_package_filters_out() {
+        let test = TestKey::new("filtered");
+        add_named_children(&test, 2);
+        // No DisplayName: filtered out by `build_package`, but still a name that was walked.
+        CURRENT_USER
+            .create(format!("{}\\nameless", test.path))
+            .unwrap();
+        let hidden = CURRENT_USER
+            .create(format!("{}\\hidden", test.path))
+            .unwrap();
+        hidden.set_string("DisplayName", "Hidden").unwrap();
+        hidden.set_u32("SystemComponent", 1).unwrap();
+        let mut packages = Vec::new();
+        let walked = read_children(
+            &test.key(),
+            InstallScope::User,
+            RegistryView::Bits64,
+            &mut packages,
+        );
+        assert_eq!(walked, 4);
+        assert_eq!(packages.len(), 2);
+    }
+
+    #[test]
+    fn the_subkey_count_helper_agrees_with_the_children_created() {
+        let test = TestKey::new("count");
+        assert_eq!(
+            subkey_count(Hive::CurrentUser, &test.path, Bitness::Bits64),
+            Some(0)
+        );
+        add_named_children(&test, 5);
+        assert_eq!(
+            subkey_count(Hive::CurrentUser, &test.path, Bitness::Bits64),
+            Some(5)
+        );
+    }
+
+    #[test]
+    fn the_subkey_count_of_a_missing_key_is_nothing() {
+        let test = TestKey::new("countgone");
+        let path = test.path.clone();
+        drop(test);
+        assert_eq!(
+            subkey_count(Hive::CurrentUser, &path, Bitness::Bits64),
+            None
+        );
     }
 
     #[test]
