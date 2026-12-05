@@ -22,9 +22,10 @@
 //! The causes the core reports (why detection cannot be evaluated, why an installer cannot
 //! run unattended) arrive as typed values and every variant has a message here, in each
 //! language. What still arrives as free text is carried into the sentence as it is, in a
-//! field of its own, rather than translated by guesswork: what an installer printed, the
-//! detail of an operation that failed, and the detail of
-//! [`DetectionFailure::Other`] or of an operating system error inside a typed failure.
+//! field of its own, rather than translated by guesswork: the detail of an operation that
+//! failed (winforge's own English, not translated yet), and the detail of
+//! [`DetectionFailure::Other`] or of an operating system error inside a typed failure,
+//! which are genuinely someone else's words.
 
 use std::collections::BTreeMap;
 use std::path::Path;

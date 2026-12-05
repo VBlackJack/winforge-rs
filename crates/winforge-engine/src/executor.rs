@@ -1040,8 +1040,8 @@ fn update_failure_detail(
 }
 
 fn failure_detail(report: &DriverReport, after: &DetectionOutcome) -> String {
-    // The detail is free text by design (see `OperationOutcome::Failed`), so the typed
-    // cause is put into it in its English wording.
+    // The detail is still a `String` (see `OperationOutcome::Failed`), so the typed
+    // blocker cannot travel as a value and is put into it in its English wording.
     match after.blocker() {
         Some(blocker) => {
             format!(

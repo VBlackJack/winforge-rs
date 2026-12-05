@@ -396,10 +396,15 @@ pub enum OperationOutcome {
         exit_code: Option<i32>,
         /// What went wrong, in English.
         ///
-        /// Deliberately free text and not a typed cause: it carries what an installer, a
-        /// package manager or the system said, which is open-ended and loses meaning when
-        /// forced into a fixed list. It is the one place where English can still reach a
-        /// translated report.
+        /// Free text today, and not yet a typed cause. It holds winforge's own English: the
+        /// engine builds it from the driver's report (which program exited with which code)
+        /// and the typed blocker that detection returned, or from its own sentences (not in
+        /// the catalog, needs elevation). What an installer or a package manager printed
+        /// never reaches it, because the engine does not read a child process's output.
+        /// The one exception is when the download or the driver could not run at all: the
+        /// engine error's display is then used, and it can embed an operating-system or
+        /// serde error message. It is the one place where English can still reach a
+        /// translated report. Typing it is open work, not something the design refuses.
         detail: String,
     },
     /// It was not attempted.

@@ -18,8 +18,10 @@
 //! outcome says, how an application row reads aloud.
 //!
 //! Every sentence here is a Fluent message. The data they describe (application names, the
-//! catalog's descriptions, the engine's `detail` for a failure) is shown as it came, because it
-//! is data and not text of this window. The causes the core reports as typed values (why
+//! catalog's descriptions) is shown as it came, because it is data and not text of this
+//! window. The engine's `detail` for a failure is shown as it came too, but it is not
+//! third-party data: it is winforge's own English, so a French reader is shown English
+//! there. The causes the core reports as typed values (why
 //! detection cannot decide, why an installer cannot run without a window) each have a message
 //! of their own, and no code path turns one into a sentence by formatting it.
 
