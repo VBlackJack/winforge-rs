@@ -747,6 +747,40 @@ Each of these is real, reachable by a user, and written down rather than discove
   repeated for `OperationOutcome::UpdateUnverified.blocker`, which stringifies a
   `DetectionBlocker` that both interfaces already translate and already test.
 
+- **The name heuristic cannot simply be removed: it carries most of the real matches.** Counted
+  on 2026-12-05 against this machine's three uninstall roots and the 195 catalog entries. 34
+  catalog applications have a registration whose normalised name matches exactly. 43 match only
+  by containment. 118 are not installed here. So of the 77 catalog applications actually
+  present, 43 are reached only by the containment tiers, and they are not obscure: 7-Zip,
+  Mozilla Firefox, Visual Studio Code, Notepad++, WinRAR, Wireshark, Zoom, Python 3. Accepting
+  only an exact name would take the unattended removal away from more than half of what is
+  installed. That option is measured and closed.
+
+  Of those 43, six are already refused as ambiguous today (`.NET Framework 4.8.1`, `.NET SDK`,
+  `GIMP`, `Malwarebytes`, `MediaMonkey`, `Python 3`), so 37 are accepted on a containment guess.
+  That is the population any corroboration has to protect, and it is the right denominator; the
+  357 registrations on the machine are not.
+
+  Both corroboration channels were then measured against those 37. A registry `InstallDate` is
+  present on 19 of them, 51 percent, and the 18 without one are the common cases: 7-Zip,
+  Firefox, Notepad++, WinRAR, Wireshark, Opera, PowerShell 7. A date veto would be blind exactly
+  where it is needed, and nothing in this program reads `InstallDate` today, so it would also
+  cost a new field on a serialised struct. A `DisplayVersion` is present on 36 of the 37, 97
+  percent, which is the only channel with the coverage to matter. It is not free either: the
+  version would have to reach `capture_uninstall`, which is passed neither a detection outcome
+  nor a version today, and this repository has already measured that version strings disagree
+  between sources, so the rule has to refuse on a confident mismatch and never on mere
+  difference. Which of the three to take is a trade between safety and how much this program
+  can remove, so it is an arbitration and not an implementation.
+
+  Two shapes from the data are worth keeping for whoever writes it. `Windows Firewall Control`
+  matches `Malwarebytes Windows Firewall Control`, which is the same application under a vendor
+  prefix, so containment is the only route to it and the heuristic is earning its place. And
+  `Google Drive for Desktop` matches `Google Drive` through the looser tier, where the catalog
+  name contains the registered one. Many registered names carry their version inside the name
+  (`7-Zip 26.01 (x64)`, `WinRAR 6.23 (64-bit)`, `Opera Stable 125.0.5729.21`), which is a third
+  channel nobody has costed.
+
 - **Of the eight English shapes in `RemovalOutcome::Failed.message`, five are reachable, and
   the exit code is not the duplication it looks like.** Measured on 2026-12-05, the same
   scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
