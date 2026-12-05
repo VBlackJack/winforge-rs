@@ -854,6 +854,43 @@ Each of these is real, reachable by a user, and written down rather than discove
   has no `ALL`, so the fix is an exhaustive constructor fed through the differential helper that
   already exists at `winforge-cli/src/render.rs:2271`, not a new predicate.
 
+- **The two word lists are built on different principles, and the weaker one guards the larger
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:2756`, 14 entries)
+  holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
+  vocabulary with any of them is unguarded, which is how three of the five removal clauses were
+  blind. The window's list (`winforge-gui/tests/engine_causes.rs:253`, 34 entries) is matched as
+  whole tokens and holds function words such as the, is, not, does, was, with and from, which
+  appear in nearly every English sentence and in none of the French ones, so its hit rate per
+  sentence is far higher. Re-deriving the command line's list in that style is the single
+  largest improvement available to this predicate.
+
+  Deferred on 2026-12-05 rather than done, for a reason the window's list does not advertise:
+  several English function words are also French words. a, on, en, or, as and son all occur in
+  French, so the list cannot be copied across, and a careless entry turns the guard into a test
+  that fails on correct French. It needs its own lot, with the candidate list swept against both
+  French files before it is adopted.
+
+  The collision is not hypothetical: the list already contains one. `installer` is in it as an
+  English noun, and `plan-skipped-no-source` ends in the French infinitive `l'installer`, so the
+  phrase matches a correct French sentence. It stayed latent because the existing sweep builds
+  its cases from the obstacle and blocker lists and so never rendered that key; the new test
+  that walks every skip reason reached it on its first run. Measured on 2026-12-05. That one
+  phrase is excluded for that one reason, in the test and with the reason written next to it,
+  and the differential assertion covers the sentence meanwhile. It is also the proof that this
+  predicate cannot be re-derived by eye: the candidate list has to be swept against the French
+  files, because a word can be English vocabulary and French vocabulary at once.
+
+- **The window says less about a skipped application than the command line, and two of those
+  losses matter.** `skip_reason` (`winforge-gui/src/texts.rs:217`) discards the payload of five
+  variants, matching them as `{ .. }`. For `CannotRunUnattended`, `DetectionUnsupported` and
+  `NoUpdateOffered` that is a defensible simplification: the window states the kind of obstacle
+  and leaves the detail out. Two are not. `PresenceDisputed` exists to report a disagreement the
+  reader is asked to judge, and the two versions winget gave are the whole content of it; the
+  command line prints both and the window names neither. `ExcludedInEnvironment` drops which
+  kind of computer excludes it, which is the only actionable part of that sentence. Measured on
+  2026-12-05 while reading the renderer for another reason, and left alone, because how much a
+  window should say is a product choice and not a defect to fix in passing.
+
 - **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
   renders as "winget could not be run, so no update was checked", and three of its four
   construction sites never start winget: they fail reading the log file, creating a temporary
