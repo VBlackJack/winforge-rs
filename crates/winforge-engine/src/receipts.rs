@@ -440,6 +440,28 @@ fn versions_disagree(registered: Option<&Version>, detected: Option<&Version>) -
     }
 }
 
+/// Whether the before sweep failed to read a registry root that the after sweep read.
+///
+/// True when some entry of `after` comes from a root (a `scope` and `view` pair, which is
+/// distinct for each uninstall root) that contributed no entry at all to `before`. Such a
+/// root was not read during the before sweep, so everything it holds looks newly created by
+/// the installation. An empty `before` next to a non-empty `after` counts: that is the
+/// total failure of the sweep, which `snapshot` turns into an empty list.
+///
+/// A root absent from both sweeps is not a loss. A root that does not exist on the machine
+/// reads as nothing and contributes nothing either side, so it never triggers this.
+///
+/// The one false positive is a root that was legitimately empty before the installation and
+/// holds the application's own first registration after it. That costs only that an exact
+/// name is then required.
+fn before_missed_a_root(before: &[InstalledPackage], after: &[InstalledPackage]) -> bool {
+    after.iter().any(|late| {
+        !before
+            .iter()
+            .any(|early| early.scope == late.scope && early.view == late.view)
+    })
+}
+
 /// The registration that belongs to the application, or nothing when it is not certain.
 ///
 /// `detected` vetoes a loosely named match (tier 1 or 2) whose version disagrees, see
@@ -466,14 +488,22 @@ fn find_registration<'a>(
     if wanted.is_empty() {
         return None;
     }
+    // The before sweep can lose a whole registry root without saying so, and then every
+    // registration that root holds looks created by this installation.
+    let before_is_incomplete = before_missed_a_root(before, after);
     // Only an exact name survives a pool the installation did not narrow. Without that
     // narrowing a name that merely contains another is speculation over the whole
     // machine, and what gets chosen here is a method that will later run unattended.
+    // The same holds when the before sweep missed a root: the diff then cannot be trusted
+    // to have narrowed anything. Both containment tiers are removed together rather than
+    // evicting single candidates, because evicting one candidate could promote another at
+    // a worse tier, or collapse two candidates the ambiguity guard refuses into a single
+    // accepted one. What remains is an exact name or no name match at all.
     let tier = |package: &InstalledPackage| -> Option<u8> {
         let registered = normalised(&package.display_name);
         if registered == wanted {
             Some(0)
-        } else if !diffed {
+        } else if !diffed || before_is_incomplete {
             None
         } else if registered.contains(&wanted) {
             Some(1)
@@ -730,7 +760,7 @@ mod tests {
 
     use winforge_core::version::Version;
 
-    use super::{find_registration, versions_disagree};
+    use super::{before_missed_a_root, find_registration, versions_disagree};
 
     fn package(key: &str, name: &str) -> InstalledPackage {
         InstalledPackage {
@@ -784,7 +814,10 @@ mod tests {
     #[test]
     fn two_equally_good_candidates_from_a_root_missing_before_give_no_answer() {
         // The before sweep lost a whole root, so everything that root holds looks newly
-        // created although nothing narrowed the scan.
+        // created although nothing narrowed the scan. That case is now refused by the
+        // lost-root condition before the ambiguity guard is consulted; the test
+        // `two_equally_good_containment_candidates_are_refused_in_a_healthy_sweep` keeps the
+        // guard itself covered.
         let present = package("a", "Something Else");
         let mut first = package("b", "Tool (x86)");
         first.view = RegistryView::Bits32;
@@ -792,6 +825,23 @@ mod tests {
         second.view = RegistryView::Bits32;
         let before = vec![present.clone()];
         let after = vec![present, first, second];
+        assert!(find_registration("Tool", None, &before, &after).is_none());
+    }
+
+    #[test]
+    fn two_equally_good_containment_candidates_are_refused_in_a_healthy_sweep() {
+        // Covers the containment-tier ambiguity that the lost-root test above used to cover
+        // before the lost-root condition started refusing earlier. Both new entries sit in
+        // the same root as the entry already present before, so no root was missed and the
+        // refusal can only come from the ambiguity guard, which this keeps under test.
+        let present = package("a", "Something Else");
+        let before = vec![present.clone()];
+        let after = vec![
+            present,
+            package("b", "Tool (x86)"),
+            package("c", "Tool (x64)"),
+        ];
+        assert!(!before_missed_a_root(&before, &after));
         assert!(find_registration("Tool", None, &before, &after).is_none());
     }
 
@@ -827,6 +877,108 @@ mod tests {
                 .key,
             "a"
         );
+    }
+
+    fn in_root(key: &str, name: &str, scope: InstallScope, view: RegistryView) -> InstalledPackage {
+        let mut registered = package(key, name);
+        registered.scope = scope;
+        registered.view = view;
+        registered
+    }
+
+    /// A pair of sweeps where the before scan never read the 32-bit machine root, which the
+    /// after scan did, and that root holds the given packages.
+    fn missed_root_sweeps(
+        in_missed_root: &[(&str, &str)],
+    ) -> (Vec<InstalledPackage>, Vec<InstalledPackage>) {
+        let present = package("a", "Something Else");
+        let mut after = vec![present.clone()];
+        for (key, name) in in_missed_root {
+            after.push(in_root(
+                key,
+                name,
+                InstallScope::Machine,
+                RegistryView::Bits32,
+            ));
+        }
+        (vec![present], after)
+    }
+
+    #[test]
+    fn a_containment_match_is_refused_when_the_before_sweep_missed_a_root() {
+        let (before, after) =
+            missed_root_sweeps(&[("b", "Acme Widget Pro"), ("c", "Unrelated Tool")]);
+        assert!(find_registration("Widget", None, &before, &after).is_none());
+    }
+
+    #[test]
+    fn an_exact_name_match_is_still_accepted_when_the_before_sweep_missed_a_root() {
+        let (before, after) = missed_root_sweeps(&[("b", "Widget"), ("c", "Unrelated Tool")]);
+        let found = find_registration("Widget", None, &before, &after);
+        assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
+    }
+
+    #[test]
+    fn the_single_new_registration_fallback_still_applies_when_the_before_sweep_missed_a_root() {
+        // The tiers are removed, the result is not refused outright: the fallback is a
+        // separate evidence channel and must still be reached and accepted.
+        let (before, after) = missed_root_sweeps(&[("b", "ACME Suite Pro")]);
+        let found = find_registration("Widget", None, &before, &after);
+        assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
+    }
+
+    #[test]
+    fn a_containment_match_is_refused_when_the_before_sweep_is_empty() {
+        let after = vec![
+            package("b", "Acme Widget Pro"),
+            package("c", "Unrelated Tool"),
+        ];
+        assert!(before_missed_a_root(&[], &after));
+        assert!(find_registration("Widget", None, &[], &after).is_none());
+    }
+
+    #[test]
+    fn a_containment_match_is_accepted_when_every_root_in_the_after_sweep_was_read_before() {
+        // Guard against the new condition being permanently on: the 32-bit root is read in
+        // both sweeps here, and a second new registration keeps the fallback out of play.
+        let present = package("a", "Something Else");
+        let known = in_root("x", "Known", InstallScope::Machine, RegistryView::Bits32);
+        let before = vec![present.clone(), known.clone()];
+        let after = vec![
+            present,
+            known,
+            in_root(
+                "b",
+                "Acme Widget Pro",
+                InstallScope::Machine,
+                RegistryView::Bits32,
+            ),
+            in_root(
+                "c",
+                "Unrelated Tool",
+                InstallScope::Machine,
+                RegistryView::Bits32,
+            ),
+        ];
+        assert!(!before_missed_a_root(&before, &after));
+        let found = find_registration("Widget", None, &before, &after);
+        assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
+    }
+
+    #[test]
+    fn a_root_present_in_neither_sweep_is_not_treated_as_a_loss() {
+        // Only the 64-bit machine root exists on this machine, so the other two roots
+        // contribute nothing to either sweep.
+        let present = package("a", "Something Else");
+        let before = vec![present.clone()];
+        let after = vec![
+            present,
+            package("b", "Acme Widget Pro"),
+            package("c", "Unrelated Tool"),
+        ];
+        assert!(!before_missed_a_root(&before, &after));
+        let found = find_registration("Widget", None, &before, &after);
+        assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
     }
 
     fn versioned(key: &str, name: &str, version: Option<&str>) -> InstalledPackage {

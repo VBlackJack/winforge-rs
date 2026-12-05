@@ -2037,3 +2037,93 @@ collisions and is still blind to the same-vendor sibling.
 So the veto is kept because it costs nothing and cannot misfire, and it is recorded as weak. It
 does not close the defect above it. What wants fixing is `installed_packages` answering `Ok`
 after reading only some of its roots.
+
+## 2026-12-05 - Only an exact name survives a before sweep that missed a registry root
+
+The sweep does not know it is incomplete, and nothing downstream can ask. `installed_packages`
+answers `Ok` when any one of its three roots opened and discards the other roots' errors;
+`read_children` returns early and silently when listing an opened root fails; an individual
+entry that will not open is skipped; and `snapshot` turns a total failure into an empty list,
+deliberately, so that a failed scan never fails an installation that already happened. A loss
+in the BEFORE sweep makes every registration of the lost root look created by this
+installation, and the method chosen from that pool is later run without asking again.
+
+What makes a cheap fix possible is that the loss is visible after all. Every `InstalledPackage`
+records the root it came from, and the three rows of `UNINSTALL_ROOTS` carry distinct `scope`
+and `view` pairs. So a root that contributed nothing to `before` while contributing something
+to `after` was not read before. `find_registration` already holds both slices: no signature
+changes, nothing new is plumbed, and nothing has to confess anything.
+
+**The change is one condition, not a new guard.** The function already says that only an exact
+name survives a pool the installation did not narrow. A before sweep that missed a root is that
+same situation wearing a different hat, so the repair is to extend that condition rather than
+to add a second mechanism beside it.
+
+Two properties of that shape were the reason for choosing it over refusing the result outright.
+
+It removes both containment tiers together instead of evicting single candidates, so it cannot
+promote a candidate at a worse tier into the choice, and cannot collapse two candidates that the
+ambiguity guard refuses into one that is accepted. What remains is an exact name or no name
+match at all. This is the same hazard that reshaped the version veto earlier the same night,
+avoided here by construction rather than by care.
+
+And because tiers are removed rather than the answer refused, the single-new-registration
+fallback at the end of the function is still reached. That matters for the one false positive
+this accepts: a root legitimately empty before the installation, holding the application's own
+first registration after it, which is the ordinary shape of the first per-user install on a
+profile. An outright refusal would have thrown that case away; tier removal leaves the fallback
+to answer it, because exactly one registration did appear. The false positive is also confined
+to one application rather than a whole plan, since the before sweep is taken inside
+`install_inner`, once per operation, and not once per run.
+
+**What it covers.** A root that would not open, a root whose listing failed, and the total
+failure where `snapshot` hands back an empty list, which is the worst state this defect reaches
+and the one a loss counter carried in the `Ok` variant could not have seen. **What it does not
+cover:** individual entries that fail to open, which leave a created set small enough to look
+ordinary. Nothing that reasons about roots can see that, and it is left open.
+
+A test asserts that the three roots have pairwise distinct `scope` and `view` pairs, because
+that property is what the fix rests on and nothing else in the code would notice if a fourth
+root or a collapsed pair took it away.
+
+### What was rejected, and why
+
+**A loss count returned by the sweep.** Mandatory rather than defaulted, counting all three loss
+points, with the match refusing the containment tiers when the count is not zero. This answers
+the two objections that sank the earlier defaulted-trait version, since a test double that
+builds its own list reports zero truthfully and counting at every point sees a failed listing.
+It was still refused: it changes a trait signature across nine implementations, and the only
+branch that produces a non-zero count cannot be reached from any test, because the roots are
+opened through a free function with no seam. That is a guard that can report zero forever while
+everybody trusts it, which is the failure mode of the design it was meant to replace. It is also
+structurally blind to the swallowed total failure, since an empty list arrives through the `Ok`
+path with no count attached.
+
+**A plausibility threshold on the size of the created set.** No API change, no untestable code,
+and it reads the failure from the data. Refused because the number cannot be established: see
+the measurement note in the roadmap. Briefly, on the population that reaches the match the
+largest same-day group of registrations on this machine is 14 against a smallest root of 44, so
+a threshold near 30 would have separated them here, but one machine is not a population, a day
+is not a run, 166 of 357 records publish no date at all, so the grouping bounds nothing in
+either direction, and the threshold is blind to a loss of individual entries anyway.
+
+**Adding an injection seam for the roots first, then the loss count on top.** It buys a seam in
+order to test a counter that this change makes unnecessary. Worth revisiting only if something
+else genuinely needs registry fault injection.
+
+### What this does not close
+
+The roadmap item stays open, and this entry is not a closure of it. The dangerous construct
+named in the entry above, that the pool becomes the whole machine when nothing looks created,
+is untouched by this and by every alternative considered: the repair run, the installer that
+registers nothing, the per-user application detected at machine scope. Those hold with three
+roots read perfectly.
+
+One measurement that bounds the whole defect, and that the earlier entries state
+unconditionally when it is conditional: a removal method is only ever run without asking for a
+`Direct` or `WindowsFeature` source, because a package-manager source builds its method from the
+source identifier and a published uninstall string is only ever printed. Counted on the shipped
+catalog on 2026-12-05: 21 of 195 applications offer a direct source at all, and 3 have no
+package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
+Sandbox as a feature. For the other 174 a wrong match costs a wrong name in the listing and a
+stranger's command printed for the reader to run by hand. Dishonest, and not destructive.

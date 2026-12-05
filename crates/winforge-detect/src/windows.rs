@@ -185,6 +185,16 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn every_uninstall_root_has_its_own_scope_and_view_pair() {
+        // `find_registration` in the engine tells roots apart by this pair alone.
+        for (index, left) in UNINSTALL_ROOTS.iter().enumerate() {
+            for right in &UNINSTALL_ROOTS[index + 1..] {
+                assert!(left.2 != right.2 || left.3 != right.3);
+            }
+        }
+    }
+
     /// A throwaway key under HKCU, deleted on drop even when the assertion fails.
     struct TestKey {
         path: String,

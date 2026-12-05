@@ -455,15 +455,36 @@ Each of these is real, reachable by a user, and written down rather than discove
   Worth seeing while reading that measurement: tier 1 has no minimum name length at all,
   `MIN_PARTIAL_NAME` guards only tier 2. So the catalog's `Git` is a tier-1 substring of
   `logitechghub`, at `lo-git-echghub`, which is a real registration on this machine and one of
-  the five the veto refuses.
+  the two the veto refuses.
 
   So this is a weak guard, kept because it costs nothing and cannot misfire, and it does not
-  close this item. What wants fixing is the parent above: `installed_packages` answering `Ok`
-  after a partial read. Two further limits. The veto sees nothing when either version is
-  missing, which was 13 of the 37 exposed matches here. And it runs before the package-manager
-  branch, so a winget, Store or chocolatey install also loses `registered_as` and the displayed
+  close this item. Two further limits. The veto sees nothing when either version is missing,
+  which was 13 of the 37 exposed matches here. And it runs before the package-manager branch,
+  so a winget, Store or chocolatey install also loses `registered_as` and the displayed
   uninstall string when it fires; that is cosmetic, because `remove_with_manager` builds its
   method from the source identifier and not from the registration.
+
+  Narrowed once more the same night, and this is the part that addresses the lost root rather
+  than working around it. The loss turned out to be visible in the data after all: every
+  `InstalledPackage` records the root it came from, and the three rows of `UNINSTALL_ROOTS`
+  carry distinct `scope` and `view` pairs, so a root that contributed nothing to the before
+  sweep while contributing something to the after sweep was not read. `find_registration` now
+  requires an exact name in that case, through the condition that already required one for a
+  pool the installation did not narrow, because it is the same situation. That also covers the
+  total failure where `snapshot` turns an unreadable registry into an empty list, which is the
+  worst state this item describes. The reasoning, and the three designs refused on the way
+  there, are in `docs/decisions.md`.
+
+  **This item stays open.** Two things are left, and the first is the larger. Nothing above
+  touches the construct named at the top of this item: the pool becomes the whole machine when
+  nothing looks created, which happens with three roots read perfectly, on a repair run, on an
+  installer that registers nothing, and on a per-user application detected at machine scope.
+  Only an exact name is accepted there, which is a mitigation and not a repair. Second, a loss
+  of individual entries rather than of a whole root leaves a created set small enough to look
+  ordinary, and nothing that reasons about roots can see it. The one signal that would is the
+  `InstallDate` of the candidate, which this program reads nowhere today and which 82 of the 82
+  Windows Installer registrations here publish, that being exactly the class whose misfire runs
+  a removal without asking.
 - **Ten catalog rules already name the exact registration that `find_registration` is left to
   guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key
   under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`: `proton-vpn.toml` detects
