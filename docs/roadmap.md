@@ -401,6 +401,13 @@ Each of these is real, reachable by a user, and written down rather than discove
   2026-12-03 claim of 10 clean runs out of 10 on one thread and the 2026-12-05 claim of
   1 crash in 9 are both left standing as what they were: two small samples of a setting that
   lowered the rate without touching the cause.
+  Which backend wgpu chose was measured too, not inferred: forcing `WGPU_BACKEND=vulkan`
+  loads the same module set as the default, `nvoglv64.dll` and the Overwolf layer included,
+  so the default path is Vulkan; forcing `WGPU_BACKEND=dx12` loads 55 modules and neither of
+  those, and all 35 tests still pass. So dx12 is a third option if these tests are ever
+  wanted on real hardware again: it keeps a GPU and drops the injected Vulkan layer. It was
+  not chosen because it is slower than tiny-skia and still trusts a vendor driver, and
+  nothing in these tests looks at a pixel.
   **What is no longer unknown:** the real window cannot take this path. `iced_wgpu` creates
   a device in exactly two places, the headless constructor that `iced_test` calls once per
   `draw()` and the window compositor that `winforge_gui::run` calls once at startup. The
