@@ -391,7 +391,10 @@ Each of these is real, reachable by a user, and written down rather than discove
   Figures, all measured on 2026-12-05 on this build, each with its own denominator and never
   pooled across settings: `cargo test -p winforge-gui -- --test-threads=1` on wgpu, 20 runs,
   20 clean; the interface binary alone under the debugger on one thread on wgpu, 43 runs,
-  1 access violation, the one the stack above came from; the same binary under
+  1 access violation, the one the stack above came from, and those 43 are two back to back
+  batches of 3 and 40 rather than one series, because the first batch stopped when the
+  harness that was recording it failed to format the very exit code it had just caught;
+  the same binary under
   `ICED_TEST_BACKEND=tiny-skia`, 200 runs, 200 clean, mean 3.55 s against 32.6 s. A
   reproducer that did nothing but build and drop 1200 renderers, one per freshly spawned
   thread as libtest does, produced no fault at all, so the create and destroy churn is not
