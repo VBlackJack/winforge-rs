@@ -185,6 +185,7 @@ detection-failure-leaves-known-folder = le chemin { $path } sort de son dossier 
 detection-failure-missing-environment = la variable d'environnement { $variable } n'est pas définie
 detection-failure-path-unreadable = impossible d'examiner { $path } : { $detail }
 detection-failure-registry-unreadable = impossible de lire la clé de registre { $key } : { $detail }
+detection-failure-unsupported-platform = cet inventaire lit le registre Windows et ne fonctionne que sous Windows
 detection-failure-other = { $detail }
 unattended-obstacle-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
 unattended-obstacle-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas

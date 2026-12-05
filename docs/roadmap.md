@@ -686,10 +686,29 @@ Each of these is real, reachable by a user, and written down rather than discove
   failure, and one of the two things that reach it is this program's own sentence.**
   `DetectError::UnsupportedPlatform` is "this inventory reads the Windows registry and only
   works on Windows", with no payload at all, so nothing about it is foreign and typing it costs
-  one variant and one key per interface. The other, `NoUninstallRegistry`, is a frame of this
-  program's around a system detail, so it has to be split rather than typed. The pattern is the
-  same in all three places found so far: a field is declared free text because it carries a
-  third party's words, and nobody checked whose words they are.
+  one variant and one key per interface. The other, `NoUninstallRegistry`, is not the single
+  frame around a system detail it looks like: `winforge-detect/src/windows.rs:117-140` joins one
+  entry per registry root with "; ", and each entry is already the `Display` of a
+  `DetectError::Registry`, so there are two layers of this program's English around each system
+  message, and a list rather than one detail. Typing it honestly means carrying the roots and
+  their system messages apart, which reaches `DetectError` too, so it is a separate job from the
+  variant above and not the same size. The pattern is the same in all three places found so far:
+  a field is declared free text because it carries a third party's words, and nobody checked
+  whose words they are.
+
+- **A typed detection cause can only be produced inside `winforge-detect`, so typing one of its
+  error variants does not by itself reach a reader.** Every consumer of an inventory is generic
+  over the trait and sees its error as an opaque type, so each one flattens it with
+  `DetectionFailure::lookup_failed`, which produces `Other` and discards whatever the conversion
+  would have decided: `winforge-cli/src/session.rs:220`,
+  `winforge-engine/src/executor.rs:1016`, `winforge-engine/src/planner.rs:313` and `:390`,
+  `winforge-gui/src/machine.rs:197`. The typed conversion runs at only two production sites,
+  both inside the Windows inventory, so a refusal that leaves `evaluate` as an error loses its
+  type at the boundary. The fix is a trait method with a default that keeps today's behaviour,
+  so the four test doubles that implement the trait do not change, and the real inventory
+  overrides it. Written down because it explains why the typed vocabulary has been growing
+  without the reader seeing the benefit, and because the next typed variant would have hit the
+  same wall.
 
 - **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
   renders as "winget could not be run, so no update was checked", and three of its four

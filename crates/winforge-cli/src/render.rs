@@ -316,6 +316,9 @@ pub fn detection_failure_text(loader: &FluentLanguageLoader, failure: &Detection
             key = key.clone(),
             detail = detail.clone()
         ),
+        DetectionFailure::UnsupportedPlatform => {
+            fl!(loader, "detection-failure-unsupported-platform")
+        }
         DetectionFailure::Other { detail } => {
             fl!(loader, "detection-failure-other", detail = detail.clone())
         }
@@ -2195,7 +2198,7 @@ mod tests {
     /// so a variant added to the enum stops this test from compiling until it is listed
     /// here, and the set check proves nothing was left out.
     fn every_failure() -> Vec<DetectionFailure> {
-        const VARIANTS: usize = 7;
+        const VARIANTS: usize = 8;
         fn index(failure: &DetectionFailure) -> usize {
             match failure {
                 DetectionFailure::NoCandidate => 0,
@@ -2204,7 +2207,8 @@ mod tests {
                 DetectionFailure::MissingEnvironment { .. } => 3,
                 DetectionFailure::PathUnreadable { .. } => 4,
                 DetectionFailure::RegistryUnreadable { .. } => 5,
-                DetectionFailure::Other { .. } => 6,
+                DetectionFailure::UnsupportedPlatform => 6,
+                DetectionFailure::Other { .. } => 7,
             }
         }
         let failures = vec![
@@ -2226,6 +2230,7 @@ mod tests {
                 key: "HKLM\\SOFTWARE\\Vendor".to_owned(),
                 detail: "access denied".to_owned(),
             },
+            DetectionFailure::UnsupportedPlatform,
             DetectionFailure::Other {
                 detail: "the detail as it came".to_owned(),
             },

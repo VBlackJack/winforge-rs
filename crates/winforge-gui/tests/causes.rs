@@ -33,7 +33,7 @@ use winforge_gui::texts::{
 /// variant added to the enum stops this file from compiling until it is listed here, and the
 /// set check proves nothing was left out.
 fn every_failure() -> Vec<DetectionFailure> {
-    const VARIANTS: usize = 7;
+    const VARIANTS: usize = 8;
     fn index(failure: &DetectionFailure) -> usize {
         match failure {
             DetectionFailure::NoCandidate => 0,
@@ -42,7 +42,8 @@ fn every_failure() -> Vec<DetectionFailure> {
             DetectionFailure::MissingEnvironment { .. } => 3,
             DetectionFailure::PathUnreadable { .. } => 4,
             DetectionFailure::RegistryUnreadable { .. } => 5,
-            DetectionFailure::Other { .. } => 6,
+            DetectionFailure::UnsupportedPlatform => 6,
+            DetectionFailure::Other { .. } => 7,
         }
     }
     let failures = vec![
@@ -64,6 +65,7 @@ fn every_failure() -> Vec<DetectionFailure> {
             key: r"HKLM\SOFTWARE\Vendor".to_owned(),
             detail: "access denied".to_owned(),
         },
+        DetectionFailure::UnsupportedPlatform,
         DetectionFailure::Other {
             detail: "the detail as it came".to_owned(),
         },

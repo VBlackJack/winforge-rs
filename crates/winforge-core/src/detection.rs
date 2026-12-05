@@ -311,9 +311,9 @@ impl DetectionObstacle {
 /// Why looking for an application failed, as opposed to finding nothing.
 ///
 /// The known causes are typed so that they can be translated. [`DetectionFailure::Other`]
-/// is the one deliberate exception: it carries an untranslated detail, in whatever words
-/// the system or a dependency used, and is the only place where such a detail may still
-/// reach a person.
+/// is the gap that remains, not a design choice: it carries the `Display` of an error this
+/// workspace produced, which is this program's own English, possibly with a system message
+/// inside its frame, and it is shown untranslated.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DetectionFailure {
@@ -355,11 +355,15 @@ pub enum DetectionFailure {
         /// What the system said, untranslated.
         detail: String,
     },
+    /// The inventory was used on a host that is not Windows.
+    #[error("this inventory reads the Windows registry and only works on Windows")]
+    UnsupportedPlatform,
     /// Any other cause: the lookup itself could not be carried out, or the cause is not one
-    /// of the known few. The untranslated detail is shown as it is.
+    /// of the known few. The detail is the text of an error this workspace produced, shown
+    /// untranslated.
     #[error("{detail}")]
     Other {
-        /// What went wrong, in the words of whoever reported it.
+        /// What went wrong, as the `Display` of the error this workspace produced.
         detail: String,
     },
 }

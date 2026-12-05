@@ -59,9 +59,8 @@ impl From<&DetectError> for DetectionFailure {
             DetectError::MissingEnvironment { name } => Self::MissingEnvironment {
                 variable: name.clone(),
             },
-            DetectError::UnsupportedPlatform | DetectError::NoUninstallRegistry { .. } => {
-                Self::lookup_failed(error)
-            }
+            DetectError::UnsupportedPlatform => Self::UnsupportedPlatform,
+            DetectError::NoUninstallRegistry { .. } => Self::lookup_failed(error),
         }
     }
 }
@@ -91,8 +90,14 @@ mod tests {
             DetectionFailure::from(&registry),
             DetectionFailure::RegistryUnreadable { .. }
         ));
-        assert!(matches!(
+        assert_eq!(
             DetectionFailure::from(&DetectError::UnsupportedPlatform),
+            DetectionFailure::UnsupportedPlatform
+        );
+        assert!(matches!(
+            DetectionFailure::from(&DetectError::NoUninstallRegistry {
+                details: "no uninstall key".to_owned()
+            }),
             DetectionFailure::Other { .. }
         ));
     }

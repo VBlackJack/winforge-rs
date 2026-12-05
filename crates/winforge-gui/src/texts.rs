@@ -119,6 +119,7 @@ pub fn detection_failure_cause(failure: &DetectionFailure) -> String {
             key = key.as_str(),
             detail = detail.as_str()
         ),
+        DetectionFailure::UnsupportedPlatform => fl!("cause-detection-unsupported-platform"),
         DetectionFailure::Other { detail } => {
             fl!("cause-detection-other", detail = detail.as_str())
         }

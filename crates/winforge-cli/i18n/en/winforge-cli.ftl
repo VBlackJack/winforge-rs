@@ -185,6 +185,7 @@ detection-failure-leaves-known-folder = the path { $path } leaves its known fold
 detection-failure-missing-environment = the environment variable { $variable } is not set
 detection-failure-path-unreadable = could not look at { $path }: { $detail }
 detection-failure-registry-unreadable = could not read the registry key { $key }: { $detail }
+detection-failure-unsupported-platform = this inventory reads the Windows registry and only works on Windows
 detection-failure-other = { $detail }
 unattended-obstacle-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 unattended-obstacle-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run

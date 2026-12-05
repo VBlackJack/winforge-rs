@@ -267,6 +267,7 @@ cause-detection-leaves-known-folder = The path { $path } leaves its known folder
 cause-detection-missing-environment = The environment variable { $variable } is not set.
 cause-detection-path-unreadable = Could not look at { $path }: { $detail }
 cause-detection-registry-unreadable = Could not read the registry key { $key }: { $detail }
+cause-detection-unsupported-platform = This inventory reads the Windows registry and only works on Windows.
 cause-detection-other = { $detail }
 cause-unattended-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 cause-unattended-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
