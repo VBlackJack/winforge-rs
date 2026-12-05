@@ -650,19 +650,19 @@ fn remove_with_manager(
     match driver.uninstall(&request) {
         Ok(report) => match report.class {
             ExitClass::Reported => RemovalOutcome::Removed {
-                exit_code: report.exit_code.unwrap_or(0),
+                exit_code: report.exit_code,
                 restart_pending: false,
             },
             ExitClass::RebootRequired | ExitClass::RebootInitiated => RemovalOutcome::Removed {
-                exit_code: report.exit_code.unwrap_or(0),
+                exit_code: report.exit_code,
                 restart_pending: true,
             },
             // Silent for the update classes on purpose: `winget uninstall` is classified by
             // `classify_winget_exit_code`, which never gives them, and a removal that did
             // not succeed is a failure with winget's own message whatever the class.
             _ => RemovalOutcome::Failed {
-                exit_code: report.exit_code,
-                message: report.message,
+                exit_code: Some(report.exit_code),
+                message: report.exit_sentence(),
             },
         },
         Err(error) => RemovalOutcome::Failed {

@@ -34,7 +34,7 @@ use winforge_core::detection::{
 };
 use winforge_core::ids::{AppId, Category, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, InstallerFamily};
-use winforge_core::plan::{Operation, OperationReason, Plan, PlanId};
+use winforge_core::plan::{Operation, OperationReason, Plan, PlanId, WhatRan};
 use winforge_core::source::{DirectSource, SourceKind, SourceSpec, UrlResolver};
 use winforge_core::version::Version;
 use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -283,9 +283,9 @@ impl FakeDriver {
 
 pub fn report(exit_code: i32, class: ExitClass) -> DriverReport {
     DriverReport {
-        exit_code: Some(exit_code),
+        exit_code,
         class,
-        message: format!("fake installer exited with {exit_code}"),
+        what_ran: WhatRan::DownloadedInstaller,
     }
 }
 

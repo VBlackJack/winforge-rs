@@ -52,7 +52,7 @@ use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{
     OfferedUpdate, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
-    SkipReason, UpdateGap,
+    SkipReason, UpdateGap, WhatRan,
 };
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::{Sha256Digest, SourceKind};
@@ -198,7 +198,7 @@ impl InstallDriver for FakeWinget {
             .unwrap()
             .push(request.operation.app_id.to_string());
         self.upgraded.store(true, Ordering::SeqCst);
-        Ok(DriverReport::from_exit("fake winget", 0, self.class))
+        Ok(DriverReport::from_exit(WhatRan::Winget, 0, self.class))
     }
 
     fn uninstall(&self, request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
@@ -237,7 +237,7 @@ impl InstallDriver for RecordingWinget {
             .unwrap()
             .push(request.operation.app_id.to_string());
         Ok(DriverReport::from_exit(
-            "recording winget",
+            WhatRan::Winget,
             0,
             ExitClass::Reported,
         ))

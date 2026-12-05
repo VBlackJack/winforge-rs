@@ -693,10 +693,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
             | ExitClass::AnotherVersionPresent
             | ExitClass::Failed => return,
         };
-        let message = match report.exit_code {
-            Some(code) => format!("{sentence} (exit code {code})"),
-            None => sentence.to_owned(),
-        };
+        let message = format!("{sentence} (exit code {})", report.exit_code);
         append_note(log_path, &message);
         if !settled.outcome.is_success() {
             observer(&ProgressEvent::Notice {
@@ -861,7 +858,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
     ) -> Settled {
         let after_version = after.version();
         let mut settled = Self::update_verdict(report, before, after);
-        settled.exit_code = report.exit_code;
+        settled.exit_code = Some(report.exit_code);
         settled.version_after = after_version.cloned();
         settled.restart_started = report.class == ExitClass::RebootInitiated;
         settled
@@ -903,7 +900,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         ) {
             return Settled::of(OperationOutcome::Failed {
                 class: report.class,
-                exit_code: report.exit_code,
+                exit_code: Some(report.exit_code),
                 detail: update_failure_detail(report, before, after),
             });
         }
@@ -995,16 +992,16 @@ impl<'a, I: Inventory> Executor<'a, I> {
         } else if reported_success {
             // The installer says it did its work and detection does not find it.
             Settled::of(OperationOutcome::ReportedButNotDetected {
-                exit_code: report.exit_code.unwrap_or(0),
+                exit_code: report.exit_code,
             })
         } else {
             Settled::of(OperationOutcome::Failed {
                 class: report.class,
-                exit_code: report.exit_code,
+                exit_code: Some(report.exit_code),
                 detail: failure_detail(report, after),
             })
         };
-        settled.exit_code = report.exit_code;
+        settled.exit_code = Some(report.exit_code);
         settled.restart_started = restart_started;
         settled
     }
@@ -1030,11 +1027,11 @@ fn update_failure_detail(
     match after.blocker() {
         Some(blocker) => format!(
             "{}; and detection could not confirm anything: {blocker}",
-            report.message
+            report.exit_sentence()
         ),
         None => format!(
             "{}; detection read {} before and {} afterwards",
-            report.message,
+            report.exit_sentence(),
             reading(before),
             reading(after.version())
         ),
@@ -1048,12 +1045,12 @@ fn failure_detail(report: &DriverReport, after: &DetectionOutcome) -> String {
         Some(blocker) => {
             format!(
                 "{}; and detection could not confirm anything: {blocker}",
-                report.message
+                report.exit_sentence()
             )
         }
         None => format!(
             "{}, and the application was not found afterwards",
-            report.message
+            report.exit_sentence()
         ),
     }
 }

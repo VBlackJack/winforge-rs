@@ -694,10 +694,36 @@ Each of these is real, reachable by a user, and written down rather than discove
   their system messages apart, which reaches `DetectError` too, so it is a separate job from the
   variant above and not the same size. A fourth instance sits in `winforge-engine/src/receipts.rs`
   around line 660, where a comment says a removal that did not succeed is a failure with
-  winget's own message whatever the class: `message` is `format!("{program} exited with
-  {exit_code}")`, written by the only production constructor of a driver report, so it is this
-  program's English and winget never spoke. The pattern has not varied once: a field is declared
+  winget's own message whatever the class: the value assigned two lines below is now
+  `DriverReport::exit_sentence()`, built from a typed record of which program ran and that
+  program's exit code, so it is this program's English. And winget never spoke at all: the
+  removal request is built with no log path, so the runner sends the child's stdout and
+  stderr to a null sink. The pattern has not varied once: a field is declared
   free text because it carries a third party's words, and nobody checked whose words they are.
+
+- **A file that cannot be read is declared not to be a Windows Installer package, and is then
+  run as a program.** `is_windows_installer_package` in `winforge-engine/src/drivers/artifact.rs`
+  answers by extension first, and otherwise by reading the OLE signature with
+  `File::open(path).and_then(read_exact).is_ok_and(..)`. A file it cannot open answers false,
+  which is indistinguishable from a file it read and found not to be a package, so the caller
+  takes the executable branch. The consequence today is a worse message rather than a wrong
+  action, because starting a Windows Installer package as a program fails anyway; what is wrong
+  is that a refusal to look is reported as a measurement, which is the same mistake the
+  detection code was corrected for on 2026-12-03. The honest fix is for the check to answer with
+  a result rather than a bool, which needs the refusal vocabulary that is not designed yet, so
+  it waits for that lot.
+
+- **One error variant means two opposite things, and one of them tells the reader the program
+  never started.** `EngineError::Spawn` is built at two places in `winforge-engine/src/runner.rs`:
+  where `Command::spawn` fails, which means the program never ran, and where `child.try_wait`
+  fails, which happens only after it did. Both render as a sentence saying the program cannot be
+  started. `run_tool` then turns either one into `ToolMissing` whenever the underlying kind is
+  `NotFound`, without distinguishing them, so a reader could be told a tool is not installed
+  because a wait on a running process failed. Measured as reachable in principle rather than
+  observed: a failing `try_wait` is rare and this has not been seen. Noted also because
+  `run_tool` is used only by the winget and chocolatey drivers, while the artifact driver calls
+  `run_process` directly, so a downloaded installer that has vanished between the download and
+  the run surfaces as a spawn failure and never as a missing tool.
 
 - **A typed detection cause can only be produced inside `winforge-detect`, so typing one of its
   error variants does not by itself reach a reader.** Every consumer of an inventory is generic

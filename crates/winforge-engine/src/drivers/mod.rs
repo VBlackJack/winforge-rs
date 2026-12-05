@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use winforge_core::app::Application;
 use winforge_core::install::ExitClass;
-use winforge_core::plan::Operation;
+use winforge_core::plan::{Operation, WhatRan};
 use winforge_core::source::SourceKind;
 
 use crate::error::{EngineError, Result};
@@ -72,23 +72,35 @@ pub struct UninstallRequest<'a> {
 /// What a program returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriverReport {
-    /// The exit code, when the program ran to the end.
-    pub exit_code: Option<i32>,
+    /// The exit code the run produced, `-1` when the system gave none. A program that could
+    /// not be started or did not finish is an error and never a report, so a report always
+    /// carries one.
+    pub exit_code: i32,
     /// What the exit code says about the run.
     pub class: ExitClass,
-    /// A sentence about it, in English, for a receipt.
-    pub message: String,
+    /// Which program ran.
+    pub what_ran: WhatRan,
 }
 
 impl DriverReport {
     /// A report for a program that ended with `exit_code`.
     #[must_use]
-    pub fn from_exit(program: &str, exit_code: i32, class: ExitClass) -> Self {
+    pub fn from_exit(what_ran: WhatRan, exit_code: i32, class: ExitClass) -> Self {
         Self {
-            exit_code: Some(exit_code),
+            exit_code,
             class,
-            message: format!("{program} exited with {exit_code}"),
+            what_ran,
         }
+    }
+
+    /// The English sentence the failure texts of the engine start from.
+    #[must_use]
+    pub fn exit_sentence(&self) -> String {
+        format!(
+            "{} exited with {}",
+            self.what_ran.program_name(),
+            self.exit_code
+        )
     }
 }
 

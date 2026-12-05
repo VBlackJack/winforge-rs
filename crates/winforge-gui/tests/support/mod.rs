@@ -42,7 +42,7 @@ use winforge_core::detection::{
 };
 use winforge_core::ids::{AppId, Category, Priority};
 use winforge_core::install::{ExitClass, InstallSpec};
-use winforge_core::plan::Plan;
+use winforge_core::plan::{Plan, WhatRan};
 use winforge_core::source::SourceSpec;
 use winforge_core::version::Version;
 use winforge_engine::EngineCause;
@@ -222,9 +222,9 @@ impl InstallDriver for FakeDriver {
         let id = &request.operation.app_id;
         if self.failing.contains(id) {
             return Ok(DriverReport {
-                exit_code: Some(1603),
+                exit_code: 1603,
                 class: ExitClass::Failed,
-                message: "fake installer failed".to_owned(),
+                what_ran: WhatRan::DownloadedInstaller,
             });
         }
         self.computer.lock().unwrap().installed.insert(
@@ -233,23 +233,23 @@ impl InstallDriver for FakeDriver {
         );
         if self.restart_on.as_ref() == Some(id) {
             return Ok(DriverReport {
-                exit_code: Some(1641),
+                exit_code: 1641,
                 class: ExitClass::RebootInitiated,
-                message: "fake installer started a restart".to_owned(),
+                what_ran: WhatRan::DownloadedInstaller,
             });
         }
         Ok(DriverReport {
-            exit_code: Some(0),
+            exit_code: 0,
             class: ExitClass::Reported,
-            message: "fake installer exited with 0".to_owned(),
+            what_ran: WhatRan::DownloadedInstaller,
         })
     }
 
     fn uninstall(&self, _request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
         Ok(DriverReport {
-            exit_code: Some(0),
+            exit_code: 0,
             class: ExitClass::Reported,
-            message: "fake uninstall".to_owned(),
+            what_ran: WhatRan::Winget,
         })
     }
 }

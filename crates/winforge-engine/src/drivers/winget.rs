@@ -25,6 +25,7 @@ use std::time::Duration;
 use winforge_core::install::{
     ExitClass, classify_winget_exit_code, classify_winget_upgrade_exit_code,
 };
+use winforge_core::plan::WhatRan;
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -32,7 +33,6 @@ use crate::error::{EngineError, RequiredTool, Result};
 use crate::runner::{ProcessSpec, run_process, run_tool};
 
 const PROGRAM: &str = "winget.exe";
-const TOOL: &str = "winget";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 const STORE_SOURCE: &str = "msstore";
 
@@ -189,12 +189,12 @@ impl InstallDriver for WingetDriver {
 
 fn report(exit_code: i32) -> DriverReport {
     let class: ExitClass = classify_winget_exit_code(exit_code);
-    DriverReport::from_exit(TOOL, exit_code, class)
+    DriverReport::from_exit(WhatRan::Winget, exit_code, class)
 }
 
 fn upgrade_report(exit_code: i32) -> DriverReport {
     let class: ExitClass = classify_winget_upgrade_exit_code(exit_code);
-    DriverReport::from_exit(TOOL, exit_code, class)
+    DriverReport::from_exit(WhatRan::Winget, exit_code, class)
 }
 
 #[cfg(test)]

@@ -281,6 +281,36 @@ pub enum UpdateGap {
     PrefersAnotherSource(SourceKind),
 }
 
+/// Which program a driver ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhatRan {
+    /// The Windows package manager.
+    Winget,
+    /// The Chocolatey package manager.
+    Chocolatey,
+    /// `msiexec.exe`, the Windows Installer command-line client, run on a downloaded file
+    /// that is a Windows Installer package by its extension or by its file signature.
+    Msiexec,
+    /// A downloaded installer that `WinForge` ran directly. What is run is the full path of the
+    /// file under a temporary folder, which is not a name a reader would recognise. The
+    /// folder comes from `std::env::temp_dir`, so a sentence says "the installer" instead.
+    DownloadedInstaller,
+}
+
+impl WhatRan {
+    /// The words an English sentence uses for the program that ran. For
+    /// [`Self::DownloadedInstaller`] these are a noun phrase, not a program name.
+    #[must_use]
+    pub fn program_name(self) -> &'static str {
+        match self {
+            Self::Winget => "winget",
+            Self::Chocolatey => "choco",
+            Self::Msiexec => "msiexec",
+            Self::DownloadedInstaller => "the installer",
+        }
+    }
+}
+
 /// What became of one operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -505,7 +535,7 @@ pub enum ResumeReason {
 mod tests {
     use super::{
         OfferedUpdate, Operation, OperationKind, OperationOutcome, OperationReason, Plan, PlanId,
-        ResumeReason, ResumeState, SkipReason, SkippedOperation, UpdateGap,
+        ResumeReason, ResumeState, SkipReason, SkippedOperation, UpdateGap, WhatRan,
     };
     use crate::app::Environment;
     use crate::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
@@ -834,6 +864,31 @@ mod tests {
             per_user: false,
             reason: OperationReason::Requested,
         }
+    }
+
+    #[test]
+    fn every_program_that_ran_has_its_own_name() {
+        // A variant added to WhatRan without being added here fails this exhaustive match at
+        // compile time.
+        let mut names = Vec::new();
+        for (what_ran, name) in [
+            (WhatRan::Winget, "winget"),
+            (WhatRan::Chocolatey, "choco"),
+            (WhatRan::Msiexec, "msiexec"),
+            (WhatRan::DownloadedInstaller, "the installer"),
+        ] {
+            match what_ran {
+                WhatRan::Winget
+                | WhatRan::Chocolatey
+                | WhatRan::Msiexec
+                | WhatRan::DownloadedInstaller => {}
+            }
+            assert_eq!(what_ran.program_name(), name);
+            names.push(what_ran.program_name());
+        }
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), 4);
     }
 
     #[test]

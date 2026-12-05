@@ -25,6 +25,7 @@ use std::io::Read;
 use std::path::Path;
 
 use winforge_core::install::{InstallSpec, UnattendedObstacle, classify_exit_code};
+use winforge_core::plan::WhatRan;
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -112,12 +113,12 @@ impl InstallDriver for ArtifactDriver {
         let result = run_process(&spec)?;
         let install: &InstallSpec = &request.application.install;
         let class = classify_exit_code(result.exit_code, install);
-        let name = if program == MSIEXEC {
-            "msiexec"
+        let what_ran = if program == MSIEXEC {
+            WhatRan::Msiexec
         } else {
-            "the installer"
+            WhatRan::DownloadedInstaller
         };
-        Ok(DriverReport::from_exit(name, result.exit_code, class))
+        Ok(DriverReport::from_exit(what_ran, result.exit_code, class))
     }
 
     fn uninstall(&self, _request: &UninstallRequest<'_>) -> Result<DriverReport> {

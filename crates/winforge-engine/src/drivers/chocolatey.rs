@@ -22,6 +22,7 @@
 //! specific that Chocolatey could return.
 
 use winforge_core::install::classify_winget_exit_code;
+use winforge_core::plan::WhatRan;
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -29,7 +30,6 @@ use crate::error::{RequiredTool, Result};
 use crate::runner::{ProcessSpec, run_tool};
 
 const PROGRAM: &str = "choco.exe";
-const TOOL: &str = "choco";
 
 /// Runs `choco.exe`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -85,7 +85,11 @@ impl InstallDriver for ChocolateyDriver {
 }
 
 fn report(exit_code: i32) -> DriverReport {
-    DriverReport::from_exit(TOOL, exit_code, classify_winget_exit_code(exit_code))
+    DriverReport::from_exit(
+        WhatRan::Chocolatey,
+        exit_code,
+        classify_winget_exit_code(exit_code),
+    )
 }
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ use iced::futures::StreamExt;
 use tempfile::TempDir;
 use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
 use winforge_core::install::ExitClass;
-use winforge_core::plan::OperationOutcome;
+use winforge_core::plan::{OperationOutcome, WhatRan};
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::{
     DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
@@ -87,9 +87,9 @@ impl InstallDriver for CancellingDriver {
             .unwrap()
             .insert(key_of(&request.application.detection));
         Ok(DriverReport {
-            exit_code: Some(0),
+            exit_code: 0,
             class: ExitClass::Reported,
-            message: "fake installer exited with 0".to_owned(),
+            what_ran: WhatRan::DownloadedInstaller,
         })
     }
 

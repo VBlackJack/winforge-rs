@@ -1688,3 +1688,41 @@ The test is a pair, one per interface, pinning both sentences and asserting that
 mentions the PATH nor claims anything about an installation, while the winget sentence still
 mentions the PATH. The last assertion is the one that matters later: it fails if the three
 keys are ever folded back into one.
+
+## 2026-12-05 - A driver report never lacked an exit code, and the receipt's own absent code means something else
+
+`DriverReport::exit_code` was `Option<i32>`. Nothing ever put `None` in it. Grepped across the
+workspace: every construction, production and test, supplies a real code. `from_exit` is the
+only production constructor and it is reached only after a process ran to completion, because
+every other ending returns an error and never a report: a spawn that fails, a run that passes
+its deadline and is killed, and a tool that is not on the PATH. So the option expressed nothing,
+and the two `unwrap_or(0)` reads that existed would have written a success-looking `0` if they
+had ever been reached.
+
+The field is now `i32`. Two consequences worth writing down.
+
+**The receipt's own `exit_code: Option<i32>` keeps its meaning, and it is a different meaning.**
+There, `None` says no program reported anything, and it is written only by `Settled::failed`,
+on the paths where nothing ran. The window reads exactly that to decide whether to show a
+verdict at all. Tightening the driver's report did not touch that signal, because the two were
+never the same question: one asks what a program returned, the other asks whether a program
+returned.
+
+**`InstallDriver` is public, so this narrows a public type.** A driver written outside this
+workspace can no longer say "I ran something and got no code". That is the right answer for
+that case anyway, since not getting a code is a failure to run and belongs in an error, but it
+is a restriction on everyone's drivers argued from the behaviour of the three in this tree, and
+the next person should know that is what happened.
+
+**What replaced the sentence is a staging post, not the destination.** The report used to carry
+`message: String`, built as `format!("{program} exited with {exit_code}")` from one of four
+string literals, one of which was `"the installer"` - English prose in a field named for a
+program. It now carries `WhatRan`, a four-variant enum, and the sentence is built by
+`exit_sentence()` in one place. That sentence is still English and still reaches a French
+reader through `OperationOutcome::Failed.detail`. It disappears when the typed cause lands; what
+this change bought is that the facts behind it are now typed and the prose has one home instead
+of four.
+
+`WhatRan` deliberately derives no serde yet. It enters the on-disk format only when the typed
+cause carries it, and the question of whether it needs a fallback variant is decided there,
+with the measurement that question deserves.
