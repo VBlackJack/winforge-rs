@@ -416,13 +416,63 @@ Each of these is real, reachable by a user, and written down rather than discove
   No registry failure is needed. The match over an unnarrowed pool is now restricted to an
   exact name; the reasoning, and why a coverage flag was rejected, is in `docs/decisions.md`.
 
-  Still open, and narrower than it was: with a partial sweep BEFORE, the entries of the lost
-  root all look created, and a single stale one whose name matches is still accepted with
-  confidence. The ambiguous case was closed; the unique one was not. The detected version is
-  already in scope where the record is captured and would corroborate the pick, which is the
-  smallest thing that would close it, with one caveat measured elsewhere in this file: version
-  strings disagree between sources, so corroboration has to be a veto when both are present
-  and differ, never a requirement that both agree.
+  Narrowed again on 2026-12-05, and what is left is named below rather than implied.
+  With a partial sweep BEFORE, the entries of the lost root all look created, and a single
+  stale one whose name matches used to be accepted with confidence. `find_registration` now
+  vetoes a match made by containment alone when the version detection read after the run and
+  the candidate's `DisplayVersion` both parse and their first numbers differ. The veto is
+  applied after selection and never narrows the candidate list, so it can only turn an
+  acceptance into a refusal. Evicting a candidate before selection would have done the
+  opposite twice over: a vetoed containment match would have handed the decision to a weaker
+  one, and two candidates that the ambiguity guard refuses would have collapsed into a single
+  one that it accepts. An exact name is exempt, because the same name at another major version
+  is almost always a stale registration of the same product and removing it is correct. The
+  single-new-registration fallback is exempt too: it is a different evidence channel rather
+  than a weaker one, and it is unmeasured.
+
+  What the veto is worth, measured rather than estimated. Its cost is nil: comparing the first
+  number alone wrongly refuses 0 of 24 correct matches here, against 6 of 24 for strict
+  equality, and that 0 was read with a proxy rather than the engine's own version reader. Its
+  benefit was obtained by enumerating the collisions instead of modelling them as a uniform
+  draw: of the 6 containment collisions on this machine where both versions are readable, the
+  veto refuses 5. The one it accepts is GitHub CLI against Git, both at major 2, and that is
+  the shape of its blind spot rather than bad luck. A name that contains another is usually the
+  same vendor, and one vendor's entries share a major by construction. An earlier note here put
+  the protection at 93 percent, derived from the chance that two entries picked anywhere on the
+  machine share a major; that draw does not happen and the figure is gone.
+
+  Worth seeing while reading that measurement: tier 1 has no minimum name length at all,
+  `MIN_PARTIAL_NAME` guards only tier 2. So the catalog's `Git` is a tier-1 substring of
+  `logitechghub`, at `lo-git-echghub`, which is a real registration on this machine and one of
+  the five the veto refuses.
+
+  So this is a weak guard, kept because it costs nothing and cannot misfire, and it does not
+  close this item. What wants fixing is the parent above: `installed_packages` answering `Ok`
+  after a partial read. Two further limits. The veto sees nothing when either version is
+  missing, which was 13 of the 37 exposed matches here. And it runs before the package-manager
+  branch, so a winget, Store or chocolatey install also loses `registered_as` and the displayed
+  uninstall string when it fires; that is cosmetic, because `remove_with_manager` builds its
+  method from the source identifier and not from the registration.
+- **Ten catalog rules already name the exact registration that `find_registration` is left to
+  guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key
+  under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`: `proton-vpn.toml` detects
+  `...\Uninstall\Proton VPN_is1` and reads its `DisplayVersion`, and `adobe-acrobat-reader`,
+  `cutepdf`, `glary-utilities`, `ollama`, `proton-pass`, `remote-desktop-manager`, `steam`,
+  `treesize-free` and `windows-firewall-control` do the same. For those ten the receipt is
+  matching a display name by containment while the catalog holds the registration's key
+  itself. Matching on the key is certainty rather than a guess, and it needs no new input and
+  no new serialised field. Found on 2026-12-05 while measuring the version veto, and
+  deliberately not built alongside it: it is a second evidence channel rather than a
+  correction to the first, so it belongs in its own change with its own tests. Nothing is
+  wrong today, this is an unused certainty.
+- **All 18 registry rules do carry a `version_key`, so a missing version there is the
+  machine's doing and not the catalog's.** Checked on 2026-12-05 against an earlier reading of
+  mine that had counted six rules as publishing no version at all. They all declare one;
+  `registry::evaluate` answers `Present { version: None }` when the value is simply absent
+  from the key on that computer. So the six were a property of this machine, and the repair
+  for any of them is a catalog entry rather than a change to the detector. Written down
+  because the wrong reading was about to be used to size how much of the catalog a version
+  check could protect.
 - **`DetectionRule::is_supported()` lists its supported kinds instead of asking
   `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
   would make it answer "unsupported" while `obstacle()` answers `None`, breaking the

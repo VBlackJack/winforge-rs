@@ -983,6 +983,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
             settled.uninstall = capture_uninstall(
                 operation.kind,
                 application,
+                settled.version_after.as_ref(),
                 operation.source,
                 &operation.source_identifier,
                 before_packages,

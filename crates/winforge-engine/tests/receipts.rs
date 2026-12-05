@@ -428,8 +428,17 @@ fn capture_uninstall_claims_ownership_for_an_install_and_never_for_an_update() {
         support::registered("a", "Something Else", None),
         support::registered("b", "widget", None),
     ];
-    let capture =
-        |kind, source| capture_uninstall(kind, &widget, source, "Example.widget", &before, &after);
+    let capture = |kind, source| {
+        capture_uninstall(
+            kind,
+            &widget,
+            None,
+            source,
+            "Example.widget",
+            &before,
+            &after,
+        )
+    };
 
     // The same inputs, so that only the kind can explain the difference.
     for source in [SourceKind::Winget, SourceKind::Direct] {

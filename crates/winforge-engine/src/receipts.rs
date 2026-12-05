@@ -40,6 +40,7 @@ use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
 use winforge_core::plan::{OperationKind, Plan, PlanId, ResumeState};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
 
 use crate::drivers::{DriverSet, UninstallRequest};
 use crate::error::{EngineError, IoAction, RequiredTool, Result};
@@ -361,10 +362,15 @@ pub fn snapshot<I: Inventory>(inventory: &I) -> Vec<InstalledPackage> {
 /// diffed: an update is not a claim of ownership, and an upgrade normally updates a
 /// registration in place rather than creating one, so the diff would fall back to picking
 /// a name out of every registration on the machine.
+///
+/// `detected` is the version that detection read after the installation, when it read one.
+/// It only ever vetoes a loosely named registration whose version belongs to a different
+/// release line; see [`versions_disagree`].
 #[must_use]
 pub fn capture_uninstall(
     kind: OperationKind,
     application: &Application,
+    detected: Option<&Version>,
     source: SourceKind,
     source_identifier: &str,
     before: &[InstalledPackage],
@@ -374,7 +380,7 @@ pub fn capture_uninstall(
         OperationKind::Install => {}
         OperationKind::Update => return None,
     }
-    let registration = find_registration(&application.name, before, after);
+    let registration = find_registration(&application.name, detected, before, after);
     let manager = match source {
         SourceKind::Winget | SourceKind::Store => Some(WINGET_MANAGER),
         SourceKind::Chocolatey => Some(CHOCOLATEY_MANAGER),
@@ -416,9 +422,32 @@ fn normalised(name: &str) -> String {
         .collect()
 }
 
+/// Whether two versions name different releases, counting the first number only.
+///
+/// Only the first number is compared because installers and the files they leave behind
+/// routinely disagree past it. Measured on the development machine, comparing the first
+/// number alone wrongly refused 0 of 24 correct matches, while strict full-version equality
+/// wrongly refused 6 (`WinSCP` 6.5.3 against 6.5.3.16364, PowerShell 7.6.10.0 against
+/// 7.6.10.500, Zoom 6.4.64378 against 6.4.10.64378). Anything missing or unparseable is not
+/// a disagreement: agreement is never required.
+fn versions_disagree(registered: Option<&Version>, detected: Option<&Version>) -> bool {
+    match (
+        registered.and_then(|version| version.parts().first()),
+        detected.and_then(|version| version.parts().first()),
+    ) {
+        (Some(registered), Some(detected)) => registered != detected,
+        _ => false,
+    }
+}
+
 /// The registration that belongs to the application, or nothing when it is not certain.
+///
+/// `detected` vetoes a loosely named match (tier 1 or 2) whose version disagrees, see
+/// [`versions_disagree`]. The veto is applied after selection and never narrows the
+/// candidates, so it can only turn an acceptance into a refusal.
 fn find_registration<'a>(
     application_name: &str,
+    detected: Option<&Version>,
     before: &[InstalledPackage],
     after: &'a [InstalledPackage],
 ) -> Option<&'a InstalledPackage> {
@@ -462,14 +491,25 @@ fn find_registration<'a>(
         // Several equally good candidates are never told apart. The narrowing by the
         // installation that once allowed taking the first cannot be trusted while a
         // partial sweep can answer as though it were complete.
-        return if matching.next().is_none() {
-            first
-        } else {
-            None
-        };
+        if matching.next().is_some() {
+            return None;
+        }
+        // An exact name (tier 0) is exempt: the same name with another major version is
+        // almost always a stale registration of the same product from an earlier major,
+        // and removing it is correct. A containment match proves much less, so a version
+        // that belongs to another release line refuses it.
+        if best >= 1
+            && first.is_some_and(|package| {
+                versions_disagree(package.display_version.as_ref(), detected)
+            })
+        {
+            return None;
+        }
+        return first;
     }
     // Exactly one registration appeared during the installation: it is this one, even if
     // the vendor names it differently from the catalog.
+    // This is a different evidence channel, so the version veto deliberately does not cover it.
     // This rests on the before sweep having seen everything the after sweep saw, which is
     // not guaranteed today.
     if diffed && pool.len() == 1 {
@@ -688,7 +728,9 @@ fn remove_with_manager(
 mod tests {
     use winforge_core::detection::{InstallScope, InstalledPackage, RegistryView};
 
-    use super::find_registration;
+    use winforge_core::version::Version;
+
+    use super::{find_registration, versions_disagree};
 
     fn package(key: &str, name: &str) -> InstalledPackage {
         InstalledPackage {
@@ -710,7 +752,7 @@ mod tests {
         let new = package("b", "Mozilla Firefox (x64 fr)");
         let before = vec![old.clone()];
         let after = vec![old, new];
-        let found = find_registration("Firefox", &before, &after).unwrap();
+        let found = find_registration("Firefox", None, &before, &after).unwrap();
         assert_eq!(found.key, "b");
     }
 
@@ -722,7 +764,9 @@ mod tests {
             package("b", "ACME Suite Pro"),
         ];
         assert_eq!(
-            find_registration("Widget", &before, &after).unwrap().key,
+            find_registration("Widget", None, &before, &after)
+                .unwrap()
+                .key,
             "b"
         );
     }
@@ -734,7 +778,7 @@ mod tests {
         // tier and reach the ambiguity guard. Distinct names such as "Tool (x86)" match
         // nothing here and would turn this test vacuous.
         let after = vec![package("a", "Tool"), package("b", "Tool")];
-        assert!(find_registration("Tool", &after, &after).is_none());
+        assert!(find_registration("Tool", None, &after, &after).is_none());
     }
 
     #[test]
@@ -748,7 +792,7 @@ mod tests {
         second.view = RegistryView::Bits32;
         let before = vec![present.clone()];
         let after = vec![present, first, second];
-        assert!(find_registration("Tool", &before, &after).is_none());
+        assert!(find_registration("Tool", None, &before, &after).is_none());
     }
 
     #[test]
@@ -760,7 +804,7 @@ mod tests {
         let stranger = package("a", "GitHub Desktop");
         let before = vec![stranger.clone()];
         let after = vec![stranger];
-        assert!(find_registration("Git", &before, &after).is_none());
+        assert!(find_registration("Git", None, &before, &after).is_none());
     }
 
     #[test]
@@ -768,7 +812,7 @@ mod tests {
         let stranger = package("a", "Visual Studio");
         let before = vec![stranger.clone()];
         let after = vec![stranger];
-        assert!(find_registration("Visual Studio Code", &before, &after).is_none());
+        assert!(find_registration("Visual Studio Code", None, &before, &after).is_none());
     }
 
     #[test]
@@ -778,10 +822,89 @@ mod tests {
         let before = vec![exact.clone(), other.clone()];
         let after = vec![exact, other];
         assert_eq!(
-            find_registration("Visual Studio Code", &before, &after)
+            find_registration("Visual Studio Code", None, &before, &after)
                 .unwrap()
                 .key,
             "a"
         );
+    }
+
+    fn versioned(key: &str, name: &str, version: Option<&str>) -> InstalledPackage {
+        let mut registered = package(key, name);
+        registered.display_version = version.map(Version::parse);
+        registered
+    }
+
+    /// A sweep where the before scan lost a registration, so a stranger whose name contains
+    /// the wanted one looks newly created.
+    fn find_stranger(version: Option<&str>, detected: Option<&str>) -> Option<String> {
+        let present = package("a", "Something Else");
+        let before = vec![present.clone()];
+        let after = vec![present, versioned("b", "Acme Widget Pro", version)];
+        let detected = detected.map(Version::parse);
+        find_registration("Widget", detected.as_ref(), &before, &after)
+            .map(|found| found.key.clone())
+    }
+
+    #[test]
+    fn a_containment_match_with_another_first_version_number_is_refused() {
+        assert_eq!(find_stranger(Some("3.1.0"), Some("7.2.0")), None);
+    }
+
+    #[test]
+    fn a_containment_match_with_the_same_first_version_number_is_accepted() {
+        assert_eq!(
+            find_stranger(Some("7.1.0"), Some("7.2.0")).as_deref(),
+            Some("b")
+        );
+    }
+
+    #[test]
+    fn a_containment_match_without_a_registered_version_is_accepted() {
+        assert_eq!(find_stranger(None, Some("7.2.0")).as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn a_containment_match_without_a_detected_version_is_accepted() {
+        assert_eq!(find_stranger(Some("3.1.0"), None).as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn an_exact_name_match_is_accepted_even_when_the_first_version_numbers_differ() {
+        let present = package("a", "Something Else");
+        let before = vec![present.clone()];
+        let after = vec![present, versioned("b", "Widget", Some("3.1.0"))];
+        let detected = Version::parse("7.2.0");
+        let found = find_registration("Widget", Some(&detected), &before, &after);
+        assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
+    }
+
+    #[test]
+    fn versions_that_differ_only_past_the_first_number_do_not_disagree() {
+        // Regression guard for the measurement behind the first-number rule: these real
+        // pairs would be wrongly refused by strict equality.
+        for (registered, detected) in [("6.5.3", "6.5.3.16364"), ("7.6.10.0", "7.6.10.500")] {
+            let registered = Version::parse(registered);
+            let detected = Version::parse(detected);
+            assert!(!versions_disagree(Some(&registered), Some(&detected)));
+            assert_eq!(
+                find_stranger(Some(&registered.to_string()), Some(&detected.to_string()))
+                    .as_deref(),
+                Some("b")
+            );
+        }
+    }
+
+    #[test]
+    fn the_single_new_registration_fallback_is_not_vetoed_by_a_version_disagreement() {
+        // The fallback is a different evidence channel and is deliberately outside the veto.
+        let before = vec![package("a", "Something Else")];
+        let after = vec![
+            package("a", "Something Else"),
+            versioned("b", "ACME Suite Pro", Some("3.1.0")),
+        ];
+        let detected = Version::parse("7.2.0");
+        let found = find_registration("Widget", Some(&detected), &before, &after);
+        assert_eq!(found.map(|package| package.key.as_str()), Some("b"));
     }
 }

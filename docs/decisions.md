@@ -1953,3 +1953,57 @@ three.
 What remains open after the correction is narrower than the entry it replaces, and is recorded
 in the roadmap: nothing asserts that the six `SkipReason` clauses of the command line and the
 eleven of the window are translated rather than merely present.
+
+## 2026-12-05 - A version veto that corroborates the uninstall match, applied after the choice and never before it
+
+`find_registration` picks the registry uninstall registration a just-installed application
+left behind, and the method it records is later run without asking again. When the sweep taken
+before the installation lost a registry root, every record that root held looks newly created,
+so a stale stranger whose name merely contains the wanted one can be matched and its uninstaller
+run. The ambiguous form of that was closed earlier; the form where exactly one stale candidate
+survives was not.
+
+The version that detection reads after the run is already in scope at the only place the record
+is captured, so it costs one `Option<&Version>` argument to corroborate the pick. The decision
+is to use it as a veto and never as a requirement: both versions have to be present and both
+have to parse before a disagreement can refuse anything, and a disagreement is measured on the
+first number only.
+
+Two parts of that were settled by measurement rather than taste.
+
+The first number only, because this repository had already recorded that version strings
+disagree between sources, and the cost of being stricter was then counted: of 24 matches where
+both a file version and a registry version could be read, strict full-version equality wrongly
+refuses 6 and first-number comparison wrongly refuses 0. The six are ordinary, not pathological:
+`WinSCP` publishes 6.5.3 and ships a file reading 6.5.3.16364. Requiring agreement rather than
+vetoing disagreement would have refused far more, since a third of the exposed population has no
+readable version on one side.
+
+Applied after the choice, because applying it before changes what the function can answer. Read
+as a filter over candidates, the veto would let a refused containment match hand the decision to
+a weaker one, and would collapse two candidates that the ambiguity guard refuses into a single
+one that it accepts. A change made for safety would then have had a path that turns a refusal
+into an acceptance. Selecting exactly as before and only then refusing is monotone: every
+existing acceptance stays an acceptance or becomes a refusal, and nothing else moves.
+
+An exact name is exempt. The same name at a different major version is almost always a stale
+registration of the same product from an earlier major, and removing that is the right
+behaviour, not a mistake. The single-new-registration fallback is exempt too, and for a
+different reason: it is reached only when exactly one registration appeared during the
+installation, which is stronger evidence than a name guess, and it is unreachable in the
+lost-root case this change defends against, because a lost root makes the pool large. It is
+also unmeasured, so it is left alone rather than guessed at.
+
+What this is worth is written in the roadmap, and it is deliberately modest. An earlier draft of
+the justification put the protection at 93 percent, from the chance that two registrations
+picked anywhere on the machine share a major version. That draw does not happen. The wrong
+candidate is drawn from the entries whose name contains the wanted one, which is overwhelmingly
+the same vendor, and one vendor's entries share a major by construction. Enumerating the real
+collisions instead of modelling them gave six cases on this machine where both versions are
+readable, of which the veto refuses five; the one it accepts is GitHub CLI against Git, both at
+major 2, which is the blind spot itself and not bad luck. Six cases are a demonstration, not a
+rate.
+
+So the veto is kept because it costs nothing and cannot misfire, and it is recorded as weak. It
+does not close the defect above it. What wants fixing is `installed_packages` answering `Ok`
+after reading only some of its roots.
