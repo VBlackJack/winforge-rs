@@ -153,11 +153,16 @@ mod tests {
     use super::{Hive, HiveScope, hives_of};
 
     #[test]
-    fn machine_and_user_tries_the_machine_first_and_covers_every_hive() {
+    fn every_scope_maps_to_its_own_hives_and_every_hive_stays_reachable() {
+        assert_eq!(hives_of(HiveScope::LocalMachine), &[Hive::LocalMachine]);
+        assert_eq!(hives_of(HiveScope::CurrentUser), &[Hive::CurrentUser]);
+        assert_eq!(hives_of(HiveScope::ClassesRoot), &[Hive::ClassesRoot]);
         assert_eq!(
             hives_of(HiveScope::MachineAndUser),
             &[Hive::LocalMachine, Hive::CurrentUser]
         );
+        // The four mappings above say nothing about `HiveScope::ALL`: a variant missing from
+        // it would leave them intact, and only this loop would fail.
         let reachable: Vec<Hive> = HiveScope::ALL
             .iter()
             .flat_map(|scope| hives_of(*scope).iter().copied())

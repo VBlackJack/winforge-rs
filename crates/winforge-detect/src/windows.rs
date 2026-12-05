@@ -342,12 +342,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_uninstall_root_has_its_own_scope_and_view_pair() {
+    fn every_uninstall_root_is_unique_and_its_labels_agree_with_what_it_opens() {
         // `find_registration` in the engine tells roots apart by this pair alone.
         for (index, left) in UNINSTALL_ROOTS.iter().enumerate() {
             for right in &UNINSTALL_ROOTS[index + 1..] {
                 assert!(left.2 != right.2 || left.3 != right.3);
             }
+        }
+        // Uniqueness does not imply agreement: a row that opens one view but is labelled with
+        // the other would leave the real view unread and report the opened one twice.
+        for (hive, bitness, scope, view) in UNINSTALL_ROOTS {
+            let view_opened = match bitness {
+                Bitness::Bits64 => RegistryView::Bits64,
+                Bitness::Bits32 => RegistryView::Bits32,
+            };
+            assert_eq!(
+                view, view_opened,
+                "({hive:?}, {bitness:?}) is labelled {view:?} but opens {view_opened:?}"
+            );
+            let scope_of_hive = match hive {
+                Hive::LocalMachine => InstallScope::Machine,
+                Hive::CurrentUser => InstallScope::User,
+                Hive::ClassesRoot => {
+                    panic!("HKCR is not an install scope, so it is never an uninstall root")
+                }
+            };
+            assert_eq!(
+                scope, scope_of_hive,
+                "({hive:?}, {bitness:?}) reports {scope:?} but {hive:?} is {scope_of_hive:?}"
+            );
         }
     }
 

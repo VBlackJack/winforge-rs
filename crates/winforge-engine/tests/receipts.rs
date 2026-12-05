@@ -440,9 +440,57 @@ fn capture_uninstall_claims_ownership_for_an_install_and_never_for_an_update() {
         )
     };
 
-    // The same inputs, so that only the kind can explain the difference.
+    // The same inputs for every source, so that only the source explains the difference.
+    for source in [
+        SourceKind::Winget,
+        SourceKind::Chocolatey,
+        SourceKind::Store,
+        SourceKind::Direct,
+        SourceKind::WindowsFeature,
+    ] {
+        let recorded = capture(OperationKind::Install, source);
+        match source {
+            SourceKind::Winget | SourceKind::Store => {
+                let record = recorded.expect("a winget install is recorded");
+                assert_eq!(
+                    record.method,
+                    UninstallMethod::PackageManager {
+                        manager: "winget".to_owned(),
+                        identifier: "Example.widget".to_owned(),
+                    },
+                    "{source:?} must be removed through winget"
+                );
+            }
+            SourceKind::Chocolatey => {
+                let record = recorded.expect("a chocolatey install is recorded");
+                assert_eq!(
+                    record.method,
+                    UninstallMethod::PackageManager {
+                        manager: "chocolatey".to_owned(),
+                        identifier: "Example.widget".to_owned(),
+                    },
+                    "{source:?} must be removed through chocolatey"
+                );
+            }
+            SourceKind::Direct => {
+                let record = recorded.expect("a direct install is recorded");
+                assert!(
+                    !matches!(record.method, UninstallMethod::PackageManager { .. }),
+                    "a direct install has no package manager, got {:?}",
+                    record.method
+                );
+            }
+            SourceKind::WindowsFeature => assert!(
+                recorded.is_none(),
+                "a feature is never recorded for removal, even on install"
+            ),
+        }
+    }
+
+    // Run for Winget and Direct only: they cover the manager branch and the registration
+    // branch, which is all the early guard on the kind can differ between. The other sources
+    // reach the same guard, and what they record is pinned above.
     for source in [SourceKind::Winget, SourceKind::Direct] {
-        assert!(capture(OperationKind::Install, source).is_some());
         assert!(capture(OperationKind::Update, source).is_none());
     }
 }

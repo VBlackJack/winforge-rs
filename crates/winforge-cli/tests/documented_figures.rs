@@ -718,19 +718,25 @@ fn the_embedded_catalog_serves_every_application_file_on_disk() {
 #[test]
 fn the_embedded_catalog_serves_every_profile_file_on_disk() {
     let directory = repository_root().join(CATALOG_PROFILES_DIR);
-    let on_disk = fs::read_dir(&directory)
+    let on_disk: BTreeSet<String> = fs::read_dir(&directory)
         .unwrap_or_else(|error| panic!("{} is unreadable: {error}", directory.display()))
         .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .path()
-                .extension()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
                 .is_some_and(|extension| extension == "toml")
         })
-        .count();
+        .filter_map(|path| {
+            path.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
+        .collect();
+    let embedded: BTreeSet<String> = catalog()
+        .profiles()
+        .map(|profile| profile.name.as_str().to_owned())
+        .collect();
     assert_eq!(
-        catalog().profiles().count(),
-        on_disk,
+        embedded, on_disk,
         "the embedded catalog is a stale snapshot of {CATALOG_PROFILES_DIR}"
     );
 }
