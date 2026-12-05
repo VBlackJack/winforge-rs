@@ -938,7 +938,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
             return Settled::of(OperationOutcome::UpdateUnverified {
                 before: before.cloned(),
                 after: None,
-                blocker: Some(blocker.to_string()),
+                blocker: Some(blocker),
             });
         }
         Settled::of(OperationOutcome::UpdateUnverified {

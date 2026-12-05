@@ -340,7 +340,7 @@ fn update_detail(outcome: &OperationOutcome) -> Option<String> {
         } => Some(unverified_detail(
             before.as_ref(),
             after.as_ref(),
-            blocker.as_deref(),
+            blocker.as_ref(),
         )),
         OperationOutcome::Installed { .. }
         | OperationOutcome::AlreadyPresent { .. }
@@ -388,16 +388,19 @@ fn pending_restart_detail(before: Option<&Version>, after: Option<&Version>) -> 
 fn unverified_detail(
     before: Option<&Version>,
     after: Option<&Version>,
-    blocker: Option<&str>,
+    blocker: Option<&DetectionBlocker>,
 ) -> String {
     if let Some(blocker) = blocker {
         return match before {
             Some(before) => fl!(
                 "detail-update-unverified-blocker-before",
                 before = version_text(before),
-                blocker = blocker
+                blocker = detection_blocker_cause(blocker)
             ),
-            None => fl!("detail-update-unverified-blocker", blocker = blocker),
+            None => fl!(
+                "detail-update-unverified-blocker",
+                blocker = detection_blocker_cause(blocker)
+            ),
         };
     }
     match (before, after) {

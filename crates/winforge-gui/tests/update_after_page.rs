@@ -161,7 +161,11 @@ fn app_after_an_update_run(dir: &TempDir) -> App {
         OperationOutcome::UpdateUnverified {
             before: Some(v("1.0")),
             after: None,
-            blocker: Some("the registry could not be read".to_owned()),
+            blocker: Some(winforge_core::detection::DetectionBlocker::Failed {
+                failure: winforge_core::detection::DetectionFailure::Other {
+                    detail: "the registry could not be read".to_owned(),
+                },
+            }),
         },
     ];
     let receipt = Receipt {

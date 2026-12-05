@@ -19,6 +19,7 @@
 //! One test function on purpose: the language is process-wide, and this file is its own
 //! process, so nothing else can change it between the two passes.
 
+use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::plan::OperationOutcome;
 use winforge_core::version::Version;
 use winforge_gui::i18n::use_language;
@@ -28,29 +29,45 @@ fn v(text: &str) -> Version {
     Version::parse(text)
 }
 
+/// A text a sentence must name, in English and in French. Most are versions, which read the
+/// same in both languages; a translated cause does not.
+type Phrase = (&'static str, &'static str);
+
+/// The cause of a Windows optional feature that detection cannot look at, as the window
+/// words it in each language.
+const WINDOWS_FEATURE_CAUSE: Phrase = (
+    "Detection of a Windows optional feature",
+    "La détection d'une fonctionnalité facultative de Windows",
+);
+
+/// A text that reads the same in both languages.
+fn same(text: &'static str) -> Phrase {
+    (text, text)
+}
+
 /// Every update outcome, with the texts its sentence must name.
-fn outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
+fn outcomes() -> Vec<(OperationOutcome, Vec<Phrase>)> {
     let mut all = verdict_outcomes();
     all.extend(unverified_outcomes());
     all
 }
 
 /// The outcomes that carry a verdict, a failure or a success.
-fn verdict_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
+fn verdict_outcomes() -> Vec<(OperationOutcome, Vec<Phrase>)> {
     vec![
         (
             OperationOutcome::Updated {
                 from: v("1.0"),
                 to: v("2.0"),
             },
-            vec!["1.0", "2.0"],
+            vec![same("1.0"), same("2.0")],
         ),
         (
             OperationOutcome::UpdatedPendingRestart {
                 before: Some(v("1.5")),
                 after: Some(v("1.6")),
             },
-            vec!["1.5", "1.6"],
+            vec![same("1.5"), same("1.6")],
         ),
         (
             OperationOutcome::UpdatedPendingRestart {
@@ -64,28 +81,28 @@ fn verdict_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
                 before: Some(v("1.7")),
                 after: None,
             },
-            vec!["1.7"],
+            vec![same("1.7")],
         ),
         (
             OperationOutcome::UpdatedPendingRestart {
                 before: None,
                 after: Some(v("1.8")),
             },
-            vec!["1.8"],
+            vec![same("1.8")],
         ),
         (
             OperationOutcome::UpdatedPendingRestart {
                 before: Some(v("1.9")),
                 after: Some(v("1.9")),
             },
-            vec!["1.9"],
+            vec![same("1.9")],
         ),
         (
             OperationOutcome::UpdateDidNotMove {
                 before: v("3.1"),
                 after: v("3.1.0"),
             },
-            vec!["3.1", "3.1.0"],
+            vec![same("3.1"), same("3.1.0")],
         ),
         (
             OperationOutcome::UpdatedButNotDetected { before: None },
@@ -95,20 +112,20 @@ fn verdict_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
             OperationOutcome::UpdatedButNotDetected {
                 before: Some(v("9.1")),
             },
-            vec!["9.1"],
+            vec![same("9.1")],
         ),
         (
             OperationOutcome::UpdateMovedBackwards {
                 from: v("4.0"),
                 to: v("3.9"),
             },
-            vec!["4.0", "3.9"],
+            vec![same("4.0"), same("3.9")],
         ),
     ]
 }
 
 /// The outcomes that could not be judged.
-fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
+fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<Phrase>)> {
     vec![
         (
             OperationOutcome::UpdateUnverified {
@@ -124,7 +141,7 @@ fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
                 after: None,
                 blocker: None,
             },
-            vec!["5.0"],
+            vec![same("5.0")],
         ),
         (
             OperationOutcome::UpdateUnverified {
@@ -132,7 +149,7 @@ fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
                 after: Some(v("6.0")),
                 blocker: None,
             },
-            vec!["6.0"],
+            vec![same("6.0")],
         ),
         (
             OperationOutcome::UpdateUnverified {
@@ -140,23 +157,27 @@ fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<&'static str>)> {
                 after: Some(v("8.0")),
                 blocker: None,
             },
-            vec!["7.0", "8.0"],
+            vec![same("7.0"), same("8.0")],
         ),
         (
             OperationOutcome::UpdateUnverified {
                 before: None,
                 after: None,
-                blocker: Some("the registry could not be read".to_owned()),
+                blocker: Some(DetectionBlocker::Unsupported {
+                    obstacle: DetectionObstacle::WindowsFeature,
+                }),
             },
-            vec!["the registry could not be read"],
+            vec![WINDOWS_FEATURE_CAUSE],
         ),
         (
             OperationOutcome::UpdateUnverified {
                 before: Some(v("7.5")),
                 after: None,
-                blocker: Some("the registry could not be read".to_owned()),
+                blocker: Some(DetectionBlocker::Unsupported {
+                    obstacle: DetectionObstacle::WindowsFeature,
+                }),
             },
-            vec!["7.5", "the registry could not be read"],
+            vec![same("7.5"), WINDOWS_FEATURE_CAUSE],
         ),
     ]
 }
@@ -178,10 +199,11 @@ fn every_update_outcome_has_a_word_and_a_sentence_naming_its_versions_in_both_la
                     "{outcome:?} renders as {text:?}"
                 );
             }
-            for version in versions {
+            for (english, french) in versions {
+                let expected = if language == "fr" { french } else { english };
                 assert!(
-                    detail.contains(version),
-                    "{outcome:?} does not name {version}: {detail:?}"
+                    detail.contains(expected),
+                    "{outcome:?} does not name {expected} in {language}: {detail:?}"
                 );
             }
             texts.push((word, detail));
@@ -263,7 +285,11 @@ fn an_update_whose_application_vanished_counts_as_failed_and_never_as_unverified
                 OperationOutcome::UpdateUnverified {
                     before: None,
                     after: None,
-                    blocker: Some("the registry could not be read".to_owned()),
+                    blocker: Some(DetectionBlocker::Failed {
+                        failure: DetectionFailure::Other {
+                            detail: "the registry could not be read".to_owned(),
+                        },
+                    }),
                 },
             ),
         ],

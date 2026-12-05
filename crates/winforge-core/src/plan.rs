@@ -446,14 +446,10 @@ pub enum OperationOutcome {
         /// What detection read afterwards, when it read anything.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<Version>,
-        /// What stopped detection from looking afterwards, in English, when that is what
-        /// happened.
-        ///
-        /// Free text rather than a typed cause, for the reason `OperationOutcome::Failed`'s
-        /// `detail` gives: it carries what the system said. Present only when detection was
-        /// not conclusive.
+        /// The typed cause that stopped detection from looking afterwards. Present only when
+        /// detection was not conclusive; it comes from `DetectionOutcome::blocker`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        blocker: Option<String>,
+        blocker: Option<DetectionBlocker>,
     },
 }
 
@@ -661,7 +657,11 @@ mod tests {
             OperationOutcome::UpdateUnverified {
                 before: Some(v("1.0")),
                 after: None,
-                blocker: Some("the registry could not be read".to_owned()),
+                blocker: Some(DetectionBlocker::Failed {
+                    failure: DetectionFailure::Other {
+                        detail: "the registry could not be read".to_owned(),
+                    },
+                }),
             },
         ]
     }
@@ -747,7 +747,9 @@ mod tests {
         let outcome = OperationOutcome::UpdateUnverified {
             before: None,
             after: None,
-            blocker: Some("detection is not supported".to_owned()),
+            blocker: Some(DetectionBlocker::Unsupported {
+                obstacle: DetectionObstacle::Command,
+            }),
         };
         assert!(!outcome.is_success());
         assert!(!outcome.is_failure());

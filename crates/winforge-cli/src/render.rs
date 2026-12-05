@@ -678,7 +678,7 @@ pub fn outcome_text(loader: &FluentLanguageLoader, outcome: &OperationOutcome) -
             before,
             after,
             blocker,
-        } => unverified_text(loader, before.as_ref(), after.as_ref(), blocker.as_deref()),
+        } => unverified_text(loader, before.as_ref(), after.as_ref(), blocker.as_ref()),
     }
 }
 
@@ -731,7 +731,7 @@ fn unverified_text(
     loader: &FluentLanguageLoader,
     before: Option<&Version>,
     after: Option<&Version>,
-    blocker: Option<&str>,
+    blocker: Option<&DetectionBlocker>,
 ) -> String {
     if let Some(blocker) = blocker {
         return match before {
@@ -739,12 +739,12 @@ fn unverified_text(
                 loader,
                 "outcome-update-unverified-blocker-before",
                 before = before.to_string(),
-                blocker = blocker.to_owned()
+                blocker = detection_blocker_text(loader, blocker)
             ),
             None => fl!(
                 loader,
                 "outcome-update-unverified-blocker",
-                blocker = blocker.to_owned()
+                blocker = detection_blocker_text(loader, blocker)
             ),
         };
     }
@@ -2478,7 +2478,11 @@ mod tests {
                 OperationOutcome::UpdateUnverified {
                     before: None,
                     after: None,
-                    blocker: Some("the registry could not be read".to_owned()),
+                    blocker: Some(DetectionBlocker::Failed {
+                        failure: DetectionFailure::Other {
+                            detail: "the registry could not be read".to_owned(),
+                        },
+                    }),
                 },
                 "the update ran but detection could not look afterwards (the registry could not \
                  be read), so it is not known whether it worked",
@@ -2487,7 +2491,11 @@ mod tests {
                 OperationOutcome::UpdateUnverified {
                     before: Some(version("1.0")),
                     after: None,
-                    blocker: Some("the registry could not be read".to_owned()),
+                    blocker: Some(DetectionBlocker::Failed {
+                        failure: DetectionFailure::Other {
+                            detail: "the registry could not be read".to_owned(),
+                        },
+                    }),
                 },
                 "the update ran, version 1.0 was read before, but detection could not look \
                  afterwards (the registry could not be read), so it is not known whether it \
@@ -2781,6 +2789,41 @@ mod tests {
             "son installeur ne peut pas s'exécuter sans fenêtre : InstallShield exige un \
              fichier de réponses enregistré avec /r et rejoué avec /s /f1"
         );
+    }
+
+    #[test]
+    fn a_french_unverified_update_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        let mut blockers: Vec<DetectionBlocker> = DetectionObstacle::ALL
+            .into_iter()
+            .map(|obstacle| DetectionBlocker::Unsupported { obstacle })
+            .collect();
+        // Every typed failure but the free-text one, whose detail is not ours to translate.
+        blockers.extend(
+            every_failure()
+                .into_iter()
+                .filter(|failure| !matches!(failure, DetectionFailure::Other { .. }))
+                .map(|failure| DetectionBlocker::Failed { failure }),
+        );
+        blockers.push(DetectionBlocker::Unknown);
+        for blocker in &blockers {
+            for before in [None, Some(Version::parse("1.0"))] {
+                let text = outcome_text(
+                    &fr,
+                    &winforge_core::plan::OperationOutcome::UpdateUnverified {
+                        before,
+                        after: None,
+                        blocker: Some(blocker.clone()),
+                    },
+                );
+                for word in ENGLISH_WORDS {
+                    assert!(
+                        !text.contains(word),
+                        "{word:?} left in {text:?} for {blocker:?}"
+                    );
+                }
+            }
+        }
     }
 
     fn every_gap() -> Vec<UpdateGap> {

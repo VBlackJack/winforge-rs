@@ -1320,7 +1320,7 @@ fn a_reported_update_that_leaves_the_application_absent_is_polled_before_it_is_c
 
 #[test]
 fn an_update_afterwards_which_detection_could_not_look_at_names_the_blocker() {
-    use winforge_core::detection::{DetectionFailure, DetectionObstacle};
+    use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 
     let unsupported = run_update(
         vec![
@@ -1336,8 +1336,7 @@ fn an_update_afterwards_which_detection_could_not_look_at_names_the_blocker() {
         reason: DetectionObstacle::WindowsFeature,
     }
     .blocker()
-    .unwrap()
-    .to_string();
+    .unwrap();
     assert_eq!(
         unsupported.outcome(),
         &OperationOutcome::UpdateUnverified {
@@ -1367,7 +1366,14 @@ fn an_update_afterwards_which_detection_could_not_look_at_names_the_blocker() {
             blocker: Some(blocker),
         } => {
             assert_eq!(before, &Some(v("1.0")));
-            assert!(blocker.contains("access denied"), "{blocker}");
+            assert_eq!(
+                blocker,
+                &DetectionBlocker::Failed {
+                    failure: DetectionFailure::Other {
+                        detail: "access denied".to_owned(),
+                    },
+                }
+            );
         }
         other => panic!("expected an unverified update naming the blocker, got {other:?}"),
     }
