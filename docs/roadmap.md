@@ -406,17 +406,22 @@ Each of these is real, reachable by a user, and written down rather than discove
   later told the application publishes no way of removing it, which this program never
   measured.
 
-  Two things this does not fix, both read on 2026-12-05 and both left open. The same mechanism
-  runs in the other direction: a second sweep that is partial rather than empty leaves nothing
-  looking created, so the match is made against an incomplete list of the machine with no
-  narrowing at all. The sound condition is not that either sweep succeeded but that both
-  covered the same roots, and nothing carries that fact today. Underneath both sits the match
-  itself, which is a name heuristic: a single stale or foreign registration whose name matches
-  better is accepted with confidence, and this repository's own measurement of 357 entries
-  gives 132 with a quiet command and 82 removable through Windows Installer, two sets whose
-  union was never counted, so between 132 and 214 of them carry a method that would run
-  unattended. The detected version is already in scope where the record is captured and would
-  corroborate the pick, which is the smallest thing that would close it.
+  What this leaves open was read again on 2026-12-05 and the earlier note on it was wrong.
+  It said the sound condition is that both sweeps covered the same roots. That condition is
+  beside the point: the dangerous construct is not a mistrusted difference, it is that when
+  nothing looks created the pool becomes the whole machine and a name that merely contains
+  another is accepted from it. That happens on a healthy computer with two complete sweeps,
+  every time an installer registers nothing or reuses a registration that already existed.
+  No registry failure is needed. The match over an unnarrowed pool is now restricted to an
+  exact name; the reasoning, and why a coverage flag was rejected, is in `docs/decisions.md`.
+
+  Still open, and narrower than it was: with a partial sweep BEFORE, the entries of the lost
+  root all look created, and a single stale one whose name matches is still accepted with
+  confidence. The ambiguous case was closed; the unique one was not. The detected version is
+  already in scope where the record is captured and would corroborate the pick, which is the
+  smallest thing that would close it, with one caveat measured elsewhere in this file: version
+  strings disagree between sources, so corroboration has to be a veto when both are present
+  and differ, never a requirement that both agree.
 - **`DetectionRule::is_supported()` lists its supported kinds instead of asking
   `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
   would make it answer "unsupported" while `obstacle()` answers `None`, breaking the
@@ -712,7 +717,11 @@ Each of these is real, reachable by a user, and written down rather than discove
   carrying thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`,
   five for `RemovalOutcome::ShowToUser.reason`, three sites carrying two sentences for
   `RunReport.warnings`, two sites carrying three shapes for `ProgressEvent::Notice.message`,
-  one each for `DownloadEvent::Failed.message` and `OperationOutcome::UpdateUnverified.blocker`.
+  and one for `DownloadEvent::Failed.message`. `OperationOutcome::UpdateUnverified.blocker`
+  was on this list and came off it on 2026-12-05: it now carries a `DetectionBlocker`, which
+  both interfaces already translated. The five reasons are the ones a reader meets soonest
+  after this, because a French reader is shown them inside a French sentence: "X n'a pas ete
+  retiree : this uninstaller opens a window, so it is not run unattended".
   Reach rather than frequency is what orders them: a removal is a rarer act than running a plan,
   and only this field is persisted. Its doc comment defends the free text by saying the field
   carries what an installer, a package manager or the system said. That is not what it carries.

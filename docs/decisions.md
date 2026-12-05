@@ -1784,6 +1784,12 @@ underneath all of it the match is a name heuristic, so a single stale registrati
 matches better is still accepted with confidence; the version detection already read is in
 scope where the record is captured and would corroborate the pick.
 
+**This paragraph is wrong and is corrected at the end of this file**, under "The dangerous
+pool is the whole machine, not a mistrusted difference". The condition it names is beside the
+point, and the trait method it recommends would default to a falsehood in eight of nine
+implementations. The last sentence, about the name heuristic and version corroboration,
+stands.
+
 ## 2026-12-05 - The on-disk format is frozen by the first release, not by today, and this file said otherwise
 
 The entry above, written earlier the same night, opens with: a receipt's format number is
@@ -1841,3 +1847,73 @@ A sentence of the form "X can never happen" that rests on an unstated fact about
 should name that fact, so that the next reader can check whether it is still true. The repair
 was not a measurement of the world either: it was reading the two other places in this
 repository that had already written the right thing down.
+
+## 2026-12-05 - The dangerous pool is the whole machine, not a mistrusted difference, and the user was never told what would be removed
+
+Written the same night as the entry above, which proposed the wrong fix. That entry said the
+sound condition for trusting the uninstall-registry match is that both sweeps covered the same
+roots, and that a trait method with a default would carry the fact. Both halves are wrong.
+
+**The condition is beside the point.** `find_registration` builds its pool as the entries that
+appeared during the installation, and falls back to **the entire machine** when nothing appears.
+The name match over that pool has three tiers, of which two are "contains" guesses. So an
+unrelated application can be picked, its uninstall method recorded, and later run unattended,
+on a computer where both sweeps read every root without error. That happens whenever an
+installer registers nothing, or reuses a registration that already existed, which is the
+ordinary shape of a repair run and of every per-user application whose detection is scoped to
+the machine. Coverage equality holds in all of those cases and would wave them through.
+
+**The trait method would have defaulted to a falsehood.** The default has to be "I read
+everything", or all nine implementations have to change, which is the cost the default exists
+to avoid. Measured: there are nine, two of them production, one per platform, and seven test
+doubles. So eight would claim full coverage without meaning it, and the ninth cannot be driven
+from a test, because `registry::open` is a free function with no seam while
+`with_root_resolver` and `with_file_version_reader` are real injection points. A defaulted
+method is right where its default is lossy but true, as `Inventory::failure` is. Here it would
+be false.
+
+**And it would have measured the wrong thing.** A coverage signal keyed on opening a root says
+nothing about `read_children`, which returns silently when enumerating the opened key fails
+(`winforge-detect/src/windows.rs:154-160`). A root can be opened, counted as covered, and
+contribute nothing. The flag would have reported three of three in the very case it exists to
+catch. That failure mode was not in the earlier note.
+
+## What was done instead
+
+**An unnarrowed pool accepts only an exact name.** One condition in one function. The two
+"contains" tiers remain available once the installation has actually narrowed the pool.
+
+**What that trades away**, named rather than discovered later: a direct install over an
+application that is already registered under a different display name no longer records a
+removal method. "Mozilla Firefox (x64 en-US)" against a catalog "Firefox" is the shape. The
+user is then told no way of removing it was recorded, and removes it through Windows Settings.
+This is the second trade in this area in one night, and it is the same trade: a refusal is
+honest, a wrong removal is not. Updates are unaffected, because `capture_uninstall` returns
+early for them; a package-manager source is unaffected, because its method never came from the
+registration.
+
+**The user is now told what will happen, before being asked.** `winforge uninstall` asked
+"Remove 3 applications?" and nothing more, then ran the recorded methods. `registered_as` was
+written in two places and read nowhere. The command now lists every entry first, on a `--yes`
+run too, and each line says what that entry will really undergo: the Windows entry that an
+unattended method will act on, named; an unattended method with no registration of ours to
+name; one this program will not run at all, where the command is only shown; or one the
+receipt already records as removed. The first draft of this listing was headed "These will be
+removed", which is false in the last two of those states, and the review caught it. A
+correction that ships the defect it corrects is worth recording as such.
+
+## The measurement, which this repository already had and had not read
+
+The entry of 2026-07 measured 357 registrations on a working computer: 132 with a quiet
+command, 82 removable through Windows Installer, 141 that are neither. The note above this one
+said the union of the first two was never counted and fell between 132 and 214. It was
+counted: the third row is the complement, so the union is 357 minus 141, and the two sets were
+disjoint on that machine. The number was in the table all along.
+
+Counted again on 2026-12-05, on the computer this work is being done on, by reading the three
+uninstall roots and treating a key named as a GUID as the Windows Installer signal: 684
+registrations with a display name, 150 with a published quiet command, 456 under a GUID key,
+67 carrying both, so **539 of 684, four in five, carry a method that would run unattended**.
+The overlap of 67 is the point: disjointness was a property of that machine, not of the world.
+The 684 agrees with the per-root count taken the same night, 325 in the machine 64-bit root,
+315 in the 32-bit, 44 in the user's.
