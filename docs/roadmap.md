@@ -849,6 +849,69 @@ Each of these is real, reachable by a user, and written down rather than discove
   defect as the three above. It is not: those were addressed to a user and claimed to hold a
   third party's words.
 
+## Before the first release freezes the on-disk format
+
+The receipt format number is checked with `!=`, so from the first release that people upgrade
+across, every serialised shape is fixed: changing one would tell a reader their history is
+unreadable. Until that release the shapes cost nothing to change, and the number has already
+been raised once, on 2026-12-03, for exactly that kind of change. So this is not a list of
+wishes, it is a list of things that stop being possible on a date. The reasoning is in
+`docs/decisions.md`.
+
+The release this freezes at is not named here: there is no v1.0 milestone in this file, and
+defining one is a product decision rather than an engineering note.
+
+- **The format check cannot say "readable but older".** The repair is a field that expresses a
+  minimum rather than an equality. Already written down above, with its reasoning.
+- **`Receipt::format` has a serde default, so a file that never declared a format reads as the
+  current one.** The repair is to give the field no default. Already written down above.
+- **Seven internally tagged enums reach a file with no fallback variant.** Three through a
+  file that records a run: `OperationOutcome` and `UninstallMethod` in a receipt entry,
+  `ResumeReason` in a resume state. Four more through a catalog file, which this program
+  reads and also writes: `EnvironmentRestriction`, `DetectionRule`, `SourceSpec` and
+  `UrlResolver`. An older build reading a file that holds a variant added later passes
+  whatever format check exists and then fails to parse, and the person is told their history
+  is unreadable. Internally tagged means a fallback is free to add today and cannot be added
+  usefully once the shapes are frozen.
+  Measured on 2026-12-05 by listing every `#[serde(tag = ...)]` in the workspace: sixteen, of
+  which four carry a fallback (`DetectionObstacle`, `DetectionFailure`, `DetectionBlocker`,
+  `SkipReason`) and twelve do not. Of those twelve, the seven above reach a file; two more,
+  `OperationReason` and `UpdateGap`, reach `--json` but no file; the rest reach neither
+  today. The two counts in the first draft of this bullet did not add up, which is how the
+  catalog four were found.
+- **The resume state is not version checked at all.** `read_resume` is a bare `read_json`,
+  `ResumeState` declares no format field, and `ResumeReason` is internally tagged with no
+  fallback variant. This is the file most likely of all of them to be read by a different
+  build, because it exists precisely to be picked up after a restart, and a restart is when a
+  build gets upgraded. Measured by reading the code on 2026-12-05.
+- **The externally tagged enums already in the format are frozen whatever is added to them.**
+  `SourceKind`, `ExitClass` and `UnattendedObstacle` are unit only, and a fallback variant
+  does not lift that: it only promises that every variant added after it will carry no
+  payload, forever. If any of them needs to carry a payload one day, that shape has to change
+  before the freeze. `DetectionObstacle` used to be named here and in `docs/decisions.md` as a
+  fourth; it is internally tagged (`detection.rs:290`) and already carries a fallback, so it
+  is not frozen that way. Corrected on 2026-12-05 by listing the tags rather than trusting
+  the earlier list.
+- **`--json` prints a whole receipt**, so these shapes are a contract for a script reading
+  stdout as well as for a file on disk, and a script is not upgraded with the program. That
+  one output does carry the receipt's own `format` field; the other machine-readable outputs,
+  which print a plan, a query result or a profile, carry no version at all.
+- **The window renders a raw detail as if it were a sentence.** A blocker that carries free
+  text reaches the window as `cause-detection-other`, which is the detail and nothing else, so
+  the unverified sentence now ends "so it is not known whether it worked. the registry could
+  not be read": lowercase, no full stop, and English in the French window. Accepted knowingly
+  rather than introduced blindly, because the window already does exactly this in
+  `failure-with-code`, which ends `. { $detail }` in both languages. The repair is the same
+  one in both places and belongs with the lot that types the failure detail. The command line
+  is unaffected: it keeps the parenthetical, and its causes are lowercase clauses.
+- **The guard against English in the French unverified sentence only catches about half of
+  what it walks.** `ENGLISH_WORDS` holds fourteen phrases, and six of the twelve blockers the
+  new guard iterates contain none of them, so pasting their English value into the French
+  file would pass. The missing phrases are the ones in "no place to look", "wildcard", "known
+  folder", "only works on Windows" and "does not know". The guard is worth having as it
+  stands, because it does cover the two reshaped sentences themselves, but it is not the
+  proof it looks like.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary

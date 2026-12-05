@@ -1605,6 +1605,13 @@ can never be raised: raising it would make every receipt already on disk unreada
 reader would be told the file is corrupt rather than that it is newer than this program. That
 turns every serialised type into a thing that can be added to but not changed.
 
+**The paragraph above is wrong, and is corrected at the end of this file**, under
+"The on-disk format is frozen by the first release, not by today". The number has already
+been raised once. The serde reasoning that follows is a fact about serde rather than about
+this program's history and stands, with one exception marked where it occurs: the list of
+externally tagged enums below names `DetectionObstacle`, which is internally tagged and
+already carries a fallback.
+
 Adding a field is safe in both directions when it carries `#[serde(default,
 skip_serializing_if = "Option::is_none")]`, and nothing here uses `deny_unknown_fields`.
 Adding a variant to a serialised enum is not, and `#[serde(other)]` is a weaker remedy than it
@@ -1622,8 +1629,11 @@ looks. Read in the versions this workspace pins, serde_derive 1.0.229 and serde_
 So for an externally tagged enum, `#[serde(other)]` does not buy forward compatibility. It buys
 a promise that every variant added after it will be payload-free, forever. The enums already in
 the format that are externally tagged and unit-only (`SourceKind`, `ExitClass`,
-`UnattendedObstacle`, `DetectionObstacle`) are therefore frozen in a way a fallback variant
-would not lift. The internally tagged ones (`DetectionFailure`, `DetectionBlocker`,
+`UnattendedObstacle`) are therefore frozen in a way a fallback variant would not lift.
+`DetectionObstacle` was listed here as a fourth and should not have been: it is internally
+tagged at `winforge-core/src/detection.rs:290` and carries a fallback at `:307`, so it is in
+the other group. Corrected on 2026-12-05 by listing every `#[serde(tag = ...)]` in the
+workspace instead of trusting this sentence. The internally tagged ones (`DetectionFailure`, `DetectionBlocker`,
 `SkipReason`) are the ones where a fallback is worth adding. Also measured: the fallback
 variant stays addressable by its own name, so its tag string becomes reserved and can never
 later carry a payload.
@@ -1773,3 +1783,61 @@ it without touching any of the nine implementations, which is the shape to reach
 underneath all of it the match is a name heuristic, so a single stale registration whose name
 matches better is still accepted with confidence; the version detection already read is in
 scope where the record is captured and would corroborate the pick.
+
+## 2026-12-05 - The on-disk format is frozen by the first release, not by today, and this file said otherwise
+
+The entry above, written earlier the same night, opens with: a receipt's format number is
+compared with `!=`, "so it can never be raised". That premise is wrong on its own terms, and
+three things in this repository say so.
+
+**The number has already been raised.** Commit `bb7b5b5`, 2026-12-03, took `RECEIPT_FORMAT`
+from 1 to 2, and `winforge-engine/src/receipts.rs:93-94` records why: the reasons a plan skips
+an application "stopped being English sentences and became named causes". That is exactly the
+class of change the entry above declares impossible, made two days before the entry was
+written.
+
+**The roadmap already carried the correct rule, with its repair.** Its bullet on the format
+number states the same `!=` fact, names the repair (a format field that expresses a minimum
+rather than an equality) and ends: it is "worth doing before the first release that people
+upgrade across". The entry above restates the fact, drops the scoping clause, drops the
+repair, and turns a known gap into an absolute prohibition. Two documents in one repository
+disagreed about one constant, and the older one was right.
+
+**Nothing has shipped.** `README.md` says so in words, in both languages. Measured today: no
+tag, no remote, version 0.1.0, `publish = false`, one CI job with no release step, no
+packaging or installer anywhere, and no v1.0 milestone in the roadmap. So "every receipt
+already on disk" names a set that contains this machine and nothing else.
+
+So the rule for this program is the opposite of what the earlier entry implies. Changing an
+existing serialised shape costs no user data today and costs all of it after the first release
+people upgrade across. It is not forbidden; while it is still free it is urgent.
+
+**What the correction does not buy.** It is a licence with an expiry, and the repository had
+nowhere to write the expiry down. A roadmap section now lists what must be settled before the
+first release freezes the format. Two of its six entries were already recorded as bullets
+elsewhere in that file and say so; the rest are new: seven internally tagged enums reach a
+file with no fallback variant, three through a file recording a run and four through a
+catalog file this program also writes; the resume state is read with no format check at all
+and declares no format; and `--json` prints a whole receipt, so the shape is a contract for a
+script as well as for a file.
+
+Measured rather than assumed, today, by reading the code: `read_resume` is a bare
+`read_json`, `ResumeState` has no `format` field, and of the sixteen `#[serde(tag = ...)]`
+enums in the workspace only four carry a `#[serde(other)]`: `DetectionObstacle`,
+`DetectionFailure`, `DetectionBlocker` and `SkipReason`.
+
+**That count was got wrong twice before it was got right, and both times the same way.** The
+first draft said `OperationOutcome` was the only internally tagged enum reaching a file
+without a fallback, while the bullet directly below it named `ResumeReason` doing exactly
+that: two sentences in one section contradicting each other. The second draft said three, and
+its own two numbers did not add up, which is what led to the four catalog types it had
+missed. The answer is seven. An exhaustive claim is worth exactly the grep that settles it,
+and the grep costs one command; writing the claim first and checking it afterwards cost three
+passes over the same paragraph.
+
+**The method lesson, which is why this entry exists at all.** The earlier entry was written
+from the code alone, and the code cannot say whether anybody has upgraded across a release.
+A sentence of the form "X can never happen" that rests on an unstated fact about the world
+should name that fact, so that the next reader can check whether it is still true. The repair
+was not a measurement of the world either: it was reading the two other places in this
+repository that had already written the right thing down.
