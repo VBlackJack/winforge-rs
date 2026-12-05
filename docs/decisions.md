@@ -2125,8 +2125,15 @@ unconditionally when it is conditional: a removal method is only ever run withou
 source identifier and a published uninstall string is only ever printed. Counted on the shipped
 catalog on 2026-12-05: 21 of 195 applications offer a direct source at all, and 3 have no
 package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
-Sandbox as a feature. For the other 174 a wrong match costs a wrong name in the listing and a
+Sandbox as a feature. For the rest a wrong match costs a wrong name in the listing and a
 stranger's command printed for the reader to run by hand. Dishonest, and not destructive.
+
+Tightened later the same day, because "at most 22" was still loose in the safe direction by a
+factor of ten. The Windows App SDK detects by `store_app`, which the inventory answers
+`Unsupported`, so no uninstall record is ever captured for it; Fluent Cleaner points its direct
+source at a `.zip`, which is refused as an installer, so no install succeeds to be recorded. The
+set where a wrong match can run a stranger's uninstaller unattended is Battle.net and Windows
+Sandbox. The figures and the file references are in `docs/roadmap.md`.
 
 ## 2026-12-05 - The registry sweep now says when a root's listing stopped early, and does nothing else about it
 
@@ -2184,3 +2191,70 @@ GUI itself, cannot produce a line, and the release binary is built without a con
 error stream is no sink either. The warning added here is therefore readable only from the
 command line and only when `WINFORGE_LOG` is set. Recorded in the roadmap as its own item: the
 answer is a file sink, which is a product decision and not a missing call.
+
+## 2026-12-05 - The recency veto is refused, and the enumeration is repaired at its source instead
+
+A veto that refuses an uninstall candidate whose registry key predates the before sweep was
+proposed as the successor to the refused `InstallDate` corroboration, and a cheaper variant was
+proposed alongside it: carry the truncation the detect crate can now see into the engine and treat
+a short root like a missing one. Both are refused. The work goes into the enumerator.
+
+### What settles it
+
+`windows-registry`'s iterator is the reason a truncated root is invisible, and the alternative
+already in the build does not have that defect. `winsafe::HKEY::RegEnumKeyEx` returns
+`SysResult<impl DoubleEndedIterator<Item = SysResult<String>>>` and its `grab` maps
+`co::ERROR::SUCCESS` to `Yield(Ok(name))` and every other code to `YieldLast(Err(e))`
+(`winsafe-0.0.29/src/advapi/iterators.rs:49-66`, read in the dependency and verified a second time
+before this entry was written). An error becomes a value. That converts the loss from something
+inferred from a count into something reported at the point it happens, and it needs no new field,
+no trait change, no clock assumption and no new dependency.
+
+It is also a repair rather than a guard. The predicted cause is a name longer than a buffer sized
+once at walk start, and a fresh iterator re-queries the longest name, so a bounded retry recovers
+the lost tail rather than refusing a match because of it.
+
+### Why each proposal dies
+
+The recency veto, on the containment tiers, has a reach of exactly the sub-root loss. That is the
+conclusion the `InstallDate` refusal had already reached, so the proposal lands on that refusal
+instead of escaping it, and the belief that it escaped was the reason it looked new. Its one
+unique win is the single-new-registration fallback, and that win is dominated by a stranger whose
+key is freshly created, which no timestamp can refuse.
+
+The truncation flag would promote a signal that the shipped code comment calls unprovable into a
+refusal, which is the back door that comment exists to close. Its true-positive branch cannot be
+reached from any test, because the roots are opened by a free function with no seam, which is the
+same objection that sank the earlier loss count. And it does not cover the worst case: the
+fallback sits after the tier block, so removing tiers leaves it reachable, as a test already
+asserts.
+
+### Two claims of mine that the challenge corrected
+
+A figure and a capability claim, both published in `docs/roadmap.md` earlier the same day, both
+wrong, both now corrected there.
+
+The figure said the rule would refuse 356 of 357 registrations. It is never applied to those 357:
+it is applied to the created set, and over a created set from two complete sweeps it refuses
+nothing. That is a figure computed over a population the rule never sees, which is the third
+instance of the same error in one night, after the lesson had already been written down twice.
+
+The capability claim said the signal was strong enough to guard an exact name. It is not. When
+nothing looks created the pool is the whole of the after sweep and only an exact name survives
+there, and such a registration is pre-existing by construction, so a recency test would refuse
+every one of those matches and delete a deliberate behaviour that has a test.
+
+### What this opens
+
+The fallback is now named as the weakest line in the matcher, with the reason: it accepts a lone
+registration on zero name evidence, and its likely failure needs no sweep loss at all. The cheap
+fix is to require some name evidence or to restrict it to sources known to create a registration,
+not to add a timestamp. Left open rather than built, because the frequency it depends on has not
+been measured.
+
+And one finding that changes how any of this should be judged: on a `--yes` run the removal
+listing is printed and nothing gates on it. For exactly the runs where a wrong match is
+destructive, the mitigation recorded earlier in this file is a log line, and in the window there
+is no log sink at all. What that argues for is recording the strength of the evidence behind a
+stored method and refusing to act on weak evidence unattended, which is a receipt-format decision
+and so belongs before the freeze.

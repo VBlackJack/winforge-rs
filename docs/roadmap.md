@@ -588,13 +588,24 @@ Each of these is real, reachable by a user, and written down rather than discove
   registrations return a non-zero, plausible last-write time, none was unqueryable with
   `KEY_QUERY_VALUE` and `KEY_ENUMERATE_SUB_KEYS`, and exactly one had been written that day. By
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
-  key was last written before the before sweep was taken" would refuse 356 of those 357, while a
-  registration genuinely created during the run cannot be refused by it.
+  key was last written before the before sweep was taken" is never applied to those 357. It is
+  applied to `pool`, which is the created set whenever anything looks created
+  (`crates/winforge-engine/src/receipts.rs:481`), and over a created set taken from two complete
+  sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
+  sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
+  2026-12-05 after a challenge, and it is the third figure in one night that was computed over
+  the wrong population.
 
   Against the refused date: 357 of 357 rather than 176, minutes rather than a day, a 64-bit
   integer written by the kernel rather than vendor text in three shapes, and no locale surface at
-  all. It is also strong enough to guard the single-new-registration fallback and an exact name,
-  which a day-granular date is not.
+  all. It would be strong enough to guard the single-new-registration fallback, which a
+  day-granular date is not. It is **not** strong enough to guard an exact name, and the earlier
+  claim here that it was is wrong. When nothing looks created the pool is the whole of `after`
+  (`receipts.rs:483`) and only an exact name survives there; a registration chosen from an
+  unnarrowed pool is pre-existing by construction, so its key always predates the before sweep
+  and a recency test would refuse every one of those matches. That would delete the behaviour
+  asserted by `an_exact_name_match_is_still_accepted_when_nothing_looks_created`
+  (`receipts.rs:869`). Any recency rule has to be scoped to candidates from a narrowed pool.
 
   Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
   identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
@@ -609,6 +620,77 @@ Each of these is real, reachable by a user, and written down rather than discove
   however convenient. The safe route is to open each key through `winsafe` itself, which the
   measurement showed costs nothing noticeable across 357 keys, and `winsafe::HKEY::RegQueryInfoKey`
   then serves both this and the truncation guard above through one call.
+- **Both the recency veto and a truncation flag were refused on 2026-12-05, and the repair
+  belongs in the enumerator instead.** The decisive finding, read in the dependency's own source
+  and verified again before this was written: `winsafe::HKEY::RegEnumKeyEx` returns
+  `SysResult<impl DoubleEndedIterator<Item = SysResult<String>>>`, and its `grab` maps
+  `co::ERROR::SUCCESS` to `Yield(Ok(name))` and every other code to `YieldLast(Err(e))`
+  (`winsafe-0.0.29/src/advapi/iterators.rs:49-66`). The error is an item rather than the end of
+  the stream. `winsafe` is already a dependency of this crate with `advapi` enabled, so swapping
+  `parent.keys()` for that iterator turns the loss from something inferred into something
+  reported, and the comparison the guard above performs stops being needed.
+
+  It is also a repair rather than a guard. The predicted way in is `ERROR_MORE_DATA` from a
+  subkey name longer than a buffer sized once at walk start, and a fresh iterator re-queries the
+  longest name, so a bounded retry of the whole walk recovers the lost tail instead of refusing a
+  match because of it. Two costs to carry honestly: child values still come from
+  `windows_registry::Key`, so the sweep keeps two root opens until `read_entry` is ported, and
+  forcing an error in a test is as hard as forcing a short walk, so the retry branch stays
+  uncovered. An uncovered branch that recovers data is a different risk class from an uncovered
+  branch that refuses a correct match.
+
+  Why the recency veto dies. On the containment tiers its reach is exactly the sub-root loss,
+  which is the conclusion the `InstallDate` refusal had already reached, so it lands on that
+  refusal rather than escaping it. Its one unique win is the fallback below, and that win is
+  dominated by a case it cannot see.
+
+  Why a truncation flag dies. It would promote a signal the shipped comment calls unprovable into
+  a refusal, its true-positive branch cannot be reached from any test because the roots are
+  opened by a free function with no seam, and it does not even cover the worst case: the fallback
+  below sits after the tier block, so removing tiers leaves it reachable. One smaller thing it
+  got right, worth knowing if the guard above is ever kept: the count is taken after the walk
+  (`crates/winforge-detect/src/windows.rs:132`), which maximises the concurrent-writer window;
+  taking it immediately before the walk would shrink that window to one query at no cost.
+
+- **The single-new-registration fallback is the weakest line in the matcher, and its dominant
+  failure needs no sweep loss at all.** `receipts.rs:545` accepts a lone created registration on
+  zero name evidence, deliberately outside the version veto and deliberately still reachable when
+  a root was missed. Nothing requires that registration to be the application's. Two paths reach
+  it with a genuinely new stranger: a `WindowsFeature` source, where `capture_uninstall` maps the
+  manager to `None` and takes the method from the registration while enabling a Windows feature
+  creates no uninstall key of its own, so any one unrelated registration appearing in that window
+  is accepted; and a direct install whose installer registers nothing while a background updater
+  registers something. In both the stranger's key is freshly created, so no recency rule can see
+  it. Since the fresh case needs no sweep loss and the stale case needs an invisible truncation,
+  the fallback's expected failure is the one no timestamp touches. The cheap fix is to stop
+  accepting zero name evidence, by requiring a shared normalised token or publisher, or by
+  restricting the fallback to sources known to create a registration. Unmeasured and worth
+  measuring before anything is built: how often a lone unrelated registration appears in a two to
+  sixty second window on a machine that is installing software.
+
+- **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
+  loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
+  (`crates/winforge-core/src/source.rs:55`), so declaring a direct source does not mean taking
+  it. Measured on the shipped catalog on 2026-12-05: 195 application files, 21 declare a direct
+  source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
+  detects by `store_app`, which the inventory answers `Unsupported`
+  (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and
+  `fluent-cleaner` points its direct source at a `.zip`, which is refused as an installer
+  (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That
+  leaves `battle-net`, plus Windows Sandbox through the `WindowsFeature` arm. For the other 193 a
+  wrong match costs a wrong name in a listing and a stranger's command printed for a human to
+  run: dishonest, not destructive.
+
+- **On an unattended run the removal listing is a log line, not a gate.**
+  `crates/winforge-cli/src/receipts.rs:223` prints the entries before the prompt and also on a
+  `--yes` run, and line 225 skips the prompt entirely when `--yes` was passed. So for exactly the
+  runs where a wrong match is destructive, nothing stops it, and in the window there is no log
+  sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
+  which registration will be acted on, holds for an interactive run only. What this argues for is
+  recording how strong the evidence for a recorded method was and refusing to run it unattended
+  on weak evidence. That is a field on `UninstallRecord`, so it is a receipt-format decision and
+  belongs in the pre-freeze list.
+
 - **`DetectionRule::is_supported()` lists its supported kinds instead of asking
   `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
   would make it answer "unsupported" while `obstacle()` answers `None`, breaking the
