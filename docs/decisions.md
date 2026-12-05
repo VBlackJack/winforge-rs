@@ -1648,3 +1648,43 @@ The rule for this program: before widening a serialised enum, ask how it is tagg
 anything writes the type that would carry it. Internally tagged and unwritten is free to widen
 now. Externally tagged is frozen whatever is added. And an enum kept out of a file by a missing
 constructor rather than by a type is not protected, it is merely unused.
+
+## 2026-12-05 - A reader who could not remove an application was told to check the PATH, which was never read
+
+`run_removal` reads the uninstall command a receipt recorded, hands it to `run_tool`, and a
+spawn that fails with `NotFound` becomes `EngineCause::ToolMissing { tool:
+RequiredTool::Uninstaller }`. That command is a path, not a program name, so `NotFound` means
+the program is no longer where the receipt says it was. Nothing consults the PATH on that
+path.
+
+Both interfaces said otherwise, in both languages. The command line composed
+`engine-error-tool-missing`, "{ $tool } is not installed or is not on the PATH", around a noun
+phrase supplied per tool; the window had its own `cause-tool-missing-uninstaller` saying the
+same thing in its own words. Two claims, neither measured: the absence of an uninstall program
+says nothing about whether the application is installed, and there is no PATH for it to be
+missing from. It was the only wording defect found this week that sends a reader to the wrong
+fix rather than merely telling them less than it could.
+
+**The fix is a sentence per tool, not a reworded shared one.** For `Winget` and `Choco` the
+sentence was true: those two are resolved through the PATH, and `NotFound` there does mean
+what it said. Rewording the shared key would have made three sentences vaguer to correct one.
+Each tool now has its own key, and `required_tool_text` with its three noun-phrase keys is
+gone; nothing else read them.
+
+The two interfaces word the new sentence differently, and that is deliberate rather than
+drift. The command line kept the noun phrase its own key already carried, "the uninstall
+program recorded in the receipt"; the window, which shows one receipt at a time, says "this
+receipt". Keeping each side's existing phrasing costs nothing, since the two renderers are
+already twins by an earlier decision, and inventing one wording for both would have changed a
+sentence that was not wrong.
+
+**How it was found is worth keeping.** A review raised a different claim, that `RequiredTool`'s
+`Display` reached a reader untranslated. Checking it showed the claim was wrong, because both
+interfaces render the enum per variant through their own keys. The sentences those keys build
+were what the check had to read to prove it, and that is where the defect was. A finding that
+does not survive verification is still worth verifying in full.
+
+The test is a pair, one per interface, pinning both sentences and asserting that neither
+mentions the PATH nor claims anything about an installation, while the winget sentence still
+mentions the PATH. The last assertion is the one that matters later: it fails if the three
+keys are ever folded back into one.

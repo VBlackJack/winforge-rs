@@ -727,23 +727,6 @@ Each of these is real, reachable by a user, and written down rather than discove
   passing, because the fix is a test for a whole enum in one interface and belongs with the lot
   that next touches it.
 
-- **A reader who cannot remove an application is told their uninstaller is not installed, and
-  pointed at the PATH, which was never consulted.** `run_tool` turns a spawn that fails with
-  `NotFound` into `EngineCause::ToolMissing { tool }` (`winforge-engine/src/runner.rs:162-168`),
-  and `run_removal` passes `RequiredTool::Uninstaller` with the published uninstall command the
-  receipt recorded (`winforge-engine/src/receipts.rs:574-586`). That command is a path, so
-  `NotFound` means the program is no longer where the receipt says. Both interfaces nevertheless
-  render one shared sentence, in both languages: the command line composes
-  `engine-error-tool-missing`, "{ $tool } is not installed or is not on the PATH", and the window
-  has its own `cause-tool-missing-uninstaller`, "The uninstaller is not installed or is not on
-  the PATH". Two claims, neither measured: an uninstall program's absence is not a statement
-  about whether anything is installed, and no PATH lookup happens for a path. The sentence is
-  correct for `Winget` and `Choco`, which really are resolved through the PATH, so the fix is to
-  give the uninstaller its own sentence rather than to reword the shared one. It is the same
-  shape as the window's exit-code branch: one sentence serving two cases that were established
-  differently. Worth doing because it is the only one of these that misdirects a reader into a
-  wrong fix.
-
 - **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
   renders as "winget could not be run, so no update was checked", and three of its four
   construction sites never start winget: they fail reading the log file, creating a temporary
