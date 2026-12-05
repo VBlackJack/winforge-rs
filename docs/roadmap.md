@@ -12,7 +12,7 @@ the people this is for do not type commands.
 The foundation. No interface yet, but everything the interface will call.
 
 - Catalog of one TOML file per application, compiled in, with a user overlay read from
-  disk. The 195 entries and 5 profiles of the product being replaced, imported, with every
+  disk. The 195 entries and 5 profiles of the product being replaced, imported, with every <!-- figure: catalog-applications = 195 -->
   gap named in a report.
 - Detection: registry keys in both views, files under the known folders. Detection by
   command, by Store package and by Windows feature parse and report themselves as
@@ -105,7 +105,7 @@ disconnected.
 Deliberately last and deliberately modest in its claim: a profile applied to several
 machines and the receipts collected, not patch management. The products that do patch
 management employ people to repackage and test every application, which is the work this
-project has already decided it cannot sustain at 195 entries.
+project has already decided it cannot sustain at 195 entries. <!-- figure: catalog-applications = 195 -->
 
 ## Known gaps, found by building the thing
 
@@ -172,8 +172,8 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **On a computer with no package manager, this program installs nothing at all.** Measured
   2026-12-04 on a Windows 11 virtual machine installed from the 25H2 image: winget is absent
   from that image, 186 of the 195 catalog entries name a winget source and are planned to it,
-  and the run failed with nothing installed. Only 15 entries carry a vendor URL this program can
-  resolve, and of those only 7 record an installer that can run without a window, so even a
+  and the run failed with nothing installed. Only 15 entries carry a vendor URL this program can <!-- figure: direct-resolvable = 15 -->
+  resolve, and of those only 7 record an installer that can run without a window, so even a <!-- figure: direct-resolvable-unattended = 7 -->
   fallback would reach 7 of 195. Since 2026-12-04 the run is at least refused once, before
   anything is downloaded, with the tool named: that is honesty, not capability. The entry of
   2026-12-02 in `docs/decisions.md` promised that this case would be answered by installing the
@@ -185,9 +185,9 @@ Each of these is real, reachable by a user, and written down rather than discove
   only profiles created afterwards.
 
 - **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
-  machine or Windows Sandbox yet, so the 28 environment restrictions in the catalog never
+  machine or Windows Sandbox yet, so the 28 environment restrictions in the catalog never <!-- figure: environment-restrictions = 28 -->
   trigger. On a physical machine the answer happens to be right; inside Sandbox or a guest
-  it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a
+  it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
 - **The command line is the accessible path and does not yet reach everything the window
@@ -233,7 +233,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   the general shape rather than this list, in the three gaps below.
 - **`winget list` reporting an application installed is not evidence that it is present.**
   It matches uninstall records by display name, and a record can outlive everything it
-  describes. Measured twice in one catalog of 195: Windows Firewall Control has a key, a
+  describes. Measured twice in one catalog of 195: Windows Firewall Control has a key, a <!-- figure: catalog-applications = 195 -->
   version and an automatically starting service whose image path is the literal text
   `-update\wfcs.exe`, with no binary of that product anywhere on the machine; and the
   Antigravity IDE record survives an install that a sibling package of the same vendor
@@ -253,7 +253,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 25 entries that use a wildcard, not by all 162 file rules as
+  install. It was reached by the 25 entries that use a wildcard, not by all 162 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 162 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -264,7 +264,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   Remeasured 2026-12-04, after 15 command rules became file and registry rules: **85 present, 95
   not installed and 15 that cannot tell, which is every one of the 195.** The 15 are invisible to
   both halves of `list`, together with any absent entry nothing can install. The count was 32
-  unsupported on 2026-12-03 and is 15 now, so the hole narrowed by the conversion without the
+  unsupported on 2026-12-03 and is 15 now, so the hole narrowed by the conversion without the <!-- figure: detection-unimplemented-entries = 15 -->
   defect in `list` itself changing at all. This predates the work of that day and is not a
   consequence of it, but it is the failure mode this project's own detection doctrine singles out
   as the worst, applied to its own output: a silent omission rather than a stated limitation.
@@ -294,7 +294,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 162 of the 195 entries
+  unknown to winget, or known but unmatched to any installed entry. 162 of the 195 entries <!-- figure: detection-file-rules = 162 --> <!-- figure: catalog-applications = 195 -->
   are detected by file and register nothing for winget to match, so for most of the catalog
   "no row" is not evidence of anything. The command therefore reports "winget offers X",
   "not listed by winget" and the named reasons, and counts what it could not check.
@@ -344,17 +344,17 @@ Each of these is real, reachable by a user, and written down rather than discove
   mean is in the matched folder's name and the resource inside the file reads a sixty-character
   servicing string. Returning the matched folder's version, which the wildcard
   branch already computes and discards, would answer those two exactly. **It is not the free
-  change this entry first implied, measured 2026-12-04.** Of the 25 entries whose file rule
+  change this entry first implied, measured 2026-12-04.** Of the 25 entries whose file rule <!-- figure: wildcard-entries = 25 -->
   carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
-  In the other 22 it is not: the wildcard stands for a winget publisher hash in 15 of them,
+  In the other 22 it is not: the wildcard stands for a winget publisher hash in 15 of them, <!-- figure: publisher-hash-wildcard-entries = 15 -->
   and for a name with the version embedded in the remaining 7, `app-*`, `Blender*`,
   `Python3*`, `jdk-21*`, `UltiMaker Cura*`, `Creality Print*` and the executable name under
   Antigravity's own directory. This line said 17 for the middle group until 2026-12-05, which
   is the number of entries that look under the winget package directory at all. Two of those
   17 are not publisher-hash wildcards: `microsoft-ai-shell` writes the hash out literally and
-  carries no wildcard at all, so it is not one of the 25, and `google-antigravity-cli`
+  carries no wildcard at all, so it is not one of the 25, and `google-antigravity-cli` <!-- figure: wildcard-entries = 25 -->
   wildcards the executable name with the hash literal. 3 plus 17 plus the 5 examples this line
-  used to name came to 25 by coincidence; the true split is 3 plus 15 plus 7, and
+  used to name came to 25 by coincidence; the true split is 3 plus 15 plus 7, and <!-- figure: publisher-hash-wildcard-entries = 15 -->
   `creality-print` belonged to no named group. The version the branch
   computes is therefore sound as an ordering key, which is all it is used for, and unsound as
   an answer. Reporting it would need a new per-entry field in the catalog format saying that
@@ -370,17 +370,23 @@ Each of these is real, reachable by a user, and written down rather than discove
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 162 file rules, so it needs its own measurement across the
+  resources wins would touch all 162 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 162 -->
   13 files the current rule was tested against, not a local fix for one entry.
-- **The interface test binary crashes about one run in six when its tests share threads.**
-  Measured 2026-12-03: 1 crash in 6 runs with the default thread count, 10 clean runs out
-  of 10 on a single thread. It is a `STATUS_ACCESS_VIOLATION` inside the test binary, not
-  a failed assertion, and the test support already holds a mutex so that only one renderer
-  exists at a time, which is not enough. So the fault is below this project, in the
-  renderer or in the toolkit's test harness, and it is **unexplained**. The gate runs those
-  tests on one thread, which costs nothing because the mutex already serialised the slow
-  part, but that is a workaround and not a diagnosis. Whether the same fault can reach the
-  real window is unknown, and will stay unknown until somebody opens one.
+- **The interface test binary crashes, and one thread lowers the rate without removing it.**
+  Measured 2026-12-03 on the default thread count: 1 crash in 6 runs. Measured 2026-12-03 on
+  a single thread: 10 clean runs out of 10. Measured 2026-12-05, all with
+  `cargo test -p winforge-gui -- --test-threads=1`: 1 crash in 9 runs, exiting 0xc0000005,
+  `STATUS_ACCESS_VIOLATION` inside the test binary after
+  `the_log_is_collapsed_until_it_is_opened` reported ok, the other 8 runs clean. The two
+  single-thread samples have different sizes and contradict the earlier claim, so they are
+  not averaged: one thread lowers the rate and does not eliminate it, and a single red run of
+  that step is not by itself evidence of a regression. The fault is not a failed assertion,
+  and the test support already holds a mutex so that only one renderer exists at a time,
+  which is not enough. So the fault is below this project, in the renderer or in the
+  toolkit's test harness, and it is **unexplained**. The gate runs those tests on one
+  thread, which costs nothing because the mutex already serialised the slow part, but that
+  is a workaround and not a diagnosis. Whether the same fault can reach the real window is
+  unknown, and will stay unknown until somebody opens one.
 
 - **The uninstall sweep reports a partial result as a complete one, and the caller it was
   built for is where that becomes dangerous.** `installed_packages` opens three roots, sets
@@ -510,7 +516,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   at all, which makes it the branch most worth strengthening once a trustworthy recency signal
   exists.
 - **Ten catalog rules already name the exact registration that `find_registration` is left to
-  guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key
+  guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key <!-- figure: detection-registry-rules = 18 -->
   under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`: `proton-vpn.toml` detects
   `...\Uninstall\Proton VPN_is1` and reads its `DisplayVersion`, and `adobe-acrobat-reader`,
   `cutepdf`, `glary-utilities`, `ollama`, `proton-pass`, `remote-desktop-manager`, `steam`,
@@ -521,7 +527,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   deliberately not built alongside it: it is a second evidence channel rather than a
   correction to the first, so it belongs in its own change with its own tests. Nothing is
   wrong today, this is an unused certainty.
-- **All 18 registry rules do carry a `version_key`, so a missing version there is the
+- **All 18 registry rules do carry a `version_key`, so a missing version there is the <!-- figure: detection-registry-rules = 18 -->
   machine's doing and not the catalog's.** Checked on 2026-12-05 against an earlier reading of
   mine that had counted six rules as publishing no version at all. They all declare one;
   `registry::evaluate` answers `Present { version: None }` when the value is simply absent
@@ -720,7 +726,7 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
   (`crates/winforge-core/src/source.rs:55`), so declaring a direct source does not mean taking
-  it. Measured on the shipped catalog on 2026-12-05: 195 application files, 21 declare a direct
+  it. Measured on the shipped catalog on 2026-12-05: 195 application files, 21 declare a direct <!-- figure: catalog-applications = 195 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
   detects by `store_app`, which the inventory answers `Unsupported`
   (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and
@@ -811,7 +817,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   entry underneath it. `sysinternals` detects Process Explorer while its winget source is the
   whole Suite, so any other tool in the Suite moving leaves the read version identical and the run
   reports that nothing moved. `office365` is updated by a background service, so an update through
-  winget is not how it moves. `directx` is effectively frozen. And 11 of the 15 entries whose
+  winget is not how it moves. `directx` is effectively frozen. And 11 of the 15 entries whose <!-- figure: detection-unimplemented-entries = 15 -->
   detection kind is unimplemented carry a winget source and never answer `Present` at all, so they
   are refused at the plan rather than mis-verdicted, which is the right failure but still a hole
   in the catalog. That was 27 of 32 before 2026-12-04, when 15 command rules became file and
@@ -968,7 +974,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   left the `.exe` key and was detected correctly, so the rule was right some of the time, which is
   how it survived. Which installer winget picks is not something this project knows. The entry is
   the flagship of the catalog, and nothing caught this because every test stubs the detector. The
-  entry is fixed; the other 194 are in the same position, unmeasured. 18 of them detect by
+  entry is fixed; the other 194 are in the same position, unmeasured. 18 of them detect by <!-- figure: detection-registry-rules = 18 -->
   registry, and that is where the same class hides: the rest detect by a file path, which is
   wrong in a more visible way when it is wrong. What is needed is a sweep that installs an entry
   on a clean machine and asks the shipped detector, one entry at a time. That is the only check
@@ -1018,13 +1024,13 @@ Each of these is real, reachable by a user, and written down rather than discove
   its last step, and the earlier claim in `docs/decisions.md` that the chain was measured working
   rests on the chain being run by hand, not by this program.
 
-- **Eight of the 15 resolvable vendor URLs name an installer this program will not run,
+- **Eight of the 15 resolvable vendor URLs name an installer this program will not run, <!-- figure: direct-resolvable = 15 -->
   because nobody has watched it.** `InstallSpec::can_run_unattended` treats arguments written
   in the catalog as the author saying they verified them, so an entry whose family is `unknown`
   can still be installed silently once it states its own switches; `dotnet-sdk`, `roboform` and
   `steam` do exactly that. This heading said "eight catalog entries carry a vendor URL this
-  program will not run" until 2026-12-05, and on that plain reading it was false: 21 entries
-  carry a vendor URL and 12 of them fail the predicate. The four this line never named, `aimp`,
+  program will not run" until 2026-12-05, and on that plain reading it was false: 21 entries <!-- figure: direct-sources = 21 -->
+  carry a vendor URL and 12 of them fail the predicate. The four this line never named, `aimp`, <!-- figure: direct-not-unattended = 12 -->
   `directx`, `fluent-cleaner` and `hwinfo64`, are refused one step earlier and for a different
   reason, because their resolver is `unsupported` and nothing can download them at all. Eight
   do not: `ab-download-manager`, `balena-etcher`,
@@ -1357,14 +1363,15 @@ Each of these is real, reachable by a user, and written down rather than discove
   what it says. **The standing rule this adds: a corrected figure is not corrected until every
   sentence that does arithmetic on it is swept in the same edit.** The entry of 2026-12-05 in
   `docs/decisions.md` records all five with the command that settled each.
-- **Eight catalog counts in these two files carry no date of their own, and the thing they
-  count moves.** The wildcard, file-rule, restriction, unattended-installer and Fluent-key
-  counts all drifted without anything noticing, and four of them drifted on one day, when 15
-  command rules and 2 feature rules became file rules. A count of the catalog is a measurement
-  of one commit's catalog. The cheap guard is a test that recomputes the counts this file
-  states and fails when they move, which would turn a stale sentence into a red gate; it is
-  not written, and whether a documentation figure deserves a test is a judgement, not an
-  obvious yes.
+- **The catalog counts in these two files are now locked by a test, and the lock has limits.**
+  `crates/winforge-cli/tests/documented_figures.rs` recomputes each marked count from the typed
+  catalog and from the real Fluent parser, never from a grep, and fails naming the file, the
+  line, the documented value and the measured one. A count is tied to its sentence by an HTML
+  comment after the digits, and the test also fails when a marker is deleted or misnamed. It
+  does not catch a newly written sentence that cites a locked figure without a marker, nor any
+  figure outside the locked set. Whether a documentation figure deserves a test was answered
+  yes on 2026-12-05, after five of the previous day's eighteen corrections were themselves
+  found wrong.
 
 ## Before the first release freezes the on-disk format
 

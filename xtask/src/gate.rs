@@ -88,11 +88,20 @@ pub fn plan(ci: bool) -> Vec<Step> {
         //
         // Measured 2026-12-03 on the interface test binary: 1 crash in 6 runs with the
         // default thread count, a STATUS_ACCESS_VIOLATION inside the test binary rather
-        // than a failed assertion, and 10 runs out of 10 clean on one thread. The support
+        // than a failed assertion, and 10 runs out of 10 clean on one thread.
+        //
+        // Measured 2026-12-05, all with `cargo test -p winforge-gui -- --test-threads=1`:
+        // 1 crash in 9 runs on one thread. The crash exited 0xc0000005,
+        // STATUS_ACCESS_VIOLATION, in the interface test binary, after
+        // the_log_is_collapsed_until_it_is_opened reported ok. The other 8 runs were clean.
+        // The two measurements have different sizes and are not combined.
+        //
+        // So one thread lowers the rate of the fault and does not eliminate it. A single
+        // red run of this step is not by itself evidence of a regression. The support
         // module already holds a mutex so that only one renderer exists at a time, and it
-        // is not enough, so the fault is below us, in the renderer or in the test harness
-        // of the toolkit. It is a workaround and the cause is unexplained; it is recorded
-        // as a known defect in docs/roadmap.md.
+        // is not enough, so the fault is still below us, in the renderer or in the test
+        // harness of the toolkit. It is a workaround and the cause is unexplained; it is
+        // recorded as a known defect in docs/roadmap.md.
         //
         // Nothing is lost by it: the same runs took 47 to 107 seconds on one thread
         // against 51 to 96 with threads, because that mutex already serialised the slow

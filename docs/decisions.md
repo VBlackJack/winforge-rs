@@ -12,23 +12,23 @@ Dates are the day the decision was taken.
 **Decided.** The engine asks a package manager first and downloads a vendor installer only
 where no package manager has the application.
 
-**Measured** on the 195 entries of the catalog being replaced:
+**Measured** on the 195 entries of the catalog being replaced: <!-- figure: catalog-applications = 195 -->
 
 | Source present | Entries |
 | --- | --- |
-| winget | 186 (95.4%) |
-| Chocolatey | 152 |
+| winget | 186 (95.4%) | <!-- figure: winget-sources = 186 --> <!-- figure: winget-source-share = 95.4 -->
+| Chocolatey | 152 | <!-- figure: chocolatey-sources = 152 -->
 | Microsoft Store | 29 |
-| vendor URL | 21 (10.8%) |
-| winget but no vendor URL | 168 (86.2%) |
-| neither winget nor a vendor URL | 6 |
+| vendor URL | 21 (10.8%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.8 -->
+| winget but no vendor URL | 168 (86.2%) | <!-- figure: winget-without-vendor-url = 168 --> <!-- figure: winget-without-vendor-url-share = 86.2 -->
+| neither winget nor a vendor URL | 6 | <!-- figure: neither-winget-nor-vendor-url = 6 -->
 
 Four of these six rows read 185, 153, 167 and 7 until 2026-12-05, when they were re-measured
 from the same 195 entries. This is the table the rest of this repository cites for
 "winget-first", and it was the outlier: `docs/roadmap.md` and the deferral entry below both
 already said 186.
 
-Of the 21 vendor URLs, 11 are pinned to a version that has already moved on. Two are not
+Of the 21 vendor URLs, 11 are pinned to a version that has already moved on. Two are not <!-- figure: direct-sources = 21 -->
 installers at all: one is a ZIP archive and one is an online bootstrapper that downloads
 at run time, so it can be neither hashed nor bundled.
 
@@ -136,7 +136,7 @@ adoption and uses the legacy `winapi` bindings, which would put a second Windows
 family in the graph and a single-maintainer crate on the security boundary.
 
 **What it costs.** When the check arrives it goes in a crate of its own with one
-`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 195
+`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 195 <!-- figure: catalog-applications = 195 -->
 entries name an expected publisher, and matching a certificate subject as a literal string
 fails closed when a vendor rotates or rebrands its certificate, so the check will match an
 organisation with a documented alias list, not one string.
@@ -367,7 +367,7 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 162 entries that register nothing for winget to match (139 when this was
+shown for the 162 entries that register nothing for winget to match (139 when this was <!-- figure: detection-file-rules = 162 -->
 written, before 15 command rules and 2 feature rules became file rules). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
 a run where nothing is upgradable looks exactly like a run whose output could not be read,
@@ -499,8 +499,10 @@ error falls on the entry holding the greatest version, the version reported is a
 sibling's, which is exactly the defect the greatest-version rule exists to prevent, so a kept
 error is logged even when it is not returned.
 
-**What this is worth, stated honestly.** No answer changes on the development machine: all 18
-wildcard parents either list cleanly or are genuinely not there. It is a latent defect made
+**What this is worth, stated honestly.** No answer changes on the development machine: all 12 <!-- figure: wildcard-parent-directories = 12 -->
+wildcard parent directories either list cleanly or are genuinely not there (distinct root and
+parent pairs, not entries; this read 18 until 2026-12-05, which was the retracted wildcard
+entry count and not a parent count). It is a latent defect made
 safe, not a visible bug fixed, and the invariant worth watching is not "no parent is
 ACL-locked" but "no parent yields an error kind neither branch forgives". From now on a
 machine condition that makes a wildcard parent unreadable turns the shipped-catalog test red
@@ -543,7 +545,7 @@ Each file's own version resource reports a version equal to or more precise than
 did not already have.
 
 The second reason is this repository's own doctrine, written the same day. An uninstall record
-can outlive the files it describes, measured twice in 195, which is why `winget list` reporting
+can outlive the files it describes, measured twice in 195, which is why `winget list` reporting <!-- figure: catalog-applications = 195 -->
 an application installed is not evidence that it is present. A rule kind keyed on records would
 have promoted that non-evidence to a catalog primitive.
 
@@ -599,7 +601,7 @@ installed and reported absent, which is the answer this project fears most.
 **How it was found matters more than the fix.** It did not come from a list of suspects.
 Arbitration 11 asks whether a registry rule should be able to name more than one hive, so the
 18 remaining registry rules were measured against both hives (this line said 19 until
-2026-12-05; the catalog holds 18). The result was that none of them
+2026-12-05; the catalog holds 18). The result was that none of them <!-- figure: detection-registry-rules = 18 -->
 is blind today, which argues the asymmetry is latent. But the same sweep put four entries in
 an "absent in both hives" column, and checking whether those four were really absent found
 that one of them was installed. A measurement aimed at one question answered a different one.
@@ -625,7 +627,7 @@ unmeasured are the ones nobody has installed, plus the ones that are installed a
 `view = "both"` has always resolved into a list of views, while the hive was a single value.
 That asymmetry is now closed, but narrowly and on purpose.
 
-**What justifies it.** Not "latent robustness" in general. Of the 18 registry rules,
+**What justifies it.** Not "latent robustness" in general. At the time of this decision, of the 18 registry rules, <!-- figure: detection-registry-rules = 18 -->
 `proton-pass` lives in `HKEY_CURRENT_USER` and the other 17 name `HKEY_LOCAL_MACHINE`. One in
 eighteen, and nothing in the model recorded that fact except a hand-written line an author had
 to get right by having measured. The install scope varies per product, and the rule should be
@@ -717,7 +719,7 @@ so the exposure is not new. It now reaches nine rules instead of one.
 machine-and-user rule when its 32-bit view was removed, and `ollama` was written as a
 current-user rule because its files carry no version resource and its Inno uninstall key
 is in that hive. Counted from the catalog on 2026-12-05: nine entries search both hives and
-one, `ollama`, searches the user hive alone, so ten rules touch `HKCU`. The number is
+one, `ollama`, searches the user hive alone, so ten rules touch `HKCU`. The number is <!-- figure: registry-rules-touching-hkcu = 10 -->
 recorded here because the exposure above scales with it, and because a count left stale reads
 as a measurement. This paragraph said eleven, and ten plus one, which is the stale count it
 warns against; `docs/roadmap.md` said nine and was right.
@@ -834,8 +836,8 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 76 Fluent keys across the command line and the
-interface carry "install" in their name, 62 in the command line and 14 in the window, counted on
+**The update command gets its own words.** 76 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 76 -->
+interface carry "install" in their name, 62 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 62 --> <!-- figure: fluent-install-keys-gui = 14 -->
 2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
 was never measured and was low even when written, and then said 68, which was worse because it
 looked measured. 55 and 13 cannot be produced by one rule: dropping the ids that only ever say
@@ -969,7 +971,7 @@ upgraded, so a successful update would report a failure, every time.
 runs there: `Executor::execute` reads detection before and after each operation, and an
 operation needing elevation is refused unless this process is the elevated one, so for any plan
 that needs elevation the process holding every detection call is elevated. The window makes it
-unconditional, detecting all 195 entries at launch before the user touches anything. Measured on
+unconditional, detecting all 195 entries at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 195 -->
 this machine, 24 of the 64 PATH entries come from `HKEY_CURRENT_USER` and need no elevation to
 change.
 
@@ -978,7 +980,7 @@ already executes PATH-resolved programs: three fixed tool names plus a program s
 an uninstall record. So this is not a new capability. What it is, is a change of count and
 timing: 16 names an attacker can read out of the published catalog, resolved at every launch of
 the elevated window, before any consent to install anything. **Detection** reads and never
-executes, and that is the property worth keeping, because detection is what runs 195 times with
+executes, and that is the property worth keeping, because detection is what runs 195 times with <!-- figure: catalog-applications = 195 -->
 no user gesture behind it.
 
 **The entries were not a missing feature, they were written in the wrong shape.** Fifteen of the
@@ -1186,7 +1188,7 @@ absent is the obvious repair and it was refused, for four measured reasons.
   computes that from the catalog alone. A machine-dependent order breaks that contract silently.
 - The probe is not reliable enough to be allowed to rewrite a whole plan. `is_winget_available`
   answers false on a timeout and on any non-zero exit, and this repository has already measured
-  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 186 entries at
+  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 186 entries at <!-- figure: winget-sources = 186 -->
   once, where today a flaky winget fails one operation loudly with the true cause.
 
 **Decided: the missing tool is checked once, in the pre-flight, after the plan is shown and
@@ -1206,12 +1208,12 @@ both deliberate: a dry run never probes, so it still presents a plan this comput
 out, which is the price of a dry run that starts no process at all; and a run refused this way
 writes no JSON document, exactly as a run refused for want of rights already does.
 
-**The vendor fallback is deferred, and the measurement is why.** Of 195 entries, 186 carry a
-winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 7
+**The vendor fallback is deferred, and the measurement is why.** Of 195 entries, 186 carry a <!-- figure: catalog-applications = 195 --> <!-- figure: winget-sources = 186 -->
+winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 7 <!-- figure: direct-resolvable = 15 --> <!-- figure: direct-resolvable-unattended = 7 -->
 have an install specification that can run without a window. So a fallback would move a machine
-with no package manager from 0 installable to 7. The other 8 are blocked by nothing but a
+with no package manager from 0 installable to 7. The other 8 are blocked by nothing but a <!-- figure: direct-resolvable-unattended = 7 -->
 missing installer family or silent arguments in their own catalog entry, which is data, not
-code. Those 8 lines come first: they raise the fallback from 7 to 15 before any machinery is
+code. Those 8 lines come first: they raise the fallback from 7 to 15 before any machinery is <!-- figure: direct-resolvable-unattended = 7 --> <!-- figure: direct-resolvable = 15 -->
 written, and they are worth having whatever is decided afterwards.
 
 **The debt of the winget-first decision is now due, and its cost is measured.** The entry of
@@ -1320,9 +1322,11 @@ who is here now, which is the only person a bootstrap is for.
 **And no digest can be pinned to the source index.** It measured 4,123,955 bytes in the morning
 and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
 snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
-publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 2
-of its 195 catalog entries, so 13 of its 15 direct entries already run on the host allowlist,
-HTTPS and a magic-number sniff alone.
+publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 2 <!-- figure: digest-pinned-entries = 2 -->
+of its 195 catalog entries, so 19 of its 21 direct entries and 14 of the 15 resolvable ones <!-- figure: catalog-applications = 195 --> <!-- figure: direct-unpinned = 19 --> <!-- figure: direct-resolvable-unpinned = 14 -->
+already run on the host allowlist, HTTPS and a magic-number sniff alone. (This read "13 of its
+15" until 2026-12-05, which was wrong by one under its own reading: `fluent-cleaner` is one of
+the two pinned entries but is not one of the 15, so only `ab-download-manager` comes off.)
 
 ## 2026-12-04 - The allowed GitHub host had moved, and nothing here could have noticed
 
@@ -1369,7 +1373,7 @@ restart checked against the recorded boot time. Provisioning stages a package fo
 created afterwards, so it does nothing for the only person a bootstrap is for. The remaining
 choice was between running one PowerShell command and not installing winget at all.
 
-**What the exception does not cover.** It is not a route for detection, which runs 195 times
+**What the exception does not cover.** It is not a route for detection, which runs 195 times <!-- figure: catalog-applications = 195 -->
 with no gesture from the user and must keep reading rather than executing. It is not a route for
 installing an application: an installer the catalog names is still spawned directly. It is one
 act, elevated, asked for by the person in front of the machine, on a computer that cannot
@@ -2161,7 +2165,7 @@ One measurement that bounds the whole defect, and that the earlier entries state
 unconditionally when it is conditional: a removal method is only ever run without asking for a
 `Direct` or `WindowsFeature` source, because a package-manager source builds its method from the
 source identifier and a published uninstall string is only ever printed. Counted on the shipped
-catalog on 2026-12-05: 21 of 195 applications offer a direct source at all, and 3 have no
+catalog on 2026-12-05: 21 of 195 applications offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 195 -->
 package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
 Sandbox as a feature. For the rest a wrong match costs a wrong name in the listing and a
 stranger's command printed for the reader to run by hand. Dishonest, and not destructive.
@@ -2468,3 +2472,80 @@ added under different rules, and two were sentences left behind by a correction 
 lines away. The rate at which these documents are wrong is not yet known to be falling; what is
 known is that an audit does not measure its own output, and that this one needed a challenger
 to find the figure it had just published.
+
+## 2026-12-05 - The documented catalog counts are locked by a test, and the shape was chosen by a measurement rather than by taste
+
+**What was built.** `crates/winforge-cli/tests/documented_figures.rs`, 493 lines, eight tests. It
+holds 27 measurements, every one recomputed from the typed catalog through
+`shipped_catalog()` or from the real Fluent parser through `winforge_i18n::message_variables`,
+never from a grep. Each documented figure is tied to its own sentence by an inline HTML comment that
+names the measurement and repeats its value, placed just after the digits. That syntax is
+deliberately not quoted anywhere in these two documents: the parser treats any literal
+occurrence of it as a marker, and quoting it in this very sentence is what produced the guard's
+first red run, a 38th marker in a file that holds 37 and a measurement named `name`. The
+failure was exact and the two messages named the file, the count and the unknown name, which is
+the only reason this paragraph could be written at all. There are 64 markers, 27 in the roadmap
+and 37 here, and all 27 measurements are cited by at least one of them, so no measurement is dead
+code. A failure names the measurement, the file, the line, the documented value and the measured
+one. It lives in `winforge-cli` because that crate already depends on both `winforge-core` and
+`winforge-i18n`, so the guard costs no manifest change and no new dependency.
+
+**Why markers in the prose, and not a table of expected values in a test.** Because the table
+already exists and has already failed. `crates/winforge-core/src/catalog/embedded.rs` holds
+`EXPECTED_APPLICATIONS`, `EXPECTED_UNSUPPORTED_DETECTION` and `EXPECTED_AFFECTED`, each with a
+dated comment explaining why it last moved, and `winforge-detect/tests/shipped_catalog.rs`
+asserts another. That is the shape, in production, serviced exactly as its design intends. Then
+commit `dff6d90` of 2026-12-04 updated those constants and rewrote 178 lines of these two
+documents in the same change, and four catalog figures in those same documents still went stale.
+The mechanism a table of constants offers is "the failure tells a human to re-read the prose".
+That mechanism was exercised by the author, with the prose open, and it did not work. A marker is
+the only shape that knows a figure is cited in five places: `winget-sources` has three live
+citation sites and `detection-file-rules` has four, and a break of one marker reports every site
+at once, which was verified by breaking one.
+
+**What was refused.** The review recommended collapsing the citation surface first: keep each
+digit in the one census table this file designates as its source, and rewrite the other sentences
+to point at it rather than restate the number. Refused, and the reason matters more than the
+decision. These documents are a dated record of reasoning, not a reference manual. A sentence
+that says "measured 2026-12-04: 186 of 195 entries name a winget source" must keep its number and
+must not be updated when the catalog moves, because updating it would turn a dated measurement
+into a false current claim. So the distinction is not live versus duplicated, it is **live claim
+versus dated record**: a sentence that would become false when the catalog changes carries a
+marker, and a sentence recording a retracted figure or the result of an unrepeatable run carries
+none. That is why 64 markers cover 27 measurements and why the two audit tables above carry no
+marker at all. A date inside a sentence is provenance, not pastness.
+
+**What the work found, which is the part that pays for it.**
+
+- `docs/decisions.md` said "all 18 wildcard parents either list cleanly or are genuinely not
+  there". Measured: there are 12 distinct root-and-parent pairs to list. 18 was the wildcard
+  **entry** count retracted earlier the same day. The sentence was never swept when the entry
+  count was corrected to 25, which breaks the rule written in this file hours earlier: a
+  corrected figure is not corrected until every sentence that does arithmetic on it is swept in
+  the same edit. The rule caught its own author.
+- A clause read "13 of its 15 direct entries already run on the host allowlist", which matches no
+  reading. Exactly 2 entries pin a digest, so it is 19 of the 21 direct entries and 14 of the 15
+  resolvable ones. One of the two pinned entries, `fluent-cleaner`, is not in the 15 at all.
+- The guard's first draft placed six markers on dated records, which would have demanded that a
+  record be falsified the day the catalog moved. All six were on sentences governed by a measuring
+  run or by a retraction. That is the failure mode of this design and it appeared immediately.
+- `direct-resolvable` was computed with an exact enum match rather than the public
+  `is_supported()`, so the day a second supported resolver lands it would have gone green on a
+  figure that no longer meant what its four sentences claim.
+
+**What the guard does not catch, stated so nobody assumes otherwise.** A sentence that cites a
+locked figure with no marker. A figure for which no measurement exists, Microsoft Store sources
+and profile count among them. A figure written in words rather than digits, since "nine" and
+"eleven" are invisible to it. The arithmetic inside a sentence: it proves a figure equals its
+measurement and never that 21 minus 2 is 19. A second quantity of the same value on a marked
+line, because a marker anchors to a line and not to a number. A prose claim about a named entry.
+And anything outside these two documents.
+
+**One measurement contradicted a recorded claim while this was being gated.** The gate's own
+comment said the interface test binary was 10 runs out of 10 clean on one thread, measured
+2026-12-03. The gate run for this change crashed on one thread, exiting 0xc0000005 with
+STATUS_ACCESS_VIOLATION. Measured 2026-12-05 with `--test-threads=1`: 1 crash in 9 runs. The two
+single-thread samples have different sizes and are not averaged. One thread lowers the rate and
+does not eliminate it, so a single red run of that step is not by itself evidence of a
+regression, and the cause remains below this project and unexplained. Both the gate comment and
+the roadmap item now carry both measurements with their dates and their denominators.
