@@ -12,7 +12,7 @@ the people this is for do not type commands.
 The foundation. No interface yet, but everything the interface will call.
 
 - Catalog of one TOML file per application, compiled in, with a user overlay read from
-  disk. The 195 entries and 5 profiles of the product being replaced, imported, with every <!-- figure: catalog-applications = 195 -->
+  disk. The 195 entries and 5 profiles of the product being replaced, imported, with every <!-- figure: catalog-applications = 195 --> <!-- figure: catalog-profiles = 5 -->
   gap named in a report.
 - Detection: registry keys in both views, files under the known folders. Detection by
   command, by Store package and by Windows feature parse and report themselves as
@@ -174,7 +174,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   from that image, 186 of the 195 catalog entries name a winget source and are planned to it,
   and the run failed with nothing installed. Only 15 entries carry a vendor URL this program can <!-- figure: direct-resolvable = 15 -->
   resolve, and of those only 7 record an installer that can run without a window, so even a <!-- figure: direct-resolvable-unattended = 7 -->
-  fallback would reach 7 of 195. Since 2026-12-04 the run is at least refused once, before
+  fallback would reach 7 of 195. Since 2026-12-04 the run is at least refused once, before <!-- figure: direct-resolvable-unattended = 7 --> <!-- figure: catalog-applications = 195 -->
   anything is downloaded, with the tool named: that is honesty, not capability. The entry of
   2026-12-02 in `docs/decisions.md` promised that this case would be answered by installing the
   package manager, and the measured cost of doing so is now written there as an open decision.
@@ -187,13 +187,13 @@ Each of these is real, reachable by a user, and written down rather than discove
 - **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
   machine or Windows Sandbox yet, so the 28 environment restrictions in the catalog never <!-- figure: environment-restrictions = 28 -->
   trigger. On a physical machine the answer happens to be right; inside Sandbox or a guest
-  it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 -->
+  it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
 - **The command line is the accessible path and does not yet reach everything the window
   does.** Audited 2026-12-03 by walking every gesture the window can perform and looking
   for its equivalent command. Three holes, in order of how early a person meets them:
-  picking one of the five shipped profiles, which the window lists and the command line
+  picking one of the five shipped profiles, which the window lists and the command line <!-- figure: catalog-profiles = 5 -->
   could only be handed as a file path; saving the current selection as a `profile.toml`,
   which is how the portable bundle is produced and which only the window can do; and
   stopping a run after the installation in progress, which the window offers as a button
@@ -515,12 +515,12 @@ Each of these is real, reachable by a user, and written down rather than discove
   And the single-new-registration fallback still accepts a lone candidate on no name evidence
   at all, which makes it the branch most worth strengthening once a trustworthy recency signal
   exists.
-- **Ten catalog rules already name the exact registration that `find_registration` is left to
-  guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key <!-- figure: detection-registry-rules = 18 -->
+- **Ten catalog rules already name the exact registration that `find_registration` is left to <!-- figure: registry-rules-under-uninstall = 10 -->
+  guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key <!-- figure: detection-registry-rules = 18 --> <!-- figure: registry-rules-under-uninstall = 10 -->
   under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`: `proton-vpn.toml` detects
   `...\Uninstall\Proton VPN_is1` and reads its `DisplayVersion`, and `adobe-acrobat-reader`,
   `cutepdf`, `glary-utilities`, `ollama`, `proton-pass`, `remote-desktop-manager`, `steam`,
-  `treesize-free` and `windows-firewall-control` do the same. For those ten the receipt is
+  `treesize-free` and `windows-firewall-control` do the same. For those ten the receipt is <!-- figure: registry-rules-under-uninstall = 10 -->
   matching a display name by containment while the catalog holds the registration's key
   itself. Matching on the key is certainty rather than a guess, and it needs no new input and
   no new serialised field. Found on 2026-12-05 while measuring the version veto, and
@@ -801,7 +801,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   runs under and that relaunching elevated is the caller's decision. Reasoned from
   `elevation.rs` and the GUI's `ShellExecuteEx` relaunch on 2026-12-03, not measured.
   `proton-pass` has read the user hive since before that date, so this is not new, but it
-  now reaches the nine rules that search both scopes.
+  now reaches the nine rules that search both scopes. <!-- figure: registry-rules-both-scopes = 9 -->
 - **The registry reader and the file reader disagree about which version wins, on purpose.**
   A registry rule reports the first hive that holds the key, machine before user, because the
   machine install is the one every user sees. The wildcard file branch reports the greatest
@@ -997,7 +997,7 @@ Each of these is real, reachable by a user, and written down rather than discove
   why 7-zip became a file rule. `DetectionRule::File` already takes a list of candidates; the
   registry rule does not, and the asymmetry is the defect. Found on 2026-12-04.
 - ~~**There is no `ProgramFilesX86` path root.**~~ Withdrawn on 2026-12-05: the root exists
-  (`winforge-core/src/detection.rs:134`) and 21 catalog candidates name it, 7-zip's second
+  (`winforge-core/src/detection.rs:134`) and 21 catalog candidates name it, 7-zip's second <!-- figure: program-files-x86-candidates = 21 -->
   candidate among them. This line was written on 2026-12-04 alongside the registry-alternative
   defect above, which is real, and was never checked against the enum. It is kept struck
   through rather than deleted because it is the clearest case in this file of a gap asserted

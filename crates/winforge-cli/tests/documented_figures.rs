@@ -38,11 +38,12 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use winforge_core::Application;
+use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::embedded::shipped_catalog;
-use winforge_core::detection::{DetectionRule, HiveScope};
+use winforge_core::detection::{DetectionRule, HiveScope, PathRoot};
 use winforge_core::source::{SourceKind, SourceSpec};
+use winforge_core::{Application, EnvironmentRestriction};
 
 /// The documents that carry figure markers, relative to the repository root.
 const DOCUMENTS: [&str; 2] = [ROADMAP, DECISIONS];
@@ -58,8 +59,8 @@ const MARKER_END: &str = " -->";
 /// document's number and fails the guard, so a figure cannot silently leave it, and a marker
 /// moved from one document to the other fails both. Raise a number on purpose when a new
 /// figure is marked.
-const EXPECTED_ROADMAP_MARKERS: usize = 27;
-const EXPECTED_DECISIONS_MARKERS: usize = 37;
+const EXPECTED_ROADMAP_MARKERS: usize = 38;
+const EXPECTED_DECISIONS_MARKERS: usize = 42;
 
 /// The text a winget publisher-hash wildcard has in a file candidate. The detection rules
 /// that look inside the winget package folder end it with `_Microsoft.Winget.Source_` and a
@@ -79,6 +80,8 @@ const INSTALL_KEY_FRAGMENT: &str = "install";
 
 /// The catalog folder on disk, relative to the repository root.
 const CATALOG_APPS_DIR: &str = "catalog/apps";
+/// The profiles folder on disk, relative to the repository root.
+const CATALOG_PROFILES_DIR: &str = "catalog/profiles";
 
 /// One decimal digit of a share is stored in tenths of a percent.
 const TENTHS_PER_PERCENT: usize = 10;
@@ -187,6 +190,37 @@ fn touches_current_user(application: &Application) -> bool {
     )
 }
 
+/// The environment a restriction names, whichever way round the restriction goes.
+const fn environment_of(restriction: EnvironmentRestriction) -> Environment {
+    match restriction {
+        EnvironmentRestriction::ExcludedIn { environment }
+        | EnvironmentRestriction::OnlyIn { environment } => environment,
+    }
+}
+
+/// Whether the entry has a restriction whose environment is Windows Sandbox (`sandbox`) or
+/// any other environment (not `sandbox`).
+fn restricted_in_sandbox(application: &Application, sandbox: bool) -> bool {
+    application
+        .environment_restrictions
+        .iter()
+        .any(|restriction| (environment_of(*restriction) == Environment::WindowsSandbox) == sandbox)
+}
+
+/// Whether the entry detects by a registry rule whose key sits under the uninstall subtree.
+/// The key is nested: `[detection.path]` holds `hive`, `path` and `view`, and the path text
+/// is that table's `path`, not a string on `[detection]`.
+fn registry_under_uninstall(application: &Application) -> Option<HiveScope> {
+    match &application.detection {
+        DetectionRule::Registry { path, .. }
+            if path.path.contains("CurrentVersion") && path.path.contains("Uninstall") =>
+        {
+            Some(path.hive)
+        }
+        _ => None,
+    }
+}
+
 /// A share of `part` over `whole` as a percentage with one decimal, rounded half up.
 fn share(part: usize, whole: usize) -> String {
     let tenths = (part * PERCENT_SCALE + whole / 2) / whole;
@@ -219,6 +253,66 @@ fn add_fluent_measurements(values: &mut BTreeMap<&'static str, String>) {
     values.insert("fluent-install-keys-gui", gui.to_string());
     // The sum of the two, never a third count.
     values.insert("fluent-install-keys-total", (cli + gui).to_string());
+}
+
+/// The measurements about sources, profiles, restrictions and registry keys.
+fn add_structure_measurements(
+    values: &mut BTreeMap<&'static str, String>,
+    catalog: &Catalog,
+    applications: &[&Application],
+) {
+    let count = |predicate: &dyn Fn(&Application) -> bool| {
+        applications
+            .iter()
+            .filter(|application| predicate(application))
+            .count()
+    };
+    let mut put = |name: &'static str, value: usize| {
+        values.insert(name, value.to_string());
+    };
+    put(
+        "store-sources",
+        count(&|a| has_source(a, SourceKind::Store)),
+    );
+    put("catalog-profiles", catalog.profiles().count());
+    put(
+        "sandbox-restricted-entries",
+        count(&|a| restricted_in_sandbox(a, true)),
+    );
+    put(
+        "hypervisor-restricted-entries",
+        count(&|a| restricted_in_sandbox(a, false)),
+    );
+    put(
+        "registry-rules-under-uninstall",
+        count(&|a| registry_under_uninstall(a).is_some()),
+    );
+    // Of the uninstall-subtree rules, the ones that cover both scopes.
+    put(
+        "converted-registry-rules",
+        count(&|a| registry_under_uninstall(a) == Some(HiveScope::MachineAndUser)),
+    );
+    // By hive alone, with no condition on the path. It equals `converted-registry-rules`
+    // today only because all 9 machine-and-user rules sit inside the uninstall subtree. The
+    // day one is written outside it, the two figures part company, which is why they are
+    // two measurements.
+    put(
+        "registry-rules-both-scopes",
+        count(&|a| {
+            matches!(
+                &a.detection,
+                DetectionRule::Registry { path, .. } if path.hive == HiveScope::MachineAndUser
+            )
+        }),
+    );
+    put(
+        "program-files-x86-candidates",
+        applications
+            .iter()
+            .flat_map(|a| file_candidates(a))
+            .filter(|candidate| candidate.root == PathRoot::ProgramFilesX86)
+            .count(),
+    );
 }
 
 /// Every measurement, by the name a marker uses, as the text the documents state.
@@ -310,6 +404,7 @@ fn measurements() -> BTreeMap<&'static str, String> {
     put("direct-not-unattended", direct_not_unattended);
     put("registry-rules-touching-hkcu", count(&touches_current_user));
 
+    add_structure_measurements(&mut values, &catalog, &applications);
     add_fluent_measurements(&mut values);
     values.insert("winget-source-share", share(winget, total));
     values.insert("direct-source-share", share(direct, total));
@@ -475,6 +570,26 @@ fn the_embedded_catalog_serves_every_application_file_on_disk() {
     assert_eq!(
         embedded, on_disk,
         "the embedded catalog is a stale snapshot of {CATALOG_APPS_DIR}"
+    );
+}
+
+#[test]
+fn the_embedded_catalog_serves_every_profile_file_on_disk() {
+    let directory = repository_root().join(CATALOG_PROFILES_DIR);
+    let on_disk = fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("{} is unreadable: {error}", directory.display()))
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "toml")
+        })
+        .count();
+    assert_eq!(
+        catalog().profiles().count(),
+        on_disk,
+        "the embedded catalog is a stale snapshot of {CATALOG_PROFILES_DIR}"
     );
 }
 

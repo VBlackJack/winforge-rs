@@ -18,7 +18,7 @@ where no package manager has the application.
 | --- | --- |
 | winget | 186 (95.4%) | <!-- figure: winget-sources = 186 --> <!-- figure: winget-source-share = 95.4 -->
 | Chocolatey | 152 | <!-- figure: chocolatey-sources = 152 -->
-| Microsoft Store | 29 |
+| Microsoft Store | 29 | <!-- figure: store-sources = 29 -->
 | vendor URL | 21 (10.8%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.8 -->
 | winget but no vendor URL | 168 (86.2%) | <!-- figure: winget-without-vendor-url = 168 --> <!-- figure: winget-without-vendor-url-share = 86.2 -->
 | neither winget nor a vendor URL | 6 | <!-- figure: neither-winget-nor-vendor-url = 6 -->
@@ -656,7 +656,7 @@ which looks in more places, so a forgotten `view` costs a wasted key open. A def
 would naturally be the local machine, which looks in fewer places, so a forgotten `hive` would
 narrow the search silently and could produce a wrong "absent".
 
-**Which rules were converted: 9 of 18, and the test is a contract, not a shape.** A rule is
+**Which rules were converted: 9 of 18, and the test is a contract, not a shape.** A rule is <!-- figure: converted-registry-rules = 9 --> <!-- figure: detection-registry-rules = 18 -->
 converted only if the path lies inside a subtree whose meaning Windows itself defines as an
 installation registration, today exactly `...\CurrentVersion\Uninstall\<name>`; the per-user
 registration uses the identical key name, which that subtree guarantees by construction; the
@@ -713,12 +713,12 @@ calling token's hive: a standard user who elevates with an administrator's crede
 that administrator's hive, so a per-user install of the logged-on user reads as absent. The
 engine already documents that it never changes the identity a process runs under and that the
 relaunch is the caller's decision, and `proton-pass` has read `HKCU` since before this change,
-so the exposure is not new. It now reaches nine rules instead of one.
+so the exposure is not new. It now reaches nine rules instead of one. <!-- figure: registry-rules-both-scopes = 9 -->
 
 **The count moved twice on 2026-12-04 and reaches ten entries.** `steam` became a
 machine-and-user rule when its 32-bit view was removed, and `ollama` was written as a
 current-user rule because its files carry no version resource and its Inno uninstall key
-is in that hive. Counted from the catalog on 2026-12-05: nine entries search both hives and
+is in that hive. Counted from the catalog on 2026-12-05: nine entries search both hives and <!-- figure: registry-rules-both-scopes = 9 -->
 one, `ollama`, searches the user hive alone, so ten rules touch `HKCU`. The number is <!-- figure: registry-rules-touching-hkcu = 10 -->
 recorded here because the exposure above scales with it, and because a count left stale reads
 as a measurement. This paragraph said eleven, and ten plus one, which is the stale count it
@@ -2475,18 +2475,20 @@ to find the figure it had just published.
 
 ## 2026-12-05 - The documented catalog counts are locked by a test, and the shape was chosen by a measurement rather than by taste
 
-**What was built.** `crates/winforge-cli/tests/documented_figures.rs`, 493 lines, eight tests. It
-holds 27 measurements, every one recomputed from the typed catalog through
+**What was built.** `crates/winforge-cli/tests/documented_figures.rs`, 608 lines, nine tests. It
+holds 35 measurements, every one recomputed from the typed catalog through
 `shipped_catalog()` or from the real Fluent parser through `winforge_i18n::message_variables`,
 never from a grep. Each documented figure is tied to its own sentence by an inline HTML comment that
 names the measurement and repeats its value, placed just after the digits. That syntax is
 deliberately not quoted anywhere in these two documents: the parser treats any literal
 occurrence of it as a marker, and quoting it in this very sentence is what produced the guard's
-first red run, a 38th marker in a file that holds 37 and a measurement named `name`. The
+first red run, one marker too many in a file whose count was pinned, and a measurement named
+`name` that does not exist. The
 failure was exact and the two messages named the file, the count and the unknown name, which is
-the only reason this paragraph could be written at all. There are 64 markers, 27 in the roadmap
-and 37 here, and all 27 measurements are cited by at least one of them, so no measurement is dead
-code. A failure names the measurement, the file, the line, the documented value and the measured
+the only reason this paragraph could be written at all. There are 80 markers, 38 in the roadmap
+and 42 here, and all 35 measurements are cited by at least one of them, so no measurement is dead
+code and no marker names a measurement that does not exist: the two sets are equal, which was
+checked by listing both. A failure names the measurement, the file, the line, the documented value and the measured
 one. It lives in `winforge-cli` because that crate already depends on both `winforge-core` and
 `winforge-i18n`, so the guard costs no manifest change and no new dependency.
 
@@ -2512,7 +2514,7 @@ must not be updated when the catalog moves, because updating it would turn a dat
 into a false current claim. So the distinction is not live versus duplicated, it is **live claim
 versus dated record**: a sentence that would become false when the catalog changes carries a
 marker, and a sentence recording a retracted figure or the result of an unrepeatable run carries
-none. That is why 64 markers cover 27 measurements and why the two audit tables above carry no
+none. That is why 80 markers cover 35 measurements and why the two audit tables above carry no
 marker at all. A date inside a sentence is provenance, not pastness.
 
 **What the work found, which is the part that pays for it.**
@@ -2540,6 +2542,28 @@ and profile count among them. A figure written in words rather than digits, sinc
 measurement and never that 21 minus 2 is 19. A second quantity of the same value on a marked
 line, because a marker anchors to a line and not to a number. A prose claim about a named entry.
 And anything outside these two documents.
+
+**What is deliberately left unlocked, so the next reader does not take the silence for an
+oversight.** Four kinds of figure are not locked and will not be. A count of something outside
+this repository: "11 of the 21 vendor URLs are pinned to a version that has already moved on"
+needs the vendors, not the catalog. A figure that rests on an editorial reading rather than a
+field: the GitHub-release entries are recognised by the host in a URL, and locking them would
+freeze a definition nobody has agreed. A figure no sentence states: the 14 store_app rules and
+the single command rule are covered by the partition self-check instead, and the 6 unsupported
+resolvers are not cited anywhere. And a claim that is not a count at all, such as which named
+entry lives in which hive, which a figure cannot protect.
+
+**What the holes were, before they were closed.** The first draft locked the figures it had been
+pointed at, and the final review listed the rest: a census table with six of its seven rows
+locked, the Sandbox and hypervisor split that had already drifted once from 24 and 17, the ten
+rules under the uninstall subtree and the nine that search both scopes, the profile count, and the
+candidate count inside a withdrawn bullet. Eight measurements closed them. The two 9s and the two
+10s are kept as separate measurements on purpose: `converted-registry-rules` equals
+`registry-rules-both-scopes` today only because every machine-and-user rule happens to sit inside
+the uninstall subtree, and `registry-rules-under-uninstall` equals `registry-rules-touching-hkcu`
+by coincidence over different sets. A guard that merged either pair would go green the day they
+parted.
+
 
 **One measurement contradicted a recorded claim while this was being gated.** The gate's own
 comment said the interface test binary was 10 runs out of 10 clean on one thread, measured
