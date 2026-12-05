@@ -2372,3 +2372,29 @@ that only narrowed an earlier claim and were never re-measured, which is how a c
 stays wrong. The rule this adds to the two already recorded today: **a count of anything the
 catalog or the code holds carries the date it was taken, and a retraction is a new claim that
 needs its own command.**
+
+## 2026-12-05 - The subkey shortfall comparison is kept, and the reason is that removing it costs tests
+
+**Decided.** `subkey_count` stays, its production call in `installed_packages` stays, and the
+three tests that name it stay.
+
+**What was weighed.** After the enumeration was repaired at its source, the comparison between
+the number of names walked and a subkey count taken afterwards can no longer report a lost
+tail. It can only report that another writer added a key between the walk and the count, which
+is harmless, so it reports nothing anybody needs today. Against that, it costs one extra key
+open per root on every scan.
+
+**Why it is kept.** One extra key open per root is not a cost worth paying three tests for.
+A disagreement between a walk and a count is cheap to keep watching and expensive to
+re-derive once the code that produced it is gone: the defect it was written for was found by
+exactly this kind of cross-check, and the next enumeration change would have to rebuild the
+instrument before it could be measured. A warning nobody needs is a smaller problem than an
+instrument that no longer exists.
+
+**What this is not.** It is not a claim that the comparison is load-bearing. The code comment
+says what it says: a shortfall is evidence of a concurrent addition and never of a refusal or
+a failure. Keeping it does not restore the meaning the first attempt gave it.
+
+**The rule behind the decision, which is older than this entry.** Removing an existing test is
+never a side effect of a cleanup. It is put to the owner, with the cost of keeping on one side
+and the tests on the other, and the decision is his.

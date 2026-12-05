@@ -569,13 +569,15 @@ Each of these is real, reachable by a user, and written down rather than discove
   survives whole, which is the buffer path the predicted failure runs through. Every test was
   checked against a mutation.
 
-  **One open decision, which is not mine to take because it removes tests.** The shortfall
-  comparison from the first attempt is still in place, with its comment and warning corrected: a
-  short walk is no longer evidence of a lost tail, only of a key added between the walk and the
-  later count, which is harmless. It therefore reports nothing anybody needs, and it costs one
-  extra key open per root. Removing it would delete `subkey_count` and the three tests that name
-  it, and would leave the two tests of the walked count without a purpose, so it waits
-  for an arbitration rather than being quietly dropped.
+  **Decided on 2026-12-05: the shortfall comparison is kept.** It is in place with its comment
+  and warning corrected: a short walk is no longer evidence of a lost tail, only of a key added
+  between the walk and the later count, which is harmless. So it reports nothing anybody needs
+  today, and it costs one extra key open per root. The case for removing it was that cost;
+  the case against was that removing it deletes `subkey_count` and the three tests that name
+  it, and leaves the two tests of the walked count without a purpose. The owner chose to keep
+  all of it. One extra key open per root is not a cost worth paying tests for, and a disagreement
+  between a walk and a count is the kind of thing that is cheap to keep watching and expensive
+  to re-derive once the code that produced it is gone. This is no longer an open arbitration.
 - **Nothing the window logs can be read, and that bounds every warning in the detector.**
   `winforge-gui` never initialises a logger. `init_logging` lives in `winforge-cli` and is
   called only from its `main`, so in the window every `log::` call is a no-op: the `log` crate

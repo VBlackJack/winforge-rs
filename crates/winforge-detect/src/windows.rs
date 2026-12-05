@@ -131,8 +131,9 @@ impl Inventory for WindowsInventory {
                     );
                     // The listing reports its own errors and retries, so a shortfall here is no
                     // longer evidence of a lost tail: the count is taken after the walk, and a
-                    // key added in between is harmless. Kept as a cross-check, pending a
-                    // decision on whether it still earns its keep. Never a refusal or a failure.
+                    // key added in between is harmless. Deliberately kept as a cross-check
+                    // (decided 2026-12-05), no longer pending any decision. Never a refusal or a
+                    // failure.
                     if let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness)
                         && expected > walked
                     {
