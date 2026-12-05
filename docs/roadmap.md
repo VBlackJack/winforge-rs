@@ -692,9 +692,12 @@ Each of these is real, reachable by a user, and written down rather than discove
   `DetectError::Registry`, so there are two layers of this program's English around each system
   message, and a list rather than one detail. Typing it honestly means carrying the roots and
   their system messages apart, which reaches `DetectError` too, so it is a separate job from the
-  variant above and not the same size. The pattern is the same in all three places found so far:
-  a field is declared free text because it carries a third party's words, and nobody checked
-  whose words they are.
+  variant above and not the same size. A fourth instance sits in `winforge-engine/src/receipts.rs`
+  around line 660, where a comment says a removal that did not succeed is a failure with
+  winget's own message whatever the class: `message` is `format!("{program} exited with
+  {exit_code}")`, written by the only production constructor of a driver report, so it is this
+  program's English and winget never spoke. The pattern has not varied once: a field is declared
+  free text because it carries a third party's words, and nobody checked whose words they are.
 
 - **A typed detection cause can only be produced inside `winforge-detect`, so typing one of its
   error variants does not by itself reach a reader.** Every consumer of an inventory is generic
@@ -709,6 +712,37 @@ Each of these is real, reachable by a user, and written down rather than discove
   overrides it. Written down because it explains why the typed vocabulary has been growing
   without the reader seeing the benefit, and because the next typed variant would have hit the
   same wall.
+
+- **The reason an application was left out is the one vocabulary with no test that it is
+  French.** Every other rendered enum in this workspace has a test that renders a value through
+  both loaders and asserts the two strings differ, which is the only thing that catches a
+  missing French key: `fl!` is checked at compile time against the fallback language only, so a
+  French key that is absent or misspelled falls back to English in silence and the six gate
+  steps still pass. The window renders eleven `skip-` sentences
+  (`winforge-gui/src/texts.rs`, keys at `i18n/*/winforge-gui.ftl`) and **no test in
+  `crates/winforge-gui/tests` mentions `skip_reason` at all**; the command line tests three of
+  its reasons and no more (`winforge-cli/src/render.rs`, the update skip reasons). Both
+  languages are complete and correct today, with eleven keys on each side, counted. The gap is
+  that nothing would notice if that stopped being true. Written down rather than fixed in
+  passing, because the fix is a test for a whole enum in one interface and belongs with the lot
+  that next touches it.
+
+- **A reader who cannot remove an application is told their uninstaller is not installed, and
+  pointed at the PATH, which was never consulted.** `run_tool` turns a spawn that fails with
+  `NotFound` into `EngineCause::ToolMissing { tool }` (`winforge-engine/src/runner.rs:162-168`),
+  and `run_removal` passes `RequiredTool::Uninstaller` with the published uninstall command the
+  receipt recorded (`winforge-engine/src/receipts.rs:574-586`). That command is a path, so
+  `NotFound` means the program is no longer where the receipt says. Both interfaces nevertheless
+  render one shared sentence, in both languages: the command line composes
+  `engine-error-tool-missing`, "{ $tool } is not installed or is not on the PATH", and the window
+  has its own `cause-tool-missing-uninstaller`, "The uninstaller is not installed or is not on
+  the PATH". Two claims, neither measured: an uninstall program's absence is not a statement
+  about whether anything is installed, and no PATH lookup happens for a path. The sentence is
+  correct for `Winget` and `Choco`, which really are resolved through the PATH, so the fix is to
+  give the uninstaller its own sentence rather than to reword the shared one. It is the same
+  shape as the window's exit-code branch: one sentence serving two cases that were established
+  differently. Worth doing because it is the only one of these that misdirects a reader into a
+  wrong fix.
 
 - **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
   renders as "winget could not be run, so no update was checked", and three of its four
