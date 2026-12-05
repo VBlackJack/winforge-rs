@@ -104,9 +104,16 @@ pub fn plan(ci: bool) -> Vec<Step> {
         // fault is in this machine's graphics stack, below iced and below wgpu, so no
         // change to this project's test support could have reached it.
         //
-        // Measured 2026-12-05, every figure from runs taken that day on this build, each
-        // with its own denominator:
-        //   - `cargo test -p winforge-gui -- --test-threads=1` on wgpu: 20 runs, 20 clean.
+        // Measured 2026-12-05, every figure with its own denominator, none of them
+        // averaged into another:
+        //   - `cargo test -p winforge-gui -- --test-threads=1` on wgpu, earlier that day:
+        //     9 runs, 1 crash. It exited 0xc0000005 at this step of a full gate run, after
+        //     the_log_is_collapsed_until_it_is_opened reported ok; the other 8 were clean.
+        //     That crash is what sent anybody looking.
+        //   - the same command on wgpu, later that day: 20 runs, 20 clean. This does not
+        //     retract the 9 above and the 9 do not weaken it. Two samples of one command,
+        //     side by side: one crash in 29 runs of it on wgpu, all told. The backend has
+        //     changed since, so the figure is now historical.
         //   - `cargo test -p winforge-gui` on the default thread count, wgpu: 40 runs,
         //     39 clean and one exit 101, which is the i18n race below, not this crash.
         //   - the interface binary alone under the debugger, one thread, wgpu: 43 runs,

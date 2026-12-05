@@ -389,8 +389,14 @@ Each of these is real, reachable by a user, and written down rather than discove
   "in the renderer or in the toolkit's test harness" was half right: it is in a renderer,
   the vendor's, not iced's.
   Figures, all measured on 2026-12-05 on this build, each with its own denominator and never
-  pooled across settings: `cargo test -p winforge-gui -- --test-threads=1` on wgpu, 20 runs,
-  20 clean; the interface binary alone under the debugger on one thread on wgpu, 43 runs,
+  pooled across settings or averaged into one another:
+  `cargo test -p winforge-gui -- --test-threads=1` on wgpu, earlier that day, 9 runs,
+  1 crash, the one that exited 0xc0000005 at that step of a full gate run after
+  `the_log_is_collapsed_until_it_is_opened` reported ok, the other 8 clean; the same command
+  on wgpu later the same day, 20 runs, 20 clean, which neither retracts the 9 nor is
+  weakened by them, so the two stand side by side and the whole of it is one crash in 29
+  runs of that command on wgpu, a figure now historical because the backend has changed;
+  the interface binary alone under the debugger on one thread on wgpu, 43 runs,
   1 access violation, the one the stack above came from, and those 43 are two back to back
   batches of 3 and 40 rather than one series, because the first batch stopped when the
   harness that was recording it failed to format the very exit code it had just caught;
@@ -401,9 +407,9 @@ Each of these is real, reachable by a user, and written down rather than discove
   sufficient on its own and the exact trigger inside the driver is still unnamed.
   `.cargo/config.toml` now sets `ICED_TEST_BACKEND=tiny-skia`, which takes the vendor driver
   out of the test process altogether and cut the interface binary from 19 s to 2.16 s. The
-  2026-12-03 claim of 10 clean runs out of 10 on one thread and the 2026-12-05 claim of
-  1 crash in 9 are both left standing as what they were: two small samples of a setting that
-  lowered the rate without touching the cause.
+  2026-12-03 claim of 10 clean runs out of 10 on one thread is left standing as what it was:
+  a small sample of a setting that lowered the rate without touching the cause. The
+  2026-12-05 crash in 9 runs is counted once, in the figures above, and not again here.
   Which backend wgpu chose was measured too, not inferred: forcing `WGPU_BACKEND=vulkan`
   loads the same module set as the default, `nvoglv64.dll` and the Overwolf layer included,
   so the default path is Vulkan; forcing `WGPU_BACKEND=dx12` loads 55 modules and neither of
