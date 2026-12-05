@@ -664,13 +664,21 @@ Each of these is real, reachable by a user, and written down rather than discove
   often is the one that looked hardest to type.** Both interfaces now translate every variant
   of the two typed causes, so an error that travels as a cause is French end to end. What is
   left are the fields that carry a sentence instead. `OperationOutcome::Failed.detail` is the
-  one a person meets most: it is shown on every failed installation, in both interfaces, and it
-  stays in the receipt, so a French label is followed by an English sentence. Its doc comment
+  one a reader meets most: it is shown on every failed installation, in both interfaces, and it
+  is the only one of these fields that a receipt keeps, so a French label is followed by an
+  English sentence for as long as the receipt exists. Counted by construction site, since
+  nobody has counted real occurrences and no receipts exist here to count: eleven sites and
+  thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`, five for
+  `RemovalOutcome::ShowToUser.reason`, three sites carrying two sentences for
+  `RunReport.warnings`, two sites carrying three shapes for `ProgressEvent::Notice.message`,
+  one each for `DownloadEvent::Failed.message` and `OperationOutcome::UpdateUnverified.blocker`.
+  Reach rather than frequency is what orders them: a removal is a rarer act than running a
+  plan, and only this field is persisted. Its doc comment
   defends the free text by saying the field carries what an installer, a package manager or the
   system said. That is not what it carries. The engine never reads a child process's output
   into memory: `runner.rs` sends a program's stdout and stderr to `Stdio::null()` or to a file,
   never to `Stdio::piped()`, and `ProcessResult` holds nothing but an exit code. Every value in
-  that field is this program's own English, and three of the seven sites already have a typed
+  that field is this program's own English, and five of the eleven sites already have a typed
   cause to hand. The same defence is repeated for `OperationOutcome::UpdateUnverified.blocker`,
   which stringifies a `DetectionBlocker` that both interfaces already translate and already
   test.

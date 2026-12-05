@@ -175,7 +175,6 @@ detail-update-unverified-blocker = The update ran, but detection could not look 
 detail-update-unverified-blocker-before = The update ran and version { $before } was read before, but detection could not look afterwards ({ $blocker }), so it is not known whether it worked.
 detail-update-unverified-both = The update ran, but the versions read, { $before } before and { $after } afterwards, cannot be compared, so it is not known whether it worked.
 failure-with-code = { $cause } (code { $code }). { $detail }
-failure-no-code = { $cause } { $detail }
 failure-class-restart-started = The installer restarted the computer.
 failure-class-already-running = Another installation was already in progress.
 failure-class-closed = The installer was closed before it finished.

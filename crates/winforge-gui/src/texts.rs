@@ -273,18 +273,18 @@ pub fn outcome_detail(outcome: &OperationOutcome) -> Option<String> {
             class,
             exit_code,
             detail,
-        } => {
-            let cause = failure_class(*class);
-            Some(match exit_code {
-                Some(code) => fl!(
-                    "failure-with-code",
-                    cause = cause,
-                    code = (*code),
-                    detail = detail.as_str()
-                ),
-                None => fl!("failure-no-code", cause = cause, detail = detail.as_str()),
-            })
-        }
+        } => Some(match exit_code {
+            Some(code) => fl!(
+                "failure-with-code",
+                cause = failure_class(*class),
+                code = (*code),
+                detail = detail.as_str()
+            ),
+            // With no exit code recorded, `class` carries no verdict this program obtained
+            // from a program's exit, so no sentence is derived from it and nothing is said
+            // about an installer: the detail stands alone, as the engine wrote it.
+            None => detail.clone(),
+        }),
         OperationOutcome::Skipped { reason } => Some(skip_reason(reason)),
         OperationOutcome::Updated { .. }
         | OperationOutcome::UpdatedPendingRestart { .. }

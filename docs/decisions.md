@@ -1535,8 +1535,13 @@ field can go rather than be typed.
 
 The consequence is an ordering, not just a correction. The field a person meets on the single
 most common bad outcome, an installation that failed, is the one that had been scheduled last
-because it looked open-ended. It is scheduled first. `docs/roadmap.md` carries the measurement of
-what is still English and how often a reader meets each of them.
+because it looked open-ended. It is scheduled first. `docs/roadmap.md` lists what is still English
+with a count of construction sites for each, and says plainly that nobody has counted real
+occurrences, so the ordering argues from reach rather than from frequency. That sentence
+replaces one committed earlier the same day, which claimed the roadmap carried a measurement
+of how often a reader meets each field. It did not: it asserted which field is met most and
+gave no counts. Recorded rather than quietly amended, because it is the same defect as the
+three doc comments above, committed in the entry that names them.
 
 **The run log stays English, and the reason it looked like it should is the wrong reason.** It is
 not an engineering log of the CHANGELOG kind: it is written per run on the reader's machine, the
@@ -1560,3 +1565,35 @@ was case sensitive and three of its entries matched nothing, so it passed over a
 sentences while appearing to guard them. It now lowercases both sides, and a test asserts that
 every entry occurs at least once in the English file. A guard that matches nothing fails instead
 of passing. The structural limit stands: each rendering lot still writes its own.
+
+## 2026-12-05 - The window told every reader an installer had reported an error, including when none ran
+
+Found by challenging the design of the next lot, not by using the program. `Settled::failed` in
+the executor writes `class: ExitClass::Failed, exit_code: None` unconditionally, and it is the
+constructor used wherever an operation fails before any program is started: the application is
+not in the catalog, detection could not decide, the application is not installed, no driver
+handles the source, the installer could not be downloaded, the operation needs an elevated
+process and this one is not. Eight sites. The window read `class` and rendered it as "The
+installer reported an error.", in front of the detail, on both of its most-seen surfaces, in both
+languages. `ExitClass` is documented as what an installer exit code says about the run, so the
+window was reading a verdict out of a field that held a default.
+
+**The signal was already in the data, so nothing about the receipt format changed.** The only
+production paths that write `exit_code: None` into a failed outcome are the two in
+`Settled::failed`; the two constructors that follow a program that really ran both pass the
+report's own code, and `DriverReport::from_exit` is the engine's only constructor of a report and
+always sets `Some`. So a failure with no exit code is one where no program reported anything, and
+receipts already on disk carry that distinction.
+
+The window now shows the detail alone when there is no exit code, and the branch sits where the
+sentence is chosen rather than inside `failure_class`, which still means one thing.
+`failure-class-error` is unchanged: it is true when a program did report something. The doc
+comment at the branch says that with no exit code recorded `class` carries no verdict this
+program obtained, and deliberately does not say that no installer ran, which would be an
+inference about the engine's call sites rather than something the value establishes. A test runs
+every `ExitClass` in both languages and asserts that a failure without a code renders as its
+detail and nothing else.
+
+The command line never had the defect: both of its sites match on `exit_code` and discard
+`class`. Worth recording, because it means the two presentation layers had diverged on which
+fields they trust, and only one of them was wrong.

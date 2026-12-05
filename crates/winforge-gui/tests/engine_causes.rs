@@ -1180,3 +1180,70 @@ fn the_branch_lists_hold_every_variant_of_every_nested_enum() {
     let obstacles: BTreeSet<_> = UnattendedObstacle::ALL.iter().map(|o| *o as u8).collect();
     assert_eq!(obstacles.len(), 4);
 }
+
+/// Every class, listed through a match with no wildcard so that a class added to the enum stops
+/// this file from compiling until it is listed here.
+fn every_exit_class() -> Vec<winforge_core::install::ExitClass> {
+    use winforge_core::install::ExitClass;
+    fn index(class: ExitClass) -> usize {
+        match class {
+            ExitClass::Reported => 0,
+            ExitClass::RebootRequired => 1,
+            ExitClass::RebootInitiated => 2,
+            ExitClass::AlreadyRunning => 3,
+            ExitClass::UserCancelled => 4,
+            ExitClass::AnotherVersionPresent => 5,
+            ExitClass::NoApplicableUpgrade => 6,
+            ExitClass::NoInstalledPackage => 7,
+            ExitClass::Failed => 8,
+        }
+    }
+    let classes = vec![
+        ExitClass::Reported,
+        ExitClass::RebootRequired,
+        ExitClass::RebootInitiated,
+        ExitClass::AlreadyRunning,
+        ExitClass::UserCancelled,
+        ExitClass::AnotherVersionPresent,
+        ExitClass::NoApplicableUpgrade,
+        ExitClass::NoInstalledPackage,
+        ExitClass::Failed,
+    ];
+    let covered: BTreeSet<usize> = classes.iter().copied().map(index).collect();
+    assert_eq!(covered.len(), 9);
+    classes
+}
+
+#[test]
+fn a_failure_with_no_exit_code_shows_its_detail_alone_whatever_its_class() {
+    use winforge_core::plan::OperationOutcome;
+    use winforge_gui::texts::outcome_detail;
+    let _turn = turn();
+    for language in ["en", "fr"] {
+        use_language(language);
+        for class in every_exit_class() {
+            let outcome = OperationOutcome::Failed {
+                class,
+                exit_code: None,
+                detail: "detail as the engine wrote it".to_owned(),
+            };
+            assert_eq!(
+                outcome_detail(&outcome).as_deref(),
+                Some("detail as the engine wrote it"),
+                "{language}: {class:?}"
+            );
+            // With a code, the class does speak, and the code is named.
+            let with_code = OperationOutcome::Failed {
+                class,
+                exit_code: Some(1603),
+                detail: "detail as the engine wrote it".to_owned(),
+            };
+            let text = outcome_detail(&with_code).expect("a sentence");
+            assert!(
+                text.contains("1603") && text.contains("detail as"),
+                "{text}"
+            );
+        }
+    }
+    use_language("en");
+}

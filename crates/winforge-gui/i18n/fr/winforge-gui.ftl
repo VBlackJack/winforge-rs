@@ -176,7 +176,6 @@ detail-update-unverified-blocker = La mise à jour a tourné, mais la détection
 detail-update-unverified-blocker-before = La mise à jour a tourné et la version { $before } a été lue avant, mais la détection n'a pas pu regarder ensuite ({ $blocker }), donc on ne sait pas si elle a fonctionné.
 detail-update-unverified-both = La mise à jour a tourné, mais les versions lues, { $before } avant et { $after } après, ne se comparent pas, donc on ne sait pas si elle a fonctionné.
 failure-with-code = { $cause } (code { $code }). { $detail }
-failure-no-code = { $cause } { $detail }
 failure-class-restart-started = L'installateur a redémarré l'ordinateur.
 failure-class-already-running = Une autre installation était déjà en cours.
 failure-class-closed = L'installateur a été fermé avant la fin.
