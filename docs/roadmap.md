@@ -747,6 +747,31 @@ Each of these is real, reachable by a user, and written down rather than discove
   repeated for `OperationOutcome::UpdateUnverified.blocker`, which stringifies a
   `DetectionBlocker` that both interfaces already translate and already test.
 
+- **Of the eight English shapes in `RemovalOutcome::Failed.message`, five are reachable, and
+  the exit code is not the duplication it looks like.** Measured on 2026-12-05, the same
+  scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
+  be produced by a run of this program. The malformed product code at `receipts.rs:569` is
+  refused by a guard weaker than the one the detector already applied: `is_braced_guid`
+  (`winforge-detect/src/uninstall.rs:49`) demands an exact length, five groups of exact lengths
+  and hex only, so a code that fails the engine's looser check cannot have come out of the
+  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:650`
+  is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
+  is only reached after the manager mapped to one of those two. Both are correct guards worth
+  keeping; neither is a clause a reader meets. The window reaches none of the eight: it has no
+  removal path at all. Of the five that remain, two are the engine's own error type and wait on
+  that arbitration, so typing this field today would close three clauses and leave the field
+  open behind a free-text variant.
+
+  And the duplication is only internal. `RemovalOutcome::Failed` carries `exit_code`, but
+  `RemovalReport` (`winforge-cli/src/receipts.rs:56`), the struct `--json` prints, has five
+  fields and none of them is the exit code; the command line discards it with `..` at
+  `receipts.rs:320`. So the sentences "the uninstaller returned 1603" and the "(1618)" inside
+  the busy message are the only route by which a removal's exit code reaches a `--json`
+  consumer. Removing them is not a cleanup but a schema change, and it raises why a removal
+  report has no exit code when the install path does. Recorded so that it is answered once,
+  with the typing, rather than half-answered by a drive-by commit: no test asserts any of
+  these strings, so nothing would stop it being done wrong.
+
 - **`DetectionFailure::Other` is documented as carrying the words of whoever reported the
   failure, and one of the two things that reach it is this program's own sentence.**
   `DetectError::UnsupportedPlatform` is "this inventory reads the Windows registry and only
