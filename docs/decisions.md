@@ -1726,3 +1726,50 @@ of four.
 `WhatRan` deliberately derives no serde yet. It enters the on-disk format only when the typed
 cause carries it, and the question of whether it needs a fallback variant is decided there,
 with the measurement that question deserves.
+
+## 2026-12-05 - The guard against two equally good registrations now holds even when the scan looks narrowed
+
+`find_registration` picks the uninstall-registry registration that belongs to an application
+just installed, by comparing a sweep taken before with one taken after and treating what is
+only in the second as created by the installation. When several registrations matched the
+catalog name equally well, it returned the first of them if the scan had been narrowed that
+way, under a comment saying that a narrowed scan makes the first as good as any.
+
+The scan cannot be trusted to have been narrowed. The sweep opens three registry roots and
+answers `Ok` if any one of them opened, discarding the other roots' errors, so a root that
+failed to open during the before sweep makes everything it held look newly created. Counted on
+the machine this was found on: 325 named registrations in the 64-bit machine root, 315 in the
+32-bit one, 44 in the user's. Losing the 32-bit root alone makes 315 records look new.
+
+What follows from a wrong pick is not a wrong label. The registration supplies the uninstall
+method, and removal runs an unattended method without asking again, so a user who asks to
+remove one application can have a different one removed silently. It is confined to sources
+that are a downloaded installer or a Windows feature, since a package-manager source builds
+its method from the source identifier, and it needs two registrations at the same match tier,
+since a single best match was always returned regardless.
+
+**The guard is now unconditional**: several equally good candidates are never told apart. The
+cost is that an installer which creates two equally well matching registrations in one pass,
+a product and its language pack, records no removal method instead of recording one of them
+arbitrarily. That is the trade this decision makes, and it is the right way round: no record
+means the user is told to remove it themselves, a wrong record means the wrong thing is
+removed for them.
+
+**Two larger fixes were designed, challenged and rejected, and should not be reproposed in
+that form.** Making the sweep's result optional, so a failed before sweep could not set the
+flag, buys nothing the one-token change does not, and silently destroys the separate branch
+that accepts a single newly appeared registration even when the vendor named it differently.
+Making the sweep refuse unless all three roots open is untestable as the code stands, because
+the registry call it depends on has no seam while the file and root resolvers do, and in
+combination with the unchanged after sweep it would stop every downloaded-installer
+installation from recording any removal method at all on the machines where it fired.
+
+**What is still open, and recorded rather than quietly carried.** The same mechanism runs in
+the other direction: an after sweep that is partial leaves nothing looking created, so the
+match is made against an incomplete list with no narrowing at all. The sound condition is
+neither "the before sweep succeeded" nor "the after sweep succeeded" but "both covered the
+same roots", and nothing carries that fact today. A trait method with a default would carry
+it without touching any of the nine implementations, which is the shape to reach for. And
+underneath all of it the match is a name heuristic, so a single stale registration whose name
+matches better is still accepted with confidence; the version detection already read is in
+scope where the record is captured and would corroborate the pick.

@@ -454,9 +454,10 @@ fn find_registration<'a>(
     if let Some(best) = best {
         let mut matching = pool.iter().filter(|package| tier(package) == Some(best));
         let first = matching.next().copied();
-        // Several equally good candidates in a scan that was not narrowed by the
-        // installation cannot be told apart. Narrowed, the first is as good as any.
-        return if diffed || matching.next().is_none() {
+        // Several equally good candidates are never told apart. The narrowing by the
+        // installation that once allowed taking the first cannot be trusted while a
+        // partial sweep can answer as though it were complete.
+        return if matching.next().is_none() {
             first
         } else {
             None
@@ -464,6 +465,8 @@ fn find_registration<'a>(
     }
     // Exactly one registration appeared during the installation: it is this one, even if
     // the vendor names it differently from the catalog.
+    // This rests on the before sweep having seen everything the after sweep saw, which is
+    // not guaranteed today.
     if diffed && pool.len() == 1 {
         pool.first().copied()
     } else {
@@ -719,5 +722,19 @@ mod tests {
     fn two_equally_good_candidates_in_an_unnarrowed_scan_give_no_answer() {
         let after = vec![package("a", "Tool (x86)"), package("b", "Tool (x64)")];
         assert!(find_registration("Tool", &after, &after).is_none());
+    }
+
+    #[test]
+    fn two_equally_good_candidates_from_a_root_missing_before_give_no_answer() {
+        // The before sweep lost a whole root, so everything that root holds looks newly
+        // created although nothing narrowed the scan.
+        let present = package("a", "Something Else");
+        let mut first = package("b", "Tool (x86)");
+        first.view = RegistryView::Bits32;
+        let mut second = package("c", "Tool (x64)");
+        second.view = RegistryView::Bits32;
+        let before = vec![present.clone()];
+        let after = vec![present, first, second];
+        assert!(find_registration("Tool", &before, &after).is_none());
     }
 }

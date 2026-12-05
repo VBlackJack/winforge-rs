@@ -368,14 +368,55 @@ Each of these is real, reachable by a user, and written down rather than discove
   part, but that is a workaround and not a diagnosis. Whether the same fault can reach the
   real window is unknown, and will stay unknown until somebody opens one.
 
-- **The uninstall sweep reports a partial result as a complete one.**
-  `installed_packages` opens three roots and returns `Ok` with whatever it gathered if any
-  one of them opened, logging the others as warnings. That is deliberate and right for the
-  caller it was built for: a receipt must not fail an installation that already happened.
-  It is a trap for any future use in detection, where an unreadable HKCU would turn a
-  per-user install into a confident "absent", which is the one answer the detection doctrine
-  forbids. Read in the code on 2026-12-03. Whoever uses this sweep for detection needs a
-  variant that returns its failures, as the wildcard branch now does.
+- **The uninstall sweep reports a partial result as a complete one, and the caller it was
+  built for is where that becomes dangerous.** `installed_packages` opens three roots, sets
+  readable if any one of them opens, collects the other roots' errors into a list and then
+  discards that list on the success path. So `Ok` means at least one of three roots was read,
+  and nothing downstream can tell that from all three. Read on 2026-12-03 and recorded then as
+  deliberate and right for its caller, on the reasoning that a receipt must not fail an
+  installation that already happened, with the trap placed in some future use by detection.
+  The first half of that is right. The second half is wrong, measured on 2026-12-05 by
+  following the value rather than the intention.
+
+  The receipt takes two sweeps, before and after an installation, and `find_registration`
+  treats anything present in the second and absent from the first as created by that
+  installation. A root that failed to open during the first sweep therefore makes every
+  record it held look new, so `diffed` becomes true. `diffed` is exactly what disarms the
+  guard against ambiguity: the code then returns the first of several equally good matches,
+  under a comment saying that a scan narrowed by the installation makes the first as good as
+  any. The scan was not narrowed. The guard this project wrote for that case, and tested with
+  two equally good candidates, switches itself off precisely when the data is least
+  trustworthy.
+
+  What decides the harm is the registration's uninstall method; its published command is only
+  displayed, never run. So the failure is not that the receipt records nothing. It is that a
+  user who asks to remove one application can have a different one removed, silently, because
+  removal runs an unattended method without asking again: a Windows Installer product code
+  goes straight to `msiexec /x <code> /qn /norestart`. Two conditions narrow it and neither is
+  rare enough to be comfortable. It needs two registrations at the same match tier, since a
+  single best match is returned with or without narrowing. And it needs a source of `Direct`
+  or `WindowsFeature`, because a package-manager source builds its method from the source
+  identifier and has only its two display fields poisoned. No total failure is needed: one
+  unreadable root out of three is enough and the sweep still answers `Ok`. Counted here on
+  2026-12-05, 325 named registrations in the 64-bit machine root, 315 in the 32-bit one and 44
+  in the user's, so losing the 32-bit root alone makes 315 records look created.
+
+  A first sweep that fails completely is the same mechanism at its limit. A second sweep that
+  fails is the opposite and milder: nothing matches, no record is written, and the user is
+  later told the application publishes no way of removing it, which this program never
+  measured.
+
+  Two things this does not fix, both read on 2026-12-05 and both left open. The same mechanism
+  runs in the other direction: a second sweep that is partial rather than empty leaves nothing
+  looking created, so the match is made against an incomplete list of the machine with no
+  narrowing at all. The sound condition is not that either sweep succeeded but that both
+  covered the same roots, and nothing carries that fact today. Underneath both sits the match
+  itself, which is a name heuristic: a single stale or foreign registration whose name matches
+  better is accepted with confidence, and this repository's own measurement of 357 entries
+  gives 132 with a quiet command and 82 removable through Windows Installer, two sets whose
+  union was never counted, so between 132 and 214 of them carry a method that would run
+  unattended. The detected version is already in scope where the record is captured and would
+  corroborate the pick, which is the smallest thing that would close it.
 - **`DetectionRule::is_supported()` lists its supported kinds instead of asking
   `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
   would make it answer "unsupported" while `obstacle()` answers `None`, breaking the
