@@ -346,9 +346,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   branch already computes and discards, would answer those two exactly. **It is not the free
   change this entry first implied, measured 2026-12-04.** Of the 25 entries whose file rule
   carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
-  In the other 22 it is not: the wildcard stands for a publisher hash in the 17 entries under
-  the winget package directory, and for a name with the version embedded in the rest, as in
-  `app-*`, `Blender*`, `Python3*`, `jdk-21*` and `UltiMaker Cura*`. The version the branch
+  In the other 22 it is not: the wildcard stands for a winget publisher hash in 15 of them,
+  and for a name with the version embedded in the remaining 7, `app-*`, `Blender*`,
+  `Python3*`, `jdk-21*`, `UltiMaker Cura*`, `Creality Print*` and the executable name under
+  Antigravity's own directory. This line said 17 for the middle group until 2026-12-05, which
+  is the number of entries that look under the winget package directory at all. Two of those
+  17 are not publisher-hash wildcards: `microsoft-ai-shell` writes the hash out literally and
+  carries no wildcard at all, so it is not one of the 25, and `google-antigravity-cli`
+  wildcards the executable name with the hash literal. 3 plus 17 plus the 5 examples this line
+  used to name came to 25 by coincidence; the true split is 3 plus 15 plus 7, and
+  `creality-print` belonged to no named group. The version the branch
   computes is therefore sound as an ordering key, which is all it is used for, and unsound as
   an answer. Reporting it would need a new per-entry field in the catalog format saying that
   this rule's folder name is a version, which buys a version for 3 entries at the cost of a
@@ -1011,11 +1018,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   its last step, and the earlier claim in `docs/decisions.md` that the chain was measured working
   rests on the chain being run by hand, not by this program.
 
-- **Eight catalog entries carry a vendor URL this program will not run, because nobody has
-  watched their installer.** `InstallSpec::can_run_unattended` treats arguments written in the
-  catalog as the author saying they verified them, so an entry whose family is `unknown` can
-  still be installed silently once it states its own switches; `dotnet-sdk`, `roboform` and
-  `steam` do exactly that. Eight do not: `ab-download-manager`, `balena-etcher`,
+- **Eight of the 15 resolvable vendor URLs name an installer this program will not run,
+  because nobody has watched it.** `InstallSpec::can_run_unattended` treats arguments written
+  in the catalog as the author saying they verified them, so an entry whose family is `unknown`
+  can still be installed silently once it states its own switches; `dotnet-sdk`, `roboform` and
+  `steam` do exactly that. This heading said "eight catalog entries carry a vendor URL this
+  program will not run" until 2026-12-05, and on that plain reading it was false: 21 entries
+  carry a vendor URL and 12 of them fail the predicate. The four this line never named, `aimp`,
+  `directx`, `fluent-cleaner` and `hwinfo64`, are refused one step earlier and for a different
+  reason, because their resolver is `unsupported` and nothing can download them at all. Eight
+  do not: `ab-download-manager`, `balena-etcher`,
   `free-download-manager`, `insomnia`, `signal-desktop`, `tabby`, `ultimaker-cura` and
   `windows-app-sdk21` each resolve a static vendor URL, record no arguments and keep
   `family = "unknown"`, so the plan refuses them with `UnattendedObstacle::FamilyNotRecorded`.
@@ -1118,9 +1130,12 @@ Each of these is real, reachable by a user, and written down rather than discove
   is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
   is only reached after the manager mapped to one of those two. Both are correct guards worth
   keeping; neither is a clause a reader meets. The window reaches none of the eight: it has no
-  removal path at all. Of the five that remain, two are the engine's own error type and wait on
-  that arbitration, so typing this field today would close three clauses and leave the field
-  open behind a free-text variant.
+  removal path at all. Of the six that remain, two are the engine's own error type and wait on
+  that arbitration, so typing this field today would close four clauses and leave the field
+  open behind a free-text variant. Those two numbers read five and three until a challenge on
+  2026-12-05. The heading of this very item was corrected from five reachable to six, and the
+  arithmetic thirteen lines below it was left running on the figure the heading had just
+  abandoned, which handed a reader a job a third smaller than it is.
 
   And the duplication is only internal. `RemovalOutcome::Failed` carries `exit_code`, but
   `RemovalReport` (`winforge-cli/src/receipts.rs:56`), the struct `--json` prints, has five
@@ -1143,10 +1158,13 @@ Each of these is real, reachable by a user, and written down rather than discove
   message, and a list rather than one detail. Typing it honestly means carrying the roots and
   their system messages apart, which reaches `DetectError` too, so it is a separate job from the
   variant above and not the same size. A fourth instance sits in `winforge-engine/src/receipts.rs`
-  around line 660, where a comment says a removal that did not succeed is a failure with
-  winget's own message whatever the class: the value assigned two lines below is now
-  `DriverReport::exit_sentence()`, built from a typed record of which program ran and that
-  program's exit code, so it is this program's English. And winget never spoke at all: the
+  at lines 750-754, where a comment says a removal that did not succeed is a failure whatever
+  the class: the value assigned at line 757 is `DriverReport::exit_sentence()`, built from a
+  typed record of which program ran and that program's exit code, so it is this program's
+  English. This citation read "around line 660" until 2026-12-05, which is
+  `run_published_command` and has nothing to do with winget or with any comment, and it
+  presented as a finding that the comment claimed winget's own message, which the comment's own
+  last two lines already refute. And winget never spoke at all: the
   removal request is built with no log path, so the runner sends the child's stdout and
   stderr to a null sink. The pattern has not varied once: a field is declared
   free text because it carries a third party's words, and nobody checked whose words they are.
@@ -1312,19 +1330,33 @@ Each of these is real, reachable by a user, and written down rather than discove
   because the next person to find it should find this line rather than assume it is the same
   defect as the three above. It is not: those were addressed to a user and claimed to hold a
   third party's words.
-- **This file's own figures were audited on 2026-12-05, and the ones produced by a command
-  held.** Every quantitative or checkable claim in this file and in `docs/decisions.md` was
-  extracted and settled by command where a command could settle it. Seventeen figures were
-  wrong, six assertions about the code were false, and eleven file-and-line citations pointed
-  at the wrong line. The entry of 2026-12-05 in `docs/decisions.md` lists all of them with the
-  measured value. What the corrections share is that not one wrong figure came from misreading
-  a command: each was derived, carried forward from a day when the thing counted changed, or
-  written from the shape of a neighbouring fact. **The standing rule from it: a count of
-  anything the catalog or the code holds carries the date it was taken, and a retraction that
-  only narrows an earlier claim is a new claim that needs its own command.** Two figures could
-  not be settled here and are left unsettled rather than chosen: the App Installer bundle size,
-  which needs the virtual machine, and the number of catalog rules corrected for being
-  plausible and wrong, which lives in a git history with no tag to measure between.
+- **This file's own figures were audited on 2026-12-05, and the ones produced by a command held.**
+  Every quantitative or checkable claim in this file and in `docs/decisions.md` was extracted and
+  settled by command where a command could settle it. Eighteen figures were wrong, six assertions
+  about the code were false, and eleven file-and-line citations pointed at the wrong line; the
+  commit that landed the audit says seventeen in its title and undercounts its own table by one.
+  The audit was then challenged the same day by two read-only passes with their own commands, and
+  three of its figures and two of its sentences did not hold either, which the following item
+  records. The entry of 2026-12-05 in `docs/decisions.md` lists all of them with the measured
+  value. What the corrections share is that not one wrong figure came from misreading a command:
+  each was derived, carried forward from a day when the thing counted changed, or written from the
+  shape of a neighbouring fact. **The standing rule from it: a count of anything the catalog or
+  the code holds carries the date it was taken, and a retraction that only narrows an earlier
+  claim is a new claim that needs its own command.** Two figures could not be settled here and are
+  left unsettled rather than chosen: the App Installer bundle size, which needs the virtual
+  machine, and the number of catalog rules corrected for being plausible and wrong, which lives in
+  a git history with no tag to measure between.
+- **The audit was challenged on 2026-12-05 and five of its own claims fell.** Fifteen catalog
+  figures, all four code counts, all six closures and eleven of eleven repointed citations
+  held. What fell: the Fluent install-key count, 68 rather than 76, counted under two
+  incompatible narrowings and added; the wildcard split, 17 rather than 15, taken from the
+  neighbouring count of entries that look under the winget package directory; the vendor-URL
+  gap, eight rather than twelve, missing the qualifier that makes eight true; a paragraph still
+  doing arithmetic on five reachable removal messages thirteen lines below a heading corrected
+  to six; and a citation ninety lines off that described a comment as claiming the opposite of
+  what it says. **The standing rule this adds: a corrected figure is not corrected until every
+  sentence that does arithmetic on it is swept in the same edit.** The entry of 2026-12-05 in
+  `docs/decisions.md` records all five with the command that settled each.
 - **Eight catalog counts in these two files carry no date of their own, and the thing they
   count moves.** The wildcard, file-rule, restriction, unattended-installer and Fluent-key
   counts all drifted without anything noticing, and four of them drifted on one day, when 15

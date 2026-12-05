@@ -834,14 +834,19 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 68 Fluent keys across the command line and the
-interface carry "install" in their name, 55 in the command line and 13 in the window, counted
-on 2026-12-05; this line said around thirty, which was never measured and was low even when
-written. They exist in two languages, and not one of them would fail to compile if an update
-run printed it, which is the point. The skipped list reuses the `plan-skipped-*` family,
-which is plan vocabulary and not install vocabulary; everything that names the verb is new.
-Sharing the install run loop later means sweeping that vocabulary, as a named step, because nothing else
-will tell us.
+**The update command gets its own words.** 76 Fluent keys across the command line and the
+interface carry "install" in their name, 62 in the command line and 14 in the window, counted on
+2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
+was never measured and was low even when written, and then said 68, which was worse because it
+looked measured. 55 and 13 cannot be produced by one rule: dropping the ids that only ever say
+"installer" gives 55 in the command line but 11 in the window, and dropping every id containing
+"uninstall" gives 13 in the window but 43 in the command line. Two incompatible narrowings were
+counted separately and added, which is how a figure that carries its own breakdown can be wrong
+in both halves and still read as evidence. They exist in two languages, and not one of them
+would fail to compile if an update run printed it, which is the point. The skipped list reuses
+the `plan-skipped-*` family, which is plan vocabulary and not install vocabulary; everything
+that names the verb is new. Sharing the install run loop later means sweeping that vocabulary,
+as a named step, because nothing else will tell us.
 
 **One correction to the review, recorded because the next reader will reach for the same fix.**
 The reviewer asked that the before-and-after comparison be defined as `Version::is_newer_than`
@@ -2334,11 +2339,11 @@ above and in the roadmap:
 | entries with an unimplemented kind | 17 | 15 |
 | entries with a wildcard candidate | 18 and 26 | 25 |
 | environment restrictions, and entries holding them | 24 and 17 | 28 and 18 |
-| direct entries that can install unattended | 5 | 7 |
+| resolvable direct entries that can install unattended | 5 | 7 of 15 |
 | `Inventory` implementations | nine | eleven |
 | rules that touch `HKCU` | eleven | ten |
 | tests naming `subkey_count` | four | three |
-| Fluent keys named for install | around thirty | 68 |
+| Fluent keys named for install | around thirty, then 68 | 76 |
 | `proton-drive`'s version string | 44 characters | 46 |
 | GitHub-release entries that also carry winget | all 7 | 6 of 7 |
 | reachable `RemovalOutcome::Failed` shapes | five of eight | six of eight |
@@ -2373,6 +2378,10 @@ stays wrong. The rule this adds to the two already recorded today: **a count of 
 catalog or the code holds carries the date it was taken, and a retraction is a new claim that
 needs its own command.**
 
+**This entry was itself challenged on the same day, and it did not come through clean.** Three
+of its figures and two of its sentences were wrong; the entry below records them. The table
+above has eighteen rows, and the commit that landed it says seventeen in its title.
+
 ## 2026-12-05 - The subkey shortfall comparison is kept, and the reason is that removing it costs tests
 
 **Decided.** `subkey_count` stays, its production call in `installed_packages` stays, and the
@@ -2398,3 +2407,64 @@ a failure. Keeping it does not restore the meaning the first attempt gave it.
 **The rule behind the decision, which is older than this entry.** Removing an existing test is
 never a side effect of a cleanup. It is put to the owner, with the cost of keeping on one side
 and the tests on the other, and the decision is his.
+
+## 2026-12-05 - The audit of the figures was itself audited, and five of its claims fell
+
+**What was done.** Two read-only challengers were set on the audit of the same day, one over
+the figures that come from the shipped catalog and the assets, one over the claims about the
+code and the eleven repointed citations. Each measured with its own commands and was given the
+two traps that had already cost a wrong measurement that night: that `[install]` is a top-level
+table and not nested under `[[sources]]`, and that the unattended predicate is the one the code
+defines rather than the one a reader assumes. Every finding below was then measured a third
+time, here, before anything was written.
+
+**What held.** Fifteen catalog figures, including the four that had gone stale on 2026-12-04
+and all four corrected that night. All four code counts: eleven `Inventory` implementations,
+three tests naming `subkey_count`, six of eight reachable `RemovalOutcome::Failed` shapes,
+seven workspace members. All six assertions the audit declared false were closed correctly.
+Eleven of eleven repointed citations land on the item they name, three of them off by a line
+and inside it. Both challengers reached 62 and 14 for the Fluent keys independently of each
+other and of me.
+
+**What fell.**
+
+| Site | Said | Measured |
+| --- | --- | --- |
+| Fluent keys named for install, `docs/decisions.md` | 68, as 55 and 13 | 76, as 62 and 14 |
+| entries whose wildcard is a winget publisher hash, `docs/roadmap.md` | 17 | 15 |
+| entries with a vendor URL this program will not run, `docs/roadmap.md` | eight | twelve of 21, or eight of the 15 resolvable |
+| clauses that typing `RemovalOutcome::Failed.message` would close | three, under a heading already corrected to six reachable | four |
+| the fourth free-text instance in `receipts.rs` | around line 660, carrying winget's own message | lines 750-754, and the comment says the opposite |
+
+**One finding was refused.** A challenger argued that "all eleven `Inventory` implementations
+have to change" overstates the cost, because only ten compile in any one build, the two
+production implementations being behind opposite `cfg` gates. The figure is a count of source
+sites a trait change must edit, not of sites one target compiles, so it holds as written, and
+the sentence already says "one per platform". Refusing it is part of the method: a challenger's
+finding is arbitrated, not applied.
+
+**The three mechanisms this adds, none of them a misread command.**
+
+- **A figure that carries its own breakdown can be wrong in both halves.** 55 and 13 were
+  counted under two incompatible narrowings and added. Dropping the ids that only ever say
+  "installer" gives 55 in the command line but 11 in the window; dropping every id containing
+  "uninstall" gives 13 in the window but 43 in the command line. No single rule gives both. The
+  sum read as evidence because it was arithmetic, and a breakdown reads as a measurement
+  because it is harder to invent than a round number.
+- **A corrected heading does not correct its own paragraph.** Six reachable was written into
+  the heading and five was left standing thirteen lines below, where the paragraph sized the
+  typing job at three clauses instead of four. This correction had its own command, which the
+  previous entry's rule demanded, and still did not reach the sentence it invalidated. **A
+  corrected figure is not corrected until every sentence that does arithmetic on it is swept in
+  the same edit.**
+- **A pass that repoints citations audits the citations it chose to look at.** Seven citations
+  were repointed in `receipts.rs` that night, and a citation ninety lines off in the same file
+  was missed, because the pass worked from the list it had built rather than from the file.
+
+**What this does not change, and what it strengthens.** The previous entry's finding was that
+not one wrong figure came from a command that was run and misread. Of the five defects above,
+none came from a command either. Two were a number taken from a neighbour, one was two numbers
+added under different rules, and two were sentences left behind by a correction made three
+lines away. The rate at which these documents are wrong is not yet known to be falling; what is
+known is that an audit does not measure its own output, and that this one needed a challenger
+to find the figure it had just published.
