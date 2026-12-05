@@ -123,19 +123,22 @@ impl Inventory for WindowsInventory {
             match registry::open(hive, UNINSTALL_KEY, bitness) {
                 Ok(Some(parent)) => {
                     readable = true;
-                    let walked = read_children(&parent, scope, view, &mut packages);
-                    // `windows_registry::KeyIterator` cannot tell the end of the keys from an
-                    // error: in a release build any failure of `RegEnumKeyExW` ends the walk
-                    // silently. A short walk is a signal to investigate, not proof of
-                    // truncation: a key added by another writer during the sweep produces the
-                    // same shortfall, so this must never become a refusal or a failure.
+                    let walked = read_children(
+                        &parent,
+                        (hive, UNINSTALL_KEY, bitness),
+                        (scope, view),
+                        &mut packages,
+                    );
+                    // The listing reports its own errors and retries, so a shortfall here is no
+                    // longer evidence of a lost tail: the count is taken after the walk, and a
+                    // key added in between is harmless. Kept as a cross-check, pending a
+                    // decision on whether it still earns its keep. Never a refusal or a failure.
                     if let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness)
                         && expected > walked
                     {
                         log::warn!(
                             "the uninstall registry ({scope:?}, {view:?}) walked {walked} of \
-                             {expected} subkeys; either the listing stopped early or another \
-                             writer added a key during the sweep"
+                             {expected} subkeys; another writer added a key after the walk"
                         );
                     }
                 }
@@ -161,24 +164,26 @@ impl Inventory for WindowsInventory {
 }
 
 /// Walks the subkeys of `parent`, pushes the packages it can build, and returns the number of
-/// subkey names the iterator yielded. That is names walked, not packages pushed:
-/// `build_package` filters some entries out, so only the first number can be compared with a
-/// subkey count.
+/// subkey names collected. That is names walked, not packages pushed: `build_package` filters
+/// some entries out, so only the first number can be compared with a subkey count. The names
+/// come from `collect_subkey_names` for the `(hive, path, bitness)` location of `parent`, and
+/// an error that cut the listing short is logged, never propagated.
 fn read_children(
     parent: &windows_registry::Key,
-    scope: InstallScope,
-    view: RegistryView,
+    (hive, path, bitness): (Hive, &str, Bitness),
+    (scope, view): (InstallScope, RegistryView),
     packages: &mut Vec<InstalledPackage>,
 ) -> u32 {
-    let names = match parent.keys() {
-        Ok(names) => names,
-        Err(error) => {
-            log::warn!("cannot list the uninstall registry ({scope:?}, {view:?}): {error}");
-            return 0;
-        }
-    };
+    let listing = collect_subkey_names(hive, path, bitness);
+    if let Some(error) = listing.error {
+        log::warn!(
+            "the uninstall registry listing ({scope:?}, {view:?}) ended in an error after {} \
+             names: {error}",
+            listing.names.len()
+        );
+    }
     let mut walked = 0_u32;
-    for name in names {
+    for name in listing.names {
         walked = walked.saturating_add(1);
         match parent.open(&name) {
             Ok(child) => {
@@ -191,6 +196,99 @@ fn read_children(
         }
     }
     walked
+}
+
+/// How many times the whole listing of a key is attempted before its error is reported.
+const LISTING_ATTEMPTS: u32 = 3;
+
+/// The subkey names of a key, and the error that cut the listing short, if any.
+struct SubkeyNames {
+    /// The names collected, all of them when `error` is `None`.
+    names: Vec<String>,
+    /// The error of the last attempt, `None` when the listing ran to its end.
+    error: Option<co::ERROR>,
+}
+
+/// Lists the subkey names of the key at `path`, walking again from scratch (at most
+/// `LISTING_ATTEMPTS` times, without waiting) when a walk ends in an error. The iterator sizes
+/// its name buffer once, from the longest name at the start of the walk, so a subkey created
+/// during the sweep with a longer name fails that walk and a fresh one can succeed. Only names
+/// are collected here: nothing is opened or pushed, so a retry cannot duplicate anything.
+///
+/// The access mask needs `QUERY_VALUE` as well as `ENUMERATE_SUB_KEYS`, because the iterator
+/// sizes its buffer with `RegQueryInfoKey`. `ENUMERATE_SUB_KEYS` alone gives
+/// `ERROR_ACCESS_DENIED` on a machine root.
+fn collect_subkey_names(hive: Hive, path: &str, bitness: Bitness) -> SubkeyNames {
+    let root = match hive {
+        Hive::LocalMachine => HKEY::LOCAL_MACHINE,
+        Hive::CurrentUser => HKEY::CURRENT_USER,
+        Hive::ClassesRoot => HKEY::CLASSES_ROOT,
+    };
+    let view = match bitness {
+        Bitness::Bits64 => co::KEY::WOW64_64KEY,
+        Bitness::Bits32 => co::KEY::WOW64_32KEY,
+    };
+    let key = match root.RegOpenKeyEx(
+        Some(path),
+        co::REG_OPTION::NoValue,
+        co::KEY::QUERY_VALUE | co::KEY::ENUMERATE_SUB_KEYS | view,
+    ) {
+        Ok(key) => key,
+        Err(error) => {
+            return SubkeyNames {
+                names: Vec::new(),
+                error: Some(error),
+            };
+        }
+    };
+    retry_listing(LISTING_ATTEMPTS, || walk_subkey_names(&key))
+}
+
+/// Calls `walk` again, up to `attempts` times in total and without waiting, for as long as the
+/// last call ended in an error, and returns the last result.
+///
+/// A winsafe walk ends by index exhaustion, never by an error code, so an error item is a real
+/// failure. A subkey deleted mid-walk shrinks the real count below the frozen one and yields
+/// `ERROR_NO_MORE_ITEMS`, which looks like any other failure. The retry is what makes a
+/// concurrent deletion harmless, so the warning can mean a deletion as well as a truncation.
+fn retry_listing(attempts: u32, mut walk: impl FnMut() -> SubkeyNames) -> SubkeyNames {
+    let mut listing = walk();
+    for _ in 1..attempts {
+        if listing.error.is_none() {
+            break;
+        }
+        listing = walk();
+    }
+    listing
+}
+
+/// One walk over the subkey names of an open key, stopping at the first error.
+fn walk_subkey_names(key: &HKEY) -> SubkeyNames {
+    match key.RegEnumKeyEx() {
+        Ok(walk) => consume_names(walk),
+        Err(error) => SubkeyNames {
+            names: Vec::new(),
+            error: Some(error),
+        },
+    }
+}
+
+/// Collects names from `items` until the first error, which is kept with the names that came
+/// before it.
+fn consume_names(items: impl Iterator<Item = Result<String, co::ERROR>>) -> SubkeyNames {
+    let mut names = Vec::new();
+    for item in items {
+        match item {
+            Ok(name) => names.push(name),
+            Err(error) => {
+                return SubkeyNames {
+                    names,
+                    error: Some(error),
+                };
+            }
+        }
+    }
+    SubkeyNames { names, error: None }
 }
 
 /// Asks Windows how many subkeys the key at `path` has. A diagnostic aid: any failure to
@@ -316,8 +414,8 @@ mod tests {
         let mut packages = Vec::new();
         let walked = read_children(
             &test.key(),
-            InstallScope::User,
-            RegistryView::Bits64,
+            (Hive::CurrentUser, &test.path, Bitness::Bits64),
+            (InstallScope::User, RegistryView::Bits64),
             &mut packages,
         );
         assert_eq!(walked, 3);
@@ -340,8 +438,8 @@ mod tests {
         let mut packages = Vec::new();
         let walked = read_children(
             &test.key(),
-            InstallScope::User,
-            RegistryView::Bits64,
+            (Hive::CurrentUser, &test.path, Bitness::Bits64),
+            (InstallScope::User, RegistryView::Bits64),
             &mut packages,
         );
         assert_eq!(walked, 4);
@@ -371,6 +469,121 @@ mod tests {
             subkey_count(Hive::CurrentUser, &path, Bitness::Bits64),
             None
         );
+    }
+
+    #[test]
+    fn the_collector_returns_the_names_of_the_children_without_an_error() {
+        let test = TestKey::new("collect");
+        add_named_children(&test, 3);
+        let listing = collect_subkey_names(Hive::CurrentUser, &test.path, Bitness::Bits64);
+        let mut names = listing.names;
+        names.sort();
+        assert_eq!(names, ["child-0", "child-1", "child-2"]);
+        assert!(listing.error.is_none());
+    }
+
+    #[test]
+    fn a_long_subkey_name_survives_the_walk_whole() {
+        let test = TestKey::new("longname");
+        let long = "n".repeat(200);
+        CURRENT_USER
+            .create(format!("{}\\{long}", test.path))
+            .unwrap();
+        add_named_children(&test, 2);
+        let listing = collect_subkey_names(Hive::CurrentUser, &test.path, Bitness::Bits64);
+        assert!(listing.error.is_none());
+        assert_eq!(listing.names.len(), 3);
+        assert!(listing.names.contains(&long));
+    }
+
+    #[test]
+    fn the_collector_on_a_missing_key_returns_no_names() {
+        let test = TestKey::new("collectgone");
+        let path = test.path.clone();
+        drop(test);
+        let listing = collect_subkey_names(Hive::CurrentUser, &path, Bitness::Bits64);
+        assert!(listing.names.is_empty());
+        assert!(listing.error.is_some());
+    }
+
+    #[test]
+    fn the_collector_sees_as_many_names_as_the_subkey_count_on_every_production_root() {
+        for (hive, bitness, scope, view) in UNINSTALL_ROOTS {
+            let listing = collect_subkey_names(hive, UNINSTALL_KEY, bitness);
+            let expected = subkey_count(hive, UNINSTALL_KEY, bitness).unwrap();
+            assert!(
+                listing.error.is_none(),
+                "({scope:?}, {view:?}) ended in {:?}",
+                listing.error
+            );
+            assert_eq!(
+                u32::try_from(listing.names.len()).unwrap(),
+                expected,
+                "({scope:?}, {view:?}) counts differ"
+            );
+            eprintln!("({scope:?}, {view:?}): {} names", listing.names.len());
+        }
+    }
+
+    fn named(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_walk_that_ends_in_an_error_keeps_the_names_before_it() {
+        let items = vec![
+            Ok("a".to_owned()),
+            Ok("b".to_owned()),
+            Err(co::ERROR::NO_MORE_ITEMS),
+        ];
+        let listing = consume_names(items.into_iter());
+        assert_eq!(listing.names, named(&["a", "b"]));
+        assert_eq!(listing.error, Some(co::ERROR::NO_MORE_ITEMS));
+    }
+
+    #[test]
+    fn a_walk_without_an_error_reports_none() {
+        let items = vec![Ok("a".to_owned()), Ok("b".to_owned())];
+        let listing = consume_names(items.into_iter());
+        assert_eq!(listing.names, named(&["a", "b"]));
+        assert!(listing.error.is_none());
+    }
+
+    #[test]
+    fn a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned() {
+        let mut calls = 0_u32;
+        let listing = retry_listing(LISTING_ATTEMPTS, || {
+            calls += 1;
+            if calls == 1 {
+                SubkeyNames {
+                    names: named(&["partial"]),
+                    error: Some(co::ERROR::MORE_DATA),
+                }
+            } else {
+                SubkeyNames {
+                    names: named(&["a", "b"]),
+                    error: None,
+                }
+            }
+        });
+        assert_eq!(calls, 2);
+        assert_eq!(listing.names, named(&["a", "b"]));
+        assert!(listing.error.is_none());
+    }
+
+    #[test]
+    fn a_walk_that_always_fails_is_attempted_exactly_the_configured_number_of_times() {
+        let mut calls = 0_u32;
+        let listing = retry_listing(LISTING_ATTEMPTS, || {
+            calls += 1;
+            SubkeyNames {
+                names: named(&["partial"]),
+                error: Some(co::ERROR::MORE_DATA),
+            }
+        });
+        assert_eq!(calls, LISTING_ATTEMPTS);
+        assert_eq!(listing.error, Some(co::ERROR::MORE_DATA));
+        assert_eq!(listing.names, named(&["partial"]));
     }
 
     #[test]
