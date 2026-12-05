@@ -402,9 +402,10 @@ Each of these is real, reachable by a user, and written down rather than discove
   in the user's, so losing the 32-bit root alone makes 315 records look created.
 
   A first sweep that fails completely is the same mechanism at its limit. A second sweep that
-  fails is the opposite and milder: nothing matches, no record is written, and the user is
-  later told the application publishes no way of removing it, which this program never
-  measured.
+  fails is the opposite and milder: nothing matches and no record is written, so
+  `entry.uninstall` is `None` and the user is later told that no way of removing it was
+  recorded. That sentence is honest: it is a passive statement about this program's own
+  records, and it does not claim that the application publishes nothing.
 
   What this leaves open was read again on 2026-12-05 and the earlier note on it was wrong.
   It said the sound condition is that both sweeps covered the same roots. That condition is
@@ -715,16 +716,30 @@ Each of these is real, reachable by a user, and written down rather than discove
   English sentence for as long as the receipt exists. Counted by construction site, since
   nobody has counted real occurrences and no receipts exist here to count: ten call sites
   carrying thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`,
-  five for `RemovalOutcome::ShowToUser.reason`, three sites carrying two sentences for
+  three sites carrying two sentences for
   `RunReport.warnings`, two sites carrying three shapes for `ProgressEvent::Notice.message`,
   and one for `DownloadEvent::Failed.message`. `OperationOutcome::UpdateUnverified.blocker`
   was on this list and came off it on 2026-12-05: it now carries a `DetectionBlocker`, which
-  both interfaces already translated. The five reasons are the ones a reader meets soonest
-  after this, because a French reader is shown them inside a French sentence: "X n'a pas ete
-  retiree : this uninstaller opens a window, so it is not run unattended".
+  both interfaces already translated. The five reasons came off the same day, for a reason
+  worth keeping: that field is the only member of this family that could be closed
+  completely, with no free-text escape hatch, because every one of its five values is a fact
+  the program already holds. A French reader was shown them inside a French sentence ("X n'a
+  pas ete retiree : this uninstaller opens a window, so it is not run unattended"), and an
+  English reader was shown the application's name twice, because the sentence frame names it
+  and two of the clauses named it again.
+
+  Two of those five sites are not reachable from any caller, which the count above did not
+  say. `remove_entry` screens the operation kind and the outcome, and its only production
+  caller already keeps exactly the successful install entries before asking, so that guard
+  can only fire from a test; the window has no removal path at all. And the unsupported
+  package manager needs a receipt naming a third manager, which no version writes yet: the
+  capture only ever records winget or chocolatey. Both were typed anyway, because an
+  unreachable guard that stays correct costs nothing and a forward-compatibility path is
+  worth having, but nobody should read the count as five clauses a reader meets. It is three.
   Reach rather than frequency is what orders them: a removal is a rarer act than running a plan,
-  and only this field is persisted. Its doc comment defends the free text by saying the field
-  carries what an installer, a package manager or the system said. That is not what it carries.
+  and only `OperationOutcome::Failed.detail` is persisted. That field's doc comment defends
+  the free text by saying it carries what an installer, a package manager or the system said.
+  That is not what it carries.
   The engine never reads a child process's output into memory: `runner.rs` sends a program's
   stdout and stderr to `Stdio::null()` or to a file, never to `Stdio::piped()`, and
   `ProcessResult` holds nothing but an exit code. Every value in that field is this program's
