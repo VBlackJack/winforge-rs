@@ -109,7 +109,9 @@ project has already decided it cannot sustain at 195 entries. <!-- figure: catal
 
 ## Known gaps, found by building the thing
 
-Each of these is real, reachable by a user, and written down rather than discovered.
+Each of these is real and written down rather than discovered. Most are reachable by a user; an
+item that is only a hazard of the test harness says so in its own text, and the product cannot
+reach it.
 
 - **Every size this program printed read `{NUMBER()}` instead of a number, and that was
   repaired on 2026-12-04.** The three size messages and the duration in a receipt listing
@@ -422,17 +424,144 @@ Each of these is real, reachable by a user, and written down rather than discove
   `draw()` and the window compositor that `winforge_gui::run` calls once at startup. The
   repeated create and destroy only ever happened in tests.
 
-- **`i18n::use_language` races with text lookups, and that, not the crash, is why the
-  interface tests run on one thread.** Found on 2026-12-05 while measuring the crash above:
+- **`i18n::use_language` races with text lookups; that, not the crash, is why the interface
+  tests ran on one thread, and one thread now stays only to keep the other binaries from
+  drifting into the same race.** Found on 2026-12-05 while measuring the crash above:
   one run in 40 with the default thread count failed with exit 101, a panic and not an
   access violation, in
   `a_run_whose_thread_vanished_ends_with_a_plain_sentence_not_a_frozen_screen`, where a text
-  that is always drawn was not found. `use_language` calls `i18n_embed::select`, which
-  rebuilds the Fluent bundles in process-wide state, and every `app_with` calls it, so with
-  35 tests running at once a lookup that lands during a rebuild misses. This one is this
-  project's own and it is fixable; until it is fixed the single thread of that gate step is
-  what holds it off, which means the thread setting now rests on a diagnosis rather than on
-  the unexplained crash. Measured once in 40 runs, a figure to read as a floor.
+  that is always drawn was not found as expected. The mechanism, corrected on 2026-12-05
+  after the first diagnosis said a lookup "misses": no lookup ever misses. `select` in
+  `crates/winforge-gui/src/i18n.rs` does two things that are not atomic together.
+  `i18n_embed::select` builds a whole new set of Fluent bundles with
+  `FluentBundle::new_concurrent`, whose `use_isolating` defaults to true, and publishes them
+  with one atomic swap; only the following `set_use_isolating(false)` clears the flag, and it
+  has to take a write lock. In between, the process-wide loader is live with isolation on,
+  and a thread formatting a message there gets U+2068 and U+2069 around a placeable.
+  Isolation applies when the flag is on, the pattern has more than one element, and the
+  placeable is not a message reference, a term reference or a string literal; more than one
+  element alone is necessary and not sufficient. A reader loads one consistent snapshot of
+  the loader, so there is no half-built table to land in. Every `app_with` in
+  `crates/winforge-gui/tests/support/mod.rs` called `use_language("en")` with no lock while
+  another test was inside `draw()`, and `shows()` compares with exact equality, so
+  `"3 to install, 2 skipped"` lost against the same text wrapped in isolation marks.
+  `use_language` has one occurrence in `crates/winforge-gui/src/`, its own definition, so
+  only tests reach it: the window calls `init()` once before iced exists. It is a
+  test-harness hazard and not a product defect.
+  Two things changed on 2026-12-05.
+  `no_message_renders_an_unresolved_placeholder_or_a_missing_key` now asserts that no message
+  of the sweep, in either language, carries U+2068 or U+2069, which is the invariant that
+  matters. The oracle partly existed before: with the clear at the end of `select` commented
+  out, two older tests failed as well, `every_size_band_is_rendered_in_both_languages` and
+  `the_unit_is_chosen_from_the_rounded_value`, so only size bands were covered, and the sweep
+  assertion generalises that to every key in both languages. And `use_language` returns early
+  when the requested identifier equals the first of `LOADER.current_languages()`, compared
+  whole and not through `current_language()`, so a regional folder is never skipped as its
+  parent language. That closes the window for the interface binary: its only call, in
+  `app_with`, passes `"en"`, so it is free from the first call and `select` is never reached in
+  that binary at all. `app_with` takes no lock on purpose: `RENDERING` is a non-reentrant mutex
+  held for a whole `Drawn` lifetime, and putting it in the most used constructor would turn a
+  loud flake into a hang.
+  The two `set_use_isolating(false)` calls in `src/i18n.rs` have disjoint oracles, so the new
+  assertion does not guard both. It also no longer establishes the flag it checks:
+  `FluentLanguageLoader::new` seeds `current_languages` with the fallback language (i18n-embed
+  0.16.0, `src/fluent.rs:106-110`) and `en` is the fallback
+  (`crates/winforge-gui/i18n.toml:7`), so the sweep's own setup call `use_language("en")`
+  returns early and the assertion observes whatever the process left behind. Deleting the clear
+  at the end of `select` (`src/i18n.rs:107`) fails the sweep on `en/after-aborted`, and
+  `every_size_band_is_rendered_in_both_languages` and
+  `the_unit_is_chosen_from_the_rounded_value` fail too; the interface binary still passes,
+  because it never calls `select`. Deleting the clear in the `LOADER` initializer
+  (`src/i18n.rs:40`) leaves the sweep passing in a whole-binary run, because an earlier test's
+  `select` clears the flag before the sweep runs; but the whole interface binary then fails
+  deterministically on every run, because all 35 of its tests reach `use_language` only with
+  `"en"` (every one reaches `app_with` either directly or through two local helpers that chain
+  to it, `small_app` at `tests/interface.rs:83` and `half_way` at `:848`, measured 2026-12-05;
+  only 12 of the 35 call `app_with` directly, and two of the tests named below as having failed
+  reach it only through `half_way`), so after the early return they all skip and `select` is
+  never called.
+  Observed before the change, on `main` at e241520 with nothing changed in the tree, on 16 CPUs
+  and tiny-skia: `cargo test -p winforge-gui --test interface` on the default thread count, 5
+  runs, 2 failed. The list that follows is of the distinct assertions seen across the failing
+  runs, not one failure per entry, and a run on the default thread count can fail more than one
+  test; no per-run breakdown was recorded. The failing test differed from run to run and every
+  failure was a `shows(...)` on a message carrying a placeable: `"3 to install, 2 skipped"` at
+  `interface.rs:388`, `"Browsers (1)"` at `:151`, `"Already installed, version 3.0.20."` at
+  `:233`, and two different lines of
+  `a_download_and_an_installation_are_different_states_on_the_progress_screen`. Three runs each
+  were also made at `--test-threads=1`, 2, 4, 8, 16 and 32; those samples are too small to
+  compare settings and no rate is claimed from them. Three runs can show that a defect exists
+  and cannot tell two settings apart. The 2 in 5 is likewise not a rate: the evidence for the
+  mechanism is the reading of `select` plus the failure seen when the call was commented out,
+  not the count.
+  Figures, each with its command and its denominator, none pooled. The old one stands as
+  what it was: `cargo test -p winforge-gui` on the default thread count, on wgpu, 40 runs,
+  one exit 101. It is a different experiment from the ones below, not a wrong measurement.
+  The 200 clean runs of one thread on tiny-skia in the crash item above are the largest
+  one-thread sample in this repository. New, measured on 2026-12-05 in the working tree that
+  carries the early return, on tiny-skia: `cargo test -p winforge-gui --test interface --
+  --test-threads=1`, 20 runs, 20 clean; `cargo test -p winforge-gui --test interface`
+  on the default thread count, 20 runs, 20 clean. Both were run with the early return in
+  place, so they measure the fixed tree and say nothing about the rate before it.
+  What parallelism would buy, measured the same day on tiny-skia, whole package, 20 runs each:
+  `cargo test -p winforge-gui -q -- --test-threads=1` mean 11.23 s, 20 clean; `cargo test -p
+  winforge-gui -q` on the default thread count mean 9.89 s, 20 clean. About 1.3 s per run, so
+  one thread stays and the question is closed: that is too little to trade against a
+  process-wide loader whose guard is the convention of one test per binary, held by three
+  binaries and already drifted in a fourth (next item). One thread now stays for that reason
+  and no longer because the interface binary can race.
+
+- **Seven test binaries reach the process-wide language, and only two guard themselves.**
+  Recounted on 2026-12-05. Six of them call `use_language` directly: `causes.rs`,
+  `engine_causes.rs`, `i18n.rs`, `skip_reasons.rs`, `update_after_page.rs` and
+  `update_outcomes.rs`, in `crates/winforge-gui/tests/`. The seventh, `interface.rs`, reaches
+  it through `support::app_with`, the only place in `tests/support/mod.rs` that calls it
+  (`tests/support/mod.rs:332`). `worker.rs` also declares `mod support`, but imports
+  `FakeMachine`, `app_id`, `application`, `catalog_of` and `key_of` and not `app_with`, so it
+  does not reach the loader. `interface.rs` is nonetheless the safe one after the early return
+  of `use_language`: it only ever passes the language already current, so it never switches and
+  never reaches `select`. It is the binary the flake was seen in, and it is outside the set of
+  binaries that can still race.
+  `engine_causes.rs` (`turn()`) and `i18n.rs` (`LANGUAGE`) guard themselves with a mutex. Of
+  the 23 `#[test]` functions in `engine_causes.rs`, 22 take `turn()`; the one that does not,
+  `the_branch_lists_hold_every_variant_of_every_nested_enum` (`:1089`), is a pure
+  exhaustiveness test that renders no text and needs no guard. Of the 8 in `i18n.rs`, 5 take
+  `LANGUAGE`, and the three that do not are the three that never call `use_language`.
+  The other three that call it directly are protected only by holding a single test function,
+  so that nothing else in their process can switch the language: `causes.rs`, `skip_reasons.rs`
+  and `update_after_page.rs` have 1 each, and that is enforced by a doc comment and nothing
+  else. `update_outcomes.rs` is the proof that the convention has already drifted: its header
+  says "One test function on purpose" and the file has 2 `#[test]` functions, counted on
+  2026-12-05. The breach is real and the hazard is not live in that binary: the second test,
+  `an_update_whose_application_vanished_counts_as_failed_and_never_as_unverified` (`:249-310`),
+  neither calls `use_language` nor renders any text, and asserts `run.failed()` and
+  `run.unverified()`. A second test that did switch the language, in any of the four, would
+  switch it under the first with no lock to stop it. The cheap repair is the mutex the other
+  two already use; the real one is the next item.
+
+- **The real repair for the language switch is a writer that never publishes a bundle a
+  reader can see isolated, not readers that lock every lookup.** Not done, on purpose.
+  `crates/winforge-cli/src/locale.rs` (`build_loader`) already does it: it keeps its loader
+  private until it is returned, and clears isolation before anybody can see it. That is the
+  writer half of the repair: keep the state private until it is published clean. The reader
+  half has a precedent too, in `crates/winforge-cli/src/interrupt.rs`: its three statics
+  (`STOP_ASKED`, `NOTICE`, `INSTALL`) are private, their only mutator `arm()` has one caller,
+  and no test reaches `interrupt::` at all, because the logic worth testing was lifted out of
+  the static: `register_press(&AtomicBool)` takes the flag as a parameter, so its unit test
+  uses a local flag. `arm()` also stores `false` into `STOP_ASKED` instead of trusting the
+  initial value, so a second run in one process inherits no stale stop. Two precedents in one
+  workspace make the process-wide GUI loader the exception to a convention. In the window the
+  repair means one indirection: a `RwLock<Arc<FluentLanguageLoader>>`, and a switch that builds
+  a fresh loader, selects into it and clears isolation while it is still private, then takes
+  the write lock only to move the pointer. It is feasible despite the `fl!` macro, because
+  `i18n-embed-fl` parses the loader argument as an expression and emits a method call, so a
+  guard-returning wrapper autoderefs. It would touch 278 lookup sites (280 occurrences of
+  `fl!(` under `crates/winforge-gui/src/`, minus the 2 in `i18n.rs` that are the macro's own
+  arms expanding `i18n_embed_fl::fl!(`, recounted on 2026-12-05) with an uncontended read lock,
+  and rewrite the 3 external `LOADER` call sites, in two files: `tests/i18n.rs:135`,
+  `tests/i18n.rs:165` and `tests/engine_causes.rs:1072`. It is owed the day a language control
+  ships in the window, and not before, because the product cannot reach either race today: the
+  language is chosen once, before iced exists.
 
 - **The uninstall sweep reports a partial result as a complete one, and the caller it was
   built for is where that becomes dangerous.** `installed_packages` opens three roots, sets

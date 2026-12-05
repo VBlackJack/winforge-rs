@@ -122,13 +122,25 @@ pub fn plan(ci: bool) -> Vec<Step> {
         //   - 1200 renderer create and destroy cycles and nothing else: no fault, so that
         //     churn alone is not what trips it.
         //
-        // One thread stays, and no longer for the crash. It is for a race of this
-        // project's own: i18n::use_language rebuilds the Fluent bundles in process-wide
-        // state and every app_with calls it, so concurrent tests can look a text up
-        // mid-rebuild and miss it. That is the exit 101 above, measured once in 40 runs.
-        // It is ours and it is fixable; until it is, one thread holds it off, and it costs
-        // nothing because the renderer mutex already serialised the slow part and the
-        // software renderer removed most of that part.
+        // One thread stays, and no longer for the crash, which was measured with one thread.
+        // Nor is it for a missed lookup: none ever misses. It is for a race of this
+        // project's own: i18n::select publishes new Fluent bundles with isolation marks on
+        // and only then clears the flag, so a thread formatting a message in between gets
+        // U+2068 and U+2069 around a placeable (more than one element in the pattern, and
+        // a placeable that is not a message reference, a term reference or a string
+        // literal). The loader is process-wide and five of the seven test binaries that
+        // reach the language have no lock: three hold a single test (causes.rs,
+        // skip_reasons.rs, update_after_page.rs), a fourth (update_outcomes.rs) has
+        // already drifted to two, and the fifth, interface.rs, only ever passes the
+        // language already current, so since the early return of use_language it never
+        // reaches select. That is the exit 101 above, measured once in 40 runs of
+        // `cargo test -p winforge-gui` on the default thread count, on wgpu, a different
+        // experiment from the ones below.
+        // Measured 2026-12-05 on tiny-skia, with the early return of use_language in
+        // place: the interface binary alone, 20 runs on one thread and 20 on the default
+        // thread count, all clean. What parallelism would buy: the whole package, 20 runs
+        // each, mean 11.23 s on one thread against 9.89 s on the default, about 1.3 s, so
+        // the question is closed and the setting stays.
         //
         // Both are recorded as known defects in docs/roadmap.md.
         Step {

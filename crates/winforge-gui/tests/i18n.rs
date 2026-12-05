@@ -190,6 +190,10 @@ fn no_message_renders_an_unresolved_placeholder_or_a_missing_key() {
                 !text.starts_with("No localization"),
                 "{language}/{key} is not found: {text}"
             );
+            assert!(
+                !text.contains(['\u{2068}', '\u{2069}']),
+                "{language}/{key} renders a bidirectional isolation mark: {text:?}"
+            );
         }
     }
     winforge_gui::i18n::use_language("en");

@@ -56,9 +56,44 @@ pub fn init() {
 
 /// Switches to the language named by `code`, for example `fr`. An unknown or malformed code
 /// leaves the language as it was.
+///
+/// Reached only from tests today: the window calls [`init`] once, before iced exists, so the
+/// race described on `select` is a test-harness hazard and not a product defect.
+///
+/// A call that names the language already selected returns at once. The comparison is on
+/// the whole identifier of the first current language, not on [`current_language`], which
+/// keeps only the primary subtag: a regional folder such as `i18n/fr-CA/` must never be
+/// skipped as if it were `fr`. The skip keeps the selection at least as good as the rebuild
+/// would produce, which is not the same as a no-op: [`init`] passes the desktop's whole
+/// language list, so the current selection can carry a longer fallback chain than
+/// re-selecting one language would rebuild. In a debug build `rust-embed` reads the `.ftl`
+/// files from disk, so a same-language call used to pick up an edited message and no longer
+/// does.
+///
+/// The claim that the skip keeps the selection at least as good as the rebuild would produce
+/// says nothing about the isolation flag. The skip removes the caller's own clearing write: a
+/// same-language call that lands while another thread is inside `select`, between the swap and
+/// the clear, returns at once with isolation still on, where before the early return that
+/// caller's own `select` would have cleared it. This is unreachable in this tree: the interface
+/// binary never calls `select`, `engine_causes.rs` and `i18n.rs` hold a mutex, and the other
+/// three binaries hold one test each. The direction still matters: adding one French test to
+/// `interface.rs` would expose that binary more than before the early return, not less.
+///
+/// The fallback has a sibling consequence. If `load_fallback_language` fails,
+/// `load_languages` returns before its swap, so no bundles are loaded while
+/// `current_languages()` is still the seeded fallback, and `set_use_isolating` is documented
+/// as a no-op in that state (i18n-embed `src/fluent.rs:413-416`; `winforge-cli`
+/// `src/locale.rs:110` records the same fact). A call naming the fallback then skips the
+/// retry the old code performed. The sweep's `"No localization"` assertion catches it in
+/// tests, and a release build embeds the assets, so this is a consequence and not a defect.
 pub fn use_language(code: &str) {
     match code.parse::<LanguageIdentifier>() {
-        Ok(language) => select(&[language]),
+        Ok(language) => {
+            if LOADER.current_languages().first() == Some(&language) {
+                return;
+            }
+            select(&[language]);
+        }
         Err(error) => log::warn!("{code:?} is not a language identifier: {error}"),
     }
 }
@@ -74,6 +109,13 @@ pub fn current_language() -> String {
 
 /// Switches `LOADER` to the best of `requested`. Selecting builds new bundles, which start
 /// with isolation marks on, so they are turned off again.
+///
+/// The two steps are not atomic together. `i18n_embed::select` publishes the new bundles
+/// with one swap, and only the later `set_use_isolating(false)` clears the flag, under a
+/// write lock. Between the two a reader on another thread sees the new bundles with
+/// isolation on, and a message with a placeable in it comes back wrapped in U+2068 and
+/// U+2069. A lookup never misses, because a reader loads one consistent snapshot. That is
+/// why callers must not run concurrently with a lookup.
 fn select(requested: &[LanguageIdentifier]) {
     // On failure the fallback language, already loaded, stays active.
     if let Err(error) = i18n_embed::select(&*LOADER, &Localizations, requested) {
