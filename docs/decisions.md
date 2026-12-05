@@ -2127,3 +2127,60 @@ catalog on 2026-12-05: 21 of 195 applications offer a direct source at all, and 
 package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
 Sandbox as a feature. For the other 174 a wrong match costs a wrong name in the listing and a
 stranger's command printed for the reader to run by hand. Dishonest, and not destructive.
+
+## 2026-12-05 - The registry sweep now says when a root's listing stopped early, and does nothing else about it
+
+`windows-registry` 0.100.0 builds its `KeyIterator` with a single `debug_assert_eq!` between
+end-of-keys and a real error from `RegEnumKeyExW`. A release build compiles that assertion out,
+so any error ends the walk silently at the failing index. `read_children` consumed the iterator
+with a bare `for name in names` and so could not tell a complete root from a truncated one, and
+no earlier guard could see that shape of loss: the root still contributes entries to the before
+sweep, so the lost-root detector added the same day is blind to it.
+
+`read_children` now returns the number of names it walked and `installed_packages` compares that
+against the subkey count `winsafe::HKEY::RegQueryInfoKey` reports for the root, warning when the
+walk came up short. `winsafe` was already a dependency of this crate, so the cost is one extra
+key open per root and no new dependency.
+
+### Why only the diagnostic half
+
+Nothing a caller sees changes. `readable`, the failure list and the returned packages are
+untouched. A sweep that reports its losses through its return value was considered on the same
+day and refused, and promoting this warning into a refusal or a hard failure would reintroduce
+that design through the back door. The question that had to be settled first was whether a
+truncated root is distinguishable from a complete one at all, and it now is.
+
+### What the warning cannot claim, and why the wording matters
+
+The first draft ended with "the result is incomplete". That is more than the comparison can
+know. The walk and the count are two operations at two moments, so a key created by another
+writer in between is counted and never offered to the iterator, producing the same shortfall
+with nothing truncated. That case is reachable rather than theoretical: an after sweep runs
+immediately once an installer has finished, which is exactly when a straggling writer may still
+be adding a registration. Reordering does not help, a deletion races the other way, and there is
+no atomic count-and-enumerate, so the answer is to stop overclaiming. The warning names both
+causes and the comment above the comparison says in as many words that this must never become a
+refusal or a failure.
+
+### The measurement, and the part that has no test
+
+Nothing is truncated on this machine today: the three roots report 364, 370 and 44 subkeys and
+the walk yields 364, 370 and 44. This is a guard against a loss that is invisible when it
+happens, not a repair for one happening now. The longest subkey names are 63, 53 and 69
+characters against a buffer sized once from the initial maximum, which is one plausible way in,
+since a longer name created during the sweep returns `ERROR_MORE_DATA`.
+
+The walked count and the subkey count each have a test that was checked against a mutation: one
+that counts packages pushed instead of names walked fails the filtering test, and a helper that
+always reports zero fails the count test. The comparison between the two numbers has no test,
+because forcing a short walk would need a fault-injection seam that was refused earlier the same
+day as buying a seam to test a counter.
+
+### What this does not close
+
+The loss is now visible in a log, and on the window there is no log to be visible in.
+`winforge-gui` never initialises a logger, so 24 reachable `log::` call sites, 11 of them in the
+GUI itself, cannot produce a line, and the release binary is built without a console so the
+error stream is no sink either. The warning added here is therefore readable only from the
+command line and only when `WINFORGE_LOG` is set. Recorded in the roadmap as its own item: the
+answer is a file sink, which is a product decision and not a missing call.

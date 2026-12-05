@@ -533,11 +533,33 @@ Each of these is real, reachable by a user, and written down rather than discove
   a longer name created by another process during the sweep returns `ERROR_MORE_DATA`, which is
   not zero.
 
-  The repair is to stop inferring the loss from candidate metadata and detect it at its source.
-  `winsafe::HKEY::RegQueryInfoKey` returns `num_sub_keys`, and `winsafe` is already a dependency
-  of this crate with the `advapi` feature enabled, so comparing the count against the number of
-  names actually read costs one extra key open per root. Worth doing before anything further is
-  built on top of guessing.
+  The detection half was built the same day. `installed_packages` asks
+  `winsafe::HKEY::RegQueryInfoKey` for each root's subkey count and compares it against the
+  number of names `read_children` actually walked, warning when the walk came up short. It costs
+  one extra key open per root and needed no new dependency, and it settles the question that had
+  to come first: a truncated root is no longer indistinguishable from a complete one.
+
+  Three things it deliberately does not do, each of them the next piece of work rather than an
+  oversight. It changes nothing a caller sees: `readable`, the failure list and the returned
+  packages are untouched, because a sweep that confesses through its return value was refused
+  earlier and this is only the diagnostic half. It cannot prove truncation: the walk and the
+  count are two operations at two moments, so a key added by another writer in between produces
+  the same shortfall, which is reachable precisely when an after sweep follows an installer that
+  is still writing, and the warning now names both causes instead of calling the result
+  incomplete. And the comparison itself has no test, because nothing is truncated on this
+  machine and forcing a short walk would need a fault-injection seam that was ruled out; only
+  its two inputs are covered, each by a test that was checked against a mutation.
+- **Nothing the window logs can be read, and that bounds every warning in the detector.**
+  `winforge-gui` never initialises a logger. `init_logging` lives in `winforge-cli` and is
+  called only from its `main`, so in the window every `log::` call is a no-op: the `log` crate
+  discards a record when no logger is set. Counted on 2026-12-05, 24 call sites are reachable
+  from the window, 11 in the GUI itself and 13 in the crates it pulls in, and none of them can
+  produce a line. The release binary is built with `windows_subsystem = "windows"`, so it has
+  no console to write to either, which is why this is a design question and not a missing call:
+  the error stream is no sink for a program people double click, so the answer is a file under
+  the user's profile with a size bound and a way to reach it from the window. Written down
+  while building the truncation guard above, whose warning is for this reason visible only from
+  the command line and only when `WINFORGE_LOG` is set.
 - **`InstallDate` was proposed as a per-candidate corroboration on 2026-12-05 and refused.**
   Recorded so it is not proposed again. The argument that settles it is not about cost: a
   containment match is only ever attempted over the created set, and when both sweeps are
