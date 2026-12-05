@@ -667,21 +667,20 @@ Each of these is real, reachable by a user, and written down rather than discove
   one a reader meets most: it is shown on every failed installation, in both interfaces, and it
   is the only one of these fields that a receipt keeps, so a French label is followed by an
   English sentence for as long as the receipt exists. Counted by construction site, since
-  nobody has counted real occurrences and no receipts exist here to count: eleven sites and
-  thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`, five for
-  `RemovalOutcome::ShowToUser.reason`, three sites carrying two sentences for
+  nobody has counted real occurrences and no receipts exist here to count: ten call sites
+  carrying thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`,
+  five for `RemovalOutcome::ShowToUser.reason`, three sites carrying two sentences for
   `RunReport.warnings`, two sites carrying three shapes for `ProgressEvent::Notice.message`,
   one each for `DownloadEvent::Failed.message` and `OperationOutcome::UpdateUnverified.blocker`.
-  Reach rather than frequency is what orders them: a removal is a rarer act than running a
-  plan, and only this field is persisted. Its doc comment
-  defends the free text by saying the field carries what an installer, a package manager or the
-  system said. That is not what it carries. The engine never reads a child process's output
-  into memory: `runner.rs` sends a program's stdout and stderr to `Stdio::null()` or to a file,
-  never to `Stdio::piped()`, and `ProcessResult` holds nothing but an exit code. Every value in
-  that field is this program's own English, and five of the eleven sites already have a typed
-  cause to hand. The same defence is repeated for `OperationOutcome::UpdateUnverified.blocker`,
-  which stringifies a `DetectionBlocker` that both interfaces already translate and already
-  test.
+  Reach rather than frequency is what orders them: a removal is a rarer act than running a plan,
+  and only this field is persisted. Its doc comment defends the free text by saying the field
+  carries what an installer, a package manager or the system said. That is not what it carries.
+  The engine never reads a child process's output into memory: `runner.rs` sends a program's
+  stdout and stderr to `Stdio::null()` or to a file, never to `Stdio::piped()`, and
+  `ProcessResult` holds nothing but an exit code. Every value in that field is this program's
+  own English, and five of the ten sites already have a typed cause to hand. The same defence is
+  repeated for `OperationOutcome::UpdateUnverified.blocker`, which stringifies a
+  `DetectionBlocker` that both interfaces already translate and already test.
 
 - **`DetectionFailure::Other` is documented as carrying the words of whoever reported the
   failure, and one of the two things that reach it is this program's own sentence.**
@@ -709,6 +708,16 @@ Each of these is real, reachable by a user, and written down rather than discove
   already marks this program's own lines there, so the choice can be revisited for nothing.
   Written down because the obvious justification, that the file is for maintainers, is false
   and would mislead the next person.
+
+- **One serialised field in the core carries English prose, and its doc comment says who it is
+  for.** `UrlResolver::Unsupported` records a discovery mechanism this engine does not
+  implement, so the catalog can keep it and the validator can report it, and its `detail` is
+  documented as what would have to be done for whoever implements it. Neither interface
+  mentions `UrlResolver` at all, so nothing shows it to a reader today. Written down because it
+  is a serialised English field that the sweep of what still reaches a reader did not list, and
+  because the next person to find it should find this line rather than assume it is the same
+  defect as the three above. It is not: those were addressed to a user and claimed to hold a
+  third party's words.
 
 ## Not planned
 
