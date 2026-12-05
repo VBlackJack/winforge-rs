@@ -688,6 +688,18 @@ Each of these is real, reachable by a user, and written down rather than discove
   measuring before anything is built: how often a lone unrelated registration appears in a two to
   sixty second window on a machine that is installing software.
 
+  The danger is not a property of feature sources, which is how it was first framed. It is a
+  property of an install that registers nothing, and that is reachable from a `Direct` source
+  today. The shipped near miss is `catalog/apps/windows-app-sdk21.toml`: a direct source with a
+  `static` resolver, so supported and selected since the entry has no winget source, installing a
+  runtime that creates no uninstall registration ever. It is spared only by its detection kind,
+  `store_app`, which the inventory answers `Unsupported`
+  (`crates/winforge-detect/src/windows.rs:109`), so the application is not seen as present
+  afterwards and the capture is skipped. Change that entry's detection to a file rule and the
+  fallback would adopt whatever single registration happened to appear. A test added on
+  2026-12-05, `a_direct_source_adopts_a_lone_new_registration_whatever_its_name`, pins that
+  behaviour so it is visible rather than assumed, and its name says it is not an endorsement.
+
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
   (`crates/winforge-core/src/source.rs:55`), so declaring a direct source does not mean taking
@@ -697,9 +709,21 @@ Each of these is real, reachable by a user, and written down rather than discove
   (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and
   `fluent-cleaner` points its direct source at a `.zip`, which is refused as an installer
   (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That
-  leaves `battle-net`, plus Windows Sandbox through the `WindowsFeature` arm. For the other 193 a
-  wrong match costs a wrong name in a listing and a stranger's command printed for a human to
-  run: dishonest, not destructive.
+  leaves `battle-net` alone. For the other 194 a wrong match costs a wrong name in a listing and
+  a stranger's command printed for a human to run: dishonest, not destructive.
+
+  Windows Sandbox was named here too, through the `WindowsFeature` arm, and that was wrong.
+  `SourceSpec::is_supported` answers false for a feature source
+  (`crates/winforge-core/src/source.rs:135`), `Application::is_installable` is
+  `any(SourceSpec::is_supported)` (`crates/winforge-core/src/app.rs:102`), and `choose_source`
+  skips with `NoSupportedSource` when that is false
+  (`crates/winforge-engine/src/planner.rs:410`). `catalog/apps/windows-sandbox.toml` declares
+  exactly one source, the feature one, so no operation is ever built for it, the executor never
+  settles one, and no uninstall record can exist to be acted on. Corrected after a challenge on
+  2026-12-05. It is the second wrong figure in this one area in a day, and the reason is worth
+  more than the figure: this one was not measured with a command, it was accepted from a report
+  because it fitted. The figures in this entry that did hold, 195, 21, 18 and 3, were each read
+  out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
   `crates/winforge-cli/src/receipts.rs:223` prints the entries before the prompt and also on a

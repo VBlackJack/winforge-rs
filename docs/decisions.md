@@ -2132,8 +2132,12 @@ Tightened later the same day, because "at most 22" was still loose in the safe d
 factor of ten. The Windows App SDK detects by `store_app`, which the inventory answers
 `Unsupported`, so no uninstall record is ever captured for it; Fluent Cleaner points its direct
 source at a `.zip`, which is refused as an installer, so no install succeeds to be recorded. The
-set where a wrong match can run a stranger's uninstaller unattended is Battle.net and Windows
-Sandbox. The figures and the file references are in `docs/roadmap.md`.
+set where a wrong match can run a stranger's uninstaller unattended is Battle.net alone.
+
+Windows Sandbox was named alongside it and that was wrong: a feature source is never supported,
+so the application is not installable, the planner skips it, and no uninstall record can exist
+for it at all. Corrected the same day after a challenge. The figures and the file references are
+in `docs/roadmap.md`.
 
 ## 2026-12-05 - The registry sweep now says when a root's listing stopped early, and does nothing else about it
 
