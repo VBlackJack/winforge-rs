@@ -23,7 +23,7 @@
 
 use i18n_embed_fl::fl;
 use serde::{Deserialize, Serialize};
-use winforge_core::detection::Inventory;
+use winforge_core::detection::{Inventory, UninstallMethod};
 use winforge_core::ids::AppId;
 use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
@@ -144,6 +144,44 @@ impl<I: Inventory> Session<'_, I> {
         Ok(Exit::Success)
     }
 
+    /// Says what each entry will undergo, before the question and on a `--yes` run too.
+    fn say_uninstall_list(&mut self, entries: &[(PlanId, ReceiptEntry)]) -> Result<(), CliError> {
+        let heading = fl!(self.loader, "uninstall-list");
+        self.term.say(&heading)?;
+        for (_, entry) in entries {
+            let line = match listed_removal(entry) {
+                ListedRemoval::Registered(registered) => fl!(
+                    self.loader,
+                    "uninstall-entry-registered",
+                    name = entry.app_name.clone(),
+                    registered = registered.to_owned()
+                ),
+                ListedRemoval::Unattended => fl!(
+                    self.loader,
+                    "uninstall-entry-unattended",
+                    name = entry.app_name.clone()
+                ),
+                ListedRemoval::ByHand => fl!(
+                    self.loader,
+                    "uninstall-entry-by-hand",
+                    name = entry.app_name.clone()
+                ),
+                ListedRemoval::ByHandNoCommand => fl!(
+                    self.loader,
+                    "uninstall-entry-by-hand-none",
+                    name = entry.app_name.clone()
+                ),
+                ListedRemoval::AlreadyRemoved => fl!(
+                    self.loader,
+                    "uninstall-entry-already-removed",
+                    name = entry.app_name.clone()
+                ),
+            };
+            self.term.say(&line)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn uninstall(&mut self, args: &UninstallArgs) -> Result<Exit, CliError> {
         let ids: Vec<AppId> = args
             .apps
@@ -177,6 +215,10 @@ impl<I: Inventory> Session<'_, I> {
                 None => return Err(CliError::NoReceiptFor(id.to_string())),
             }
         }
+
+        // Said before the prompt, and also on a `--yes` run, so that the user can see which
+        // Windows entry a recorded method will act on and catch a wrong pick.
+        self.say_uninstall_list(&entries)?;
 
         if !args.yes {
             let prompt = fl!(
@@ -314,5 +356,52 @@ impl<I: Inventory> Session<'_, I> {
                 })
             }
         }
+    }
+}
+
+/// What a listed entry will really undergo when the run goes ahead.
+enum ListedRemoval<'a> {
+    /// An unattended method acts on the Windows entry this program named and recorded.
+    Registered(&'a str),
+    /// An unattended method runs, with no Windows entry of ours to name.
+    Unattended,
+    /// The method is never run unattended: the recorded command is shown, nothing is removed.
+    ByHand,
+    /// Nothing is run and no command was recorded to show: the method is `None`, or the
+    /// entry carries no uninstall record at all.
+    ByHandNoCommand,
+    /// The receipt already records the removal: nothing will be done.
+    AlreadyRemoved,
+}
+
+/// Decides which line the listing says about an entry.
+///
+/// The checks follow `remove_entry` in the same order, but they are not a copy of it:
+/// `remove_entry` also screens the operation kind and the outcome, and this function does
+/// not. The listing agrees with what then happens only because the caller already keeps
+/// exactly the successful install entries before it builds the list.
+///
+/// Only the Windows Installer product code and the published quiet command act on a
+/// registration THIS PROGRAM named and recorded; a package manager removes by its own
+/// identifier, so it is listed as an unattended method without a name.
+fn listed_removal(entry: &ReceiptEntry) -> ListedRemoval<'_> {
+    if entry.removed_at.is_some() {
+        return ListedRemoval::AlreadyRemoved;
+    }
+    let Some(record) = entry.uninstall.as_ref() else {
+        return ListedRemoval::ByHandNoCommand;
+    };
+    if matches!(record.method, UninstallMethod::None) {
+        return ListedRemoval::ByHandNoCommand;
+    }
+    if !record.method.is_unattended() {
+        return ListedRemoval::ByHand;
+    }
+    match (&record.method, record.registered_as.as_deref()) {
+        (
+            UninstallMethod::WindowsInstaller { .. } | UninstallMethod::QuietCommand { .. },
+            Some(registered),
+        ) => ListedRemoval::Registered(registered),
+        _ => ListedRemoval::Unattended,
     }
 }

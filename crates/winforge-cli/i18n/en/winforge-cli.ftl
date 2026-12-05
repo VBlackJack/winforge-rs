@@ -388,6 +388,13 @@ receipt-by-hand-none = { $name } publishes no way of removing it: use Windows Se
 
 ## Uninstalling
 
+uninstall-list = Asked to remove:
+uninstall-entry-registered = { $name }, by removing the Windows entry named { $registered }
+uninstall-entry-unattended = { $name }, by running the method this run recorded
+uninstall-entry-by-hand = { $name }, which this program will not remove on its own: it shows you the command instead
+uninstall-entry-by-hand-none = { $name }, which this program will not remove on its own, and no command to run was recorded for it
+uninstall-entry-already-removed = { $name }, already removed, so nothing will be done
+
 uninstall-confirm =
     { $count ->
         [one] Remove { $count } application? { $hint }

@@ -431,6 +431,13 @@ receipt-by-hand-none = { $name } ne publie aucun moyen de la retirer : utilisez 
 
 ## Désinstallation
 
+uninstall-list = Il a été demandé de retirer :
+uninstall-entry-registered = { $name }, en retirant l'entrée Windows nommée { $registered }
+uninstall-entry-unattended = { $name }, en lançant la méthode enregistrée par cette exécution
+uninstall-entry-by-hand = { $name }, que ce programme ne retirera pas de lui-même : il vous montrera la commande
+uninstall-entry-by-hand-none = { $name }, que ce programme ne retirera pas de lui-même, et aucune commande à lancer n'a été enregistrée pour lui
+uninstall-entry-already-removed = { $name }, déjà retirée, donc rien ne sera fait
+
 uninstall-confirm =
     { $count ->
         [one] Retirer { $count } application ? { $hint }

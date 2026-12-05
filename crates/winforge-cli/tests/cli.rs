@@ -1096,6 +1096,313 @@ fn a_second_uninstall_of_an_application_already_recorded_as_removed_says_so() {
     assert!(!outcome.out.contains(MANUAL_COMMAND), "{}", outcome.out);
 }
 
+/// A receipt whose removal method is a Windows Installer product code that is not one, so
+/// that even a run which confirms never starts a process: the engine refuses it first.
+fn registered_receipt() -> Receipt {
+    let mut receipt = manual_receipt();
+    receipt.entries[0].uninstall = Some(UninstallRecord {
+        method: UninstallMethod::WindowsInstaller {
+            product_code: "not-a-product-code".to_owned(),
+        },
+        registered_as: Some("7-Zip 24.8 (x64 edition)".to_owned()),
+        uninstall_string: None,
+    });
+    receipt
+}
+
+#[test]
+fn uninstalling_names_the_windows_entry_it_will_remove_before_asking() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let listing = outcome
+        .out
+        .find("Asked to remove:")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    let line = outcome
+        .out
+        .find("7-Zip, by removing the Windows entry named")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    let question = outcome
+        .out
+        .find("Remove 1 application?")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    assert!(
+        listing < line && line < question,
+        "the list comes before the question: {}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("7-Zip 24.8 (x64 edition)"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn uninstalling_an_entry_with_no_recorded_registration_claims_none() {
+    let harness = Harness::new();
+    let mut receipt = registered_receipt();
+    if let Some(record) = receipt.entries[0].uninstall.as_mut() {
+        record.registered_as = None;
+    }
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.out.contains("Asked to remove:"), "{}", outcome.out);
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip, by running the method this run recorded"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Windows entry"),
+        "no registration was recorded, so none may be named: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn uninstalling_through_a_package_manager_names_no_windows_entry() {
+    let harness = Harness::new();
+    let mut receipt = registered_receipt();
+    if let Some(record) = receipt.entries[0].uninstall.as_mut() {
+        record.method = UninstallMethod::PackageManager {
+            manager: "winget".to_owned(),
+            identifier: "7zip.7zip".to_owned(),
+        };
+    }
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.out.contains("Asked to remove:"), "{}", outcome.out);
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip, by running the method this run recorded"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Windows entry"),
+        "the manager removes by its own identifier: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_entry_already_recorded_as_removed_is_listed_as_already_removed() {
+    let harness = Harness::new();
+    let mut receipt = registered_receipt();
+    receipt.entries[0].removed_at = Some("2026-12-03T11:00:00Z".parse().unwrap());
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert!(
+        outcome.out.contains("Asked to remove:"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip, already removed, so nothing will be done"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Windows entry"),
+        "nothing will be removed, so no entry may be named: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_entry_whose_method_cannot_run_unattended_is_listed_as_one_this_program_will_not_remove() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert!(
+        outcome.out.contains("Asked to remove:"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains(
+            "7-Zip, which this program will not remove on its own: it shows you the command instead"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Windows entry"),
+        "a method that is not run names no entry: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_entry_whose_recorded_method_is_none_is_listed_as_having_no_command_to_show() {
+    let harness = Harness::new();
+    let mut receipt = manual_receipt();
+    if let Some(record) = receipt.entries[0].uninstall.as_mut() {
+        record.method = UninstallMethod::None;
+    }
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert!(
+        outcome.out.contains("Asked to remove:"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains(
+            "7-Zip, which this program will not remove on its own, and no command to run was recorded for it"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("it shows you the command instead"),
+        "no command exists to show, so none may be promised: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_entry_with_no_uninstall_record_is_listed_as_having_no_command_to_show() {
+    let harness = Harness::new();
+    let mut receipt = manual_receipt();
+    receipt.entries[0].uninstall = None;
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert!(
+        outcome.out.contains(
+            "7-Zip, which this program will not remove on its own, and no command to run was recorded for it"
+        ),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        !outcome.out.contains("it shows you the command instead"),
+        "no command exists to show, so none may be promised: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_list_of_what_will_be_removed_is_shown_on_a_yes_run_too() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert!(
+        outcome.out.contains("Asked to remove:"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip, by removing the Windows entry named"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Remove 1 application?"),
+        "--yes skips the question: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_list_is_said_in_french_with_the_registration_named() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+
+    let outcome = harness.run_in("fr", &["uninstall", "7-zip", "--yes"], "");
+
+    assert!(
+        outcome.out.contains("Il a été demandé de retirer :"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("en retirant l'entrée Windows nommée"),
+        "{}",
+        outcome.out
+    );
+}
+
 // ---------------------------------------------------------------------------------------
 // Installing, without installing anything
 // ---------------------------------------------------------------------------------------
