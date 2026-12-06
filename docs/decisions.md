@@ -1983,7 +1983,7 @@ Written on 2026-12-05, correcting this repository and one commit message of the 
 Three documents here said that a French Fluent key absent from a translation falls back to
 English in silence, so that the per-family sweeps were the only thing standing between a
 forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
-assert it over the whole file: `winforge-cli/tests/cli.rs:3971` and `winforge-gui/tests/i18n.rs:40`
+assert it over the whole file: `winforge-cli/tests/cli.rs:3978` and `winforge-gui/tests/i18n.rs:40`
 each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
 `plan-skipped-` keys fails the suite, and the failure names all six.
 
@@ -2010,8 +2010,8 @@ three.
 
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
-(`winforge-cli/src/render.rs:2827`) and `every_skip_reason_has_a_sentence_in_both_languages`
-(`crates/winforge-gui/tests/skip_reasons.rs:57`) each walk `SkipReason::all` and assert the
+(`winforge-cli/src/render.rs:3078`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
 narrows a claim is still a claim, and this one was not re-measured.

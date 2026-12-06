@@ -1548,7 +1548,7 @@ reach it.
   An earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
-  `winforge-cli/tests/cli.rs:3971` and `winforge-gui/tests/i18n.rs:40` each read
+  `winforge-cli/tests/cli.rs:3978` and `winforge-gui/tests/i18n.rs:40` each read
   `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
   `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
   crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
@@ -1564,7 +1564,7 @@ reach it.
   `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3078`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
-  (`crates/winforge-gui/tests/skip_reasons.rs:60`) walks it in both languages and asserts the
+  (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the
   same. Both interfaces assert exactly what this entry said nothing asserted. The entry was
   written once, corrected once for a different reason, and never re-measured: a retraction that
   only narrows the claim is still a claim, and it needed its own command.
@@ -1765,6 +1765,21 @@ reach it.
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
   later build adding `skip_serializing_if` there would change the bytes of a saved portable
   profile while every golden still passed. Measured by reading the code on 2026-12-06.
+
+- **Nothing checks that a citation in these documents still points at what it names, and six
+  were wrong tonight.** This file carries 113 `file:line` citations, counted on 2026-12-06: 56
+  resolve from the repository root as written, 40 are short forms whose path is established
+  earlier in the same item, and 17 point into vendored crate sources that are not in this
+  repository at all. A citation goes stale whenever a line is inserted above it, which is every
+  edit, and nothing fails when it does. Counted from this session's own diff on 2026-12-06,
+  eleven citation values were corrected out of these two documents and did not come back; two of
+  them stood in both documents, so correcting one document left the other wrong. One of the
+  eleven was corrected in one lot of the session and moved again by the next, which is the
+  sweep-every-sentence rule of 2026-12-05 applied to citations rather than to figures. A guard is
+  cheap for the 56 that resolve as written, and the part that is not a measurement is the other
+  40: resolving a short form needs a rule about how these documents are written, such as reading
+  the nearest preceding full path, and choosing that rule is the same kind of question as the
+  figure lock above. Recorded with its measurement, undecided.
 
 ## Before the first release freezes the on-disk format
 
@@ -2025,7 +2040,7 @@ corrections are marked where they land.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:934`, which hard-codes it too; and the test at
+  and by `crates/winforge-cli/tests/cli.rs:943`, which hard-codes it too; and the test at
   `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not
   listed as one, which guards the command line constant. `format_fixtures.rs:427` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
