@@ -17,11 +17,14 @@
 //! Every typed cause the engine and the catalog report has a sentence in the window, in both
 //! languages, and none of them is made by formatting an English `Display`.
 
+mod ftl_text;
+
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use ftl_text::message_text;
 use winforge_core::error::CoreCause;
 use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::UnattendedObstacle;
@@ -252,9 +255,22 @@ fn every_core_cause() -> Vec<CoreCause> {
     causes
 }
 
+/// The English messages of the window. The guards below search their value side only, never
+/// the keys or the comments (see `ftl_text::message_text`).
+const ENGLISH_FTL: &str = include_str!("../i18n/en/winforge-gui.ftl");
+
 /// Words of the English sentences that must not survive into a French one. None of them is a
 /// French word.
-const ENGLISH_WORDS: [&str; 34] = [
+///
+/// Every entry is one lowercase alphabetic word, because `assert_no_english_word` compares
+/// whole tokens: see `every_english_word_is_one_lowercase_word`.
+///
+/// "unreadable" is not listed, for two reasons, both measured. No `*-unreadable` key is
+/// reachable from any of the five sweeps over this list, so no English wording could ever
+/// make the entry live there. And no English message text in either crate uses the word at
+/// all: it lives only in Fluent key names (`cause-detection-path-unreadable`) and in Rust
+/// variant names, so the entry matched nothing a French sentence could leak.
+const ENGLISH_WORDS: [&str; 33] = [
     "cannot",
     "the",
     "is",
@@ -271,7 +287,6 @@ const ENGLISH_WORDS: [&str; 34] = [
     "declared",
     "missing",
     "loops",
-    "unreadable",
     "installed",
     "valid",
     "identifier",
@@ -296,6 +311,41 @@ fn words(text: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()
+}
+
+/// An entry the sweep can never match is silently inert, and `assert_no_english_word`
+/// compares one token with each entry: a multi-word entry such as "could not" never equals a
+/// token, and an entry with a capital never equals a lowercased one. So every entry must be
+/// a single lowercase alphabetic word.
+#[test]
+fn every_english_word_is_one_lowercase_word() {
+    let malformed: Vec<&&str> = ENGLISH_WORDS
+        .iter()
+        .filter(|entry| {
+            entry.is_empty() || !entry.chars().all(|c| c.is_alphabetic() && c.is_lowercase())
+        })
+        .collect();
+    assert!(
+        malformed.is_empty(),
+        "entries that are not one lowercase alphabetic word, so no token equals them: {malformed:?}"
+    );
+}
+
+/// The sweep compares lowercased tokens, so the guard does too: each entry must be a word of
+/// the English message text, split and lowercased by the same `words()`. The keys and the
+/// comments are left out, so a word that lives only there is not certified. This does not
+/// prove that a sweep renders the message that holds the word.
+#[test]
+fn every_english_word_is_a_word_of_the_english_messages() {
+    let english: BTreeSet<String> = words(&message_text(ENGLISH_FTL)).into_iter().collect();
+    let vacuous: Vec<&&str> = ENGLISH_WORDS
+        .iter()
+        .filter(|entry| !english.contains(**entry))
+        .collect();
+    assert!(
+        vacuous.is_empty(),
+        "entries that are no word of the English message text, so no sweep matches them: {vacuous:?}"
+    );
 }
 
 fn assert_no_english_word(french: &str, what: &str) {
@@ -1367,11 +1417,20 @@ mod failure_causes {
     };
 
     use super::turn;
+    use crate::ENGLISH_FTL;
+    use crate::ftl_text::message_text;
 
     /// What the system said, as it came: neither language translates it.
     const SYSTEM_WORDS: &str = "the words of the system";
 
     /// Words of the English messages that must not survive into a French sentence.
+    ///
+    /// This list is NOT a duplicate of the command line's `ENGLISH_WORDS` in
+    /// `crates/winforge-cli/src/render.rs` and must stay separate: the window renders
+    /// sentences and its message is capitalised (`cause-failure-not-in-catalog`, "The
+    /// catalog"), while the command line renders clauses and its message is lowercase
+    /// (`failure-cause-not-in-catalog`, "the catalog"). Under a case-sensitive `contains` the
+    /// two spellings are disjoint, so merging the lists would make one of the two inert.
     const ENGLISH_WORDS: [&str; 10] = [
         "cannot",
         "could not",
@@ -1384,6 +1443,22 @@ mod failure_causes {
         "This program",
         "not a success",
     ];
+
+    /// Case-sensitive, like the sweep in `assert_worded`. Only the value side of the English
+    /// messages is searched, so a word that occurs only in a key name or a comment is not
+    /// certified. This does not prove that a sweep renders the message that holds the word.
+    #[test]
+    fn every_english_word_occurs_in_the_english_messages() {
+        let english = message_text(ENGLISH_FTL);
+        let vacuous: Vec<&&str> = ENGLISH_WORDS
+            .iter()
+            .filter(|word| !english.contains(**word))
+            .collect();
+        assert!(
+            vacuous.is_empty(),
+            "entries that occur in no English message text: {vacuous:?}"
+        );
+    }
 
     fn blocker() -> DetectionBlocker {
         DetectionBlocker::Failed {

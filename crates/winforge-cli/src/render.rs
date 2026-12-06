@@ -2926,20 +2926,62 @@ mod tests {
         "could not",
     ];
 
+    /// Twin of `crates/winforge-gui/tests/ftl_text/mod.rs`: fix a parsing bug in both.
+    ///
+    /// The message text of a Fluent file and nothing else: comment lines are dropped, a line
+    /// that defines a message or an attribute keeps only what follows its first `=`, and
+    /// continuation and `[variant]` selector lines are kept whole. A word that occurs only in
+    /// a key name or a comment is therefore not in the result.
+    pub(crate) fn message_text(ftl: &str) -> String {
+        let mut text = String::new();
+        for line in ftl.lines() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with('#') {
+                continue;
+            }
+            text.push_str(definition_value(trimmed).unwrap_or(line));
+            text.push('\n');
+        }
+        text
+    }
+
+    /// Twin of `crates/winforge-gui/tests/ftl_text/mod.rs`: fix a parsing bug in both.
+    ///
+    /// What follows the first `=` when the line has the shape `token = value`, where the token
+    /// may start with `.` (an attribute) or `-` (a term) and is otherwise ASCII alphanumerics,
+    /// `-` and `_`; `None` otherwise. It cannot tell a definition from a continuation line
+    /// inside a multiline pattern: a continuation reading `Ratio=1` would lose `Ratio`. Nothing
+    /// in this repository has such a line today, so that case is latent. Neither attribute
+    /// lines nor term lines occur in the `.ftl` files here yet, so that handling is untested,
+    /// kept because Fluent allows both. `[variant]` selector lines are kept whole, so bare
+    /// names such as `one` and `other` enter the text: no list entry may equal one.
+    fn definition_value(trimmed: &str) -> Option<&str> {
+        let name = trimmed.strip_prefix(['.', '-']).unwrap_or(trimmed);
+        let end = name
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .unwrap_or(name.len());
+        if end == 0 {
+            return None;
+        }
+        name[end..].trim_start().strip_prefix('=')
+    }
+
     #[test]
     fn every_english_word_occurs_in_the_english_messages() {
         // Not lowercased: every sweep over ENGLISH_WORDS does a bare, case-sensitive
         // `contains`, so a lowercasing guard would certify an entry they can never match.
-        // The file is read whole, comments and keys included, so a negative verdict is
-        // exact and a positive one is weak.
-        let english = include_str!("../i18n/en/winforge-cli.ftl");
+        // Only the value side of the messages is searched (see `message_text`), so a word
+        // that occurs only in a key name or a comment is not certified. This still does not
+        // prove that a sweep reaches the message that holds the word: a word can be live
+        // here and never rendered by the sweep that lists it.
+        let english = message_text(include_str!("../i18n/en/winforge-cli.ftl"));
         let vacuous: Vec<&&str> = ENGLISH_WORDS
             .iter()
             .filter(|word| !english.contains(**word))
             .collect();
         assert!(
             vacuous.is_empty(),
-            "entries that match nothing: {vacuous:?}"
+            "entries that match nothing in the message text: {vacuous:?}"
         );
     }
 
@@ -3105,6 +3147,25 @@ mod tests {
                         "{word:?} left in {text:?} for {blocker:?}"
                     );
                 }
+            }
+        }
+
+        // The one variant that reaches `outcome-update-did-not-move`, which holds "newer": the
+        // loop above never renders it. The sweep was widened by this one variant for this one
+        // listed word; it is not a complete sweep of `OperationOutcome`. The second pair reads the same on both sides.
+        for (before, after) in [("3.0.20", "3.0.20.0"), ("1.0", "1.0")] {
+            let text = outcome_text(
+                &fr,
+                &winforge_core::plan::OperationOutcome::UpdateDidNotMove {
+                    before: Version::parse(before),
+                    after: Version::parse(after),
+                },
+            );
+            for word in ENGLISH_WORDS {
+                assert!(
+                    !text.contains(word),
+                    "{word:?} left in {text:?} for a did-not-move update"
+                );
             }
         }
     }
@@ -3737,16 +3798,21 @@ mod cause_tests {
         }
     }
 
+    /// Lowercased on both sides, like the sweep through `english_left_in`. Only the value side
+    /// of the messages is searched (see `message_text`), so a word that occurs only in a key
+    /// name or a comment is not certified. A pass still does not prove that a sweep renders
+    /// the message that holds the word.
     #[test]
     fn every_english_cause_word_occurs_in_the_english_messages() {
-        let english = include_str!("../i18n/en/winforge-cli.ftl").to_lowercase();
+        let english =
+            super::tests::message_text(include_str!("../i18n/en/winforge-cli.ftl")).to_lowercase();
         let vacuous: Vec<&&str> = ENGLISH_CAUSE_WORDS
             .iter()
             .filter(|word| !english.contains(**word))
             .collect();
         assert!(
             vacuous.is_empty(),
-            "entries that match nothing: {vacuous:?}"
+            "entries that match nothing in the message text: {vacuous:?}"
         );
         assert_eq!(english_left_in("The Plan mixes kinds"), Some("the plan"));
     }
@@ -4302,6 +4368,13 @@ mod failure_cause_tests {
     }
 
     /// Words of the English messages that must not survive into a French clause.
+    ///
+    /// This list is NOT a duplicate of the window's `ENGLISH_WORDS` in
+    /// `crates/winforge-gui/tests/engine_causes.rs` and must stay separate: the command line
+    /// renders clauses and its message is lowercase (`failure-cause-not-in-catalog`), while
+    /// the window renders sentences and its message is capitalised
+    /// (`cause-failure-not-in-catalog`). Under a case-sensitive `contains` the two spellings
+    /// are disjoint, so merging the lists would make one of the two entries inert.
     const ENGLISH_WORDS: [&str; 10] = [
         "cannot",
         "could not",
@@ -4314,6 +4387,23 @@ mod failure_cause_tests {
         "This program",
         "not a success",
     ];
+
+    #[test]
+    fn every_english_word_occurs_in_the_english_messages() {
+        // Case-sensitive, like the sweep through `assert_every_variant_is_worded`. Only the
+        // value side of the messages is searched, so a word that occurs only in a key name or
+        // a comment is not certified. This does not prove that a sweep reaches the message
+        // that holds the word.
+        let english = super::tests::message_text(include_str!("../i18n/en/winforge-cli.ftl"));
+        let vacuous: Vec<&&str> = ENGLISH_WORDS
+            .iter()
+            .filter(|word| !english.contains(**word))
+            .collect();
+        assert!(
+            vacuous.is_empty(),
+            "entries that match nothing in the message text: {vacuous:?}"
+        );
+    }
 
     /// Each variant of a type renders to a clause of its own in each language, and the French
     /// carries no English. The system's own words are the one value both languages show as it came.

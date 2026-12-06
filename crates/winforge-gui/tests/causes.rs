@@ -19,8 +19,11 @@
 //! This is one test in a binary of its own: it switches the language of the process, which
 //! the tests of `i18n.rs` also do, and two binaries never share a process.
 
+mod ftl_text;
+
 use std::collections::BTreeSet;
 
+use ftl_text::message_text;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::install::UnattendedObstacle;
 use winforge_gui::i18n::use_language;
@@ -170,19 +173,24 @@ fn every_cause_has_a_message_in_both_languages() {
     }
 }
 
-/// The English message file, read whole: its comments and its keys included. The sweep above
-/// reads rendered output instead, so a word that occurs only here and in no message value is
-/// still certified. A negative verdict is exact, a positive one is weak.
+/// The English messages of the window. The guard below searches their value side only, never
+/// the keys or the comments (see `ftl_text::message_text`). The sweep
+/// above reads rendered output, so a word that occurs in no message text is certified by
+/// nothing here, but a word that occurs in a message no sweep renders still is: a positive
+/// verdict shows the entry matches some English message, not that this sweep reaches it.
 const ENGLISH_FTL: &str = include_str!("../i18n/en/winforge-gui.ftl");
 
 #[test]
 fn every_english_word_occurs_in_the_english_messages() {
     // The sweep matches case-sensitively, so this check must too: an entry that differs
     // from the message text by its case would scan for nothing.
-    for word in ENGLISH_WORDS {
-        assert!(
-            ENGLISH_FTL.contains(word),
-            "{word:?} occurs nowhere in the English messages, so the sweep never matches it"
-        );
-    }
+    let english = message_text(ENGLISH_FTL);
+    let vacuous: Vec<&&str> = ENGLISH_WORDS
+        .iter()
+        .filter(|word| !english.contains(**word))
+        .collect();
+    assert!(
+        vacuous.is_empty(),
+        "entries that occur in no English message text, so the sweep never matches them: {vacuous:?}"
+    );
 }
