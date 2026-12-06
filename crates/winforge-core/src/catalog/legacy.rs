@@ -2620,6 +2620,42 @@ mod tests {
     }
 
     #[test]
+    fn a_non_ascii_character_in_a_name_or_description_reaches_the_imported_application() {
+        let root = tempfile::tempdir().unwrap();
+        let database_dir = root.path().join("Apps").join("Database");
+        std::fs::create_dir_all(&database_dir).unwrap();
+        std::fs::create_dir_all(root.path().join("Config")).unwrap();
+        std::fs::create_dir_all(root.path().join("Profiles")).unwrap();
+        let mut value = entry(
+            &file_detection(r"%ProgramFiles%\a.exe"),
+            &winget_only("A.B"),
+        );
+        let object = value.as_object_mut().unwrap();
+        object.insert("Name".into(), json!("Caf\u{e9} Player"));
+        object.insert(
+            "Description".into(),
+            json!("A media player named after a caf\u{e9}."),
+        );
+        let database = json!({"Applications": {"Player": value}});
+        std::fs::write(
+            database_dir.join("applications.json"),
+            serde_json::to_vec(&database).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join("Config").join("download-sources.json"),
+            "{}",
+        )
+        .unwrap();
+
+        let imported = run_import(root.path()).unwrap();
+
+        let app = find(&imported, "player");
+        assert_eq!(app.name, "Caf\u{e9} Player");
+        assert_eq!(app.description, "A media player named after a caf\u{e9}.");
+    }
+
+    #[test]
     fn two_keys_that_become_one_identifier_are_refused() {
         let applications = json!({
             "GoogleChrome": entry(&file_detection("%ProgramFiles%\\a.exe"), &winget_only("A.B")),

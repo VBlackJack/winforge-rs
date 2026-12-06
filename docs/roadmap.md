@@ -136,9 +136,20 @@ parsed value, for the reason the serialiser item below gives. If that item is se
 the version exactly, the TOML half becomes bytes too.
 
 "What its reader does with an unknown variant" is only recorded for a type that has a fallback.
-For the twelve with none, the answer today is a refusal, and a fixture that recorded it would
-freeze the defect the fallback item exists to repair. Those twelve are pinned after the repair,
-not before, and the freeze is not declared while any of them is unanswered.
+For the twenty-four with none, the answer today is a refusal, and a fixture that recorded it
+would freeze the defect the fallback item exists to repair. Those twenty-four are eleven
+internally tagged enums and thirteen externally tagged unit-only ones, measured on 2026-12-06
+by enumerating every enum in `crates/*/src` that derives `Deserialize` (34) and checking each
+body for `#[serde(other)]`. One more type has no fallback and is deliberately not among the
+twenty-four: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and
+not `Deserialize`, so nothing ever reads it and it has no reader behaviour to record. That is
+why the older figure of twelve internally tagged was not wrong for its own purpose: twelve is
+eleven plus `Problem`. The earlier count of twelve came from a filter on `#[serde(tag = ...)]`,
+which by construction cannot see an externally tagged enum. A figure of twenty-two, written
+earlier the same day, was wrong in the other direction: it mixed two filters, one counting the
+types that reach a file and one counting the types that exist, which is the same failure the
+item on externally tagged enums already describes twice. They are pinned after the repair, not
+before, and the freeze is not declared while any of the twenty-four is unanswered.
 
 "A higher format number" applies to the files that declare one. The receipt does; the resume
 state and the catalog and profile files do not, and that is itself two items on this list.
@@ -1649,7 +1660,9 @@ goes to a later release, where it costs the same as it costs today.
 The list below was checked for completeness on 2026-12-06, by enumerating the types that
 reach a file or a machine-readable output from the code rather than from this document. It
 found the list right about what it named, wrong about one count, and short by nine items.
-The corrections are marked where they land.
+That is what the census found: a tenth item was found afterwards, on 2026-12-06, while
+classifying the list rather than while counting it, and the list now holds twenty. The
+corrections are marked where they land.
 
 - **The format check cannot say "readable but older".** The repair is a field that expresses a
   minimum rather than an equality. Already written down above, with its reasoning.
@@ -1727,11 +1740,21 @@ The corrections are marked where they land.
 - **Three fields on disk cannot tell a missing value from a real one.** `Receipt::format` is
   the one above; two more are the same defect one level down. `ReceiptEntry::kind` defaults
   to an install, and the comment that justifies it (reading a receipt written before updates
-  existed) describes a case the equality check at `receipts.rs:109` already rejects before an
-  entry is parsed, so the default now only fires on a current-format file that omits the
-  field and silently calls it an install, on the very field that decides whether removal runs
-  an uninstaller. `ReceiptEntry::digest_verified` is a bool defaulting to false, and its own
-  doc says false already means both "not pinned" and "written before this existed".
+  existed) describes a case the equality check at `receipts.rs:110` rejects only in part: the check
+  rejects a file that declared an older number, and does not reject a file that declared no
+  number, because `Receipt::format` carries `#[serde(default = "default_format")]`
+  (`crates/winforge-core/src/receipt.rs:46`), which reads an absent field as the current format
+  (the second item on this list). A file written before updates existed is exactly the file
+  likeliest to have no format field, so for that file the entry default fires on precisely the
+  case its comment describes. The default therefore fires on a current-format file that omits
+  the field, and also on a file with no format field at all, which the serde default makes
+  indistinguishable from a current one; either way it silently calls the entry an install, on
+  the very field that decides whether removal runs an uninstaller. The
+  mechanism was stated backwards until 2026-12-06: line 109 is the parse of the whole
+  receipt, `let receipt: Receipt = read_json(path)?;`, and the check runs after it, so the
+  order is itself a new item on this list, the last one below.
+  `ReceiptEntry::digest_verified` is a bool defaulting to false, and its own doc says false
+  already means both "not pinned" and "written before this existed".
   `ResumeState::kind` is the third, with the same default as the receipt's. Found on
   2026-12-06.
 - **The catalog and the profile files carry no version field at all.** Neither `Application`
@@ -1798,31 +1821,97 @@ The corrections are marked where they land.
   after the freeze; that gap is still there, through `cause-detection-other`, and is written
   down with the others.
 
-- **Six shapes of bytes reach a disk, not four, and one type accounts for two of them.**
-  A receipt and a resume state are JSON through `write_json`. A catalog application file and a
-  catalog profile file are TOML with a header, both through the same `write_entry`, and both
-  reachable in production only from the legacy importer. A portable `profile.toml` is the same
-  `Profile` type written *without* the header, by two call sites, so one type has two byte
-  shapes that a reader must both accept. The seventh is `<plan_id>.resume.json.done`, whose
-  meaning is carried by its name alone: the function that marks a state as taken up renames
-  the file rather than writing a new one, on purpose, so that the list stays readable for
-  anybody who wants to see what was left. Its contents are therefore the superseded state, and
-  a reader that went by contents could not tell the two apart. A plan that freezes four shapes
-  leaves two free to move. A seventh file is written and is deliberately not on this list: the
-  per-operation log, one text file per application under a folder named after the plan. It has no
-  serialised shape to freeze, so what it carries is an encoding question rather than a format one,
-  and that question is harder than any on this list. It is named here so that leaving it out stays
-  a decision.
-  Found on 2026-12-06 by a reader census, after a writer census had answered four. Two wordings of
-  this item were wrong before this one: the first said the marker file's content was its name,
-  taken from a report and not checked; the second said seven and then listed six.
-- **The file names are part of the format, and one of them is declared twice.** The suffix
-  that marks a resume state is chosen so the taken-up marker does not end in `.json`, and two
-  separate scanners depend on that choice: one filters on the suffix, the other filters on the
-  extension and then excludes the suffix. Rename either and a run picks up the wrong files,
-  with every file's contents still perfectly valid. `RESUME_SUFFIX` is declared in the engine
-  and again in the command line crate, so the freeze would pin one string in two places.
-  Found on 2026-12-06.
+- **Five byte shapes reach a disk, six durable files carry one, seven durable files are written,
+  and two temporary names, an eighth and a ninth, are written on every save.** The scope is the
+  receipts folder and the catalog and profile folders. The five shapes: a receipt and a resume
+  state are JSON
+  through `write_json`; a catalog application file and a catalog profile file are TOML with our
+  header, both through the same `write_entry`, and both reachable in production only from the
+  legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
+  the header, from two call sites (`crates/winforge-cli/src/save.rs:198` and
+  `crates/winforge-gui/src/app.rs:1155`). So `Profile` is the one type with two shapes, and that
+  claim survives only while shapes are counted, not files. The sixth file carrying a serialised
+  shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
+  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:286`) *renames* the resume
+  file instead of writing a new one, on purpose, so that the list stays readable for anybody who
+  wants to see what was left. Its bytes are therefore the superseded resume state, shape two of
+  the five, and a reader that went by contents could not tell the two apart. A plan that freezes
+  four shapes leaves one free to move and the marker's name unpinned.
+  The seventh file written is deliberately not on this list: the per-operation log, one text
+  file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:74`, used from
+  `crates/winforge-engine/src/executor.rs:440`). It has no serialised shape, only an encoding
+  question, and that question is harder than any on this list. It is named here so that leaving
+  it out stays a decision. Its contents are that encoding question, but its *path* is already
+  part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:30` holds
+  `"log": "logs/20261203T100000Z/alpha.log"`, a frozen receipt field. The earlier sentence that
+  it has no serialised shape to freeze was wrong about the path. Only half of that is pinned:
+  the receipt field is, byte for byte, and the writer that fills it is not. The golden's value
+  is built by a hard-coded `format!("logs/{PLAN}/alpha.log")` at
+  `crates/winforge-engine/tests/format_fixtures.rs:142`, and the only other appearance of the
+  layout is a second hard-coded string at `crates/winforge-engine/tests/receipts.rs:60`.
+  Nothing calls `log_relative_path` (`receipts.rs:74`) and asserts its output, so changing that
+  function to emit a different layout turns no test red while the golden keeps passing. It is
+  the same shape of risk as the resume suffix two items below, except that there the guards do
+  exist (measured on 2026-12-06).
+  The eighth and ninth names are ones that nothing on this list enumerated. `write_json`
+  (`crates/winforge-engine/src/receipts.rs:324`) writes `path.with_extension("json.tmp")` on
+  **every** successful save and then renames it into place, so bytes always reach the disk under
+  `<plan_id>.json.tmp` or `<plan_id>.resume.json.tmp`. The name survives when the process dies
+  and also when the rename itself fails, because the error path at `receipts.rs:335` returns
+  without removing it, and nothing else ever does. That is what makes it notable: the download
+  path cleans up its own `.part` file on every failure path
+  (`crates/winforge-engine/src/download.rs:445`, `:453`, `:463`), so the product is inconsistent
+  with itself rather than simply careless. Both scanners ignore the temporaries today, the
+  receipts listing because it filters on the `json` extension and the resume scan because it
+  filters on the `.resume.json` suffix, so they are harmless; they are named here because the
+  exit condition asks for the file names to be pinned and these were missed by two items at once.
+  Six files carry a serialised shape, but the two temporaries carry a complete receipt and a
+  complete resume state, shapes one and two, so counting the files that can hold a serialised
+  shape gives eight.
+  Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
+  renamed destination under the download folder (`download.rs:435`, `:462`), and
+  `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
+  (`crates/winforge-engine/src/updates.rs:326`).
+  Found on 2026-12-06 by a reader census, after a writer census had answered four. Three
+  wordings of this item were wrong before this one: the first said the marker file's content was
+  its name, taken from a report and not checked; the second said seven and then listed six; the
+  third said six and enumerated five, then called the taken-up marker "the seventh" while a
+  later sentence called the log "a seventh", which is a third wrong count in the item whose
+  subject is a count. The wording before this one, "seven files are written, and an eighth name
+  is left behind by a crash", was the fourth: it was introduced by the sentence that corrected
+  the third, and it undercounted the temporaries (two names, written on every save, not one
+  name left by a crash). Corrected on 2026-12-06.
+- **The file names are part of the format, and the suffix that marks a resume state is spelt
+  four times.** The suffix is chosen so the taken-up marker does not end in `.json`, and two
+  separate scanners depend on that choice for opposite purposes: one keeps the names that end in
+  `.resume.json`, the other filters on the extension and then excludes them. Rename either and a
+  run picks up the wrong files, with every file's contents still perfectly valid. The first
+  wording said the constant was declared twice, which undercounts. Measured on 2026-12-06, the
+  string `.resume.json` exists four times in production code, in four different roles:
+  `crates/winforge-engine/src/receipts.rs:55`, a constant the resume scan filters on at `:184`;
+  `receipts.rs:58`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
+  `receipts.rs:69`, a bare literal inside `resume_path`, which builds the name and does not use
+  the constant above it; and `crates/winforge-cli/src/data.rs:42`, a second constant the receipts
+  listing uses to *exclude* names.
+  That reads as more alarming than it is, because each of the four spellings is individually
+  guarded by a test that hard-codes a literal, so changing any one of them alone turns a test
+  red.
+  `crates/winforge-engine/tests/resume.rs:117` writes a file literally named
+  `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
+  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:394` asserts `resume_path`'s
+  output ends with `.resume.json`, which guards the literal; the derived constant
+  `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the
+  kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
+  and by `crates/winforge-cli/tests/cli.rs:934`, which hard-codes it too; and the test at
+  `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not
+  listed as one, which guards the command line constant. `format_fixtures.rs:427` is not one of
+  those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
+  `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
+  the suffix and does not have the `json` extension, which is what the two scanners depend on,
+  and not the literal. So what is left of this item is not an
+  unguarded freeze risk but tidiness: one declaration instead of four. The drift that stays
+  silent is changing an occurrence together with its guarding literal, which is a deliberate
+  format change and exactly what this list exists to decide. Found on 2026-12-06.
 - **`InstallerFamily` has a variant named `Unknown`, marked as the type's default, which serde
   does not treat as a fallback.** Anyone reading the variant list, or writing a fixture from
   it, will believe the type is protected against a future value. It is not: an installer
@@ -1838,20 +1927,47 @@ The corrections are marked where they land.
   is a dependency policy decision, or the promise is weakened to the parsed value and the
   freeze says so. The JSON files are not in this position: their formatter is fixed in shape
   and no field in either tree is a float. Found on 2026-12-06.
-- **A byte order mark is stripped in three places and refused in four, and no two of the three
-  are written the same way.** The importer of the previous product's tree strips it from a string;
-  the reader of winget's output strips it from bytes, alongside both UTF-16 marks; the sniffer that
-  decides whether a download is an HTML error page strips it from bytes before looking. Against
-  that, the receipt and resume reader and the three catalog and profile readers all read the file
-  to a string and hand it straight to a parser, so a leading mark is a parse error reported as "not
-  JSON" or "not TOML" rather than as a mark. Measured on 2026-12-06 for the three that strip and
-  for the receipt reader; inferred for the three TOML readers, which are in the same position in
-  the code but were not tested with a mark.
+- **A byte order mark is stripped in three places, tolerated by three readers that never decided
+  to, and refused by one, and the format's promise about it is not ours.** Measured on 2026-12-06
+  through the real public entry points, with temporary tests deleted afterwards. Three places
+  strip it explicitly, and no two are written the same way: the importer of the previous
+  product's tree strips it from a string (`crates/winforge-core/src/catalog/legacy.rs:1021`); the
+  reader of winget's output strips it from bytes, alongside both UTF-16 marks
+  (`crates/winforge-engine/src/updates.rs:357`); and the sniffer that decides whether a download
+  is an HTML error page strips it from bytes before looking
+  (`crates/winforge-engine/src/verify.rs:82`, inside `looks_like_html`).
+  Three readers tolerate a leading mark without a line of our code deciding so: the three TOML
+  readers, `crates/winforge-core/src/catalog/hosts.rs:94`,
+  `crates/winforge-core/src/catalog/toml_io.rs:138` (the application) and `:155` (the profile,
+  which the catalog profile reader also delegates to).
+  The TOML 1.1 specification allows a leading mark and the parser applies it. Each of the three
+  rejects a mark anywhere else outside a string, as a stray character: "invalid unquoted key" for
+  the hosts file, "key with no value, expected `=`" for the other two.
+  One reader refuses it: the single `read_json` helper (`receipts.rs:339`) that serves both
+  `read_receipt` and `read_resume`. The measured error is identical for both: top-level `cannot
+  process <path>: expected value at line 1 column 1`, and the source level says the same. Neither
+  message names the mark; a person is told the file is not JSON.
+  The decisive fact for the decision this item asks for is that of the four readers that hand
+  bytes straight to a parser, only three can ever receive a file a person saved from an editor.
+  `parse_download_hosts` has exactly one caller, `shipped_download_hosts` (`hosts.rs:125`), which
+  reads the build's own embedded text; there is no user-supplied path to a download-hosts file
+  anywhere in the product. So the readers the decision is really about are the application TOML
+  reader, the profile TOML reader and the one JSON reader. (The earlier wording called three of
+  them "the catalog and profile readers"; measured, they are the application reader, the profile
+  reader and the download-hosts reader, and the last is neither a catalog entry nor a profile.)
+  What this means for the freeze: the format's promise about a leading mark is not ours. It is
+  inherited from two crates' compliance with two different specifications, and both locks have
+  already moved inside their declared ranges: `toml` is declared "1.1.6" and locked at 1.2.3,
+  `serde_json` is declared "1.0.151" and locked at 1.0.154. A catalog file with a mark works and
+  a receipt with a mark does not, and no line of our code chose that.
   One behaviour is what the frozen format should promise for a file a person saved from an editor
   that writes the mark, and the answer has to be decided before a fixture records it, because a
-  fixture written first freezes whichever happens to be there. The first wording of this item said
-  one reader strips and one refuses, which undercounted both sides of the very surface the item
-  exists to enumerate. Found on 2026-12-06.
+  fixture written first freezes whichever happens to be there. Two wordings of this item were
+  wrong before this one. The first said one reader strips and one refuses, which undercounted
+  both sides of the very surface the item exists to enumerate. The second said "refused in four"
+  for the readers that hand bytes to a parser, inferred for the three TOML readers and not
+  measured; measurement found one refusing, which is the second time this item undercounted the
+  surface it exists to enumerate. Found on 2026-12-06.
 - **The tree the previous product left behind is a frozen input, and nothing pins it at all.**
   The importer reads it weakly, as untyped JSON, from three shapes under three directories.
   That format will never change again, which is exactly why it can be pinned once and for
@@ -1862,8 +1978,50 @@ The corrections are marked where they land.
   argument precedence and the profile conversion. The first wording of this item called it the only
   format with no coverage whatsoever, which was wrong twice over: the importer already carried
   twenty-one tests of its own, and the fixture landed in the same change as the claim. What stays
-  open is the encoding: nothing yet pins what the importer does with the byte that has already
-  bitten.
+  open is narrower than the encoding, and was measured on 2026-12-06.
+  The reader itself is determined and not in question:
+  `crates/winforge-core/src/catalog/legacy.rs:1013` does `fs::read` then `String::from_utf8`, so
+  a legacy file written in a Windows code page is
+  refused as `ImportError::NotUtf8`, and a leading byte order mark is stripped at `:1021`.
+  What is open is the identifier. `kebab_case` (`legacy.rs:756`) keeps a character only when
+  `c.is_ascii_alphanumeric()`; every other character becomes a dash, runs of dashes are then
+  collapsed and the ends trimmed. So an accented letter in a legacy key becomes a dash, and what
+  happens next depends on where it sits. At an edge or beside a space the dash is trimmed or
+  collapsed away, so the letter does vanish. In the interior of a word the dash survives,
+  because it stands between two ASCII alphanumerics: a key whose second syllable starts after an
+  accented letter imports as two words joined by a dash, so one word silently becomes two. The
+  second is the worse for the argument, because an identifier that quietly gains a word boundary
+  is harder to notice than one that lost a letter, and either way the identifier that reaches
+  the catalog is not the one the person had (measured against `kebab_case` on 2026-12-06). A key
+  made only of non-ASCII characters collapses to the
+  empty string, which `AppId::new` refuses, so the whole import fails with a message naming an
+  empty identifier and not the original key.
+  That belongs on a pre-freeze list rather than a later one because the identifier is the
+  catalog's primary key and the stem of the file written for it: whatever the importer produces
+  becomes the frozen identifier for every file that follows, and the legacy tree is an input that
+  will never change again. The answer chooses between refusing a key the rule cannot represent,
+  transliterating it, and keeping today's silent rewriting and writing it down as accepted. The
+  same rule as the byte order mark applies: the answer has to be decided before a fixture
+  records it.
+  What is pinned as of 2026-12-06 is the half no answer above can move: a non-ASCII character in
+  a legacy text field, as opposed to an identifier, reaches the imported value unchanged,
+  measured through the real importer entry point.
+- **The format number is compared after the whole receipt has been deserialised, so it cannot
+  do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:108`)
+  parses the entire receipt at line 109, entries, outcomes, causes and all, and only then
+  compares `receipt.format` at line 110. So a receipt written by a later build whose body shape
+  moved, by a renamed field, a changed tag key, a new required field or a new variant of any of
+  the twenty-four types with no fallback, fails at the parse with a JSON error naming the path,
+  and the
+  person is told their history is not JSON. That is the exact outcome the format number exists
+  to prevent. The existing guard cannot catch it: the committed fixture
+  `crates/winforge-engine/tests/fixtures/receipt-future-format.json` declares format 99 with a
+  body that still parses against today's types, which is why the test that refuses it naming
+  both numbers passes. The repair is to read the number before the body, which means parsing the
+  file in two steps or reading the field from a permissive value first. This is not the item
+  about expressing a minimum rather than an equality: that one is about what the number says,
+  this one is about when it is looked at, and a minimum checked after the body has already
+  failed to parse would be just as useless. Found on 2026-12-06 while classifying this list.
 
 ## Not planned
 

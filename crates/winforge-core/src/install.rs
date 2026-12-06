@@ -72,6 +72,10 @@ pub enum InstallerFamily {
     /// Handed to a package manager, which owns the silent arguments.
     PackageManaged,
     /// Not recorded in the catalog.
+    ///
+    /// `#[default]` is `Default`'s choice and has no effect on deserialisation. Only
+    /// `#[serde(other)]` would make this variant a fallback, and the type does not carry
+    /// it, so an installer family this build does not know is a parse error.
     #[default]
     Unknown,
 }

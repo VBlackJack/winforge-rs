@@ -262,6 +262,13 @@ mod tests {
     }
 
     #[test]
+    fn an_identifier_of_exactly_the_maximum_length_is_accepted() {
+        // The refusing side of this boundary is pinned, with its message, by the test below.
+        let longest = "a".repeat(super::ID_MAX_LENGTH);
+        assert_eq!(AppId::new(longest.clone()).unwrap().as_str(), longest);
+    }
+
+    #[test]
     fn priority_range_is_closed_at_both_ends() {
         assert_eq!(Priority::new(1).unwrap().get(), 1);
         assert_eq!(Priority::new(1000).unwrap().get(), 1000);
