@@ -254,7 +254,7 @@ pub struct WingetUpdateSource;
 
 impl UpdateSource for WingetUpdateSource {
     fn offers(&self, wanted: &BTreeSet<String>) -> Result<Offers, UpdateCheckError> {
-        // Without this, a computer with no winget would answer nothing, 186 times.
+        // Without this, a computer with no winget would answer nothing, 201 times.
         if !is_winget_available() {
             return Err(UpdateCheckError::WingetMissing);
         }

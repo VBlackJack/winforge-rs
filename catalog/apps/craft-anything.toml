@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "craft-anything"
+name = "Craft Anything"
+category = "development"
+description = "Tool for inspecting how software works"
+homepage = "https://getartcraft.com/apps/craft-anything"
+priority = 227
+default_required = false
+tags = [
+    "development",
+    "utility",
+    "open-source",
+    "artcraft",
+]
+maintainer_notes = [
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-12-06; Identifier=ArtCraft.CraftAnything; PackageFoundAt=2026-12-06; InstallerType=wix; InstallerUrl=https://github.com/storytold/craft-anything/releases/download/v0.6.1/craft-anything-0.6.1-windows-x64.msi; InstallerSha256=e0d4daf96d657f98efda7348b20d399b183f2411cde00aea0116a685e6af2cdd; InstallerReleaseDate=2026-11-12; InstallationTestedAt=never',
+    '2026-12-06: no copy of this application was installed to write this entry, so it is not verified. The detection path was read from the WiX packaging of the project itself at the release tag v0.6.1, not measured on a machine and nothing was installed: packaging/windows/craft-anything.wxs declares Scope perMachine and puts INSTALLFOLDER under ProgramFiles6432Folder with the folder name Craft Anything, and the executable is craft-anything.exe. This application has no per-user scope and no ArtCraft parent folder, so the rule carries one candidate. The package restores a previous folder from HKLM Software\Craft Anything InstallDir and exposes the WixUI_InstallDir wizard, so a relocated folder and a folder chosen by the user are not covered. The version is read from the version resource of the executable; whether it carries one was not measured.',
+]
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "ArtCraft.CraftAnything"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Craft Anything\craft-anything.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

@@ -105,7 +105,7 @@ fn the_list_is_the_catalog_narrowed_by_the_search_and_by_the_category() {
     ));
     assert_eq!(
         app.visible_applications().len(),
-        195,
+        210,
         "nothing hidden at first"
     );
     assert_eq!(app.place(), Place::Applications);

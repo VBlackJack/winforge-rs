@@ -1,0 +1,44 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "wordcraft"
+name = "WordCraft"
+category = "productivity"
+description = "Open-source word processor"
+homepage = "https://getartcraft.com/apps/wordcraft"
+priority = 222
+default_required = false
+tags = [
+    "productivity",
+    "office",
+    "editor",
+    "open-source",
+    "artcraft",
+]
+maintainer_notes = [
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-12-06; Identifier=ArtCraft.WordCraft; PackageFoundAt=2026-12-06; InstallerType=wix; InstallerUrl=https://github.com/storytold/wordcraft/releases/download/v0.20.1/wordcraft-0.20.1-windows-x64.msi; InstallerSha256=6bcbf05ee46c1c0f314cc5a28f1f61586bf566d08c0b60cff3c0fef7a4bfe018; InstallerReleaseDate=2026-12-04; InstallationTestedAt=never',
+    '2026-12-06: no copy of this application was installed to write this entry, so it is not verified. The detection paths were read from the WiX packaging of the project itself at the release tag v0.20.1, not measured on a machine and nothing was installed: packaging/windows/wordcraft.wxs puts INSTALLFOLDER under ProgramFiles6432Folder, inside a parent folder named ArtCraft, with the leaf folder WordCraft and the executable wordcraft.exe, and packaging/windows/install-policy.wxi offers a second, per-user folder under LocalAppDataFolder\Programs\ArtCraft. Both candidates are listed because the package installs in either scope, and Program Files comes first because that is where a silent install should resolve: the two default-folder actions of install-policy.wxi are in the installer UI sequence only, so a silent install does not set them and on that reading falls back to the directory table of the package, which resolves under Program Files. The per-user candidate covers a copy installed by hand with the Only for me option. Winget reports a single installer for this package, an x64 .msi, and no 32-bit one, so no program_files_x86 candidate is declared. Because looks_user_profile_only in crates/winforge-core/src/detection.rs answers true only when every file candidate root is a user-profile root, a list holding both a Program Files root and a per-user root answers false, so the update operation for this entry takes the elevated branch. The version is read from the version resource of the executable; whether it carries one was not measured, so an update may report that it could not be verified. Not covered: a folder chosen in the setup wizard; a folder restored by the packaging from the registry value Software\WordCraft InstallDir, which the entry does not read.',
+]
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "ArtCraft.WordCraft"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'ArtCraft\WordCraft\wordcraft.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\ArtCraft\WordCraft\wordcraft.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

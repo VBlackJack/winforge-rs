@@ -3329,7 +3329,7 @@ fn list_filters_by_category_and_by_whether_it_is_installed() {
     harness.present.insert("7-Zip");
 
     let all = harness.run(&["list"], "");
-    assert!(all.out.contains("195 applications."), "{}", all.out);
+    assert!(all.out.contains("210 applications."), "{}", all.out);
 
     let installed = harness.run(&["list", "--installed"], "");
     assert!(installed.out.contains("7-zip"), "{}", installed.out);
@@ -3368,7 +3368,7 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
 
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     let text = &outcome.out;
-    assert!(text.contains("195 applications"), "{text}");
+    assert!(text.contains("210 applications"), "{text}");
     assert!(
         text.contains("No source this program can install from (3)"),
         "{text}"
@@ -3394,7 +3394,7 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // which supersedes the 2026-12-04 remark above that git was still listed for its family.
     assert!(text.contains("cannot be checked (15)"), "{text}");
     assert!(text.contains("cannot run without a window (12)"), "{text}");
-    assert!(text.contains("28 of 195 applications"), "{text}");
+    assert!(text.contains("28 of 210 applications"), "{text}");
 }
 
 #[test]
@@ -3403,7 +3403,7 @@ fn validate_in_json_carries_the_same_numbers() {
     let outcome = harness.run(&["--json", "catalog", "validate"], "");
     assert_eq!(outcome.exit, Exit::Success);
     let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
-    assert_eq!(value["applications"], 195);
+    assert_eq!(value["applications"], 210);
     assert_eq!(value["gaps"]["affected_applications"], 28);
     assert_eq!(
         value["gaps"]["no_supported_source"]

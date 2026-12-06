@@ -61,7 +61,7 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
    qui s'est passé et comment chaque application pourrait être retirée.
 
 Les sources sont essayées dans un ordre configuré, winget d'abord et l'installeur de
-l'éditeur en secours. Le catalogue d'origine atteint 185 de ses 195 applications par
+l'éditeur en secours. Le catalogue livré atteint 201 de ses 210 applications par
 winget et 21 par une URL d'éditeur ; l'ordre inverse imposerait de maintenir un résolveur
 par éditeur pour tout le catalogue.
 

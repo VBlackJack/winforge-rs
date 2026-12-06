@@ -12,19 +12,19 @@ Dates are the day the decision was taken.
 **Decided.** The engine asks a package manager first and downloads a vendor installer only
 where no package manager has the application.
 
-**Measured** on the 195 entries of the catalog being replaced: <!-- figure: catalog-applications = 195 -->
+**Measured** on the 210 entries of the shipped catalog, re-counted on 2026-12-06: <!-- figure: catalog-applications = 210 -->
 
 | Source present | Entries |
 | --- | --- |
-| winget | 186 (95.4%) | <!-- figure: winget-sources = 186 --> <!-- figure: winget-source-share = 95.4 -->
+| winget | 201 (95.7%) | <!-- figure: winget-sources = 201 --> <!-- figure: winget-source-share = 95.7 -->
 | Chocolatey | 152 | <!-- figure: chocolatey-sources = 152 -->
 | Microsoft Store | 29 | <!-- figure: store-sources = 29 -->
-| vendor URL | 21 (10.8%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.8 -->
-| winget but no vendor URL | 168 (86.2%) | <!-- figure: winget-without-vendor-url = 168 --> <!-- figure: winget-without-vendor-url-share = 86.2 -->
+| vendor URL | 21 (10.0%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.0 -->
+| winget but no vendor URL | 183 (87.1%) | <!-- figure: winget-without-vendor-url = 183 --> <!-- figure: winget-without-vendor-url-share = 87.1 -->
 | neither winget nor a vendor URL | 6 | <!-- figure: neither-winget-nor-vendor-url = 6 -->
 
 Four of these six rows read 185, 153, 167 and 7 until 2026-12-05, when they were re-measured
-from the same 195 entries. This is the table the rest of this repository cites for
+from the 195 entries the catalog then held. This is the table the rest of this repository cites for
 "winget-first", and it was the outlier: `docs/roadmap.md` and the deferral entry below both
 already said 186.
 
@@ -40,7 +40,7 @@ hand-maintained vendor resolvers checked twice a year is worse than winget, whic
 thousands of contributors doing that work.
 
 **What it costs.** The claim "works on a computer with no package manager" becomes
-"installs the package manager if it is missing": one resolver to maintain instead of 174.
+"installs the package manager if it is missing": one resolver to maintain instead of 189.
 
 ---
 
@@ -136,7 +136,7 @@ adoption and uses the legacy `winapi` bindings, which would put a second Windows
 family in the graph and a single-maintainer crate on the security boundary.
 
 **What it costs.** When the check arrives it goes in a crate of its own with one
-`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 195 <!-- figure: catalog-applications = 195 -->
+`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 210 <!-- figure: catalog-applications = 210 -->
 entries name an expected publisher, and matching a certificate subject as a literal string
 fails closed when a vendor rotates or rebrands its certificate, so the check will match an
 organisation with a documented alias list, not one string.
@@ -367,8 +367,9 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 162 entries that register nothing for winget to match (139 when this was <!-- figure: detection-file-rules = 162 -->
-written, before 15 command rules and 2 feature rules became file rules). And matching nothing is
+shown for the 177 entries detected by file, all but the fifteen added on 2026-12-06 <!-- figure: detection-file-rules = 177 -->
+register nothing for winget to match (139 when this was written, before command and feature
+rules became file rules and the catalog grew). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
 a run where nothing is upgradable looks exactly like a run whose output could not be read,
 and a run-wide failure that can be wrong is worth less than the count of unchecked
@@ -545,7 +546,7 @@ Each file's own version resource reports a version equal to or more precise than
 did not already have.
 
 The second reason is this repository's own doctrine, written the same day. An uninstall record
-can outlive the files it describes, measured twice in 195, which is why `winget list` reporting <!-- figure: catalog-applications = 195 -->
+can outlive the files it describes, measured twice in 195, which is why `winget list` reporting
 an application installed is not evidence that it is present. A rule kind keyed on records would
 have promoted that non-evidence to a catalog primitive.
 
@@ -974,7 +975,7 @@ upgraded, so a successful update would report a failure, every time.
 runs there: `Executor::execute` reads detection before and after each operation, and an
 operation needing elevation is refused unless this process is the elevated one, so for any plan
 that needs elevation the process holding every detection call is elevated. The window makes it
-unconditional, detecting all 195 entries at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 195 -->
+unconditional, detecting all 210 entries at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 210 -->
 this machine, 24 of the 64 PATH entries come from `HKEY_CURRENT_USER` and need no elevation to
 change.
 
@@ -983,7 +984,7 @@ already executes PATH-resolved programs: three fixed tool names plus a program s
 an uninstall record. So this is not a new capability. What it is, is a change of count and
 timing: 16 names an attacker can read out of the published catalog, resolved at every launch of
 the elevated window, before any consent to install anything. **Detection** reads and never
-executes, and that is the property worth keeping, because detection is what runs 195 times with <!-- figure: catalog-applications = 195 -->
+executes, and that is the property worth keeping, because detection is what runs 210 times with <!-- figure: catalog-applications = 210 -->
 no user gesture behind it.
 
 **The entries were not a missing feature, they were written in the wrong shape.** Fifteen of the
@@ -1191,7 +1192,7 @@ absent is the obvious repair and it was refused, for four measured reasons.
   computes that from the catalog alone. A machine-dependent order breaks that contract silently.
 - The probe is not reliable enough to be allowed to rewrite a whole plan. `is_winget_available`
   answers false on a timeout and on any non-zero exit, and this repository has already measured
-  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 186 entries at <!-- figure: winget-sources = 186 -->
+  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 201 entries at <!-- figure: winget-sources = 201 -->
   once, where today a flaky winget fails one operation loudly with the true cause.
 
 **Decided: the missing tool is checked once, in the pre-flight, after the plan is shown and
@@ -1211,7 +1212,7 @@ both deliberate: a dry run never probes, so it still presents a plan this comput
 out, which is the price of a dry run that starts no process at all; and a run refused this way
 writes no JSON document, exactly as a run refused for want of rights already does.
 
-**The vendor fallback is deferred, and the measurement is why.** Of 195 entries, 186 carry a <!-- figure: catalog-applications = 195 --> <!-- figure: winget-sources = 186 -->
+**The vendor fallback is deferred, and the measurement is why.** Of 210 entries, 201 carry a <!-- figure: catalog-applications = 210 --> <!-- figure: winget-sources = 201 -->
 winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 7 <!-- figure: direct-resolvable = 15 --> <!-- figure: direct-resolvable-unattended = 7 -->
 have an install specification that can run without a window. So a fallback would move a machine
 with no package manager from 0 installable to 7. The other 8 are blocked by nothing but a <!-- figure: direct-resolvable-unattended = 7 -->
@@ -1326,7 +1327,7 @@ who is here now, which is the only person a bootstrap is for.
 and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
 snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
 publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 2 <!-- figure: digest-pinned-entries = 2 -->
-of its 195 catalog entries, so 19 of its 21 direct entries and 14 of the 15 resolvable ones <!-- figure: catalog-applications = 195 --> <!-- figure: direct-unpinned = 19 --> <!-- figure: direct-resolvable-unpinned = 14 -->
+of its 210 catalog entries, so 19 of its 21 direct entries and 14 of the 15 resolvable ones <!-- figure: catalog-applications = 210 --> <!-- figure: direct-unpinned = 19 --> <!-- figure: direct-resolvable-unpinned = 14 -->
 already run on the host allowlist, HTTPS and a magic-number sniff alone. (This read "13 of its
 15" until 2026-12-05, which was wrong by one under its own reading: `fluent-cleaner` is one of
 the two pinned entries but is not one of the 15, so only `ab-download-manager` comes off.)
@@ -1376,7 +1377,7 @@ restart checked against the recorded boot time. Provisioning stages a package fo
 created afterwards, so it does nothing for the only person a bootstrap is for. The remaining
 choice was between running one PowerShell command and not installing winget at all.
 
-**What the exception does not cover.** It is not a route for detection, which runs 195 times <!-- figure: catalog-applications = 195 -->
+**What the exception does not cover.** It is not a route for detection, which runs 210 times <!-- figure: catalog-applications = 210 -->
 with no gesture from the user and must keep reading rather than executing. It is not a route for
 installing an application: an installer the catalog names is still spawned directly. It is one
 act, elevated, asked for by the person in front of the machine, on a computer that cannot
@@ -1474,7 +1475,7 @@ The product GUID cannot replace it, because it encodes the version and would bre
 release, and `DetectionRule::Registry` carries one path with no list of alternatives. So 7-zip now
 detects by file, with the version read from the file's own resource.
 
-**What this says about the other 194 entries.** Nothing was special about 7-zip except that it is
+**What this says about the other 209 entries.** Nothing was special about 7-zip except that it is
 the entry everything is demonstrated with, which is why it was finally run for real. Every rule in
 the catalog is a hypothesis about where an application lands, and this project has already had to
 correct that kind of hypothesis nineteen times. The honest statement is that the rules are
@@ -2185,7 +2186,7 @@ One measurement that bounds the whole defect, and that the earlier entries state
 unconditionally when it is conditional: a removal method is only ever run without asking for a
 `Direct` or `WindowsFeature` source, because a package-manager source builds its method from the
 source identifier and a published uninstall string is only ever printed. Counted on the shipped
-catalog on 2026-12-05: 21 of 195 applications offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 195 -->
+catalog on 2026-12-05 and re-counted on 2026-12-06: 21 of 210 applications offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 210 -->
 package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
 Sandbox as a feature. For the rest a wrong match costs a wrong name in the listing and a
 stranger's command printed for the reader to run by hand. Dishonest, and not destructive.
@@ -2534,7 +2535,7 @@ must not be updated when the catalog moves, because updating it would turn a dat
 into a false current claim. So the distinction is not live versus duplicated, it is **live claim
 versus dated record**: a sentence that would become false when the catalog changes carries a
 marker, and a sentence recording a retracted figure or the result of an unrepeatable run carries
-none. That is why 80 markers cover 35 measurements and why the two audit tables above carry no
+none. That is why 76 markers cover 35 measurements and why the two audit tables above carry no
 marker at all. A date inside a sentence is provenance, not pastness.
 
 **What the work found, which is the part that pays for it.**
@@ -2842,3 +2843,58 @@ What the cheap half does catch, that nothing caught before: a list entry written
 name rather than from a sentence, which is how two of the five became inert on the day they
 were added. What it still does not catch is an entry that is live in the file and dead against
 the surface its own sweep renders. That is precisely what the strong half would add.
+
+
+## 2026-12-06 - Fifteen entries of one suite were added from their packaging source alone, and all fifteen ship unverified
+
+**Decided.** The shipped catalog gains fifteen applications of the ArtCraft suite, which takes it
+from 195 entries to 210. Each one declares a winget source, a `package_managed` install family,
+and file detection whose leaf folder and executable name were read out of that project's own WiX
+packaging at its release tag. Not one was installed. All fifteen carry `verified = false` and no
+verification date, because nothing about them was checked on a machine.
+
+**What the evidence is, and what it is not.** The detection path of each entry comes from the
+upstream packaging source on GitHub; the identifier, the installer type, the version and the
+digest come from `winget show`. That is a documentary claim about what an installer intends, not
+a measurement of where a file landed. The check that would settle it is the one this repository
+already has written down as the only honest one: install an entry on a clean machine and ask the
+shipped detector, one entry at a time. Until that runs, these fifteen are the largest block of
+entries in the catalog whose detection has never been seen to work.
+
+**Program Files is the first candidate, and a reading of the packaging decided it.** In
+`install-policy.wxi` both default-folder setters carry `Sequence="ui"`, so a silent install never
+runs either of them; the only setters that run in both sequences restore a folder a previous
+install recorded under `Software\<App>`. A fresh silent install therefore falls back to the
+package's own directory table, which resolves `ProgramFiles6432Folder\ArtCraft\<App>`. The
+per-user path under `%LOCALAPPDATA%\Programs` is the second candidate because the same packaging
+offers a per-user install. No `program_files_x86` candidate was written: winget offers x64 and
+arm64 and no 32-bit package, and this repository writes that root only where a 32-bit edition was
+measured.
+
+**A mixed candidate list puts these entries on the elevated branch, and that is accepted.**
+`looks_user_profile_only` answers true only when every file candidate root is a user-profile root,
+so a list holding a Program Files root and a per-user root answers false, and the update operation
+asks for elevation. The alternative, one entry per scope, would double the fifteen and still not
+know which scope a given machine used.
+
+**One application of the suite was left out, and the first two reasons given for leaving it out
+were both wrong.** The studio application has no detection path in any source anybody read, so an
+entry for it could declare a source and detect nothing. It was first defended on the grounds that
+this repository does not ship entries with an unmeasurable path, which is false: it ships exactly
+that in `catalog/apps/google-antigravity-ide.toml`. It was then defended on the grounds that
+declaring the gap would move the count of unsupported entries, which is also false, because no
+rule kind this catalog can express would move it. The exclusion stands on the one reason that
+survived measurement: nothing read gives that application a path, and an entry that cannot detect
+is worth less than a named gap.
+
+**What it costs, and the rule it exercised.** Adding data to this catalog is not free, because
+every documented figure that counts the catalog moves with it. The figure lock named each stale
+site, and the sweep applied, for the first time at this scale, the distinction this file wrote on
+2026-12-05: a sentence that would become false when the catalog changes carries a marker and is
+swept, a sentence recording a dated measuring run keeps its number and loses its marker. Four
+`catalog-applications` markers and one `catalog-profiles` marker left sentences of the second kind
+in this change. The sweep got that rule wrong twice in the same pass, and a review caught both:
+it deleted the number from three dated records, which destroys the provenance the rule exists to
+keep, and it moved two measuring-run dates forward to today, which contradicted the dated prose
+around them. Removing a marker is not the same edit as removing a number, and re-dating a run is
+not a sweep.

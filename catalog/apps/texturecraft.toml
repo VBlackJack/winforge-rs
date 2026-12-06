@@ -1,0 +1,39 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "texturecraft"
+name = "TextureCraft"
+category = "media"
+description = "3D texture painting application"
+homepage = "https://getartcraft.com/apps/texturecraft"
+priority = 226
+default_required = false
+tags = [
+    "media",
+    "3d",
+    "image",
+    "open-source",
+    "artcraft",
+]
+maintainer_notes = [
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-12-06; Identifier=ArtCraft.TextureCraft; PackageFoundAt=2026-12-06; InstallerType=wix; InstallerUrl=https://github.com/storytold/texturecraft/releases/download/v0.6.1/texturecraft-0.6.1-windows-x64.msi; InstallerSha256=c06fb85f81a1568b02d50bdacea197450a18825f1d113f2d0c88d9cdd1462eed; InstallerReleaseDate=2026-11-12; InstallationTestedAt=never',
+    '2026-12-06: no copy of this application was installed to write this entry, so it is not verified. The detection path was read from the WiX packaging of the project itself at the release tag v0.6.1, not measured on a machine and nothing was installed: packaging/windows/texturecraft.wxs declares Scope perMachine and puts INSTALLFOLDER under ProgramFiles6432Folder with the folder name TextureCraft, and the executable is texturecraft.exe. This application has no per-user scope and no ArtCraft parent folder, so the rule carries one candidate. The package has no registry search for a previous folder, so the path does not move unless INSTALLFOLDER is passed to msiexec. The version is read from the version resource of the executable; whether it carries one was not measured. Not covered: a folder chosen in the setup wizard.',
+]
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "ArtCraft.TextureCraft"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'TextureCraft\texturecraft.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

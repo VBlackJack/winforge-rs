@@ -57,7 +57,7 @@ These are deliberate limits, written down so nobody has to discover them.
    happened and how each application could be taken off again.
 
 Sources are tried in a configured order, winget first and the vendor installer as the
-fallback. The shipped catalog reaches 185 of its 195 applications through winget and 21
+fallback. The shipped catalog reaches 201 of its 210 applications through winget and 21
 through a vendor URL, so the other way round would mean maintaining a resolver per vendor
 for the whole catalog.
 

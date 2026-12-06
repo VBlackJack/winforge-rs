@@ -193,7 +193,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let locations = Locations::under(root.path());
         let loaded = load_catalog(None, &locations.overlay_catalog).unwrap();
-        assert_eq!(loaded.catalog.len(), 195);
+        assert_eq!(loaded.catalog.len(), 210);
         assert!(
             loaded
                 .extra_hosts

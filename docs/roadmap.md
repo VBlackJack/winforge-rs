@@ -12,7 +12,7 @@ the people this is for do not type commands.
 The foundation. No interface yet, but everything the interface will call.
 
 - Catalog of one TOML file per application, compiled in, with a user overlay read from
-  disk. The 195 entries and 5 profiles of the product being replaced, imported, with every <!-- figure: catalog-applications = 195 --> <!-- figure: catalog-profiles = 5 -->
+  disk. The 195 entries and 5 profiles of the product being replaced, imported, with every
   gap named in a report.
 - Detection: registry keys in both views, files under the known folders. Detection by
   command, by Store package and by Windows feature parse and report themselves as
@@ -105,7 +105,7 @@ disconnected.
 Deliberately last and deliberately modest in its claim: a profile applied to several
 machines and the receipts collected, not patch management. The products that do patch
 management employ people to repackage and test every application, which is the work this
-project has already decided it cannot sustain at 195 entries. <!-- figure: catalog-applications = 195 -->
+project has already decided it cannot sustain at 210 entries. <!-- figure: catalog-applications = 210 -->
 
 ## v1.0 - the on-disk format stops being free to change
 
@@ -187,10 +187,11 @@ reach it.
   somebody else, and the product reports zero applications without a word about why. Release
   builds embed the files and are not affected, and nothing is packaged or published today, so
   this is a developer-facing gap rather than a user-facing one. Measured on 2026-12-06 by
-  searching the built binaries: the release one carries all 195 application names, the debug
-  ones carry a path instead. The neighbouring case is **not** a defect, and was checked for
-  the same reason: a missing download hosts file yields an empty list of *extra* hosts, which
-  is the default set alone, so that one fails closed.
+  searching the built binaries, before the catalog grew: the release one carried all 195
+  application names then in it, the debug ones carry a path instead. The neighbouring case
+  is **not** a defect, and was checked for the same reason: a missing download hosts file
+  yields an empty list of *extra* hosts, which is the default set alone, so that one fails
+  closed.
 - **Every size this program printed read `{NUMBER()}` instead of a number, and that was
   repaired on 2026-12-04.** The three size messages and the duration in a receipt listing
   called Fluent's `NUMBER()`, which must be registered on the bundle with `add_builtins` and
@@ -254,7 +255,7 @@ reach it.
   from that image, 186 of the 195 catalog entries name a winget source and are planned to it,
   and the run failed with nothing installed. Only 15 entries carry a vendor URL this program can <!-- figure: direct-resolvable = 15 -->
   resolve, and of those only 7 record an installer that can run without a window, so even a <!-- figure: direct-resolvable-unattended = 7 -->
-  fallback would reach 7 of 195. Since 2026-12-04 the run is at least refused once, before <!-- figure: direct-resolvable-unattended = 7 --> <!-- figure: catalog-applications = 195 -->
+  fallback would reach 7 of the 195 entries the catalog then held. Since 2026-12-04 the run is at least refused once, before <!-- figure: direct-resolvable-unattended = 7 -->
   anything is downloaded, with the tool named: that is honesty, not capability. The entry of
   2026-12-02 in `docs/decisions.md` promised that this case would be answered by installing the
   package manager, and the measured cost of doing so is now written there as an open decision.
@@ -320,7 +321,7 @@ reach it.
   the general shape rather than this list, in the three gaps below.
 - **`winget list` reporting an application installed is not evidence that it is present.**
   It matches uninstall records by display name, and a record can outlive everything it
-  describes. Measured twice in one catalog of 195: Windows Firewall Control has a key, a <!-- figure: catalog-applications = 195 -->
+  describes. Measured twice in one catalog of 195: Windows Firewall Control has a key, a
   version and an automatically starting service whose image path is the literal text
   `-update\wfcs.exe`, with no binary of that product anywhere on the machine; and the
   Antigravity IDE record survives an install that a sibling package of the same vendor
@@ -340,7 +341,7 @@ reach it.
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 25 entries that use a wildcard, not by all 162 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 162 -->
+  install. It was reached by the 25 entries that use a wildcard, not by all 177 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 177 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -349,7 +350,8 @@ reach it.
   present and `--available` keeps what is absent and installable, so an application whose
   detection could not decide appears under neither, with no third bucket and no reason column.
   Remeasured 2026-12-04, after 15 command rules became file and registry rules: **85 present, 95
-  not installed and 15 that cannot tell, which is every one of the 195.** The 15 are invisible to
+  not installed and 15 that cannot tell, which was every one of the 195
+  entries the catalog then held.** The 15 are invisible to
   both halves of `list`, together with any absent entry nothing can install. The count was 32
   unsupported on 2026-12-03 and is 15 now, so the hole narrowed by the conversion without the <!-- figure: detection-unimplemented-entries = 15 -->
   defect in `list` itself changing at all. This predates the work of that day and is not a
@@ -381,10 +383,11 @@ reach it.
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 162 of the 195 entries <!-- figure: detection-file-rules = 162 --> <!-- figure: catalog-applications = 195 -->
-  are detected by file and register nothing for winget to match, so for most of the catalog
-  "no row" is not evidence of anything. The command therefore reports "winget offers X",
-  "not listed by winget" and the named reasons, and counts what it could not check.
+  unknown to winget, or known but unmatched to any installed entry. 177 of the 210 entries <!-- figure: detection-file-rules = 177 --> <!-- figure: catalog-applications = 210 -->
+  are detected by file, and all but the fifteen added on 2026-12-06 register nothing for
+  winget to match, so for most of the catalog "no row" is not evidence of anything. The
+  command therefore reports "winget offers X", "not listed by winget" and the named reasons,
+  and counts what it could not check.
 - **The update check cannot be stopped for as long as it runs.** `run_process` polls every
   100 ms and consults no stop signal, so the first Ctrl+C during the single
   `winget upgrade` call is only read when the call returns, up to 21 seconds later. A
@@ -457,7 +460,7 @@ reach it.
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 162 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 162 -->
+  resources wins would touch all 177 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 177 -->
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashed in this machine's graphics driver, and the tests now
   draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
@@ -1021,13 +1024,13 @@ reach it.
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
   (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking
-  it. Measured on the shipped catalog on 2026-12-05: 195 application files, 21 declare a direct <!-- figure: catalog-applications = 195 --> <!-- figure: direct-sources = 21 -->
+  it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 210 application files, 21 declare a direct <!-- figure: catalog-applications = 210 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
   detects by `store_app`, which the inventory answers `Unsupported`
   (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and
   `fluent-cleaner` points its direct source at a `.zip`, which is refused as an installer
   (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That
-  leaves `battle-net` alone. For the other 194 a wrong match costs a wrong name in a listing and
+  leaves `battle-net` alone. For the other 209 a wrong match costs a wrong name in a listing and
   a stranger's command printed for a human to run: dishonest, not destructive.
 
   Windows Sandbox was named here too, through the `WindowsFeature` arm, and that was wrong.
@@ -1040,8 +1043,8 @@ reach it.
   settles one, and no uninstall record can exist to be acted on. Corrected after a challenge on
   2026-12-05. It is the second wrong figure in this one area in a day, and the reason is worth
   more than the figure: this one was not measured with a command, it was accepted from a report
-  because it fitted. The figures in this entry that did hold, 195, 21, 18 and 3, were each read
-  out of the catalog by a command and re-read.
+  because it fitted. The figures in this entry that did hold, the catalog total, 21, 18 and 3,
+  were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
   `crates/winforge-cli/src/receipts.rs:223` prints the entries before the prompt and also on a
@@ -1269,7 +1272,7 @@ reach it.
   left the `.exe` key and was detected correctly, so the rule was right some of the time, which is
   how it survived. Which installer winget picks is not something this project knows. The entry is
   the flagship of the catalog, and nothing caught this because every test stubs the detector. The
-  entry is fixed; the other 194 are in the same position, unmeasured. 18 of them detect by <!-- figure: detection-registry-rules = 18 -->
+  entry is fixed; the other 209 are in the same position, unmeasured. 18 of them detect by <!-- figure: detection-registry-rules = 18 -->
   registry, and that is where the same class hides: the rest detect by a file path, which is
   wrong in a more visible way when it is wrong. What is needed is a sweep that installs an entry
   on a clean machine and asks the shipped detector, one entry at a time. That is the only check

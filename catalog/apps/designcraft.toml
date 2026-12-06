@@ -1,0 +1,43 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "designcraft"
+name = "DesignCraft"
+category = "productivity"
+description = "Page and layout design editor"
+homepage = "https://getartcraft.com/apps/designcraft"
+priority = 220
+default_required = false
+tags = [
+    "productivity",
+    "editor",
+    "open-source",
+    "artcraft",
+]
+maintainer_notes = [
+    'source evidence for Winget: Availability=Available; CheckedAt=2026-12-06; Identifier=ArtCraft.DesignCraft; PackageFoundAt=2026-12-06; InstallerType=wix; InstallerUrl=https://github.com/storytold/designcraft/releases/download/v0.22.0/designcraft-0.22.0-windows-x64.msi; InstallerSha256=f6d3c2f84b63fe16a543b4b8c93b7f2426d7037501a6e1d14f75c768586d177c; InstallerReleaseDate=2026-11-28; InstallationTestedAt=never',
+    '2026-12-06: no copy of this application was installed to write this entry, so it is not verified. The detection paths were read from the WiX packaging of the project itself at the release tag v0.22.0, not measured on a machine and nothing was installed: packaging/windows/designcraft.wxs puts INSTALLFOLDER under ProgramFiles6432Folder, inside a parent folder named ArtCraft, with the leaf folder DesignCraft and the executable designcraft.exe, and packaging/windows/install-policy.wxi offers a second, per-user folder under LocalAppDataFolder\Programs\ArtCraft. Both candidates are listed because the package installs in either scope, and Program Files comes first because that is where a silent install should resolve: the two default-folder actions of install-policy.wxi are in the installer UI sequence only, so a silent install does not set them and on that reading falls back to the directory table of the package, which resolves under Program Files. The per-user candidate covers a copy installed by hand with the Only for me option. Winget reports a single installer for this package, an x64 .msi, and no 32-bit one, so no program_files_x86 candidate is declared. Because looks_user_profile_only in crates/winforge-core/src/detection.rs answers true only when every file candidate root is a user-profile root, a list holding both a Program Files root and a per-user root answers false, so the update operation for this entry takes the elevated branch. The version is read from the version resource of the executable; whether it carries one was not measured, so an update may report that it could not be verified. Not covered: a folder chosen in the setup wizard; a folder restored by the packaging from the registry value Software\DesignCraft InstallDir, which the entry does not read.',
+]
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "ArtCraft.DesignCraft"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'ArtCraft\DesignCraft\designcraft.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = 'Programs\ArtCraft\DesignCraft\designcraft.exe'
+read_version = true
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

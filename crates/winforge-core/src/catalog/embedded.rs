@@ -89,7 +89,8 @@ mod tests {
     use crate::ids::{AppId, ProfileName};
 
     /// The applications the shipped catalog holds. A change here is a decision.
-    const EXPECTED_APPLICATIONS: usize = 195;
+    /// 2026-12-06: 210, after fifteen `ArtCraft` suite entries.
+    const EXPECTED_APPLICATIONS: usize = 210;
     /// The profiles the shipped catalog holds.
     const EXPECTED_PROFILES: usize = 5;
 
