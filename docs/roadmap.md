@@ -2250,6 +2250,17 @@ corrections are marked where they land.
   reader, the profile TOML reader and the one JSON reader. (The earlier wording called three of
   them "the catalog and profile readers"; measured, they are the application reader, the profile
   reader and the download-hosts reader, and the last is neither a catalog entry nor a profile.)
+  That same measurement settles something the exit condition asks of every file, and settles it
+  without a fixture. What the hosts reader does with a file a later build could have written is a
+  question with no subject: `parse_download_hosts` refuses an unknown key, because both of its
+  structs carry `deny_unknown_fields` (`hosts.rs:41`, `:51`), and no file from any other build can
+  ever reach it. Re-measured on 2026-12-06: outside its own unit tests the function has exactly
+  one caller, `shipped_download_hosts` (`hosts.rs:127`), which hands it `embedded_text` of the
+  build's own catalog, and that function in turn has one caller,
+  `crates/winforge-cli/src/data.rs:112`. No path a person can name reaches either. So that cell is
+  a property accepted on purpose rather than a gap: a fixture written for it would record a
+  refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
+  the refusal becomes a real decision and belongs back on this list.
   What this means for the freeze: the format's promise about a leading mark is not ours. It is
   inherited from two crates' compliance with two different specifications, and both locks have
   already moved inside their declared ranges: `toml` is declared "1.1.6" and locked at 1.2.3,

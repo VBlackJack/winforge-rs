@@ -26,13 +26,16 @@
 //! (`application-*.toml`, `profile-catalog.toml`, `profile-portable.toml`) are snapshots of
 //! the serialiser's output committed as files: their keys follow the `Application` field
 //! declaration order with table fields hoisted, and each `[[sources]]` puts its scalars
-//! before `[sources.resolver]`, which is the serialiser's layout. Compared byte for byte
-//! against `application_to_toml` and `profile_to_toml` of this build, four are identical
-//! (command, store, feature, portable) and three differ only in style (registry, file,
-//! catalog profile: single-line arrays and escaped basic strings in the golden, multi-line
-//! arrays and literal strings in this build's output), with the same keys in the same order.
-//! A golden produced by the build it tests still pins the shape against a later change; it
-//! is not an independent description of the format.
+//! before `[sources.resolver]`, which is the serialiser's layout. Measured on 2026-12-06,
+//! compared byte for byte (header region aside, trailing newline ignored) against
+//! `application_to_toml` and `profile_to_toml` of this build for the value each golden
+//! parses to, four are identical (command, store, feature, portable) and three differ only
+//! in style (registry, file, catalog profile: single-line arrays and escaped basic strings
+//! in the golden, multi-line arrays and literal strings in this build's output), with the
+//! same keys in the same order. The suite does not hold this: the body is compared by value
+//! (see below), so this can stop being true without a test noticing. A golden produced by
+//! the build it tests still pins the shape against a later change; it is not an independent
+//! description of the format.
 //!
 //! The third kind is the `unknown-values-*.toml` files, also hand-written: they carry an
 //! enum value a later build might write and this build does not know (an installer family,
