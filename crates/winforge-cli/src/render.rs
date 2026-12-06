@@ -2885,31 +2885,48 @@ mod tests {
         }
     }
 
+    /// Every update text the update sweep walks, rendered with `loader`, with a label each.
+    fn update_sweep_cases(loader: &FluentLanguageLoader) -> Vec<(String, String)> {
+        let mut cases: Vec<(String, String)> = every_update_outcome()
+            .iter()
+            .map(|outcome| (format!("{outcome:?}"), update_text(loader, outcome)))
+            .collect();
+        cases.push((
+            "update not checked".to_owned(),
+            update_not_checked_text(loader),
+        ));
+        cases.push((
+            "update check error: winget missing".to_owned(),
+            update_check_error_text(loader, &UpdateCheckError::WingetMissing),
+        ));
+        cases.push((
+            "update check error: source failed".to_owned(),
+            update_check_error_text(loader, &UpdateCheckError::SourceFailed { exit_code: 20 }),
+        ));
+        cases
+    }
+
     #[test]
     fn a_french_update_text_has_no_english_left_in_it() {
         let fr = build_loader(Some(Language::Fr));
-        let mut texts: Vec<String> = every_update_outcome()
-            .iter()
-            .map(|outcome| update_text(&fr, outcome))
-            .collect();
-        texts.push(update_not_checked_text(&fr));
-        texts.push(update_check_error_text(
-            &fr,
-            &UpdateCheckError::WingetMissing,
-        ));
-        texts.push(update_check_error_text(
-            &fr,
-            &UpdateCheckError::SourceFailed { exit_code: 20 },
-        ));
-        for text in &texts {
+        for (_, text) in &update_sweep_cases(&fr) {
             for word in ENGLISH_WORDS {
                 assert!(!text.contains(word), "{word:?} left in {text:?}");
             }
         }
     }
 
-    /// Words of the English messages that must not survive into a French sentence.
-    const ENGLISH_WORDS: [&str; 14] = [
+    /// English phrases swept, with a bare case-sensitive `contains`, over every rendered
+    /// French text the sweeps walk, to catch English prose left in a French sentence.
+    ///
+    /// An entry must occur in the English message text (certified by
+    /// `every_english_word_occurs_in_the_english_messages`) and must not occur in any
+    /// rendered French text. Every case a sweep walks must contain at least one entry in its
+    /// English rendering (certified by `every_swept_english_case_holds_a_listed_phrase`),
+    /// otherwise the sweep could not see English left in that case. Entries are never removed
+    /// even when a later, shorter phrase implies them. A bare `[variant]` selector name such as
+    /// `one` or `other` must never be an entry: see `definition_value`.
+    const ENGLISH_WORDS: [&str; 27] = [
         "not listed",
         "newer",
         "several",
@@ -2924,6 +2941,19 @@ mod tests {
         "without a window",
         "is not set",
         "could not",
+        "does not",
+        "the path",
+        "no way of",
+        "already installed",
+        "not checked",
+        "is not",
+        "was not",
+        "no place",
+        "only works on",
+        "not compared",
+        "no source",
+        "not installed on",
+        "offers",
     ];
 
     /// Twin of `crates/winforge-gui/tests/ftl_text/mod.rs`: fix a parsing bug in both.
@@ -2985,9 +3015,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_french_skip_reason_has_no_english_left_in_it() {
-        let fr = build_loader(Some(Language::Fr));
+    /// The skip reasons the first skip-reason sweep walks.
+    fn skip_sweep_reasons() -> Vec<SkipReason> {
         let mut reasons: Vec<SkipReason> = UnattendedObstacle::ALL
             .into_iter()
             .map(|obstacle| SkipReason::CannotRunUnattended { obstacle })
@@ -3006,6 +3035,13 @@ mod tests {
                     reason: DetectionBlocker::Failed { failure },
                 }),
         );
+        reasons
+    }
+
+    #[test]
+    fn a_french_skip_reason_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        let reasons = skip_sweep_reasons();
         for reason in &reasons {
             let text = skip_text(&fr, reason);
             for word in ENGLISH_WORDS {
@@ -3052,7 +3088,7 @@ mod tests {
             assert_rendered(&skip_text(&en, &reason), &french, &name);
             for word in ENGLISH_WORDS {
                 // "installer" is also the French infinitive, which this sentence ends with, so
-                // that one phrase cannot tell the two languages apart here. The other thirteen
+                // that one phrase cannot tell the two languages apart here. The other twenty-six
                 // still can, and the differential assertion above is fully effective for this
                 // standalone sentence.
                 if word == "installer" && matches!(reason, SkipReason::NoSupportedSource) {
@@ -3116,13 +3152,17 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_french_unverified_update_has_no_english_left_in_it() {
-        let fr = build_loader(Some(Language::Fr));
+    /// The unverified-update outcomes the blocker sweep walks, with a label each.
+    fn unverified_sweep_outcomes() -> Vec<(String, winforge_core::plan::OperationOutcome)> {
         let mut blockers: Vec<DetectionBlocker> = DetectionObstacle::ALL
             .into_iter()
             .map(|obstacle| DetectionBlocker::Unsupported { obstacle })
             .collect();
+        // `DetectionObstacle::Unknown` is deliberately not in `ALL`, yet this blocker is a
+        // reachable rendering, so it is listed on its own.
+        blockers.push(DetectionBlocker::Unsupported {
+            obstacle: DetectionObstacle::Unknown,
+        });
         // Every typed failure but the free-text one, whose detail is not ours to translate.
         blockers.extend(
             every_failure()
@@ -3131,43 +3171,90 @@ mod tests {
                 .map(|failure| DetectionBlocker::Failed { failure }),
         );
         blockers.push(DetectionBlocker::Unknown);
+        let mut outcomes = Vec::new();
         for blocker in &blockers {
             for before in [None, Some(Version::parse("1.0"))] {
-                let text = outcome_text(
-                    &fr,
-                    &winforge_core::plan::OperationOutcome::UpdateUnverified {
+                outcomes.push((
+                    format!("{blocker:?}"),
+                    winforge_core::plan::OperationOutcome::UpdateUnverified {
                         before,
                         after: None,
                         blocker: Some(blocker.clone()),
                     },
-                );
-                for word in ENGLISH_WORDS {
-                    assert!(
-                        !text.contains(word),
-                        "{word:?} left in {text:?} for {blocker:?}"
-                    );
-                }
+                ));
             }
         }
-
         // The one variant that reaches `outcome-update-did-not-move`, which holds "newer": the
         // loop above never renders it. The sweep was widened by this one variant for this one
         // listed word; it is not a complete sweep of `OperationOutcome`. The second pair reads the same on both sides.
         for (before, after) in [("3.0.20", "3.0.20.0"), ("1.0", "1.0")] {
-            let text = outcome_text(
-                &fr,
-                &winforge_core::plan::OperationOutcome::UpdateDidNotMove {
+            outcomes.push((
+                format!("did-not-move update {before} -> {after}"),
+                winforge_core::plan::OperationOutcome::UpdateDidNotMove {
                     before: Version::parse(before),
                     after: Version::parse(after),
                 },
-            );
+            ));
+        }
+        outcomes
+    }
+
+    #[test]
+    fn a_french_unverified_update_has_no_english_left_in_it() {
+        let fr = build_loader(Some(Language::Fr));
+        for (label, outcome) in &unverified_sweep_outcomes() {
+            let text = outcome_text(&fr, outcome);
             for word in ENGLISH_WORDS {
                 assert!(
                     !text.contains(word),
-                    "{word:?} left in {text:?} for a did-not-move update"
+                    "{word:?} left in {text:?} for {label}"
                 );
             }
         }
+    }
+
+    /// The converse of `every_english_word_occurs_in_the_english_messages`: every case the
+    /// five French sweeps walk, rendered in English, must hold at least one listed phrase,
+    /// otherwise a sweep could not see English left in that case.
+    #[test]
+    fn every_swept_english_case_holds_a_listed_phrase() {
+        let en = build_loader(Some(Language::En));
+        let mut cases: Vec<(String, String)> = update_sweep_cases(&en);
+        cases.extend(skip_sweep_reasons().iter().map(|reason| {
+            (
+                format!("skip reason (unattended or detection) {reason:?}"),
+                skip_text(&en, reason),
+            )
+        }));
+        cases.extend(SkipReason::all().iter().map(|reason| {
+            (
+                format!("skip reason (all) {reason:?}"),
+                skip_text(&en, reason),
+            )
+        }));
+        cases.extend(RemovalBlocker::all().iter().map(|blocker| {
+            (
+                format!("removal blocker {blocker:?}"),
+                removal_blocker_text(&en, blocker),
+            )
+        }));
+        cases.extend(
+            unverified_sweep_outcomes().iter().map(|(label, outcome)| {
+                (format!("unverified {label}"), outcome_text(&en, outcome))
+            }),
+        );
+        let uncovered: Vec<String> = cases
+            .iter()
+            .filter(|(_, text)| !ENGLISH_WORDS.iter().any(|word| text.contains(word)))
+            .map(|(label, text)| format!("{label} => {text:?}"))
+            .collect();
+        assert!(
+            uncovered.is_empty(),
+            "{} of {} swept cases hold no listed phrase:\n{}",
+            uncovered.len(),
+            cases.len(),
+            uncovered.join("\n")
+        );
     }
 
     fn every_gap() -> Vec<UpdateGap> {

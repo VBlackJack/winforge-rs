@@ -1641,14 +1641,71 @@ reach it.
   is unaffected: it keeps the parenthetical, and its causes are lowercase clauses. Written
   down here on 2026-12-06, after sitting on the pre-freeze list: it changes nothing that is
   written to a file, so it costs the same before and after the freeze.
-- **The guard against English in the French unverified sentence only catches about half of
-  what it walks.** `ENGLISH_WORDS` holds fourteen phrases, and six of the twelve blockers the
-  new guard iterates contain none of them, so pasting their English value into the French
-  file would pass. The missing phrases are the ones in "no place to look", "wildcard", "known
-  folder", "only works on Windows" and "does not know". The guard is worth having as it
-  stands, because it does cover the two reshaped sentences themselves, but it is not the
-  proof it looks like. Written down here on 2026-12-06, for the same reason as the item
-  above: it is test coverage, and no format depends on it.
+- **The guard against English in the French unverified sentence was measured twice on
+  2026-12-06, and the first reading was wrong.** The first reading said that `ENGLISH_WORDS`
+  held fourteen phrases, that six of the twelve blockers the guard walks contained none of
+  them, and that pasting the English value of one of those into the French file would pass.
+  That last consequence is false and is retracted here. `assert_rendered` in the test module
+  of `crates/winforge-cli/src/render.rs` ends with `assert_ne!(english, french, "{variant} is
+  not translated")` at `render.rs:2435`, and all twelve blockers reach it through three
+  tests: the obstacles at `render.rs:2695` (which walks `DetectionObstacle::ALL` and then
+  checks `DetectionObstacle::Unknown` on its own at `:2706`), the failures at `:2725` (every
+  typed failure but `Other`, whose untranslated detail gets its own equality assertion), and
+  `DetectionBlocker::Unknown` at `:2768`. An English value pasted into the French file makes
+  the two sides equal, so those tests go red.
+  What the word list is for is a narrower case, and the comment above
+  `every_skip_reason_reads_in_french` says so: four keys interpolate a clause that is itself
+  translated, so the French rendering of the wrapper differs from the English one even when
+  English prose is left in the wrapper, and the differential assertion cannot see it. Those
+  four are `plan-skipped-cannot-run-unattended`, `plan-skipped-detection-unsupported`,
+  `plan-skipped-excluded` and `plan-skipped-no-update-offered`, and for them only the word
+  list can see it. Its subject is half-translated French, not a wholesale paste.
+  One case was blind to both instruments until today: `plan-skipped-excluded`, English "not
+  installed on this kind of computer: { $environment }" at
+  `crates/winforge-cli/i18n/en/winforge-cli.ftl:230`. It is one of the four wrapper keys, and
+  none of the fourteen phrases matched it.
+  What changed today: a new test, `every_swept_english_case_holds_a_listed_phrase`, is the
+  converse of the certification that each entry occurs in the English messages. For every
+  case the five sweeps walk, it renders that case in English and requires at least one listed
+  phrase to occur in it. Measured with the list still at fourteen entries, it named 14 case
+  renderings out of 68 that no phrase could catch. The 68 counts renderings rather than
+  distinct cases, because two of the five sweeps walk the same skip reasons and each blocker
+  is walked once per "before" version; the 14 it named are distinct. The list is now 27
+  entries: the fourteen unchanged and in place, plus `does not`, `the path`, `no way of`,
+  `already installed`, `not checked`, `is not`, `was not`, `no place`, `only works on`,
+  `not compared`, `no source`, `not installed on` and `offers`. Every one of the thirteen
+  occurs in the English message text, which the existing certification requires, and none
+  occurs in the value side of either French file, `crates/winforge-cli/i18n/fr/winforge-cli.ftl`
+  or `crates/winforge-gui/i18n/fr/winforge-gui.ftl`. `wildcard` is worth a half sentence: it
+  does occur in both French files, but only inside the key name
+  `detection-failure-too-many-wildcards`, and the guard asserts on rendered values, where the
+  French term is a different one.
+  One sweep was widened by one case. `DetectionObstacle::Unknown` is deliberately absent from
+  `ALL` (`crates/winforge-core/src/detection.rs:322-332`), so
+  `DetectionBlocker::Unsupported { obstacle: DetectionObstacle::Unknown }` is a reachable
+  rendering that the blocker sweep never walked, although the differential test at
+  `render.rs:2695` did check it. It is now in the sweep. A fragility is also halved: the
+  three obstacle messages at `en/winforge-cli.ftl:179-181` all read "is not implemented
+  yet", so all three rested on the single phrase `not implemented`; `is not` now matches
+  them too, so rewording one English sentence no longer silently empties a quarter of that
+  sweep.
+  A next lot, measured and recorded here without a decision attached. The instrument that
+  would reach what neither the word list nor the per-case differential reaches is a
+  comparison of each key's French value against its English twin across the whole file.
+  Measured on 2026-12-06: `winforge-cli` has 472 keys on each side with nothing missing or
+  extra, and 24 values are byte-identical across the two languages (`cli-heading-options`,
+  `cli-heading-arguments`, `cli-value-destination`, the four `table-header-*`, `list-count`,
+  `detection-failure-other`, `environment-windows-sandbox`, `plan-title`, `plan-operation`,
+  `receipt-moment`, `validate-entry`, `source-kind-winget`, `source-kind-chocolatey`, the
+  three `receipt-source-*`, `resume-row-left`, `io-failure-other` and the three `what-ran-*`);
+  `winforge-gui` has 331 on each side with 26 identical. So such a test needs an allowlist of
+  those, and the allowlist is the open question, not the test. A list of whole English
+  tokens, which the window uses, cannot simply be copied to the command line: the French
+  command-line text carries a literal flag name inside French prose, and
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:487` reads "Passez --catalog avec un dossier
+  pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
+  correct French. Written down here on 2026-12-06, for the same reason as the item above: it
+  is test coverage, and no format depends on it.
 
 - **A saved portable profile can carry an empty description.** `Profile::description`
   (`crates/winforge-core/src/profile.rs:42`) carries `#[serde(default)]` and no
