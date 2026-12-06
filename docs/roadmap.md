@@ -582,37 +582,59 @@ reach it.
   `cargo test -p winforge-gui -q -- --test-threads=1` mean 11.23 s, 20 clean; `cargo test -p
   winforge-gui -q` on the default thread count mean 9.89 s, 20 clean. About 1.3 s per run, so
   one thread stays and the question is closed: that is too little to trade against a
-  process-wide loader whose guard is the convention of one test per binary, held by three
-  binaries and already drifted in a fourth (next item). One thread now stays for that reason
-  and no longer because the interface binary can race.
+  process-wide loader. When this was measured the loader's only guard was the convention of one
+  test per binary, held by three binaries and already drifted in a fourth; since 2026-12-06 six
+  of the seven binaries take a mutex instead (next item), which does not reopen this question,
+  because a mutex serialises the tests that switch the language whatever the thread count is.
+  One thread now stays for that reason and no longer because the interface binary can race.
 
-- **Seven test binaries reach the process-wide language, and only two guard themselves.**
-  Recounted on 2026-12-05. Six of them call `use_language` directly: `causes.rs`,
-  `engine_causes.rs`, `i18n.rs`, `skip_reasons.rs`, `update_after_page.rs` and
-  `update_outcomes.rs`, in `crates/winforge-gui/tests/`. The seventh, `interface.rs`, reaches
-  it through `support::app_with`, the only place in `tests/support/mod.rs` that calls it
+- **Seven test binaries reach the process-wide language, and six of them now guard themselves
+  with a mutex; the real repair is still open.**
+  Remeasured on 2026-12-06; the figures of this item counted on 2026-12-05 had drifted. Six of
+  the seven call `use_language` directly: `causes.rs`, `engine_causes.rs`, `i18n.rs`,
+  `skip_reasons.rs`, `update_after_page.rs` and `update_outcomes.rs`, in
+  `crates/winforge-gui/tests/`. The seventh, `interface.rs`, reaches it through
+  `support::app_with`, the only place in `tests/support/mod.rs` that calls it
   (`tests/support/mod.rs:332`). `worker.rs` also declares `mod support`, but imports
   `FakeMachine`, `app_id`, `application`, `catalog_of` and `key_of` and not `app_with`, so it
   does not reach the loader. `interface.rs` is nonetheless the safe one after the early return
   of `use_language`: it only ever passes the language already current, so it never switches and
-  never reaches `select`. It is the binary the flake was seen in, and it is outside the set of
-  binaries that can still race.
-  `engine_causes.rs` (`turn()`) and `i18n.rs` (`LANGUAGE`) guard themselves with a mutex. Of
-  the 23 `#[test]` functions in `engine_causes.rs`, 22 take `turn()`; the one that does not,
-  `the_branch_lists_hold_every_variant_of_every_nested_enum` (`:1089`), is a pure
-  exhaustiveness test that renders no text and needs no guard. Of the 8 in `i18n.rs`, 5 take
-  `LANGUAGE`, and the three that do not are the three that never call `use_language`.
-  The other three that call it directly are protected only by holding a single test function,
-  so that nothing else in their process can switch the language: `causes.rs`, `skip_reasons.rs`
-  and `update_after_page.rs` have 1 each, and that is enforced by a doc comment and nothing
-  else. `update_outcomes.rs` is the proof that the convention has already drifted: its header
-  says "One test function on purpose" and the file has 2 `#[test]` functions, counted on
-  2026-12-05. The breach is real and the hazard is not live in that binary: the second test,
-  `an_update_whose_application_vanished_counts_as_failed_and_never_as_unverified` (`:249-310`),
-  neither calls `use_language` nor renders any text, and asserts `run.failed()` and
-  `run.unverified()`. A second test that did switch the language, in any of the four, would
-  switch it under the first with no lock to stop it. The cheap repair is the mutex the other
-  two already use; the real one is the next item.
+  never reaches `select`. It is the binary the flake was seen in, and it takes no mutex.
+  Each of the other six now has a private `static LANGUAGE: Mutex<()>` and a `turn()` helper
+  that recovers from a poisoned lock, the pattern `engine_causes.rs` and `i18n.rs` already
+  used, and every test that switches the language, in its body or through a helper, takes
+  `let _turn = turn();` first. The gate still runs the window's tests on one thread
+  (`xtask/src/gate.rs:151-152`); the mutex is insurance for a bare `cargo test`, and changes
+  nothing about that.
+  What each file still exposes:
+  - `engine_causes.rs` holds 34 `#[test]` functions. 25 take `turn()` in their own body and 5
+    more take it through `assert_worded`, so 30 are guarded. The 4 that are not read static
+    text or match enum variants and never render through the loader:
+    `every_english_word_is_one_lowercase_word` (`:321`),
+    `every_english_word_is_a_word_of_the_english_messages` (`:339`),
+    `the_branch_lists_hold_every_variant_of_every_nested_enum` (`:1147`) and
+    `every_english_word_occurs_in_the_english_messages` (`:1451`).
+  - `i18n.rs` holds 8 `#[test]` functions. 5 take `LANGUAGE` in their own body, and one of
+    them also reaches the loader through `render_every_message`, which is a helper and not a
+    test; the 3 that do not (`no_language_lacks_a_key_or_names_other_variables`,
+    `every_key_is_translated_into_every_language` and
+    `each_supported_language_has_a_file_of_its_own`) never call `use_language` and read Fluent
+    files and the language list only.
+  - `causes.rs` and `skip_reasons.rs` hold 2 test functions each, not 1. The one that
+    switches the language is guarded; the other,
+    `every_english_word_occurs_in_the_english_messages` in both, reads the English `.ftl` as
+    static text and renders nothing.
+  - `update_after_page.rs` holds 1 test function and it is guarded. Its helper
+    `app_after_an_update_run` reaches `use_language("en")` through `app_with`, inside the turn.
+  - `update_outcomes.rs` holds 2 test functions. The one that switches the language is
+    guarded; the other,
+    `an_update_whose_application_vanished_counts_as_failed_and_never_as_unverified`, asserts
+    `run.failed()` and `run.unverified()` and renders nothing.
+  What remains is a convention again, one level down: a test added to any of these files that
+  switches the language, or renders text, without taking `turn()` is unguarded, and nothing
+  enforces it but review. The mutex is per binary and a binary is a process, so it protects
+  no test of another binary, and none needs it to. This is the cheap repair the item named, not the
+  real one; the real one is the next item, and this stays open until it is done.
 
 - **The real repair for the language switch is a writer that never publishes a bundle a
   reader can see isolated, not readers that lock every lookup.** Not done, on purpose.

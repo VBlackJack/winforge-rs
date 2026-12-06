@@ -23,15 +23,28 @@
 //! clause that is itself translated, so the differential assertion (the French differs from
 //! the English) is fully effective here, and the word list is a second net.
 //!
-//! This is one test in a binary of its own: it switches the language of the process, which
-//! the tests of `i18n.rs` also do, and two binaries never share a process.
+//! This binary holds two tests, and the one that switches the language of the process takes a
+//! turn on a private mutex, so that nothing else in the binary can change the language under
+//! it. The tests of `i18n.rs` also switch it, and two binaries never share a process. The
+//! other test checks a static word list and needs no turn.
 
 mod ftl_text;
+
+use std::sync::Mutex;
 
 use ftl_text::message_text;
 use winforge_core::plan::SkipReason;
 use winforge_gui::i18n::use_language;
 use winforge_gui::texts::skip_reason;
+
+/// The language is process-wide state: tests that switch it take turns.
+static LANGUAGE: Mutex<()> = Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Words of the English sentences that must not survive into a French sentence.
 const ENGLISH_WORDS: [&str; 9] = [
@@ -58,6 +71,7 @@ fn assert_a_sentence(text: &str, variant: &str) {
 
 #[test]
 fn every_skip_reason_has_a_sentence_in_both_languages() {
+    let _turn = turn();
     let reasons = SkipReason::all();
     let mut english_texts = Vec::new();
     let mut french_texts = Vec::new();

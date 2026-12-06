@@ -16,12 +16,15 @@
 
 //! Every typed cause the core reports has a message in the window, in both languages.
 //!
-//! This is one test in a binary of its own: it switches the language of the process, which
-//! the tests of `i18n.rs` also do, and two binaries never share a process.
+//! This binary holds two tests, and the one that switches the language of the process takes a
+//! turn on a private mutex, so that nothing else in the binary can change the language under
+//! it. The tests of `i18n.rs` also switch it, and two binaries never share a process. The
+//! other test reads the English messages as static text and needs no turn.
 
 mod ftl_text;
 
 use std::collections::BTreeSet;
+use std::sync::Mutex;
 
 use ftl_text::message_text;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
@@ -39,6 +42,15 @@ use winforge_gui::texts::{
 /// `index` leaves the list and the count as they were, and the set check still passes with the
 /// new variant never exercised. Keeping the guard honest takes two steps, the arm and the list
 /// entry, and the compiler holds only the first.
+/// The language is process-wide state: tests that switch it take turns.
+static LANGUAGE: Mutex<()> = Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn every_failure() -> Vec<DetectionFailure> {
     const VARIANTS: usize = 9;
     fn index(failure: &DetectionFailure) -> usize {
@@ -109,6 +121,7 @@ fn assert_a_sentence(text: &str, variant: &str) {
 
 #[test]
 fn every_cause_has_a_message_in_both_languages() {
+    let _turn = turn();
     let mut english_texts = Vec::new();
     let mut french_texts = Vec::new();
     for (language, texts) in [("en", &mut english_texts), ("fr", &mut french_texts)] {

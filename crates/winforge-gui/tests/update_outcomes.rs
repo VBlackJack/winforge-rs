@@ -16,14 +16,26 @@
 
 //! What the window says about the outcome of an update, in both languages.
 //!
-//! One test function on purpose: the language is process-wide, and this file is its own
-//! process, so nothing else can change it between the two passes.
+//! Two test functions: the language is process-wide, so the one that switches it takes a turn
+//! on a private mutex, and nothing else in this file's process can change it between the two
+//! passes. The other asserts run counters and renders nothing, so it needs no turn.
+
+use std::sync::Mutex;
 
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::plan::OperationOutcome;
 use winforge_core::version::Version;
 use winforge_gui::i18n::use_language;
 use winforge_gui::texts::{outcome_detail, outcome_word};
+
+/// The language is process-wide state: tests that switch it take turns.
+static LANGUAGE: Mutex<()> = Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn v(text: &str) -> Version {
     Version::parse(text)
@@ -184,6 +196,7 @@ fn unverified_outcomes() -> Vec<(OperationOutcome, Vec<Phrase>)> {
 
 #[test]
 fn every_update_outcome_has_a_word_and_a_sentence_naming_its_versions_in_both_languages() {
+    let _turn = turn();
     let mut passes: Vec<Vec<(String, String)>> = Vec::new();
     for language in ["en", "fr"] {
         use_language(language);

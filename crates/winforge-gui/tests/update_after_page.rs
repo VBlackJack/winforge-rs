@@ -17,14 +17,14 @@
 //! The page the window shows after an update run, in both languages.
 //!
 //! The window has no update path of its own yet, so the run is fed to it by hand: a plan of
-//! updates, then the end of a run that holds every kind of update outcome. One test function
-//! on purpose, in a file of its own: the language is process-wide, and switching it must not
-//! race with a test that expects English.
+//! updates, then the end of a run that holds every kind of update outcome. One test function,
+//! in a file of its own: the language is process-wide, so the test takes a turn on a private
+//! mutex, and a test added here that switches it or expects English must take the same turn.
 
 mod support;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use jiff::Timestamp;
 use tempfile::TempDir;
@@ -44,6 +44,15 @@ use support::{
     FakeMachine, INSTALL_WORDS, INSTALL_WORDS_FR, WINDOW, app_id, app_with, application,
     catalog_of, config, draw, feed, shows, text_containing_any,
 };
+
+/// The language is process-wide state: tests that switch it take turns.
+static LANGUAGE: Mutex<()> = Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 const NAMES: [(&str, &str); 6] = [
     ("alpha", "Alpha"),
@@ -193,6 +202,7 @@ fn app_after_an_update_run(dir: &TempDir) -> App {
 
 #[test]
 fn the_after_page_of_an_update_run_never_says_installation_in_either_language() {
+    let _turn = turn();
     let dir = TempDir::new().unwrap();
     let app = app_after_an_update_run(&dir);
     // The kind is the plan's: the counts here are 2 updated, 1 not verified, 2 failed.
