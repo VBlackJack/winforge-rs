@@ -1,0 +1,20 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "fixture-tree-app"
+name = "Fixture tree application"
+category = "utility"
+description = "Found only through the committed directory layout."
+priority = 50
+
+[[sources]]
+kind = "winget"
+id = "Example.FixtureTreeApp"
+
+[detection]
+kind = "command"
+program = "fixture-tree-app"
+arguments = ["--version"]
+
+[install]
+family = "unknown"

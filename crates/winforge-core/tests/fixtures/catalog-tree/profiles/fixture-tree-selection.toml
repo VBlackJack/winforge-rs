@@ -1,0 +1,9 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "fixture-tree-selection"
+description = "Found only through the committed directory layout."
+
+[[applications]]
+app_id = "fixture-tree-app"
+selected = true

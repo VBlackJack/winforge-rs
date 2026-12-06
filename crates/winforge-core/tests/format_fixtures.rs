@@ -475,6 +475,32 @@ fn a_committed_catalog_profile_file_reads_back_as_the_value_that_wrote_it() {
     assert_eq!(parsed, catalog_profile());
 }
 
+/// Pins what the filesystem reader does with a committed `profiles` directory, which nothing
+/// else in the repository does. The three names walked here are already held by committed
+/// bytes: the shipped catalog is the repository's own `catalog/` directory, embedded as it is
+/// and read through the same three constants, so renaming one of them empties the shipped
+/// catalog and reddens its tests. What those tests do not reach is this traversal.
+/// `embedded.rs` walks a compile-time list of names, while `read_directory` calls `read_dir`
+/// and filters by extension, and the only committed tree that reached it carried applications
+/// alone.
+#[test]
+fn a_committed_profiles_directory_is_found_by_the_filesystem_reader() {
+    let root = fixtures_dir().join("catalog-tree");
+    let catalog = read_catalog(&root, "committed-tree").expect("the committed tree reads");
+    assert_eq!(catalog.len(), 1, "the application file was skipped");
+    assert_eq!(
+        catalog.profiles().count(),
+        1,
+        "the profile file was skipped"
+    );
+    assert!(catalog.application(&app_id("fixture-tree-app")).is_some());
+    assert!(
+        catalog
+            .profile(&profile_name("fixture-tree-selection"))
+            .is_some()
+    );
+}
+
 #[test]
 fn a_portable_profile_is_the_same_body_without_the_header() {
     // The two portable fixtures carry the standard header at the END of the file, because

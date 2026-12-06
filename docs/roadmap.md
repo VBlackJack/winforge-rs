@@ -2002,6 +2002,20 @@ corrections are marked where they land.
   that `scan_resumes` puts it in `pending` and not in `unreadable`, where the program would tell
   the user an interrupted run is damaged when it is only newer. Measured on 2026-12-06 by listing
   `crates/winforge-engine/tests/fixtures/`.
+  The directory names and the file extension of the catalog were already pinned by committed
+  bytes before any of this, and finding that out cost a lot of work that then had to be
+  narrowed. The shipped catalog is the repository's own `catalog/` directory, embedded as it is
+  by `crates/winforge-core/src/catalog/embedded.rs:37` and walked with the same three constants,
+  so changing one of them empties it: measured on 2026-12-06, fifteen tests red for the
+  applications directory, five for the profiles directory and fourteen for the extension. A grep
+  over the test fixtures had said the opposite, because the data a product ships is a committed
+  fixture too and that search never looked at it. What was missing is narrower, and was closed
+  the same day: `read_directory` calls `read_dir` and filters by extension, which is a different
+  traversal from the embedded one, and the only committed tree that reached it carried
+  applications alone. `catalog-tree/` carries both now, and
+  `a_committed_profiles_directory_is_found_by_the_filesystem_reader` reads it from its root
+  without naming any one of the three. With its profile file replaced by the word `garbage` the
+  test turns red, so the bytes are read and not merely present.
   What stays open is written in the carve-outs of the exit condition above, and one thing is worth
   naming here: a golden produced by the build it tests proves that the build reproduces itself,
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,
