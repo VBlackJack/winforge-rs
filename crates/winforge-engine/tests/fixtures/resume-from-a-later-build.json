@@ -1,0 +1,18 @@
+{
+  "plan_id": "20261206T100000Z",
+  "stopped_at": "2026-12-06T10:05:00Z",
+  "reason": {
+    "kind": "a_future_reason",
+    "app_id": "delta",
+    "extra": { "nested": [1, 2] }
+  },
+  "completed": [
+    "alpha"
+  ],
+  "remaining": [
+    "beta",
+    "gamma"
+  ],
+  "kind": "update",
+  "written_by": "a later build"
+}

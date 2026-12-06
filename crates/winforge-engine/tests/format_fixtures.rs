@@ -27,8 +27,9 @@
 //! The golden files under `tests/fixtures` are read at run time, so that a change to one is
 //! a change to a file in the diff and not to a string baked into the binary. They end
 //! without a newline, because `write_json` writes none. The
-//! `receipt-from-a-later-build.json` and `receipt-future-format.json` files are written by
-//! hand and are never produced by this build.
+//! `receipt-from-a-later-build.json`, `receipt-future-format.json` and
+//! `resume-from-a-later-build.json` files are written by hand and are never produced by this
+//! build.
 //!
 //! The `.json` fixtures carry no licence header, because JSON has no comments.
 
@@ -363,12 +364,52 @@ fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside
 
 #[test]
 fn a_resume_state_is_read_back_from_the_golden_file() {
-    // The resume tree reaches no type with an `Unknown` fallback, so there is no
-    // "from a later build" fixture for it. This reads the golden file back instead, which
-    // keeps the two directions of the format tied to one file. The write direction is
-    // `a_resume_state_is_written_exactly_as_the_golden_file_says`.
+    // This reads the golden file back, which keeps the two directions of the format tied to
+    // one file. The write direction is `a_resume_state_is_written_exactly_as_the_golden_file_says`.
+    // The direction of a file written by a later build is
+    // `a_resume_state_a_later_build_could_have_written_reads_with_its_reason_set_aside`.
     let read = read_resume(&fixture_path("resume-golden.json")).unwrap();
     assert_eq!(read, resume_state());
+}
+
+// Hand-written like receipt-future-format.json and receipt-from-a-later-build.json: never
+// regenerate it from this build. A resume state has no format number, so nothing on disk pins
+// its future shape apart from this file. Three things are exercised on purpose: a `reason.kind`
+// this build does not know, carrying payload fields it has no field for; an unknown field at
+// the top level (`written_by`); and a `kind` verb this build does know (`update`), so the test
+// shows what survives next to what is set aside. The other direction, an unknown `kind` verb
+// that still refuses to parse, is pinned by
+// `a_resume_state_with_an_unknown_verb_still_refuses_to_parse`
+// in `crates/winforge-engine/src/receipts.rs`.
+#[test]
+fn a_resume_state_a_later_build_could_have_written_reads_with_its_reason_set_aside() {
+    let read = read_resume(&fixture_path("resume-from-a-later-build.json"))
+        .expect("a later build's reason must not make a resume state unreadable");
+    assert_eq!(read.reason, ResumeReason::Unknown);
+
+    // Everything else survives exactly, the unknown top-level field being ignored.
+    let plan_id = PlanId::from_text("20261206T100000Z");
+    assert_eq!(read.plan_id, plan_id);
+    assert_eq!(read.stopped_at, ts("2026-12-06T10:05:00Z"));
+    assert_eq!(read.completed, vec![app("alpha")]);
+    assert_eq!(read.remaining, vec![app("beta"), app("gamma")]);
+    // `OperationKind` has no fallback variant: a known verb reading back correctly is what
+    // keeps the refusal of an unknown verb meaningful.
+    assert_eq!(read.kind, OperationKind::Update);
+    assert!(read.has_work());
+
+    // A resume state from a later build must land in `pending`: landing in `unreadable` would
+    // tell the user their interrupted run is damaged when it is only newer.
+    let directory = tempfile::tempdir().unwrap();
+    let copied = resume_path(directory.path(), &plan_id);
+    fs::write(
+        &copied,
+        fs::read(fixture_path("resume-from-a-later-build.json")).unwrap(),
+    )
+    .unwrap();
+    let scan = scan_resumes(directory.path()).unwrap();
+    assert_eq!(scan.pending, vec![read]);
+    assert!(scan.unreadable.is_empty());
 }
 
 #[test]

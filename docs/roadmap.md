@@ -1972,16 +1972,23 @@ corrections are marked where they land.
   exercises ten unknown values, nine internally tagged `kind` tags and `WhatRan`'s bare string,
   counted in the file on 2026-12-06.
   The five fallbacks added later the same day are not in a receipt, so that fixture cannot cover
-  them, and the cover they do have is uneven. Four of them reach a catalog file and are covered by
-  two hand-written fixtures committed with them, `unknown-values-application.toml` for
+  them, and their cover was built in two pieces. Four of them reach a catalog file and are
+  covered by two hand-written fixtures committed with them, `unknown-values-application.toml` for
   `InstallerFamily`, `HiveScope` and `UrlResolver` and `unknown-values-detection-application.toml`
   for `DetectionRule`, both read through `parse_application` and therefore through the `toml`
   deserialiser rather than `serde_json`, which no earlier fallback test exercised. `ResumeReason`
-  reaches a resume state, and **there is no later-build resume fixture**: it is covered by tests in
-  `plan.rs` and `receipts.rs` only. That is the gap worth naming, because the resume state is the
-  file most likely of all of them to be read by a build other than the one that wrote it, and it
-  is the one file of the three whose later-build shape is pinned by nothing on disk. Measured on
-  2026-12-06 by listing `crates/winforge-engine/tests/fixtures/`.
+  reaches a resume state, which had no such file of its own when the five landed and was covered
+  by tests in `plan.rs` and `receipts.rs` only. That gap was worth closing before the freeze,
+  because the resume state is the file most likely of all of them to be read by a build other
+  than the one that wrote it, and it was the one file of the three whose later-build shape was
+  pinned by nothing on disk. It was closed the same day by `resume-from-a-later-build.json`,
+  hand-written like the receipt's: an unknown `reason.kind` carrying payload fields this build
+  has no field for, next to an unknown field at the top level and a verb this build does know.
+  `a_resume_state_a_later_build_could_have_written_reads_with_its_reason_set_aside` pins that the
+  file reads, that the reason comes back as the fallback, that the other five fields survive, and
+  that `scan_resumes` puts it in `pending` and not in `unreadable`, where the program would tell
+  the user an interrupted run is damaged when it is only newer. Measured on 2026-12-06 by listing
+  `crates/winforge-engine/tests/fixtures/`.
   What stays open is written in the carve-outs of the exit condition above, and one thing is worth
   naming here: a golden produced by the build it tests proves that the build reproduces itself,
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,
