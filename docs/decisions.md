@@ -1668,6 +1668,14 @@ So for an externally tagged enum, `#[serde(other)]` does not buy forward compati
 a promise that every variant added after it will be payload-free, forever. The enums already in
 the format that are externally tagged and unit-only (`SourceKind`, `ExitClass`,
 `UnattendedObstacle`) are therefore frozen in a way a fallback variant would not lift.
+**Which half a fallback lifts, corrected on 2026-12-06.** That sentence reads as if a fallback
+did nothing for these enums, and it does half of the work. A fallback does lift the
+unknown-string half of the freeze: an older build reads a future unit variant as the fallback
+instead of refusing the file, measured here and now shipped on two externally tagged
+unit-only enums, `HiveScope` and `InstallerFamily` (and on `WhatRan` before them). It does
+not lift the payload half: no variant of such an enum can ever carry a payload, and that
+promise binds in three places. `SourceKind`, `ExitClass` and `UnattendedObstacle` still have
+no fallback, so the sentence is not wrong about them, only about the rule.
 `DetectionObstacle` was listed here as a fourth and should not have been: it is internally
 tagged at `winforge-core/src/detection.rs:305` and carries a fallback at `:325`, so it is in
 the other group. Corrected on 2026-12-05 by listing every `#[serde(tag = ...)]` in the
@@ -1859,16 +1867,25 @@ people upgrade across. It is not forbidden; while it is still free it is urgent.
 **What the correction does not buy.** It is a licence with an expiry, and the repository had
 nowhere to write the expiry down. A roadmap section now lists what must be settled before the
 first release freezes the format. Two of its six entries were already recorded as bullets
-elsewhere in that file and say so; the rest are new: seven internally tagged enums reach a
+elsewhere in that file and say so; the rest are new: seven internally tagged enums reached a
 file with no fallback variant, three through a file recording a run and four through a
-catalog file this program also writes; the resume state is read with no format check at all
+catalog file this program also writes (four on 2026-12-06 after three gained one: two
+through a file recording a run, `OperationOutcome` and `UninstallMethod`, and two through a
+catalog file, `EnvironmentRestriction` and `SourceSpec`); the resume state is read with no format check at all
 and declares no format; and `--json` prints a whole receipt, so the shape is a contract for a
 script as well as for a file.
 
 Measured rather than assumed, today, by reading the code: `read_resume` is a bare
 `read_json`, `ResumeState` has no `format` field, and of the sixteen `#[serde(tag = ...)]`
-enums in the workspace only four carry a `#[serde(other)]`: `DetectionObstacle`,
-`DetectionFailure`, `DetectionBlocker` and `SkipReason`.
+enums in the workspace then, only four carried a `#[serde(other)]`: `DetectionObstacle`,
+`DetectionFailure`, `DetectionBlocker` and `SkipReason`. Corrected on 2026-12-06, with the rule
+stated because the rule is what makes the figures differ: counting enums outside test code that
+carry `#[serde(tag = ...)]`, internal or adjacent, the workspace holds twenty-one, of which
+twelve now carry a fallback and nine do not. The earlier wording said nine carry one and twelve
+do not, which is an exact swap. Counting every enum outside test code that derives
+`Deserialize` instead, there are thirty-four, nineteen without a fallback and fifteen with, and
+`#[serde(other)]` occurs fifteen times in `crates/*/src` with comments and string literals
+stripped. Of the internally tagged enums that reach a file, four still have no fallback.
 
 **That count was got wrong twice before it was got right, and both times the same way.** The
 first draft said `OperationOutcome` was the only internally tagged enum reaching a file

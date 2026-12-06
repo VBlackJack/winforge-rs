@@ -136,20 +136,30 @@ parsed value, for the reason the serialiser item below gives. If that item is se
 the version exactly, the TOML half becomes bytes too.
 
 "What its reader does with an unknown variant" is only recorded for a type that has a fallback.
-For the twenty-four with none, the answer today is a refusal, and a fixture that recorded it
-would freeze the defect the fallback item exists to repair. Those twenty-four are eleven
-internally tagged enums and thirteen externally tagged unit-only ones, measured on 2026-12-06
-by enumerating every enum in `crates/*/src` that derives `Deserialize` (34) and checking each
-body for `#[serde(other)]`. One more type has no fallback and is deliberately not among the
-twenty-four: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and
+For the nineteen with none, the answer today is a refusal, and a fixture that recorded it
+would freeze the defect the fallback item exists to repair. Those nineteen are eleven
+externally tagged unit-only enums, six internally tagged ones and two adjacently tagged ones
+(`UpdateGap` and `UpdateOutcome`, which carry both `tag` and `content`). Measured on
+2026-12-06, after the fallbacks of that day landed, by enumerating every enum outside test
+code in `crates/*/src` that derives `Deserialize` (34) and checking each body for
+`#[serde(other)]`: nineteen carry none and fifteen do. The rule decides the figure, and the
+same nineteen give two answers. A filter on `#[serde(tag = ...)]` matches internal and
+adjacent tagging alike and finds eight of them; a count of internal tagging alone finds six.
+Corrected on 2026-12-06: this paragraph said twenty-four, eleven internally tagged and
+thirteen externally tagged unit-only, and the old eleven was the `tag` filter, so it
+included the two adjacent ones. Five enums gained a fallback afterwards (`DetectionRule`,
+`UrlResolver` and `ResumeReason`, internally tagged, and `HiveScope` and `InstallerFamily`,
+externally tagged), which takes the eleven to eight and the thirteen to eleven. One more type
+has no fallback and is deliberately not among the nineteen: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and
 not `Deserialize`, so nothing ever reads it and it has no reader behaviour to record. That is
-why the older figure of twelve internally tagged was not wrong for its own purpose: twelve is
-eleven plus `Problem`. The earlier count of twelve came from a filter on `#[serde(tag = ...)]`,
+why the older figure of twelve internally tagged was not wrong for its own purpose: twelve was
+eleven plus `Problem`, and with the three new fallbacks the same filter gives eight plus
+`Problem`, which is nine. The earlier count of twelve came from a filter on `#[serde(tag = ...)]`,
 which by construction cannot see an externally tagged enum. A figure of twenty-two, written
 earlier the same day, was wrong in the other direction: it mixed two filters, one counting the
 types that reach a file and one counting the types that exist, which is the same failure the
 item on externally tagged enums already describes twice. They are pinned after the repair, not
-before, and the freeze is not declared while any of the twenty-four is unanswered.
+before, and the freeze is not declared while any of the nineteen is unanswered.
 
 "A higher format number" applies to the files that declare one. The receipt does; the resume
 state and the catalog and profile files do not, and that is itself two items on this list.
@@ -1813,23 +1823,34 @@ corrections are marked where they land.
   know about it", and a later build that started omitting a default would change the bytes of
   every file without changing any value. Noticed on 2026-12-06 while pinning the goldens, which
   now record the rule as it stands.
-- **Seven internally tagged enums reach a file with no fallback variant.** Three through a
-  file that records a run: `OperationOutcome` and `UninstallMethod` in a receipt entry,
-  `ResumeReason` in a resume state. Four more through a catalog file, which this program
-  reads and also writes: `EnvironmentRestriction`, `DetectionRule`, `SourceSpec` and
-  `UrlResolver`. An older build reading a file that holds a variant added later passes
+- **Four internally tagged enums reach a file with no fallback variant.** Two through a file
+  that records a run: `OperationOutcome` and `UninstallMethod` in a receipt entry. Two more
+  through a catalog file, which this program reads and also writes: `EnvironmentRestriction`
+  and `SourceSpec`. An older build reading a file that holds a variant added later passes
   whatever format check exists and then fails to parse, and the person is told their history
   is unreadable. Internally tagged means a fallback is free to add today and cannot be added
-  usefully once the shapes are frozen.
+  usefully once the shapes are frozen. Corrected on 2026-12-06: this bullet said seven, three
+  through a run file and four through a catalog file. The other three, `ResumeReason`,
+  `DetectionRule` and `UrlResolver`, gained a fallback that day and are no longer in the
+  count. The four that remain are held back on purpose, because the arm a fallback forces is
+  a product choice rather than a mechanical one.
   Measured on 2026-12-05 by listing every `#[serde(tag = ...)]` in the workspace: sixteen, of
   which four carry a fallback (`DetectionObstacle`, `DetectionFailure`, `DetectionBlocker`,
   `SkipReason`) and twelve do not. Recounted on 2026-12-06, after the typed cause landed:
   twenty-one, of which nine carry a fallback and twelve do not. The five added that day
   (`FailureCause`, `AcquisitionRefusal`, `StartRefusal`, `PostRunDetection`, `IoFailureKind`)
-  all carry one, so the twelve without a fallback are the same twelve. The workspace holds a
+  all carry one, so the twelve without a fallback are the same twelve. The workspace held a
   tenth `#[serde(other)]`, on `WhatRan`, which is externally tagged and therefore not one of
-  the twenty-one. Of those twelve, the seven above reach a file and the
-  other five reach `--json`: `OperationReason` and `UpdateGap` in a plan, `DetectionOutcome`
+  the twenty-one. Measured again on 2026-12-06, after the five fallbacks of that day, by
+  counting the enums outside test code that carry `#[serde(tag = ...)]`, internal or
+  adjacent: still twenty-one, now twelve with a fallback and nine without, an exact swap of
+  the earlier nine and twelve. The workspace now holds fifteen `#[serde(other)]`, counted with
+  comments and string literals stripped: the twelve above plus three on externally tagged
+  unit-only enums (`HiveScope`, `InstallerFamily` and `WhatRan`), so `WhatRan` is no longer
+  the only one outside the twenty-one. The next sentence is the 2026-12-06 reading before
+  those fallbacks. Of the twelve then without one, seven reached a file (the four the bullet
+  above now names, plus `ResumeReason`, `DetectionRule` and `UrlResolver`, which gained a
+  fallback the same day) and the other five reach `--json`: `OperationReason` and `UpdateGap` in a plan, `DetectionOutcome`
   in a list or status entry, `UpdateOutcome` in a status entry, `Problem` in the output of
   `catalog validate`. None of the twelve reaches neither. The 2026-12-05 wording claimed two
   reached `--json` and that the rest reached nothing, which was wrong about three of them:
@@ -1837,17 +1858,30 @@ corrections are marked where they land.
   Corrected on 2026-12-06 by reading the `--json` payloads. The two counts in the first draft
   of this bullet did not add up either, which is how the catalog four were found.
 - **The resume state is not version checked at all.** `read_resume` is a bare `read_json`,
-  `ResumeState` declares no format field, and `ResumeReason` is internally tagged with no
+  `ResumeState` declares no format field, and `ResumeReason` was internally tagged with no
   fallback variant. This is the file most likely of all of them to be read by a different
   build, because it exists precisely to be picked up after a restart, and a restart is when a
-  build gets upgraded. Measured by reading the code on 2026-12-05.
+  build gets upgraded. Measured by reading the code on 2026-12-05. Partly repaired on
+  2026-12-06: `ResumeReason` now has a fallback, so an older build picks up a resume state
+  written by a newer build instead of calling it unreadable. What is not fixed is the part a
+  later reader will need. A resume state carries two enums, and the other one,
+  `OperationKind`, has no fallback and is held back because a receipt reaches it, so a state
+  written by a build that added a third verb still refuses to parse. A test records this,
+  `a_resume_state_with_an_unknown_verb_still_refuses_to_parse` in
+  `crates/winforge-engine/src/receipts.rs`. The missing format field is untouched.
 - **Ten externally tagged enums reach a file, and each is frozen twice over.** An externally
   tagged unit-only enum is written as a bare string, so it carries two constraints at once. A
   variant added later is an unknown string that an older build refuses, which a `#[serde(other)]`
-  fallback does fix and none of them has; and no variant can ever carry a payload, which a
-  fallback does not fix. For these ten the first constraint is the live one; the second only
+  fallback does fix and, since 2026-12-06, two of the ten have it: `InstallerFamily` and
+  `HiveScope` gained one that day, and the other eight still have none; and no variant can ever
+  carry a payload, which a fallback does not fix. For these ten the first constraint is the live one; the second only
   becomes visible once a fallback is added, and `WhatRan` is the single place in the product
-  where it bites today, which its own doc comment states. Measured on 2026-12-06 against
+  where it bites today, which its own doc comment states. That sentence is the reading
+  before the two fallbacks of 2026-12-06; the second constraint is now a live commitment in
+  three places rather than one, `WhatRan`, `InstallerFamily` and `HiveScope`, and a fallback
+  does not lift it: no variant of any of the three can ever carry a payload. For a hive scope
+  and an installer family the promise is cheap, since both are bare names, but it is
+  permanent and is written down here as such. Measured on 2026-12-06 against
   `serde_derive`: `#[serde(other)]` does compile on an externally tagged unit-only enum and
   does catch a future unit variant, while a future variant carrying a payload arrives as a map
   and fails the generated `unit_variant` call whatever the fallback says. The ten: `OperationKind` and `SourceKind` in a receipt entry,
@@ -1933,8 +1967,21 @@ corrections are marked where they land.
   the catalog profile and the portable profile, with our own header as bytes and the body as a
   parsed value; the file-name scheme; that an unknown field is ignored in every shape; that a
   receipt of a higher format is refused naming both numbers; what the reader makes of a whole
-  receipt a later build could have written, for each of the ten types that carry a fallback; and a
-  tree left by the previous product, read through the importer.
+  receipt a later build could have written, for each of the ten types that carried a fallback on
+  that day; and a tree left by the previous product, read through the importer. That fixture
+  exercises ten unknown values, nine internally tagged `kind` tags and `WhatRan`'s bare string,
+  counted in the file on 2026-12-06.
+  The five fallbacks added later the same day are not in a receipt, so that fixture cannot cover
+  them, and the cover they do have is uneven. Four of them reach a catalog file and are covered by
+  two hand-written fixtures committed with them, `unknown-values-application.toml` for
+  `InstallerFamily`, `HiveScope` and `UrlResolver` and `unknown-values-detection-application.toml`
+  for `DetectionRule`, both read through `parse_application` and therefore through the `toml`
+  deserialiser rather than `serde_json`, which no earlier fallback test exercised. `ResumeReason`
+  reaches a resume state, and **there is no later-build resume fixture**: it is covered by tests in
+  `plan.rs` and `receipts.rs` only. That is the gap worth naming, because the resume state is the
+  file most likely of all of them to be read by a build other than the one that wrote it, and it
+  is the one file of the three whose later-build shape is pinned by nothing on disk. Measured on
+  2026-12-06 by listing `crates/winforge-engine/tests/fixtures/`.
   What stays open is written in the carve-outs of the exit condition above, and one thing is worth
   naming here: a golden produced by the build it tests proves that the build reproduces itself,
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,
@@ -2055,7 +2102,11 @@ corrections are marked where they land.
   it, will believe the type is protected against a future value. It is not: an installer
   family this build does not know is a hard parse error on an application file, with a variant
   called `Unknown` sitting in the same declaration. This is the one item on the list most
-  likely to be mistaken for already settled. Found on 2026-12-06.
+  likely to be mistaken for already settled. Found on 2026-12-06. Repaired the same day:
+  `Unknown` now also carries `#[serde(other)]`, so a family name this build does not know
+  reads as `Unknown`, and the doc comment on the variant says that `#[default]` and
+  `#[serde(other)]` are separate things. The paragraph above is the reading before the
+  repair.
 - **The bytes a TOML file gets are the serialiser's, and the serialiser is not pinned.** Every
   dependency is declared as a caret range, and the lock has already moved inside those ranges
   for the crate that formats catalog and profile files. Between the declared version and the
@@ -2149,7 +2200,7 @@ corrections are marked where they land.
   parses the entire receipt at line 109, entries, outcomes, causes and all, and only then
   compares `receipt.format` at line 110. So a receipt written by a later build whose body shape
   moved, by a renamed field, a changed tag key, a new required field or a new variant of any of
-  the twenty-four types with no fallback, fails at the parse with a JSON error naming the path,
+  the nineteen types with no fallback, fails at the parse with a JSON error naming the path,
   and the
   person is told their history is not JSON. That is the exact outcome the format number exists
   to prevent. The existing guard cannot catch it: the committed fixture
@@ -2166,7 +2217,7 @@ corrections are marked where they land.
   `write_receipt` (`:319`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
   `crates/winforge-engine/tests/fixtures/receipt-from-a-later-build.json` exists to pin, and
-  the ten types that carry a `#[serde(other)]` fallback fold an unknown variant into that
+  the fifteen types that carry a `#[serde(other)]` fallback fold an unknown variant into that
   fallback. So removing one application from a receipt written by a later build writes the
   file back without the parts this build did not understand: the later build's history is
   destroyed by a successful, ordinary operation. `#[serde(other)]` must sit on a unit variant,
@@ -2177,7 +2228,11 @@ corrections are marked where they land.
   repairs of the two fallback items above actually mean, and every fallback added widens it.
   The choice is between refusing to write back a receipt that holds something unknown, and
   accepting the loss and writing that down, and that choice has to be made in the same breath
-  as the fallbacks. Measured by reading the code on 2026-12-06.
+  as the fallbacks. Measured by reading the code on 2026-12-06. The hazard is live for
+  receipts and latent for the catalog, because the workspace has no TOML read-modify-write:
+  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:330`) has exactly one
+  caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:741`), which
+  builds from legacy JSON and never from a catalog TOML it parsed.
 - **An unreadable resume state is reported as nothing to resume.** `scan_resumes`
   (`crates/winforge-engine/src/receipts.rs:168`) is careful: a resume file it cannot read goes
   into `ResumeScan.unreadable` instead of failing the scan. `latest_resume` (`:207`) is
