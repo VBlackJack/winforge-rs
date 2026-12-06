@@ -2016,6 +2016,16 @@ corrections are marked where they land.
   `a_committed_profiles_directory_is_found_by_the_filesystem_reader` reads it from its root
   without naming any one of the three. With its profile file replaced by the word `garbage` the
   test turns red, so the bytes are read and not merely present.
+  The two hand-written later-build fixtures carried their unknown fields for nothing until
+  2026-12-06. Both tests said in a comment that an unknown field at the top level, and one
+  inside an entry, are ignored, and neither asserted anything about them: deleting all three
+  fields from the two committed files left the suite at nine passed and none failed, measured by
+  hand. The fields are load-bearing now. Each test parses its committed file as plain JSON
+  first and refuses to go on unless the unknown field is there, naming it in the message, and
+  only then hands the file to the production reader. Deleting any one of the three turns a test
+  red. What the tests still say nothing about is what becomes of an unknown field after
+  parsing, because whether it should be dropped or carried through is on the list above and is
+  not settled.
   What stays open is written in the carve-outs of the exit condition above, and one thing is worth
   naming here: a golden produced by the build it tests proves that the build reproduces itself,
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,
@@ -2063,15 +2073,18 @@ corrections are marked where they land.
   it out stays a decision. Its contents are that encoding question, but its *path* is already
   part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:30` holds
   `"log": "logs/20261203T100000Z/alpha.log"`, a frozen receipt field. The earlier sentence that
-  it has no serialised shape to freeze was wrong about the path. Only half of that is pinned:
-  the receipt field is, byte for byte, and the writer that fills it is not. The golden's value
-  is built by a hard-coded `format!("logs/{PLAN}/alpha.log")` at
-  `crates/winforge-engine/tests/format_fixtures.rs:143`, and the only other appearance of the
-  layout is a second hard-coded string at `crates/winforge-engine/tests/receipts.rs:60`.
-  Nothing calls `log_relative_path` (`receipts.rs:74`) and asserts its output, so changing that
-  function to emit a different layout turns no test red while the golden keeps passing. It is
-  the same shape of risk as the resume suffix two items below, except that there the guards do
-  exist (measured on 2026-12-06).
+  it has no serialised shape to freeze was wrong about the path. Both halves are pinned now.
+  The receipt field is, byte for byte, and the writer that fills it is compared against that
+  field: `the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout`
+  (`crates/winforge-engine/tests/format_fixtures.rs:503`) reads the golden, finds the one entry
+  that carries a log, and asserts that `log_relative_path` still produces that string, so
+  changing the layout in the writer turns it red. Two hard-coded copies of the layout survive in
+  tests, at `crates/winforge-engine/tests/format_fixtures.rs:143` and
+  `crates/winforge-engine/tests/receipts.rs:60`; both build a value rather than check one, so
+  they would move with a rename and are not what holds the layout. Closed on 2026-12-06 in
+  commit 2ba3b30. The sentence here before that said nothing called `log_relative_path` and
+  asserted its output, and that it was the same shape of risk as the resume suffix two items
+  below; the resume suffix turned out to be guarded too.
   The eighth and ninth names are ones that nothing on this list enumerated. `write_json`
   (`crates/winforge-engine/src/receipts.rs:324`) writes `path.with_extension("json.tmp")` on
   **every** successful save and then renames it into place, so bytes always reach the disk under

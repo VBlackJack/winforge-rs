@@ -63,6 +63,14 @@ fn fixture_path(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Parses a committed fixture as plain JSON, without going through a production reader, so a
+/// test can assert what the committed bytes carry.
+fn committed_json(name: &str) -> serde_json::Value {
+    let text = fs::read_to_string(fixture_path(name))
+        .unwrap_or_else(|error| panic!("{name} must be readable: {error}"));
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} must be valid JSON: {error}"))
+}
+
 fn ts(text: &str) -> jiff::Timestamp {
     text.parse().unwrap()
 }
@@ -280,6 +288,21 @@ fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside
     // Hand-written like receipt-future-format.json: never regenerate it from this build. It
     // stands for a file written by a later build that has only added things, so it declares
     // the format this build reads.
+    // The committed bytes must carry an unknown field at the top level (`written_by`) and one
+    // inside the first entry (`a_future_entry_field`); the reader must accept the file anyway.
+    let committed = committed_json("receipt-from-a-later-build.json");
+    assert!(
+        committed.get("written_by").is_some(),
+        "receipt-from-a-later-build.json must carry the unknown top-level field `written_by`"
+    );
+    assert!(
+        committed["entries"][0]
+            .get("a_future_entry_field")
+            .is_some(),
+        "receipt-from-a-later-build.json must carry the unknown field `a_future_entry_field` \
+         inside its first entry"
+    );
+
     let receipt = read_receipt(&fixture_path("receipt-from-a-later-build.json"))
         .expect("a later build's additions must not make a receipt unreadable");
     assert_eq!(receipt.format, RECEIPT_FORMAT);
@@ -293,8 +316,8 @@ fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside
         other => panic!("entry {position} should be a failure, got {other:?}"),
     };
 
-    // An unknown field at the top level and one inside an entry are ignored: the entry that
-    // carries one still reads, with its known fields intact.
+    // The file carries both unknown fields (asserted above) and still reads: the entry that
+    // carries one has its known fields intact.
     assert_eq!(receipt.entries[0].app_id, app("future-skip"));
 
     assert_eq!(
@@ -383,11 +406,19 @@ fn a_resume_state_is_read_back_from_the_golden_file() {
 // in `crates/winforge-engine/src/receipts.rs`.
 #[test]
 fn a_resume_state_a_later_build_could_have_written_reads_with_its_reason_set_aside() {
+    // The committed bytes must carry an unknown top-level field (`written_by`); the reader
+    // must accept the file anyway.
+    let committed = committed_json("resume-from-a-later-build.json");
+    assert!(
+        committed.get("written_by").is_some(),
+        "resume-from-a-later-build.json must carry the unknown top-level field `written_by`"
+    );
+
     let read = read_resume(&fixture_path("resume-from-a-later-build.json"))
         .expect("a later build's reason must not make a resume state unreadable");
     assert_eq!(read.reason, ResumeReason::Unknown);
 
-    // Everything else survives exactly, the unknown top-level field being ignored.
+    // Every known field reads back exactly although the file carries the unknown `written_by`.
     let plan_id = PlanId::from_text("20261206T100000Z");
     assert_eq!(read.plan_id, plan_id);
     assert_eq!(read.stopped_at, ts("2026-12-06T10:05:00Z"));
