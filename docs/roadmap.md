@@ -131,13 +131,17 @@ list says is not yet true.
 
 "What it writes" means the bytes where the serialiser is fixed and the parsed value where it is
 not. The JSON files are pinned byte for byte: their formatter is settled in shape and neither
-tree holds a float. The TOML files are pinned as the body parsed to a value, and
-as the opening of our own header rather than the header byte for byte, for the reason the
-serialiser item below gives. If that item is settled by pinning the version exactly, the TOML
-half becomes bytes too. Narrowed on 2026-12-06, because the earlier wording promised more than
-the tests keep: the header is checked with `starts_with`, on the written text and on the golden
-alike, and against a hand copy of the production constant written into the test file, while the
-body is compared after parsing, so a line appended to the header stays green in both directions.
+tree holds a float. The TOML files are pinned as the body parsed to a
+value and the header byte for byte, for the reason the serialiser item below gives. If that
+item is settled by pinning the version exactly, the TOML half becomes bytes too. The header
+carve-out written here earlier on 2026-12-06 was withdrawn the same day. It said the header was
+checked only with `starts_with`, so that a line appended to it stayed green in both directions,
+and a mutation that appended one turned a test red, because a second test compared the whole
+written file against the header followed by the body. What was true in that wording is the part
+it buried: the expected header was a hand copy of the production constant written into the test
+file. That copy is gone. The header region of a written file, meaning everything up to and
+including its first blank line, must now equal the header region of the committed golden, and
+the same mutation turns two tests red.
 And one of the three TOML shapes carries no header at all: a portable profile is written without
 one, and a test pins that absence.
 

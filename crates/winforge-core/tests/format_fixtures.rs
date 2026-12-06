@@ -48,7 +48,9 @@
 //!
 //! # What the golden comparison is, and is not
 //!
-//! The file header is ours, so it is compared byte for byte as a literal prefix. The body
+//! The header region of the written text, everything up to and including the first blank
+//! line, must equal the header region of the committed golden byte for byte; the expected
+//! bytes are read from the golden, and no copy of the header exists in this file. The body
 //! is the serialiser's, and `to_string_pretty` carries no byte-stability guarantee (the
 //! lock file resolves a newer `toml` than the manifest names, and the document serialiser
 //! was rewritten between them). The body is therefore compared **by value**: the golden and
@@ -92,14 +94,6 @@ use winforge_core::profile::{Profile, ProfileEntry};
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use winforge_core::version::Version;
 
-/// The two comment lines `write_application` and `write_profile` put before the body, and
-/// the blank line after them. Compared byte for byte.
-///
-/// A copy of `FILE_HEADER` in `winforge_core::catalog::toml_io` (`src/catalog/toml_io.rs`),
-/// which is private. If the production header changes, this copy must change with it.
-const FILE_HEADER: &str = "# Copyright 2026 Julien Bombled\n\
-                           # Licensed under the Apache License, Version 2.0. See LICENSE.\n\n";
-
 fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -132,16 +126,39 @@ fn assert_body_matches_golden(golden_name: &str, written: &str) {
     );
 }
 
-/// As [`assert_body_matches_golden`], and the header must open both texts byte for byte.
-fn assert_headed_file_matches_golden(golden_name: &str, written: &str) {
+/// The header region of a headed file: everything up to and including the first blank line.
+///
+/// The expected header is read from a committed golden, never written in this file. The
+/// extraction is guarded because four fixtures carry the licence header at the END of the
+/// file on purpose, and their first blank line is a body blank line: a region that has a
+/// line not starting with `#`, or that is not closed by a blank line, is refused by name.
+fn header_region(label: &str, text: &str) -> String {
+    let Some(blank) = text.find("\n\n") else {
+        panic!("{label} has no blank line, so it carries no header region");
+    };
+    let region = &text[..blank + 2];
+    for line in region[..region.len() - 1].lines() {
+        assert!(
+            line.starts_with('#'),
+            "{label} does not open with a header: the line {line:?} is not a comment"
+        );
+    }
     assert!(
-        written.starts_with(FILE_HEADER),
-        "the written file does not open with the header:\n{written}"
+        region.ends_with("\n\n"),
+        "{label} has a header region that does not end with a blank line"
     );
+    region.to_owned()
+}
+
+/// As [`assert_body_matches_golden`], and the header of the written text must equal, byte for
+/// byte, the header region of the committed golden.
+fn assert_headed_file_matches_golden(golden_name: &str, written: &str) {
     let golden = fixture(golden_name);
-    assert!(
-        golden.starts_with(FILE_HEADER),
-        "{golden_name} does not open with the header"
+    let expected_header = header_region(golden_name, &golden);
+    let written_header = header_region("the written file", written);
+    assert_eq!(
+        written_header, expected_header,
+        "the header of the written file differs from the header of {golden_name}"
     );
     assert_body_matches_golden(golden_name, written);
 }
@@ -490,7 +507,23 @@ fn the_headed_application_file_is_the_header_followed_by_the_body() {
     let body = application_to_toml(&application).expect("the application serialises");
     let directory = tempfile::tempdir().expect("a temporary directory");
     let path = write_application(directory.path(), &application).expect("the file is written");
-    assert_eq!(written_text(&path), format!("{FILE_HEADER}{body}"));
+    let header = header_region(
+        "application-registry.toml",
+        &fixture("application-registry.toml"),
+    );
+    assert_eq!(written_text(&path), format!("{header}{body}"));
+}
+
+#[test]
+fn the_headed_catalog_profile_file_is_the_committed_header_followed_by_profile_to_toml() {
+    // The twin of the application test: `write_profile` writes `profile_to_toml`'s output
+    // behind the header, and the expected header comes out of the committed golden.
+    let profile = catalog_profile();
+    let body = profile_to_toml(&profile).expect("the profile serialises");
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = write_profile(directory.path(), &profile).expect("the file is written");
+    let header = header_region("profile-catalog.toml", &fixture("profile-catalog.toml"));
+    assert_eq!(written_text(&path), format!("{header}{body}"));
 }
 
 // ---------------------------------------------------------------------------------------
