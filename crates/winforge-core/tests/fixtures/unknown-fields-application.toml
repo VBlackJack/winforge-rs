@@ -1,0 +1,30 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-unknown"
+name = "Name of example-unknown"
+category = "utility"
+description = "Description of example-unknown."
+future_top_level_key = "ignored"
+
+[future_table]
+anything = true
+
+[[sources]]
+kind = "winget"
+id = "Example.example-unknown"
+future_nested_key = "ignored"
+
+[[sources]]
+kind = "direct"
+url = "https://example.invalid/setup.exe"
+future_nested_key = "ignored"
+
+[detection]
+kind = "registry"
+future_nested_key = "ignored"
+
+[detection.path]
+hive = "local_machine"
+path = "SOFTWARE\\Example"
+future_nested_key = "ignored"

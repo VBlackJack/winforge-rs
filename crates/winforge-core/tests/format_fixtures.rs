@@ -1,0 +1,898 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! Committed fixtures that pin the TOML shapes the program writes and reads, and the legacy
+//! JSON shape it reads and never writes.
+//!
+//! Every value below is built by hand in this file. Nothing is taken from the shipped
+//! catalog: a fixture built from shipped data would only prove that the shipped files and
+//! their reader travel together.
+//!
+//! The fixtures under `tests/fixtures/` are of two kinds. The `unknown-fields-*.toml` files
+//! and everything under `legacy/` are hand-written. The seven goldens
+//! (`application-*.toml`, `profile-catalog.toml`, `profile-portable.toml`) are snapshots of
+//! the serialiser's output committed as files: their keys follow the `Application` field
+//! declaration order with table fields hoisted, and each `[[sources]]` puts its scalars
+//! before `[sources.resolver]`, which is the serialiser's layout. Compared byte for byte
+//! against `application_to_toml` and `profile_to_toml` of this build, four are identical
+//! (command, store, feature, portable) and three differ only in style (registry, file,
+//! catalog profile: single-line arrays and escaped basic strings in the golden, multi-line
+//! arrays and literal strings in this build's output), with the same keys in the same order.
+//! A golden produced by the build it tests still pins the shape against a later change; it
+//! is not an independent description of the format.
+//!
+//! The three `.json` files under `legacy/` carry no header because JSON has no comments. The
+//! TOML fixtures carry the standard header, except that the two portable-profile fixtures
+//! carry it at the end (see the test of the portable profile).
+//!
+//! # What the golden comparison is, and is not
+//!
+//! The file header is ours, so it is compared byte for byte as a literal prefix. The body
+//! is the serialiser's, and `to_string_pretty` carries no byte-stability guarantee (the
+//! lock file resolves a newer `toml` than the manifest names, and the document serialiser
+//! was rewritten between them). The body is therefore compared **by value**: the golden and
+//! the written text are both parsed as `toml::Value` and the two values must be equal.
+//!
+//! Value comparison does **not** catch any of these, because none of them changes the
+//! parsed value:
+//!
+//! - the order of tables and of keys inside a table (the order of the ELEMENTS of an array
+//!   of tables, `[[sources]]`, `[[dependencies]]`, `[[environment_restrictions]]` and
+//!   `[[applications]]`, is different: those are arrays, and a reordering changes the
+//!   value, so it is caught);
+//! - inline tables versus dotted or sub-table style;
+//! - single-line versus multi-line array style;
+//! - blank-line placement and comments inside the body.
+//!
+//! What it does catch: a renamed or dropped field, a changed tag or enum spelling, a
+//! changed default that starts or stops a field being written, and a changed value type.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jiff::civil::Date;
+use winforge_core::app::{
+    Application, Dependency, DependencyKind, Environment, EnvironmentRestriction,
+};
+use winforge_core::catalog::legacy::{Imported, run_import};
+use winforge_core::catalog::toml_io::{
+    application_to_toml, parse_application, parse_catalog_profile, parse_profile, profile_to_toml,
+    read_application, read_catalog, read_catalog_profile, read_directory, read_profile,
+    write_application, write_profile,
+};
+use winforge_core::detection::{
+    DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath, RegistryView,
+};
+use winforge_core::error::CoreError;
+use winforge_core::ids::{AppId, Category, Priority, ProfileName};
+use winforge_core::install::{InstallSpec, InstallerFamily};
+use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
+use winforge_core::version::Version;
+
+/// The two comment lines `write_application` and `write_profile` put before the body, and
+/// the blank line after them. Compared byte for byte.
+///
+/// A copy of `FILE_HEADER` in `winforge_core::catalog::toml_io` (`src/catalog/toml_io.rs`),
+/// which is private. If the production header changes, this copy must change with it.
+const FILE_HEADER: &str = "# Copyright 2026 Julien Bombled\n\
+                           # Licensed under the Apache License, Version 2.0. See LICENSE.\n\n";
+
+fn fixtures_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+}
+
+fn fixture(name: &str) -> String {
+    let path = fixtures_dir().join(name);
+    match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => panic!("cannot read the fixture {}: {error}", path.display()),
+    }
+}
+
+fn as_value(label: &str, text: &str) -> toml::Value {
+    match toml::from_str::<toml::Value>(text) {
+        Ok(value) => value,
+        Err(error) => panic!("{label} is not valid TOML: {error}\n---\n{text}"),
+    }
+}
+
+/// Compares text written by the program with a committed golden, by value.
+fn assert_body_matches_golden(golden_name: &str, written: &str) {
+    let golden = fixture(golden_name);
+    let expected = as_value(golden_name, &golden);
+    let actual = as_value("the written text", written);
+    assert_eq!(
+        actual, expected,
+        "the written text no longer has the value of {golden_name}\n--- written ---\n{written}"
+    );
+}
+
+/// As [`assert_body_matches_golden`], and the header must open both texts byte for byte.
+fn assert_headed_file_matches_golden(golden_name: &str, written: &str) {
+    assert!(
+        written.starts_with(FILE_HEADER),
+        "the written file does not open with the header:\n{written}"
+    );
+    let golden = fixture(golden_name);
+    assert!(
+        golden.starts_with(FILE_HEADER),
+        "{golden_name} does not open with the header"
+    );
+    assert_body_matches_golden(golden_name, written);
+}
+
+fn written_text(path: &Path) -> String {
+    fs::read_to_string(path).expect("the file just written can be read back")
+}
+
+// ---------------------------------------------------------------------------------------
+// Values built by hand
+// ---------------------------------------------------------------------------------------
+
+fn app_id(text: &str) -> AppId {
+    AppId::new(text).expect("a valid identifier")
+}
+
+fn priority(value: u16) -> Priority {
+    Priority::new(value).expect("a valid priority")
+}
+
+fn profile_name(text: &str) -> ProfileName {
+    ProfileName::new(text).expect("a valid profile name")
+}
+
+fn minimal_application(id: &str, detection: DetectionRule) -> Application {
+    Application {
+        id: app_id(id),
+        name: format!("Name of {id}"),
+        category: Category::new("utility").expect("a valid category"),
+        description: format!("Description of {id}."),
+        homepage: None,
+        sources: vec![SourceSpec::Winget {
+            id: format!("Example.{id}"),
+        }],
+        detection,
+        install: InstallSpec::default(),
+        priority: Priority::default(),
+        default_required: false,
+        tags: Vec::new(),
+        dependencies: Vec::new(),
+        environment_restrictions: Vec::new(),
+        known_issues: Vec::new(),
+        maintainer_notes: Vec::new(),
+        preferred_update_source: None,
+        last_verified: None,
+        verified: false,
+    }
+}
+
+/// Every optional field populated, a registry detection, every source kind, every
+/// dependency kind and every environment.
+fn registry_application() -> Application {
+    Application {
+        id: app_id("example-registry"),
+        name: "Example Registry".to_owned(),
+        category: Category::new("utility").expect("a valid category"),
+        description: "Every field is populated.".to_owned(),
+        homepage: Some("https://example.invalid/".to_owned()),
+        sources: vec![
+            SourceSpec::Winget {
+                id: "Example.Registry".to_owned(),
+            },
+            SourceSpec::Chocolatey {
+                package: "example-registry".to_owned(),
+            },
+            SourceSpec::Store {
+                product_id: "9NBLGGH4VVNH".to_owned(),
+            },
+            SourceSpec::Direct(DirectSource {
+                url: "https://example.invalid/setup.msi".to_owned(),
+                resolver: UrlResolver::Static,
+                sha256: Some(Sha256Digest::from_bytes([7; 32])),
+                expected_publisher: Some("Example Ltd".to_owned()),
+                file_name: Some("setup.msi".to_owned()),
+            }),
+            SourceSpec::Direct(DirectSource {
+                url: "https://example.invalid/latest/".to_owned(),
+                resolver: UrlResolver::Unsupported {
+                    mechanism: "directory-listing".to_owned(),
+                    detail: "pick the newest installer".to_owned(),
+                },
+                sha256: None,
+                expected_publisher: None,
+                file_name: None,
+            }),
+            SourceSpec::WindowsFeature {
+                feature: "Example-Feature".to_owned(),
+            },
+        ],
+        detection: DetectionRule::Registry {
+            path: RegistryPath {
+                hive: HiveScope::CurrentUser,
+                path: "SOFTWARE\\Example".to_owned(),
+                view: RegistryView::Bits64,
+            },
+            version_key: Some("Version".to_owned()),
+        },
+        install: InstallSpec {
+            family: InstallerFamily::InnoSetup,
+            arguments: vec!["/S".to_owned(), "/D=C:\\Example".to_owned()],
+            requires_elevation: false,
+            per_user: true,
+            extra_success_exit_codes: vec![-1_073_740_791, 5],
+        },
+        priority: priority(7),
+        default_required: true,
+        tags: vec!["one".to_owned(), "two".to_owned()],
+        dependencies: vec![
+            Dependency {
+                app_id: app_id("git"),
+                kind: DependencyKind::Required,
+                min_version: Some(Version::parse("2.43.0")),
+                reason: "source control".to_owned(),
+            },
+            Dependency {
+                app_id: app_id("vlc"),
+                kind: DependencyKind::Recommended,
+                min_version: None,
+                reason: "previews".to_owned(),
+            },
+            Dependency {
+                app_id: app_id("notepad-plus-plus"),
+                kind: DependencyKind::Optional,
+                min_version: None,
+                reason: "editing".to_owned(),
+            },
+        ],
+        environment_restrictions: vec![
+            EnvironmentRestriction::ExcludedIn {
+                environment: Environment::VMware,
+            },
+            EnvironmentRestriction::OnlyIn {
+                environment: Environment::WindowsSandbox,
+            },
+            EnvironmentRestriction::ExcludedIn {
+                environment: Environment::PhysicalMachine,
+            },
+            EnvironmentRestriction::ExcludedIn {
+                environment: Environment::HyperV,
+            },
+            EnvironmentRestriction::ExcludedIn {
+                environment: Environment::VirtualBox,
+            },
+        ],
+        known_issues: vec!["Crashes on exit.".to_owned()],
+        maintainer_notes: vec!["Checked by hand.".to_owned()],
+        preferred_update_source: Some(SourceKind::Chocolatey),
+        last_verified: Some(Date::constant(2026, 9, 7)),
+        verified: true,
+    }
+}
+
+/// A file detection with two candidates, an MSI installer, and no optional field.
+fn file_application() -> Application {
+    let mut application = minimal_application(
+        "example-file",
+        DetectionRule::File {
+            candidates: vec![
+                FileCandidate {
+                    root: PathRoot::ProgramFiles,
+                    path: "Example\\example.exe".to_owned(),
+                    read_version: true,
+                },
+                FileCandidate {
+                    root: PathRoot::AppDataLocal,
+                    path: "Example\\app-*\\example.exe".to_owned(),
+                    read_version: false,
+                },
+            ],
+        },
+    );
+    application.install = InstallSpec {
+        family: InstallerFamily::Msi,
+        ..InstallSpec::default()
+    };
+    application.priority = priority(40);
+    application
+}
+
+fn command_application() -> Application {
+    minimal_application(
+        "example-command",
+        DetectionRule::Command {
+            program: "example".to_owned(),
+            arguments: vec!["--version".to_owned()],
+        },
+    )
+}
+
+fn store_application() -> Application {
+    let mut application = minimal_application(
+        "example-store",
+        DetectionRule::StoreApp {
+            family_name: "Example.Package".to_owned(),
+        },
+    );
+    application.install = InstallSpec {
+        family: InstallerFamily::Msix,
+        ..InstallSpec::default()
+    };
+    application
+}
+
+fn feature_application() -> Application {
+    minimal_application(
+        "example-feature",
+        DetectionRule::WindowsFeature {
+            feature: "Example-Feature".to_owned(),
+        },
+    )
+}
+
+fn catalog_profile() -> Profile {
+    Profile {
+        name: profile_name("office"),
+        description: "Everyday work".to_owned(),
+        inherits: vec![profile_name("base"), profile_name("extras")],
+        applications: vec![
+            ProfileEntry {
+                app_id: app_id("vlc"),
+                selected: false,
+                priority: Some(priority(3)),
+            },
+            ProfileEntry {
+                app_id: app_id("git"),
+                selected: true,
+                priority: None,
+            },
+        ],
+    }
+}
+
+/// The profile somebody carries beside the executable: it declares its own name and the
+/// file is called `profile.toml`.
+fn portable_profile() -> Profile {
+    Profile {
+        name: profile_name("my-selection"),
+        description: "Carried on a stick".to_owned(),
+        inherits: Vec::new(),
+        applications: vec![
+            ProfileEntry {
+                app_id: app_id("git"),
+                selected: true,
+                priority: None,
+            },
+            ProfileEntry {
+                app_id: app_id("vlc"),
+                selected: false,
+                priority: Some(priority(12)),
+            },
+        ],
+    }
+}
+
+fn applications_under_test() -> Vec<(&'static str, Application)> {
+    vec![
+        ("application-registry.toml", registry_application()),
+        ("application-file.toml", file_application()),
+        ("application-command.toml", command_application()),
+        ("application-store.toml", store_application()),
+        ("application-feature.toml", feature_application()),
+    ]
+}
+
+// ---------------------------------------------------------------------------------------
+// T1: what the program writes
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn a_written_catalog_application_file_has_the_committed_shape() {
+    for (golden, application) in applications_under_test() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = write_application(directory.path(), &application).expect("the file is written");
+        assert_eq!(
+            path,
+            directory
+                .path()
+                .join("apps")
+                .join(format!("{}.toml", application.id))
+        );
+        assert_headed_file_matches_golden(golden, &written_text(&path));
+    }
+}
+
+#[test]
+fn a_committed_catalog_application_file_reads_back_as_the_value_that_wrote_it() {
+    // Extends `toml_io.rs`: `an_application_with_every_field_survives_a_round_trip` from an
+    // in-memory value to a committed file.
+    for (golden, application) in applications_under_test() {
+        let text = fixture(golden);
+        let path = PathBuf::from("apps").join(format!("{}.toml", application.id));
+        let parsed = parse_application(&text, &path)
+            .unwrap_or_else(|error| panic!("{golden} does not parse: {error}"));
+        assert_eq!(parsed, application, "{golden}");
+    }
+}
+
+#[test]
+fn a_written_catalog_profile_file_has_the_committed_shape() {
+    let profile = catalog_profile();
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = write_profile(directory.path(), &profile).expect("the file is written");
+    assert_eq!(path, directory.path().join("profiles").join("office.toml"));
+    assert_headed_file_matches_golden("profile-catalog.toml", &written_text(&path));
+}
+
+#[test]
+fn a_committed_catalog_profile_file_reads_back_as_the_value_that_wrote_it() {
+    // Extends `toml_io.rs`: `a_profile_survives_a_round_trip` from an in-memory value to a
+    // committed file.
+    let text = fixture("profile-catalog.toml");
+    let parsed = parse_catalog_profile(&text, Path::new("profiles/office.toml"))
+        .expect("the committed catalog profile parses");
+    assert_eq!(parsed, catalog_profile());
+}
+
+#[test]
+fn a_portable_profile_is_the_same_body_without_the_header() {
+    // The two portable fixtures carry the standard header at the END of the file, because
+    // this test asserts that a portable profile does not START with `#`. The body is
+    // compared by value, so the trailing comment changes nothing else.
+    let written = profile_to_toml(&portable_profile()).expect("the profile serialises");
+    assert!(
+        !written.starts_with('#'),
+        "a portable profile carries no header:\n{written}"
+    );
+    let golden = fixture("profile-portable.toml");
+    assert!(
+        !golden.starts_with('#'),
+        "profile-portable.toml carries no header"
+    );
+    assert_body_matches_golden("profile-portable.toml", &written);
+
+    let parsed = parse_profile(&golden, Path::new("profile.toml"))
+        .expect("the committed portable profile parses");
+    assert_eq!(parsed, portable_profile());
+}
+
+#[test]
+fn the_headed_application_file_is_the_header_followed_by_the_body() {
+    // `application_to_toml` is the header-free body: the headed file is that body behind
+    // the header, byte for byte. Two serialiser calls are compared (this test's and
+    // `write_application`'s own), and they agree because `toml::to_string_pretty` is
+    // deterministic for one value within one build.
+    let application = registry_application();
+    let body = application_to_toml(&application).expect("the application serialises");
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = write_application(directory.path(), &application).expect("the file is written");
+    assert_eq!(written_text(&path), format!("{FILE_HEADER}{body}"));
+}
+
+// ---------------------------------------------------------------------------------------
+// T2: the name contract
+// ---------------------------------------------------------------------------------------
+
+fn assert_parse_error_naming(error: &CoreError, expected: &Path) {
+    match error {
+        CoreError::Parse { path, .. } => assert_eq!(path, expected),
+        other => panic!("expected a parse error, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_application_file_not_named_after_its_id_is_refused_by_every_reader() {
+    // Extends `toml_io.rs`: `a_file_named_after_something_else_is_refused` (one reader) to
+    // all four readers.
+    let text = fixture("application-registry.toml");
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let apps = directory.path().join("apps");
+    fs::create_dir_all(&apps).expect("the directory is created");
+    let wrong = apps.join("example-registry-beta.toml");
+    fs::write(&wrong, &text).expect("the file is written");
+
+    assert_parse_error_naming(&parse_application(&text, &wrong).unwrap_err(), &wrong);
+    assert_parse_error_naming(&read_application(&wrong).unwrap_err(), &wrong);
+    assert_parse_error_naming(&read_directory(directory.path()).unwrap_err(), &wrong);
+    assert_parse_error_naming(&read_catalog(directory.path(), "test").unwrap_err(), &wrong);
+
+    // The same text under the right name is accepted, so the refusal is about the name.
+    let right = apps.join("example-registry.toml");
+    fs::rename(&wrong, &right).expect("the file is renamed");
+    assert_eq!(
+        read_application(&right).expect("the right name is accepted"),
+        registry_application()
+    );
+}
+
+#[test]
+fn a_catalog_profile_file_not_named_after_its_name_is_refused() {
+    let text = fixture("profile-catalog.toml");
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let profiles = directory.path().join("profiles");
+    fs::create_dir_all(&profiles).expect("the directory is created");
+    let wrong = profiles.join("workday.toml");
+    fs::write(&wrong, &text).expect("the file is written");
+
+    assert_parse_error_naming(&parse_catalog_profile(&text, &wrong).unwrap_err(), &wrong);
+    assert_parse_error_naming(&read_catalog_profile(&wrong).unwrap_err(), &wrong);
+    assert_parse_error_naming(&read_directory(directory.path()).unwrap_err(), &wrong);
+
+    let right = profiles.join("office.toml");
+    fs::rename(&wrong, &right).expect("the file is renamed");
+    assert_eq!(
+        read_catalog_profile(&right).expect("the right name is accepted"),
+        catalog_profile()
+    );
+}
+
+#[test]
+fn a_portable_profile_may_be_called_anything_and_declare_any_name() {
+    // The documented asymmetry: the profile carried beside the executable is always
+    // `profile.toml` and declares whatever name its owner gave the selection.
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("profile.toml");
+    fs::write(&path, fixture("profile-portable.toml")).expect("the file is written");
+    assert_eq!(
+        read_profile(&path).expect("a portable profile is not name-checked"),
+        portable_profile()
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// T3: an unknown field is ignored
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn an_unknown_field_in_a_catalog_application_file_is_ignored() {
+    let text = fixture("unknown-fields-application.toml");
+    let parsed = parse_application(&text, Path::new("apps/example-unknown.toml"))
+        .expect("unknown keys do not refuse the file");
+    let mut expected = minimal_application(
+        "example-unknown",
+        DetectionRule::Registry {
+            path: RegistryPath {
+                hive: HiveScope::LocalMachine,
+                path: "SOFTWARE\\Example".to_owned(),
+                view: RegistryView::Both,
+            },
+            version_key: None,
+        },
+    );
+    expected.sources = vec![
+        SourceSpec::Winget {
+            id: "Example.example-unknown".to_owned(),
+        },
+        SourceSpec::Direct(DirectSource {
+            url: "https://example.invalid/setup.exe".to_owned(),
+            resolver: UrlResolver::Static,
+            sha256: None,
+            expected_publisher: None,
+            file_name: None,
+        }),
+    ];
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn an_unknown_field_in_a_catalog_profile_file_is_ignored() {
+    let text = fixture("unknown-fields-profile-catalog.toml");
+    let parsed = parse_catalog_profile(&text, Path::new("profiles/office.toml"))
+        .expect("unknown keys do not refuse the file");
+    let expected = Profile {
+        name: profile_name("office"),
+        description: "Everyday work".to_owned(),
+        inherits: Vec::new(),
+        applications: vec![ProfileEntry {
+            app_id: app_id("git"),
+            selected: true,
+            priority: None,
+        }],
+    };
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn an_unknown_field_in_a_portable_profile_is_ignored() {
+    let text = fixture("unknown-fields-profile-portable.toml");
+    let parsed = parse_profile(&text, Path::new("profile.toml"))
+        .expect("unknown keys do not refuse the file");
+    let expected = Profile {
+        name: profile_name("my-selection"),
+        description: String::new(),
+        inherits: Vec::new(),
+        applications: vec![ProfileEntry {
+            app_id: app_id("git"),
+            selected: true,
+            priority: None,
+        }],
+    };
+    assert_eq!(parsed, expected);
+}
+
+// ---------------------------------------------------------------------------------------
+// T4: the legacy format, read and never written
+// ---------------------------------------------------------------------------------------
+
+fn import_fixture() -> Imported {
+    let root = fixtures_dir().join("legacy");
+    match run_import(&root) {
+        Ok(imported) => imported,
+        Err(error) => panic!("the legacy fixture tree does not import: {error}"),
+    }
+}
+
+fn imported_application<'a>(imported: &'a Imported, id: &str) -> &'a Application {
+    imported
+        .applications
+        .iter()
+        .find(|application| application.id.as_str() == id)
+        .unwrap_or_else(|| panic!("{id} was not imported"))
+}
+
+#[test]
+fn the_legacy_fixture_imports_the_expected_applications() {
+    let imported = import_fixture();
+    let ids: Vec<&str> = imported
+        .applications
+        .iter()
+        .map(|application| application.id.as_str())
+        .collect();
+    // Sorted by identifier. `system-informer` is not in the fixture: the importer adds it
+    // in place of the dropped process viewer, whether or not that one is present.
+    assert_eq!(
+        ids,
+        ["example-editor", "example-runtime", "system-informer"]
+    );
+    assert_eq!(imported.report.applications_written, 3);
+}
+
+#[test]
+fn a_legacy_application_with_every_mapped_field_converts_as_documented() {
+    let imported = import_fixture();
+    let editor = imported_application(&imported, "example-editor");
+
+    assert_eq!(editor.name, "Example Editor");
+    assert_eq!(editor.category.as_str(), "developer-tools");
+    assert_eq!(editor.description, "A text editor used by the fixture.");
+    assert_eq!(editor.homepage.as_deref(), Some("https://example.invalid/"));
+    assert_eq!(editor.priority.get(), 20);
+    assert!(editor.default_required);
+    assert!(editor.verified);
+    assert_eq!(editor.last_verified, Some(Date::constant(2026, 3, 4)));
+    // Tags are lower-cased.
+    assert_eq!(editor.tags, ["editor", "text"]);
+    assert_eq!(editor.known_issues, ["Slow to start."]);
+    assert_eq!(editor.preferred_update_source, Some(SourceKind::Winget));
+
+    // Sources come in the fixed order winget, chocolatey, store, direct.
+    assert_eq!(editor.sources.len(), 3);
+    assert_eq!(
+        editor.sources[0],
+        SourceSpec::Winget {
+            id: "Example.Editor".to_owned()
+        }
+    );
+    assert_eq!(
+        editor.sources[1],
+        SourceSpec::Chocolatey {
+            package: "example-editor".to_owned()
+        }
+    );
+    match &editor.sources[2] {
+        SourceSpec::Direct(direct) => {
+            assert_eq!(
+                direct.url,
+                "https://example.invalid/downloads/editor-setup.msi"
+            );
+            assert_eq!(direct.resolver, UrlResolver::Static);
+            assert_eq!(direct.expected_publisher.as_deref(), Some("Example Ltd"));
+            assert_eq!(
+                direct.sha256,
+                Some(Sha256Digest::from_bytes([0xab; 32])),
+                "the digest comes from the application database"
+            );
+            assert_eq!(direct.file_name, None);
+        }
+        other => panic!("expected a direct source, got {other:?}"),
+    }
+
+    // A file detection under %ProgramFiles% becomes a root and a relative path.
+    assert_eq!(
+        editor.detection,
+        DetectionRule::File {
+            candidates: vec![FileCandidate {
+                root: PathRoot::ProgramFiles,
+                path: "ExampleEditor\\editor.exe".to_owned(),
+                read_version: true,
+            }]
+        }
+    );
+
+    // A direct .msi URL is an MSI; the application's own arguments win over the download
+    // data's, and the zero exit code is dropped from the extra success codes.
+    assert_eq!(editor.install.family, InstallerFamily::Msi);
+    assert_eq!(editor.install.arguments, ["/quiet", "/norestart"]);
+    assert_eq!(editor.install.extra_success_exit_codes, [3010]);
+
+    assert_eq!(editor.dependencies.len(), 1);
+    let dependency = &editor.dependencies[0];
+    assert_eq!(dependency.app_id.as_str(), "example-runtime");
+    assert_eq!(dependency.kind, DependencyKind::Required);
+    assert_eq!(dependency.min_version, Some(Version::parse("1.2.0")));
+    assert_eq!(dependency.reason, "needs the runtime");
+
+    // `!Sandbox` is read as an exclusion and `VMware` is matched without case.
+    assert_eq!(
+        editor.environment_restrictions,
+        [
+            EnvironmentRestriction::ExcludedIn {
+                environment: Environment::WindowsSandbox
+            },
+            EnvironmentRestriction::ExcludedIn {
+                environment: Environment::VMware
+            },
+        ]
+    );
+    assert!(
+        editor
+            .maintainer_notes
+            .iter()
+            .any(|note| note == "Checked against the vendor page.")
+    );
+}
+
+#[test]
+fn a_legacy_registry_detection_keeps_its_hive_and_reads_both_views() {
+    let imported = import_fixture();
+    let runtime = imported_application(&imported, "example-runtime");
+    assert_eq!(
+        runtime.detection,
+        DetectionRule::Registry {
+            path: RegistryPath {
+                hive: HiveScope::LocalMachine,
+                path: "SOFTWARE\\Example\\Runtime".to_owned(),
+                view: RegistryView::Both,
+            },
+            version_key: Some("Version".to_owned()),
+        }
+    );
+    assert_eq!(
+        runtime.sources,
+        [SourceSpec::Winget {
+            id: "Example.Runtime".to_owned()
+        }]
+    );
+    // No direct URL: the installer is whatever the package manager owns.
+    assert_eq!(runtime.install.family, InstallerFamily::PackageManaged);
+    assert_eq!(runtime.priority.get(), 5);
+}
+
+#[test]
+fn the_legacy_profile_converts_and_swaps_the_dropped_application() {
+    let imported = import_fixture();
+    assert_eq!(imported.profiles.len(), 1);
+    let profile = &imported.profiles[0];
+    assert_eq!(profile.name.as_str(), "office-basics");
+    assert_eq!(profile.description, "A small profile of the fixture.");
+    assert_eq!(
+        profile
+            .inherits
+            .iter()
+            .map(ProfileName::as_str)
+            .collect::<Vec<_>>(),
+        ["base-set"]
+    );
+    // The duplicate is dropped, the order is kept, the dropped viewer is replaced in
+    // place, and every entry is selected with no priority of its own.
+    let entries: Vec<(&str, bool, Option<Priority>)> = profile
+        .applications
+        .iter()
+        .map(|entry| (entry.app_id.as_str(), entry.selected, entry.priority))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("example-editor", true, None),
+            ("example-runtime", true, None),
+            ("system-informer", true, None),
+        ]
+    );
+}
+
+#[test]
+fn the_legacy_import_reports_what_it_could_not_map() {
+    let imported = import_fixture();
+    let report = &imported.report;
+
+    // Repeated from the import test above on purpose: this test is about the whole report,
+    // and reads on its own.
+    assert_eq!(report.applications_written, 3);
+    assert_eq!(report.profiles_written, 1);
+
+    // The download data declined to pin a digest for the editor.
+    assert_eq!(report.skipped_validations, ["example-editor"]);
+
+    // The application's install arguments and the download data's silent arguments differ,
+    // and the application database is the value that is kept.
+    let disagreement = report
+        .disagreements
+        .iter()
+        .find(|item| item.field == "install arguments")
+        .expect("the argument disagreement is reported");
+    assert_eq!(disagreement.app.as_str(), "example-editor");
+    assert_eq!(disagreement.applications_json, "/quiet /norestart");
+    assert_eq!(disagreement.download_sources, "/S");
+
+    // Keys the importer does not know are named, with the application they were found on.
+    let unknown_entry = report
+        .unmapped
+        .get("entry.LegacyOnly")
+        .expect("an unknown application field is reported, not dropped silently");
+    assert_eq!(unknown_entry.subjects, ["ExampleEditor"]);
+    assert!(
+        report
+            .unmapped
+            .contains_key("download-sources.trustedDomains")
+    );
+    assert!(report.unmapped.contains_key("profile.Version"));
+    assert!(report.unmapped.contains_key("profile.SystemConfig"));
+    assert!(report.unmapped.contains_key("applications.json.Categories"));
+
+    // A parent profile that was not imported is a problem the report names.
+    assert!(
+        report
+            .profile_problems
+            .iter()
+            .any(|problem| problem.contains("base-set")),
+        "{:?}",
+        report.profile_problems
+    );
+    // Download data for an application the database does not have is noted, not imported.
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("NoSuchApplication")),
+        "{:?}",
+        report.notes
+    );
+    // The product-owner replacement is recorded.
+    assert!(
+        report
+            .catalog_changes
+            .iter()
+            .any(|change| change.contains("system-informer")),
+        "{:?}",
+        report.catalog_changes
+    );
+}
+
+#[test]
+fn a_legacy_import_written_out_and_read_back_is_the_same_catalog() {
+    let imported = import_fixture();
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    imported
+        .write_to(directory.path())
+        .expect("the import is written");
+    let contents = read_directory(directory.path()).expect("the written directory reads back");
+    assert_eq!(contents.applications, imported.applications);
+    assert_eq!(contents.profiles, imported.profiles);
+    let catalog = read_catalog(directory.path(), "fixture").expect("the written catalog loads");
+    assert_eq!(catalog.len(), imported.applications.len());
+}

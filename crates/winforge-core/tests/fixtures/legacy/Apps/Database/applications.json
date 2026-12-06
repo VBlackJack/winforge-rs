@@ -1,0 +1,70 @@
+{
+  "Version": "1.0",
+  "Categories": {
+    "Developer Tools": "Tools for developers"
+  },
+  "Applications": {
+    "ExampleEditor": {
+      "Name": "Example Editor",
+      "Category": "Developer Tools",
+      "Description": "A text editor used by the fixture.",
+      "Sources": {
+        "Winget": "Example.Editor",
+        "Chocolatey": "example-editor",
+        "Store": null,
+        "DirectUrl": "https://example.invalid/downloads/editor-setup.msi",
+        "ExpectedPublisher": "Example Ltd",
+        "ExpectedSHA256": "abababababababababababababababababababababababababababababababab"
+      },
+      "Detection": {
+        "Method": "File",
+        "Path": "%ProgramFiles%\\ExampleEditor\\editor.exe"
+      },
+      "DefaultPriority": 20,
+      "DefaultRequired": true,
+      "EnvironmentRestrictions": ["!Sandbox", "VMware"],
+      "Tags": ["Editor", "Text"],
+      "LastVerified": "2026-03-04",
+      "Verified": true,
+      "Homepage": "https://example.invalid/",
+      "Notes": ["Checked against the vendor page."],
+      "KnownIssues": ["Slow to start."],
+      "InstallArguments": "/quiet /norestart",
+      "InstallationOptions": {
+        "ValidExitCodes": [0, 3010]
+      },
+      "Dependencies": [
+        {
+          "AppId": "ExampleRuntime",
+          "Type": "Required",
+          "MinVersion": "1.2.0",
+          "Reason": "needs the runtime"
+        }
+      ],
+      "PreferredUpdateSource": "Winget",
+      "LegacyOnly": "a field this importer does not know"
+    },
+    "ExampleRuntime": {
+      "Name": "Example Runtime",
+      "Category": "Developer Tools",
+      "Description": "The runtime the editor needs.",
+      "Sources": {
+        "Winget": "Example.Runtime",
+        "Chocolatey": null,
+        "Store": null,
+        "DirectUrl": null
+      },
+      "Detection": {
+        "Method": "Registry",
+        "Path": "HKLM:\\SOFTWARE\\Example\\Runtime",
+        "VersionKey": "Version"
+      },
+      "DefaultPriority": 5,
+      "DefaultRequired": false,
+      "EnvironmentRestrictions": [],
+      "Tags": ["Runtime"],
+      "LastVerified": "2026-03-04",
+      "Verified": true
+    }
+  }
+}

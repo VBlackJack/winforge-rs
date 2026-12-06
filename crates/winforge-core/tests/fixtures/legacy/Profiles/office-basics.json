@@ -1,0 +1,12 @@
+{
+  "Name": "Office Basics",
+  "Version": "1.0",
+  "Description": "A small profile of the fixture.",
+  "Inherits": ["Base Set"],
+  "Applications": ["ExampleEditor", "ExampleRuntime", "ExampleEditor", "ProcessHacker"],
+  "SystemConfig": {
+    "Explorer": {
+      "ShowExtensions": true
+    }
+  }
+}

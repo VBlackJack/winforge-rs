@@ -1,0 +1,16 @@
+{
+  "plan_id": "20261203T100000Z",
+  "stopped_at": "2026-12-03T10:05:00Z",
+  "reason": {
+    "kind": "restart_started",
+    "app_id": "alpha"
+  },
+  "completed": [
+    "alpha"
+  ],
+  "remaining": [
+    "beta",
+    "gamma"
+  ],
+  "kind": "update"
+}

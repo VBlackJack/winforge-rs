@@ -1,0 +1,15 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+name = "office"
+description = "Everyday work"
+inherits = ["base", "extras"]
+
+[[applications]]
+app_id = "vlc"
+selected = false
+priority = 3
+
+[[applications]]
+app_id = "git"
+selected = true

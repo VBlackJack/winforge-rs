@@ -1,0 +1,32 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-file"
+name = "Name of example-file"
+category = "utility"
+description = "Description of example-file."
+priority = 40
+default_required = false
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "Example.example-file"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = "Example\\example.exe"
+read_version = true
+
+[[detection.candidates]]
+root = "app_data_local"
+path = "Example\\app-*\\example.exe"
+read_version = false
+
+[install]
+family = "msi"
+requires_elevation = true
+per_user = false

@@ -1,0 +1,103 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-registry"
+name = "Example Registry"
+category = "utility"
+description = "Every field is populated."
+homepage = "https://example.invalid/"
+priority = 7
+default_required = true
+tags = ["one", "two"]
+known_issues = ["Crashes on exit."]
+maintainer_notes = ["Checked by hand."]
+preferred_update_source = "chocolatey"
+last_verified = "2026-09-07"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Example.Registry"
+
+[[sources]]
+kind = "chocolatey"
+package = "example-registry"
+
+[[sources]]
+kind = "store"
+product_id = "9NBLGGH4VVNH"
+
+[[sources]]
+kind = "direct"
+url = "https://example.invalid/setup.msi"
+sha256 = "0707070707070707070707070707070707070707070707070707070707070707"
+expected_publisher = "Example Ltd"
+file_name = "setup.msi"
+
+[sources.resolver]
+kind = "static"
+
+[[sources]]
+kind = "direct"
+url = "https://example.invalid/latest/"
+
+[sources.resolver]
+kind = "unsupported"
+mechanism = "directory-listing"
+detail = "pick the newest installer"
+
+[[sources]]
+kind = "windows_feature"
+feature = "Example-Feature"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "current_user"
+path = "SOFTWARE\\Example"
+view = "bits64"
+
+[install]
+family = "inno_setup"
+arguments = ["/S", "/D=C:\\Example"]
+requires_elevation = false
+per_user = true
+extra_success_exit_codes = [-1073740791, 5]
+
+[[dependencies]]
+app_id = "git"
+kind = "required"
+min_version = "2.43.0"
+reason = "source control"
+
+[[dependencies]]
+app_id = "vlc"
+kind = "recommended"
+reason = "previews"
+
+[[dependencies]]
+app_id = "notepad-plus-plus"
+kind = "optional"
+reason = "editing"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "v-mware"
+
+[[environment_restrictions]]
+kind = "only_in"
+environment = "windows-sandbox"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "physical-machine"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "hyper-v"
+
+[[environment_restrictions]]
+kind = "excluded_in"
+environment = "virtual-box"

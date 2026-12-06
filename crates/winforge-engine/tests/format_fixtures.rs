@@ -1,0 +1,433 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The bytes of the two JSON files a run leaves on disk, and the file names that tell them
+//! apart.
+//!
+//! The two golden tests go through the production writers, `write_receipt` and
+//! `write_resume`, into a temporary directory, then read the file they left back as bytes
+//! and compare it with the committed golden. Nothing in that comparison calls `serde_json`
+//! itself, so a change to `write_json` (compact output, a byte order mark, a trailing
+//! newline) fails it. The read-back and refusal tests read the committed files with the
+//! production readers instead.
+//!
+//! The golden files under `tests/fixtures` are read at run time, so that a change to one is
+//! a change to a file in the diff and not to a string baked into the binary. They end
+//! without a newline, because `write_json` writes none. The
+//! `receipt-from-a-later-build.json` and `receipt-future-format.json` files are written by
+//! hand and are never produced by this build.
+//!
+//! The `.json` fixtures carry no licence header, because JSON has no comments.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use winforge_core::detection::{
+    DetectionBlocker, DetectionFailure, DetectionObstacle, UninstallMethod,
+};
+use winforge_core::ids::AppId;
+use winforge_core::install::{ExitClass, UnattendedObstacle};
+use winforge_core::plan::{
+    AcquisitionRefusal, FailureCause, IoFailureKind, OperationKind, OperationOutcome, PlanId,
+    PostRunDetection, ResumeReason, ResumeState, SkipReason, StartRefusal, WhatRan,
+};
+use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
+use winforge_engine::error::EngineError;
+use winforge_engine::receipts::{
+    mark_resume_taken_up, read_receipt, read_resume, receipt_path, resume_path, scan_resumes,
+    write_receipt, write_resume,
+};
+
+const PLAN: &str = "20261203T100000Z";
+
+fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join(name)
+}
+
+fn ts(text: &str) -> jiff::Timestamp {
+    text.parse().unwrap()
+}
+
+fn app(id: &str) -> AppId {
+    AppId::new(id).unwrap()
+}
+
+/// Compares the bytes of a file the production writer left on disk with a committed golden
+/// file, byte for byte. `consequence` says what a deliberate change of the golden also
+/// requires, because that differs between a receipt and a resume state.
+fn assert_file_matches_golden(written_path: &Path, golden_name: &str, consequence: &str) {
+    let written = fs::read(written_path).expect("the file just written can be read back");
+    let golden = fs::read(fixture_path(golden_name)).expect("the golden file can be read");
+    assert!(
+        written == golden,
+        "the on-disk format changed: what this build writes no longer matches tests/fixtures/{golden_name}.\n\
+         Either the change is wrong and must be undone, or the format was changed on purpose: \
+         then update the golden file deliberately, and {consequence}\n\
+         --- written ---\n{}\n--- golden ---\n{}",
+        String::from_utf8_lossy(&written),
+        String::from_utf8_lossy(&golden)
+    );
+}
+
+fn entry(id: &str, started: &str, outcome: OperationOutcome) -> ReceiptEntry {
+    ReceiptEntry {
+        kind: OperationKind::Install,
+        app_id: app(id),
+        app_name: id.to_owned(),
+        source: SourceKind::Direct,
+        source_identifier: format!("https://example.com/{id}/setup.exe"),
+        started_at: ts(started),
+        duration_ms: 1500,
+        version_before: None,
+        version_after: None,
+        exit_code: None,
+        outcome,
+        uninstall: None,
+        log: None,
+        artifact_sha256: None,
+        digest_verified: false,
+        removed_at: None,
+    }
+}
+
+fn failed(cause: FailureCause) -> OperationOutcome {
+    OperationOutcome::Failed {
+        class: ExitClass::Failed,
+        exit_code: Some(1603),
+        detail: "the installer returned 1603".to_owned(),
+        cause,
+    }
+}
+
+/// A receipt with every timestamp and identifier frozen, covering a success, failures that
+/// carry a cause, a skip with its reason, and an update.
+fn rich_receipt() -> Receipt {
+    let mut installed = entry(
+        "alpha",
+        "2026-12-03T10:00:01Z",
+        OperationOutcome::Installed {
+            version: Some(Version::parse("1.2.3")),
+        },
+    );
+    installed.source = SourceKind::Winget;
+    "Example.Alpha".clone_into(&mut installed.source_identifier);
+    installed.version_after = Some(Version::parse("1.2.3"));
+    installed.exit_code = Some(0);
+    installed.uninstall = Some(UninstallRecord {
+        method: UninstallMethod::PackageManager {
+            manager: "winget".to_owned(),
+            identifier: "Example.Alpha".to_owned(),
+        },
+        registered_as: Some("Alpha".to_owned()),
+        uninstall_string: Some("unins000.exe".to_owned()),
+    });
+    installed.log = Some(format!("logs/{PLAN}/alpha.log"));
+    installed.artifact_sha256 = Some("ab".repeat(32));
+    installed.digest_verified = true;
+    installed.removed_at = Some(ts("2026-12-03T11:00:00Z"));
+
+    let program_failed = entry(
+        "beta",
+        "2026-12-03T10:00:20Z",
+        failed(FailureCause::ProgramFailed {
+            what_ran: WhatRan::DownloadedInstaller,
+            after: PostRunDetection::Inconclusive {
+                blocker: DetectionBlocker::Failed {
+                    failure: DetectionFailure::PathUnreadable {
+                        path: "C:\\Program Files\\Beta".to_owned(),
+                        detail: "access is denied".to_owned(),
+                    },
+                },
+            },
+        }),
+    );
+
+    let not_obtained = entry(
+        "gamma",
+        "2026-12-03T10:00:40Z",
+        failed(FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::NotSaved {
+                failure: IoFailureKind::Other {
+                    detail: "there is not enough space on the disk".to_owned(),
+                },
+            },
+        }),
+    );
+
+    let skipped = entry(
+        "delta",
+        "2026-12-03T10:00:50Z",
+        OperationOutcome::Skipped {
+            reason: SkipReason::CannotRunUnattended {
+                obstacle: UnattendedObstacle::NeedsWindow,
+            },
+        },
+    );
+
+    let mut updated = entry(
+        "epsilon",
+        "2026-12-03T10:01:00Z",
+        OperationOutcome::UpdateUnverified {
+            before: Some(Version::parse("2.0.0")),
+            after: None,
+            blocker: Some(DetectionBlocker::Unsupported {
+                obstacle: DetectionObstacle::StoreApp,
+            }),
+        },
+    );
+    updated.kind = OperationKind::Update;
+    updated.source = SourceKind::Winget;
+    "Example.Epsilon".clone_into(&mut updated.source_identifier);
+    updated.version_before = Some(Version::parse("2.0.0"));
+
+    Receipt {
+        format: RECEIPT_FORMAT,
+        plan_id: PlanId::from_text(PLAN),
+        started_at: ts("2026-12-03T10:00:00Z"),
+        finished_at: Some(ts("2026-12-03T10:02:00Z")),
+        entries: vec![installed, program_failed, not_obtained, skipped, updated],
+    }
+}
+
+fn resume_state() -> ResumeState {
+    ResumeState {
+        plan_id: PlanId::from_text(PLAN),
+        stopped_at: ts("2026-12-03T10:05:00Z"),
+        reason: ResumeReason::RestartStarted {
+            app_id: app("alpha"),
+        },
+        completed: vec![app("alpha")],
+        remaining: vec![app("beta"), app("gamma")],
+        kind: OperationKind::Update,
+    }
+}
+
+#[test]
+fn a_receipt_is_written_exactly_as_the_golden_file_says() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = write_receipt(directory.path(), &rich_receipt()).unwrap();
+    assert_file_matches_golden(
+        &path,
+        "receipt-golden.json",
+        "decide whether RECEIPT_FORMAT must move.",
+    );
+}
+
+#[test]
+fn a_resume_state_is_written_exactly_as_the_golden_file_says() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = write_resume(directory.path(), &resume_state()).unwrap();
+    assert_file_matches_golden(
+        &path,
+        "resume-golden.json",
+        "check that a resume state left by an older build still reads (it has no format number to move).",
+    );
+}
+
+#[test]
+fn a_receipt_from_a_higher_format_is_refused_naming_both_numbers() {
+    // Extends `receipts.rs`: `a_receipt_from_another_format_is_named_rather_than_called_corrupt`
+    // with the HIGHER-than-current direction. That test builds its fixture from
+    // `RECEIPT_FORMAT - 1` at run time, so it survives a bump untouched but never covers a
+    // file from a later build.
+    // This fixture is written by hand and must NEVER be regenerated from the current build.
+    // A file produced by this build would carry whatever RECEIPT_FORMAT is today, so after a
+    // bump of the constant it would silently become a readable receipt. It declares a number
+    // far above any the program is likely to reach, on purpose.
+    let path = fixture_path("receipt-future-format.json");
+    let error = read_receipt(&path).expect_err("a higher format must be refused");
+    match &error {
+        EngineError::ReceiptFormat {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, 99);
+            assert_eq!(*expected, RECEIPT_FORMAT);
+        }
+        other => panic!("expected a ReceiptFormat refusal, got {other:?}"),
+    }
+    let sentence = error.to_string();
+    assert!(
+        sentence.contains("99"),
+        "the refusal must name the number found: {sentence}"
+    );
+    assert!(
+        sentence.contains(&RECEIPT_FORMAT.to_string()),
+        "the refusal must name the number expected: {sentence}"
+    );
+}
+
+#[test]
+fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside() {
+    // Hand-written like receipt-future-format.json: never regenerate it from this build. It
+    // stands for a file written by a later build that has only added things, so it declares
+    // the format this build reads.
+    let receipt = read_receipt(&fixture_path("receipt-from-a-later-build.json"))
+        .expect("a later build's additions must not make a receipt unreadable");
+    assert_eq!(receipt.format, RECEIPT_FORMAT);
+    // Nine entries for ten fallback types: the entry at position 1 (`what-ran`) carries two,
+    // `WhatRan` and `PostRunDetection`, both inside one `ProgramFailed`.
+    assert_eq!(receipt.entries.len(), 9);
+
+    let outcome = |position: usize| &receipt.entries[position].outcome;
+    let cause = |position: usize| match outcome(position) {
+        OperationOutcome::Failed { cause, .. } => cause,
+        other => panic!("entry {position} should be a failure, got {other:?}"),
+    };
+
+    // An unknown field at the top level and one inside an entry are ignored: the entry that
+    // carries one still reads, with its known fields intact.
+    assert_eq!(receipt.entries[0].app_id, app("future-skip"));
+
+    assert_eq!(
+        outcome(0),
+        &OperationOutcome::Skipped {
+            reason: SkipReason::Unknown
+        },
+        "SkipReason"
+    );
+    match cause(1) {
+        FailureCause::ProgramFailed { what_ran, after } => {
+            assert_eq!(*what_ran, WhatRan::Unknown, "WhatRan");
+            assert_eq!(*after, PostRunDetection::Unknown, "PostRunDetection");
+        }
+        other => panic!("entry 1 should be ProgramFailed, got {other:?}"),
+    }
+    assert_eq!(
+        cause(2),
+        &FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::Unknown
+        },
+        "AcquisitionRefusal"
+    );
+    assert_eq!(
+        cause(3),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::Unknown
+        },
+        "StartRefusal"
+    );
+    assert_eq!(cause(4), &FailureCause::Unknown, "FailureCause");
+    assert_eq!(
+        cause(5),
+        &FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::NotSaved {
+                failure: IoFailureKind::Unknown
+            }
+        },
+        "IoFailureKind"
+    );
+    assert_eq!(
+        cause(6),
+        &FailureCause::DetectionInconclusive {
+            blocker: DetectionBlocker::Unknown
+        },
+        "DetectionBlocker"
+    );
+    assert_eq!(
+        cause(7),
+        &FailureCause::DetectionInconclusive {
+            blocker: DetectionBlocker::Unsupported {
+                obstacle: DetectionObstacle::Unknown
+            }
+        },
+        "DetectionObstacle"
+    );
+    assert_eq!(
+        cause(8),
+        &FailureCause::DetectionInconclusive {
+            blocker: DetectionBlocker::Failed {
+                failure: DetectionFailure::Unknown
+            }
+        },
+        "DetectionFailure"
+    );
+}
+
+#[test]
+fn a_resume_state_is_read_back_from_the_golden_file() {
+    // The resume tree reaches no type with an `Unknown` fallback, so there is no
+    // "from a later build" fixture for it. This reads the golden file back instead, which
+    // keeps the two directions of the format tied to one file. The write direction is
+    // `a_resume_state_is_written_exactly_as_the_golden_file_says`.
+    let read = read_resume(&fixture_path("resume-golden.json")).unwrap();
+    assert_eq!(read, resume_state());
+}
+
+#[test]
+fn a_receipt_is_read_back_from_the_golden_file() {
+    let read = read_receipt(&fixture_path("receipt-golden.json")).unwrap();
+    assert_eq!(read, rich_receipt());
+}
+
+#[test]
+fn the_file_names_keep_receipts_resumes_and_taken_up_markers_apart() {
+    let directory = tempfile::tempdir().unwrap();
+    let plan_id = PlanId::from_text(PLAN);
+    let receipt = rich_receipt();
+    let state = resume_state();
+
+    // A receipt and a resume state of the same plan are two files.
+    let receipt_file = write_receipt(directory.path(), &receipt).unwrap();
+    let resume_file = write_resume(directory.path(), &state).unwrap();
+    assert_eq!(receipt_file, receipt_path(directory.path(), &plan_id));
+    assert_eq!(resume_file, resume_path(directory.path(), &plan_id));
+    assert_ne!(receipt_file, resume_file);
+    let resume_name = resume_file.file_name().unwrap().to_str().unwrap();
+    assert!(resume_name.ends_with(".resume.json"), "{resume_name}");
+    assert!(
+        !receipt_file
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .ends_with(".resume.json")
+    );
+
+    // The scan finds the resume state, and the receipt next to it is not taken for one.
+    let scan = scan_resumes(directory.path()).unwrap();
+    assert_eq!(scan.pending, vec![state]);
+    assert!(scan.unreadable.is_empty());
+
+    // Once taken up, the marker is neither found as a resume state nor a `.json` file. This
+    // checks the extension; it matters because the receipts listing in `winforge-cli`
+    // (`data.rs`), which this crate does not depend on, reads `.json` files, so a marker
+    // ending in `.json` would be offered there as a receipt.
+    mark_resume_taken_up(directory.path(), &plan_id).unwrap();
+    assert!(!resume_file.exists());
+    let marker = fs::read_dir(directory.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_str().unwrap().to_owned())
+        .find(|name| name.starts_with(PLAN) && name != &format!("{PLAN}.json"))
+        .expect("the taken-up marker is left in the folder");
+    assert!(
+        Path::new(&marker)
+            .extension()
+            .is_none_or(|extension| extension != "json"),
+        "the taken-up marker must not end in .json: {marker}"
+    );
+    assert!(
+        !marker.ends_with(".resume.json"),
+        "the taken-up marker must not look like a waiting resume state: {marker}"
+    );
+    let scan = scan_resumes(directory.path()).unwrap();
+    assert!(scan.pending.is_empty());
+    assert!(scan.unreadable.is_empty());
+}

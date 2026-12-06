@@ -1,0 +1,23 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-store"
+name = "Name of example-store"
+category = "utility"
+description = "Description of example-store."
+priority = 50
+default_required = false
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "Example.example-store"
+
+[detection]
+kind = "store_app"
+family_name = "Example.Package"
+
+[install]
+family = "msix"
+requires_elevation = true
+per_user = false

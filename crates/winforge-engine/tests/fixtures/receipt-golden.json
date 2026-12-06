@@ -1,0 +1,131 @@
+{
+  "format": 2,
+  "plan_id": "20261203T100000Z",
+  "started_at": "2026-12-03T10:00:00Z",
+  "finished_at": "2026-12-03T10:02:00Z",
+  "entries": [
+    {
+      "kind": "install",
+      "app_id": "alpha",
+      "app_name": "alpha",
+      "source": "winget",
+      "source_identifier": "Example.Alpha",
+      "started_at": "2026-12-03T10:00:01Z",
+      "duration_ms": 1500,
+      "version_after": "1.2.3",
+      "exit_code": 0,
+      "outcome": {
+        "kind": "installed",
+        "version": "1.2.3"
+      },
+      "uninstall": {
+        "method": {
+          "kind": "package_manager",
+          "manager": "winget",
+          "identifier": "Example.Alpha"
+        },
+        "registered_as": "Alpha",
+        "uninstall_string": "unins000.exe"
+      },
+      "log": "logs/20261203T100000Z/alpha.log",
+      "artifact_sha256": "abababababababababababababababababababababababababababababababab",
+      "digest_verified": true,
+      "removed_at": "2026-12-03T11:00:00Z"
+    },
+    {
+      "kind": "install",
+      "app_id": "beta",
+      "app_name": "beta",
+      "source": "direct",
+      "source_identifier": "https://example.com/beta/setup.exe",
+      "started_at": "2026-12-03T10:00:20Z",
+      "duration_ms": 1500,
+      "outcome": {
+        "kind": "failed",
+        "class": "failed",
+        "exit_code": 1603,
+        "detail": "the installer returned 1603",
+        "cause": {
+          "kind": "program_failed",
+          "what_ran": "downloaded_installer",
+          "after": {
+            "kind": "inconclusive",
+            "blocker": {
+              "kind": "failed",
+              "failure": {
+                "kind": "path_unreadable",
+                "path": "C:\\Program Files\\Beta",
+                "detail": "access is denied"
+              }
+            }
+          }
+        }
+      },
+      "digest_verified": false
+    },
+    {
+      "kind": "install",
+      "app_id": "gamma",
+      "app_name": "gamma",
+      "source": "direct",
+      "source_identifier": "https://example.com/gamma/setup.exe",
+      "started_at": "2026-12-03T10:00:40Z",
+      "duration_ms": 1500,
+      "outcome": {
+        "kind": "failed",
+        "class": "failed",
+        "exit_code": 1603,
+        "detail": "the installer returned 1603",
+        "cause": {
+          "kind": "installer_not_obtained",
+          "refusal": {
+            "kind": "not_saved",
+            "failure": {
+              "kind": "other",
+              "detail": "there is not enough space on the disk"
+            }
+          }
+        }
+      },
+      "digest_verified": false
+    },
+    {
+      "kind": "install",
+      "app_id": "delta",
+      "app_name": "delta",
+      "source": "direct",
+      "source_identifier": "https://example.com/delta/setup.exe",
+      "started_at": "2026-12-03T10:00:50Z",
+      "duration_ms": 1500,
+      "outcome": {
+        "kind": "skipped",
+        "reason": {
+          "kind": "cannot_run_unattended",
+          "obstacle": "needs_window"
+        }
+      },
+      "digest_verified": false
+    },
+    {
+      "kind": "update",
+      "app_id": "epsilon",
+      "app_name": "epsilon",
+      "source": "winget",
+      "source_identifier": "Example.Epsilon",
+      "started_at": "2026-12-03T10:01:00Z",
+      "duration_ms": 1500,
+      "version_before": "2.0.0",
+      "outcome": {
+        "kind": "update_unverified",
+        "before": "2.0.0",
+        "blocker": {
+          "kind": "unsupported",
+          "obstacle": {
+            "kind": "store_app"
+          }
+        }
+      },
+      "digest_verified": false
+    }
+  ]
+}

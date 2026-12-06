@@ -1,0 +1,108 @@
+{
+  "format": 2,
+  "plan_id": "20261203T100000Z",
+  "started_at": "2026-12-03T10:00:00Z",
+  "written_by": "a later build",
+  "entries": [
+    {
+      "app_id": "future-skip",
+      "app_name": "future-skip",
+      "source": "direct",
+      "source_identifier": "https://example.com/future-skip/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "a_future_entry_field": { "nested": true },
+      "outcome": { "kind": "skipped", "reason": { "kind": "a_future_reason", "detail": "x", "extra": { "nested": [1, 2] } } }
+    },
+    {
+      "app_id": "what-ran",
+      "app_name": "what-ran",
+      "source": "direct",
+      "source_identifier": "https://example.com/what-ran/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "program_failed", "what_ran": "a_future_program", "after": { "kind": "a_future_detection" } } }
+    },
+    {
+      "app_id": "refusal",
+      "app_name": "refusal",
+      "source": "direct",
+      "source_identifier": "https://example.com/refusal/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "installer_not_obtained", "refusal": { "kind": "a_future_refusal" } } }
+    },
+    {
+      "app_id": "start-refusal",
+      "app_name": "start-refusal",
+      "source": "direct",
+      "source_identifier": "https://example.com/start-refusal/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "driver_could_not_start", "refusal": { "kind": "a_future_start_refusal" } } }
+    },
+    {
+      "app_id": "cause",
+      "app_name": "cause",
+      "source": "direct",
+      "source_identifier": "https://example.com/cause/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "a_future_cause", "detail": "x" } }
+    },
+    {
+      "app_id": "io-failure",
+      "app_name": "io-failure",
+      "source": "direct",
+      "source_identifier": "https://example.com/io-failure/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "installer_not_obtained", "refusal": { "kind": "not_saved", "failure": { "kind": "a_future_io_failure" } } } }
+    },
+    {
+      "app_id": "blocker",
+      "app_name": "blocker",
+      "source": "direct",
+      "source_identifier": "https://example.com/blocker/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "detection_inconclusive", "blocker": { "kind": "a_future_blocker" } } }
+    },
+    {
+      "app_id": "obstacle",
+      "app_name": "obstacle",
+      "source": "direct",
+      "source_identifier": "https://example.com/obstacle/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "detection_inconclusive", "blocker": { "kind": "unsupported", "obstacle": { "kind": "a_future_obstacle" } } } }
+    },
+    {
+      "app_id": "failure",
+      "app_name": "failure",
+      "source": "direct",
+      "source_identifier": "https://example.com/failure/setup.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 10,
+      "kind": "install",
+      "digest_verified": false,
+      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "detection_inconclusive", "blocker": { "kind": "failed", "failure": { "kind": "a_future_failure" } } } }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "trustedDomains": ["example.invalid"],
+  "directDownloads": {
+    "applications": {
+      "ExampleEditor": {
+        "url": "https://example.invalid/downloads/editor-setup.msi",
+        "silentArgs": "/S",
+        "sha256": "SKIP_VALIDATION"
+      },
+      "NoSuchApplication": {
+        "url": "https://example.invalid/downloads/other.exe",
+        "silentArgs": "/S"
+      }
+    }
+  }
+}

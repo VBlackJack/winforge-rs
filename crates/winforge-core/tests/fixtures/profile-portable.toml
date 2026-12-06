@@ -1,0 +1,14 @@
+name = "my-selection"
+description = "Carried on a stick"
+
+[[applications]]
+app_id = "git"
+selected = true
+
+[[applications]]
+app_id = "vlc"
+selected = false
+priority = 12
+
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.

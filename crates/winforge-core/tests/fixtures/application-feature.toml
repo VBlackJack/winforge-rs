@@ -1,0 +1,23 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-feature"
+name = "Name of example-feature"
+category = "utility"
+description = "Description of example-feature."
+priority = 50
+default_required = false
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "Example.example-feature"
+
+[detection]
+kind = "windows_feature"
+feature = "Example-Feature"
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false

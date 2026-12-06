@@ -1,0 +1,10 @@
+name = "my-selection"
+future_top_level_key = "ignored"
+
+[[applications]]
+app_id = "git"
+selected = true
+future_nested_key = 42
+
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
