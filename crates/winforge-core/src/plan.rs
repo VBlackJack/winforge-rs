@@ -798,6 +798,9 @@ pub enum ResumeReason {
     },
     /// Something stopped the run.
     Interrupted,
+    /// A reason written by a newer build that this build does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 #[cfg(test)]
@@ -837,6 +840,28 @@ mod tests {
         ] {
             let json = serde_json::to_string(&reason).unwrap();
             assert_eq!(serde_json::from_str::<SkipReason>(&json).unwrap(), reason);
+        }
+    }
+
+    #[test]
+    fn an_unknown_resume_reason_reads_as_the_fallback_variant() {
+        let future = r#"{"kind":"a_future_reason","detail":"x","extra":{"nested":[1,2]}}"#;
+        assert_eq!(
+            serde_json::from_str::<ResumeReason>(future).unwrap(),
+            ResumeReason::Unknown
+        );
+    }
+
+    #[test]
+    fn a_known_resume_reason_still_round_trips_next_to_the_fallback() {
+        for reason in [
+            ResumeReason::RestartStarted {
+                app_id: AppId::new("vlc").unwrap(),
+            },
+            ResumeReason::Interrupted,
+        ] {
+            let json = serde_json::to_string(&reason).unwrap();
+            assert_eq!(serde_json::from_str::<ResumeReason>(&json).unwrap(), reason);
         }
     }
 

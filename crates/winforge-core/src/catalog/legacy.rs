@@ -2414,7 +2414,7 @@ mod tests {
                 assert_eq!(mechanism, "online-bootstrapper");
                 assert!(detail.contains("neither hashed nor bundled"));
             }
-            other @ UrlResolver::Static => {
+            other @ (UrlResolver::Static | UrlResolver::Unknown) => {
                 panic!("expected an unsupported resolver, got {other:?}")
             }
         }

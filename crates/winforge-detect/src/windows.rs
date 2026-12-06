@@ -112,6 +112,9 @@ impl Inventory for WindowsInventory {
             DetectionRule::WindowsFeature { .. } => DetectionOutcome::Unsupported {
                 reason: DetectionObstacle::WindowsFeature,
             },
+            DetectionRule::Unknown => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::Unknown,
+            },
         })
     }
 

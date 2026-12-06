@@ -784,7 +784,11 @@ mod tests {
     use winforge_core::plan::OperationKind;
     use winforge_core::source::SourceKind;
 
-    use super::{before_missed_a_root, capture_uninstall, find_registration, versions_disagree};
+    use super::{
+        before_missed_a_root, capture_uninstall, find_registration, read_resume, resume_path,
+        scan_resumes, versions_disagree,
+    };
+    use winforge_core::plan::{PlanId, ResumeReason};
 
     fn package(key: &str, name: &str) -> InstalledPackage {
         InstalledPackage {
@@ -1173,5 +1177,46 @@ mod tests {
             record.uninstall_string.as_deref(),
             Some("unrelated.exe /quiet")
         );
+    }
+
+    fn plan_id() -> PlanId {
+        PlanId::from_time("2026-12-02T21:00:00Z".parse().unwrap())
+    }
+
+    fn resume_json(reason: &str, kind: &str) -> String {
+        format!(
+            r#"{{"plan_id":"20261202T210000Z","stopped_at":"2026-12-02T21:00:00Z","reason":{reason},"completed":[],"remaining":["vlc"],"kind":"{kind}"}}"#
+        )
+    }
+
+    /// A resume state whose reason is unknown to this build is now readable, so it lands in
+    /// `ResumeScan.pending` and not in `ResumeScan.unreadable`. That routing change is the
+    /// point of the fallback: an older build picks up the resume state a newer build wrote
+    /// instead of reporting it as damaged.
+    #[test]
+    fn a_resume_state_with_an_unknown_reason_is_pending_and_not_unreadable() {
+        let folder = tempfile::tempdir().unwrap();
+        let json = resume_json(r#"{"kind":"a_future_reason","extra":1}"#, "install");
+        std::fs::write(resume_path(folder.path(), &plan_id()), json).unwrap();
+        let scan = scan_resumes(folder.path()).unwrap();
+        assert!(scan.unreadable.is_empty());
+        assert_eq!(scan.pending.len(), 1);
+        assert_eq!(scan.pending[0].reason, ResumeReason::Unknown);
+    }
+
+    /// What the reason fallback does not fix: a resume state whose `kind` field holds a verb
+    /// this build does not know still refuses to parse, because `OperationKind` has no
+    /// fallback and is deliberately held back. The resume state is therefore protected on one
+    /// of its two enums only.
+    #[test]
+    fn a_resume_state_with_an_unknown_verb_still_refuses_to_parse() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = resume_path(folder.path(), &plan_id());
+        let json = resume_json(r#"{"kind":"interrupted"}"#, "a_future_verb");
+        std::fs::write(&path, json).unwrap();
+        assert!(read_resume(&path).is_err());
+        let scan = scan_resumes(folder.path()).unwrap();
+        assert!(scan.pending.is_empty());
+        assert_eq!(scan.unreadable.len(), 1);
     }
 }

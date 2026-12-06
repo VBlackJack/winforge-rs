@@ -183,6 +183,14 @@ pub enum UrlResolver {
         /// What would have to be done, in English, for whoever implements it.
         detail: String,
     },
+    /// A resolver mechanism written by a newer build that this build does not know.
+    ///
+    /// Never attempted, like [`UrlResolver::Unsupported`]. `#[serde(other)]` must sit on a
+    /// unit variant, so when this fallback fires the `mechanism` and `detail` a later build
+    /// wrote in an `Unsupported` row are discarded. That loss is unavoidable and is still
+    /// better than refusing every command.
+    #[serde(other)]
+    Unknown,
 }
 
 impl UrlResolver {
@@ -266,7 +274,40 @@ impl From<Sha256Digest> for String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Sha256Digest, SourceKind, SourceSpec, UrlResolver};
+    use super::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
+
+    #[test]
+    fn an_unknown_resolver_kind_reads_as_the_fallback_variant() {
+        let future = r#"{"kind":"a_future_resolver","mechanism":"x","extra":{"nested":[1,2]}}"#;
+        let resolver: UrlResolver = serde_json::from_str(future).unwrap();
+        assert_eq!(resolver, UrlResolver::Unknown);
+        assert!(!resolver.is_supported());
+        let source = SourceSpec::Direct(DirectSource {
+            url: "https://example.invalid/setup.exe".to_owned(),
+            resolver,
+            sha256: None,
+            expected_publisher: None,
+            file_name: None,
+        });
+        assert!(!source.is_supported());
+    }
+
+    #[test]
+    fn a_known_resolver_still_round_trips_next_to_the_fallback() {
+        for resolver in [
+            UrlResolver::Static,
+            UrlResolver::Unsupported {
+                mechanism: "github-release".to_owned(),
+                detail: "pick the asset".to_owned(),
+            },
+        ] {
+            let json = serde_json::to_string(&resolver).unwrap();
+            assert_eq!(
+                serde_json::from_str::<UrlResolver>(&json).unwrap(),
+                resolver
+            );
+        }
+    }
 
     #[test]
     fn a_digest_survives_a_round_trip_in_either_case() {

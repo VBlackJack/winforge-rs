@@ -88,10 +88,16 @@ pub enum HiveScope {
     /// both scopes at different versions reports the machine one: that is the install every
     /// user of the computer sees.
     MachineAndUser,
+    /// A hive scope written by a build newer than this one, which this build cannot search.
+    /// Reading it must never be taken for "not installed": the registry evaluator refuses it.
+    #[serde(other)]
+    Unknown,
 }
 
 impl HiveScope {
-    /// Every variant, so that a new one cannot be forgotten by the code that maps them.
+    /// Every hive scope this build knows, so that a new one cannot be forgotten by the code
+    /// that maps them. [`HiveScope::Unknown`] is deliberately absent: it is not a hive scope,
+    /// it is the absence of one this build knows.
     pub const ALL: [Self; 4] = [
         Self::LocalMachine,
         Self::CurrentUser,
@@ -132,6 +138,7 @@ impl fmt::Display for RegistryPath {
             HiveScope::CurrentUser => "HKCU",
             HiveScope::ClassesRoot => "HKCR",
             HiveScope::MachineAndUser => "HKLM+HKCU",
+            HiveScope::Unknown => "unknown",
         };
         write!(f, "{hive}\\{}", self.path)
     }
@@ -212,6 +219,11 @@ pub enum DetectionRule {
         /// The feature name.
         feature: String,
     },
+    /// A rule kind written by a build newer than this one, which this build cannot evaluate.
+    /// It parses, with whatever fields it carried ignored, and answers
+    /// [`DetectionOutcome::Unsupported`] rather than "absent".
+    #[serde(other)]
+    Unknown,
 }
 
 /// One place a [`DetectionRule::File`] looks.
@@ -257,6 +269,7 @@ impl DetectionRule {
             Self::Command { .. } => Some(DetectionObstacle::Command),
             Self::StoreApp { .. } => Some(DetectionObstacle::StoreApp),
             Self::WindowsFeature { .. } => Some(DetectionObstacle::WindowsFeature),
+            Self::Unknown => Some(DetectionObstacle::Unknown),
         }
     }
 }
@@ -268,7 +281,8 @@ impl DetectionRule {
 /// [`PathRoot::UserProfile`]), or when a [`DetectionRule::Registry`] searches exactly
 /// [`HiveScope::CurrentUser`]. False for [`HiveScope::MachineAndUser`], false when the
 /// candidates mix user-profile and other roots, and false for the rule kinds that look at
-/// neither a path nor a hive: command, Store package and Windows feature.
+/// neither a path nor a hive: command, Store package and Windows feature. A rule kind or a
+/// hive scope written by a newer build answers true, the conservative side for an update.
 ///
 /// This answers where the detection **looks**, never where the application is installed. A
 /// rule can look only under the user profile for an application that is also installed for
@@ -289,10 +303,23 @@ pub fn looks_user_profile_only(rule: &DetectionRule) -> bool {
                     )
                 })
         }
-        DetectionRule::Registry { path, .. } => path.hive == HiveScope::CurrentUser,
+        // A hive scope written by a newer build is answered like the user profile: see the
+        // `Unknown` rule arm below for the asymmetry.
+        DetectionRule::Registry { path, .. } => {
+            matches!(path.hive, HiveScope::CurrentUser | HiveScope::Unknown)
+        }
         DetectionRule::Command { .. }
         | DetectionRule::StoreApp { .. }
         | DetectionRule::WindowsFeature { .. } => false,
+        // A rule kind written by a newer build very likely looks at a path or a hive, and this
+        // build cannot tell which. The two mistakes are not equal: an unelevated upgrade of
+        // something machine-wide fails with a clear winget error, while an elevated upgrade
+        // of something user-only can install a second machine-wide copy. `true` sends the
+        // update down the unelevated branch, which is the conservative one. It is safe today
+        // only because detection refuses an unknown rule kind or hive scope before the planner
+        // reaches this function, and this function is `pub` while that gate lives in another
+        // crate.
+        DetectionRule::Unknown => true,
     }
 }
 
@@ -319,9 +346,11 @@ pub enum DetectionObstacle {
          CIM client, which is a dependency"
     )]
     WindowsFeature,
-    /// A kind of obstacle this version of the program does not know. It only occurs when
-    /// reading something written by a newer version, and is not a rule kind: it is
-    /// deliberately absent from [`DetectionObstacle::ALL`].
+    /// The obstacle of a rule kind this version of the program does not know, which
+    /// [`DetectionRule::Unknown`] holds in memory. It is built in production, by
+    /// [`DetectionRule::obstacle`] and by the Windows detector, and it also stands for an
+    /// obstacle read from something written by a newer version. It is deliberately absent
+    /// from [`DetectionObstacle::ALL`].
     #[serde(other)]
     #[error("this program read a detection obstacle it does not know")]
     Unknown,
@@ -390,8 +419,11 @@ pub enum DetectionFailure {
         /// What went wrong, as the `Display` of the error this workspace produced.
         detail: String,
     },
-    /// A cause this version of the program does not know. It only occurs when reading
-    /// something written by a newer version, and it says nothing about what happened.
+    /// A cause this version of the program does not know. It is read from something written
+    /// by a newer version, and it is also built in production by the registry detector, which
+    /// answers it for a rule that names a hive scope this build cannot search. No reason was
+    /// read in that case: the program knows exactly what is wrong, and the type has no more
+    /// precise variant.
     #[serde(other)]
     #[error("this program read a detection failure it does not know")]
     Unknown,
@@ -886,14 +918,17 @@ mod tests {
                 HiveScope::LocalMachine
                 | HiveScope::CurrentUser
                 | HiveScope::ClassesRoot
-                | HiveScope::MachineAndUser => {}
+                | HiveScope::MachineAndUser
+                | HiveScope::Unknown => {}
             }
         }
         assert_eq!(HiveScope::ALL.len(), 4);
     }
 
+    /// Covers the rule kinds that [`DetectionObstacle::ALL`] lists. The fallback rule is
+    /// absent on purpose: `DetectionObstacle::ALL` excludes it and it is covered elsewhere.
     #[test]
-    fn every_unsupported_rule_kind_has_exactly_one_obstacle() {
+    fn every_rule_kind_behind_detection_obstacle_all_has_exactly_one_obstacle() {
         let rules = [
             DetectionRule::Command {
                 program: "tool".to_owned(),
@@ -928,6 +963,8 @@ mod tests {
         assert!(!rules[0].is_supported());
     }
 
+    /// The array covers the fallback too: a rule kind from a newer build is not supported and
+    /// has an obstacle.
     #[test]
     fn a_rule_is_supported_exactly_when_it_has_no_obstacle_and_only_registry_and_file_are() {
         let rules = [
@@ -952,6 +989,7 @@ mod tests {
             DetectionRule::WindowsFeature {
                 feature: "Feature".to_owned(),
             },
+            DetectionRule::Unknown,
         ];
         // A variant added to the enum fails this exhaustive match to compile until it has an arm.
         // That is all the compiler forces: it does not force a value in `rules`, so a variant with
@@ -962,12 +1000,13 @@ mod tests {
                 DetectionRule::Registry { .. } | DetectionRule::File { .. } => true,
                 DetectionRule::Command { .. }
                 | DetectionRule::StoreApp { .. }
-                | DetectionRule::WindowsFeature { .. } => false,
+                | DetectionRule::WindowsFeature { .. }
+                | DetectionRule::Unknown => false,
             };
             assert_eq!(rule.is_supported(), expected_supported, "{rule:?}");
             assert_eq!(rule.is_supported(), rule.obstacle().is_none(), "{rule:?}");
         }
-        assert_eq!(rules.len(), 5);
+        assert_eq!(rules.len(), 6);
     }
 
     fn failures() -> Vec<DetectionFailure> {
@@ -1163,6 +1202,69 @@ mod tests {
                 feature: "Example".to_owned(),
             }
         ));
+    }
+
+    /// The fallback rule answers `true`, unlike the kinds above. An unelevated upgrade of
+    /// something machine-wide fails with a clear error, while an elevated upgrade of
+    /// something user-only can install a second machine-wide copy, so a rule this build
+    /// cannot read takes the unelevated side.
+    #[test]
+    fn the_fallback_rule_looks_user_profile_only_because_that_is_the_conservative_answer() {
+        assert!(super::looks_user_profile_only(&DetectionRule::Unknown));
+    }
+
+    /// An unreadable hive scope takes the same conservative side as the fallback rule.
+    #[test]
+    fn a_registry_rule_with_an_unreadable_hive_looks_user_profile_only() {
+        assert!(super::looks_user_profile_only(&registry_rule(
+            HiveScope::Unknown
+        )));
+    }
+
+    #[test]
+    fn an_unknown_rule_kind_with_unknown_fields_reads_as_the_fallback_rule() {
+        let future = r#"{"kind":"a_future_kind","detail":"x","extra":{"nested":[1,2]}}"#;
+        let rule = serde_json::from_str::<DetectionRule>(future).unwrap();
+        assert_eq!(rule, DetectionRule::Unknown);
+        assert_eq!(rule.obstacle(), Some(DetectionObstacle::Unknown));
+        assert!(!rule.is_supported());
+        assert!(super::looks_user_profile_only(&rule));
+    }
+
+    #[test]
+    fn a_known_detection_rule_still_round_trips_next_to_the_fallback() {
+        let rule = DetectionRule::Registry {
+            path: RegistryPath {
+                hive: HiveScope::MachineAndUser,
+                path: "SOFTWARE\\Vendor\\App".to_owned(),
+                view: RegistryView::Both,
+            },
+            version_key: Some("Version".to_owned()),
+        };
+        let json = serde_json::to_string(&rule).unwrap();
+        assert_eq!(serde_json::from_str::<DetectionRule>(&json).unwrap(), rule);
+        let command = DetectionRule::Command {
+            program: "tool".to_owned(),
+            arguments: vec!["--version".to_owned()],
+        };
+        let json = serde_json::to_string(&command).unwrap();
+        assert_eq!(
+            serde_json::from_str::<DetectionRule>(&json).unwrap(),
+            command
+        );
+    }
+
+    #[test]
+    fn an_unknown_hive_scope_reads_as_the_fallback_and_known_scopes_round_trip() {
+        assert_eq!(
+            serde_json::from_str::<HiveScope>(r#""a_future_scope""#).unwrap(),
+            HiveScope::Unknown
+        );
+        for scope in HiveScope::ALL {
+            let json = serde_json::to_string(&scope).unwrap();
+            assert_eq!(serde_json::from_str::<HiveScope>(&json).unwrap(), scope);
+        }
+        assert!(!HiveScope::ALL.contains(&HiveScope::Unknown));
     }
 
     #[test]

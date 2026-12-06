@@ -36,6 +36,7 @@ profile-saved-description = A selection saved by WinForge.
 status-installed = Already installed.
 status-installed-version = Already installed, version { $version }.
 unavailable-cannot-detect = Not available: this program cannot yet check whether it is already installed here.
+unavailable-cannot-detect-unknown = Not available: this program read a detection rule it does not know, so it cannot check whether it is already installed here.
 unavailable-excluded = Not available: it is not meant to be installed on this kind of computer.
 unavailable-no-source = Not available: no way to install it automatically exists yet.
 unavailable-cannot-run-silently = Not available: its installer cannot run without a window, so it cannot be installed automatically.
@@ -275,7 +276,7 @@ cause-detection-obstacle-unknown = This program read a reason it does not know.
 cause-detection-blocker-unknown = This program read a reason it does not know.
 cause-unattended-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 cause-unattended-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
-cause-unattended-family-not-recorded = the catalog does not record which installer family this is
+cause-unattended-family-not-recorded = there is no installer family this version can act on
 cause-unattended-needs-window = no more precise reason is recorded
 
 # Why a run stopped, and what went wrong beside it. The engine reports typed causes; each

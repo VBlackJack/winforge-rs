@@ -1039,6 +1039,11 @@ pub fn progress_text(
                 fl!(loader, "install-stopped-restart", name = name(app_id))
             }
             ResumeReason::Interrupted => fl!(loader, "install-stopped-interrupted"),
+            // No production path reaches this arm: the reason of a `Stopped` event always
+            // comes from the state the executor built in memory a moment earlier, and the
+            // executor constructs only `Interrupted` and `RestartStarted`. `Unknown` exists
+            // for a reason read back from a file, which never travels through this event.
+            ResumeReason::Unknown => fl!(loader, "install-stopped-unknown"),
         }),
         ProgressEvent::RunStarted { .. } | ProgressEvent::Finished { .. } => None,
     }
@@ -1496,6 +1501,7 @@ fn resume_reason_text(
             name = display_name(catalog, app_id)
         ),
         ResumeReason::Interrupted => fl!(loader, "resume-reason-interrupted"),
+        ResumeReason::Unknown => fl!(loader, "resume-reason-unknown"),
     }
 }
 
@@ -2236,8 +2242,9 @@ mod tests {
 
     use super::{
         detection_blocker_text, detection_failure_text, detection_obstacle_text, detection_text,
-        outcome_text, removal_blocker_text, skip_text, stop_lines, table, unattended_obstacle_text,
-        update_check_error_text, update_gap_text, update_not_checked_text, update_text,
+        outcome_text, removal_blocker_text, resume_intro, skip_text, stop_lines, table,
+        unattended_obstacle_text, update_check_error_text, update_gap_text,
+        update_not_checked_text, update_text,
     };
     use crate::locale::{Language, build_loader};
     use winforge_core::plan::{OperationKind, UpdateGap};
@@ -2275,6 +2282,35 @@ mod tests {
             }),
             resume_path: Some(std::path::PathBuf::from("saved-state.json")),
             warnings: Vec::new(),
+        }
+    }
+
+    /// A reason written by a newer build must read differently from a plain interruption, and
+    /// must say the program does not know it, in both languages.
+    #[test]
+    fn an_unknown_resume_reason_says_so_and_differs_from_an_interruption() {
+        use winforge_core::catalog::Catalog;
+        use winforge_core::plan::ResumeReason;
+
+        let catalog = Catalog::new("test");
+        let cases = [(Language::En, "does not know"), (Language::Fr, "ne conna")];
+        for (language, fragment) in cases {
+            let loader = build_loader(Some(language));
+            let intro_of = |reason: ResumeReason| {
+                let report = stopped_report(reason, &["vlc"]);
+                let state = report
+                    .resume
+                    .expect("a stopped report carries a resume state");
+                resume_intro(&loader, &state, &catalog)
+            };
+            let unknown = intro_of(ResumeReason::Unknown);
+            let interrupted = intro_of(ResumeReason::Interrupted);
+            assert_ne!(unknown, interrupted, "{language:?}");
+            assert!(unknown.contains(fragment), "{language:?}: {unknown}");
+            assert!(
+                !interrupted.contains(fragment),
+                "{language:?}: {interrupted}"
+            );
         }
     }
 

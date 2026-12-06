@@ -648,7 +648,8 @@ fn no_rust_file_outside_the_list_carries_a_marker() {
 #[test]
 fn the_detection_rules_partition_the_catalog_exactly() {
     let catalog = catalog();
-    let (mut file, mut registry, mut store_app, mut command, mut feature) = (0, 0, 0, 0, 0);
+    let (mut file, mut registry, mut store_app, mut command, mut feature, mut unknown) =
+        (0, 0, 0, 0, 0, 0);
     for application in catalog.applications() {
         match application.detection {
             DetectionRule::File { .. } => file += 1,
@@ -656,12 +657,18 @@ fn the_detection_rules_partition_the_catalog_exactly() {
             DetectionRule::StoreApp { .. } => store_app += 1,
             DetectionRule::Command { .. } => command += 1,
             DetectionRule::WindowsFeature { .. } => feature += 1,
+            DetectionRule::Unknown => unknown += 1,
         }
     }
     assert_eq!(
-        file + registry + store_app + command + feature,
+        file + registry + store_app + command + feature + unknown,
         catalog.len(),
         "every entry has exactly one detection rule kind"
+    );
+    assert_eq!(
+        unknown, 0,
+        "the shipped catalog is written by this build, so it can never hold a rule kind this \
+         build does not know"
     );
 }
 

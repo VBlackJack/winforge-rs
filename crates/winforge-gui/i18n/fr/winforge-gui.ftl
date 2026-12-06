@@ -37,6 +37,7 @@ profile-saved-description = Une sélection enregistrée par WinForge.
 status-installed = Déjà installée.
 status-installed-version = Déjà installée, version { $version }.
 unavailable-cannot-detect = Indisponible : ce programme ne sait pas encore vérifier si elle est déjà installée ici.
+unavailable-cannot-detect-unknown = Indisponible : ce programme a lu une règle de détection qu'il ne connaît pas, donc il ne peut pas vérifier si elle est déjà installée ici.
 unavailable-excluded = Indisponible : elle n'est pas prévue pour ce type d'ordinateur.
 unavailable-no-source = Indisponible : aucun moyen de l'installer automatiquement n'existe encore.
 unavailable-cannot-run-silently = Indisponible : son installateur ne peut pas s'exécuter sans fenêtre, elle ne peut donc pas être installée automatiquement.
@@ -276,7 +277,7 @@ cause-detection-obstacle-unknown = Ce programme a lu une raison qu'il ne connaî
 cause-detection-blocker-unknown = Ce programme a lu une raison qu'il ne connaît pas.
 cause-unattended-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
 cause-unattended-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
-cause-unattended-family-not-recorded = le catalogue n'indique pas de quelle famille d'installateur il s'agit
+cause-unattended-family-not-recorded = il n'y a aucune famille d'installateur que cette version puisse traiter
 cause-unattended-needs-window = aucune raison plus précise n'est enregistrée
 
 # Pourquoi une exécution s'est arrêtée, et ce qui a mal tourné à côté. Le moteur rapporte des

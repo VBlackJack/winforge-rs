@@ -50,13 +50,15 @@ impl Bitness {
     }
 }
 
-/// The hives a rule asks for, in the order they are tried.
-pub const fn hives_of(scope: HiveScope) -> &'static [Hive] {
+/// The hives a rule asks for, in the order they are tried, or `None` for a scope this build
+/// does not know: an empty slice would read as "looked everywhere, found nothing".
+pub const fn hives_of(scope: HiveScope) -> Option<&'static [Hive]> {
     match scope {
-        HiveScope::LocalMachine => &[Hive::LocalMachine],
-        HiveScope::CurrentUser => &[Hive::CurrentUser],
-        HiveScope::ClassesRoot => &[Hive::ClassesRoot],
-        HiveScope::MachineAndUser => &[Hive::LocalMachine, Hive::CurrentUser],
+        HiveScope::LocalMachine => Some(&[Hive::LocalMachine]),
+        HiveScope::CurrentUser => Some(&[Hive::CurrentUser]),
+        HiveScope::ClassesRoot => Some(&[Hive::ClassesRoot]),
+        HiveScope::MachineAndUser => Some(&[Hive::LocalMachine, Hive::CurrentUser]),
+        HiveScope::Unknown => None,
     }
 }
 
@@ -119,8 +121,20 @@ pub fn read_entry(key: &Key) -> RawEntry {
 
 /// Evaluates a registry detection rule.
 pub fn evaluate(path: &RegistryPath, version_key: Option<&str>) -> DetectionOutcome {
+    // A scope written by a newer build has no hive to look in. Refuse here: falling through
+    // would run the loop zero times and answer `Absent`, and the engine would then reinstall an
+    // application that is already present. Known limitation: `DetectionFailure::Unknown`
+    // renders as "this program read a reason it does not know", but no reason was read: a hive
+    // scope was, and the program knows exactly what is wrong. The type has no variant for "the
+    // rule names a hive this build cannot search", and adding one would widen the on-disk
+    // format, which is the repository owner's decision.
+    let Some(hives) = hives_of(path.hive) else {
+        return DetectionOutcome::Failed {
+            reason: DetectionFailure::Unknown,
+        };
+    };
     let mut first_failure: Option<DetectionFailure> = None;
-    for &hive in hives_of(path.hive) {
+    for &hive in hives {
         for &bitness in Bitness::of(path.view) {
             match open(hive, &path.path, bitness) {
                 Ok(Some(key)) => {
@@ -150,22 +164,35 @@ pub fn evaluate(path: &RegistryPath, version_key: Option<&str>) -> DetectionOutc
 
 #[cfg(test)]
 mod tests {
-    use super::{Hive, HiveScope, hives_of};
+    use winforge_core::detection::{
+        DetectionFailure, DetectionOutcome, RegistryPath, RegistryView,
+    };
+
+    use super::{Hive, HiveScope, evaluate, hives_of};
 
     #[test]
     fn every_scope_maps_to_its_own_hives_and_every_hive_stays_reachable() {
-        assert_eq!(hives_of(HiveScope::LocalMachine), &[Hive::LocalMachine]);
-        assert_eq!(hives_of(HiveScope::CurrentUser), &[Hive::CurrentUser]);
-        assert_eq!(hives_of(HiveScope::ClassesRoot), &[Hive::ClassesRoot]);
+        assert_eq!(
+            hives_of(HiveScope::LocalMachine),
+            Some(&[Hive::LocalMachine][..])
+        );
+        assert_eq!(
+            hives_of(HiveScope::CurrentUser),
+            Some(&[Hive::CurrentUser][..])
+        );
+        assert_eq!(
+            hives_of(HiveScope::ClassesRoot),
+            Some(&[Hive::ClassesRoot][..])
+        );
         assert_eq!(
             hives_of(HiveScope::MachineAndUser),
-            &[Hive::LocalMachine, Hive::CurrentUser]
+            Some(&[Hive::LocalMachine, Hive::CurrentUser][..])
         );
         // The four mappings above say nothing about `HiveScope::ALL`: a variant missing from
         // it would leave them intact, and only this loop would fail.
         let reachable: Vec<Hive> = HiveScope::ALL
             .iter()
-            .flat_map(|scope| hives_of(*scope).iter().copied())
+            .flat_map(|scope| hives_of(*scope).unwrap_or_default().iter().copied())
             .collect();
         for hive in [Hive::LocalMachine, Hive::CurrentUser, Hive::ClassesRoot] {
             assert!(
@@ -173,5 +200,32 @@ mod tests {
                 "{hive:?} is reachable from no scope"
             );
         }
+    }
+
+    #[test]
+    fn an_unknown_scope_has_no_hives() {
+        assert_eq!(hives_of(HiveScope::Unknown), None);
+    }
+
+    /// Regression guard: a hive scope written by a newer build must be refused, never answered
+    /// `Absent`, because `Absent` would make the engine reinstall an application that is already
+    /// installed. It returns before touching the registry, so no registry access is needed.
+    /// The reason is pinned too: any other failure (for instance `UnsupportedPlatform`, which
+    /// would tell a Windows user the inventory only works on Windows) would be a wrong answer.
+    #[test]
+    fn evaluating_an_unknown_hive_scope_fails_and_never_answers_absent() {
+        let path = RegistryPath {
+            hive: HiveScope::Unknown,
+            path: "SOFTWARE\\Vendor\\App".to_owned(),
+            view: RegistryView::Both,
+        };
+        let outcome = evaluate(&path, None);
+        assert_eq!(
+            outcome,
+            DetectionOutcome::Failed {
+                reason: DetectionFailure::Unknown
+            }
+        );
+        assert_ne!(outcome, DetectionOutcome::Absent);
     }
 }

@@ -47,6 +47,8 @@ fn rule_key(rule: &DetectionRule) -> String {
             .first()
             .map(|candidate| candidate.path.clone())
             .unwrap_or_default(),
+        // Every rule kind but a file collapses onto one empty key, `DetectionRule::Unknown`
+        // included, which therefore shares a script with four other kinds.
         _ => String::new(),
     }
 }
@@ -99,6 +101,10 @@ impl Inventory for FakeInventory {
     type Error = std::io::Error;
 
     fn evaluate(&self, rule: &DetectionRule) -> std::result::Result<DetectionOutcome, Self::Error> {
+        // Test double only: a rule kind or a hive scope this double does not model, such as
+        // `DetectionRule::Unknown`, is answered `Absent` here, while production refuses it. A
+        // future test that gives an application such a rule would see the engine plan an install,
+        // which is the exact failure the fallback exists to prevent.
         let key = rule_key(rule);
         *self
             .state

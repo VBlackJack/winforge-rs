@@ -71,12 +71,14 @@ pub enum InstallerFamily {
     SelfExtracting,
     /// Handed to a package manager, which owns the silent arguments.
     PackageManaged,
-    /// Not recorded in the catalog.
+    /// Either the catalog does not record a family, or a later build wrote a family this
+    /// build cannot act on.
     ///
-    /// `#[default]` is `Default`'s choice and has no effect on deserialisation. Only
-    /// `#[serde(other)]` would make this variant a fallback, and the type does not carry
-    /// it, so an installer family this build does not know is a parse error.
+    /// `#[default]` is `Default`'s choice and has no effect on deserialisation;
+    /// `#[serde(other)]` is what makes this variant the fallback for a family name this
+    /// build does not know. The two cases cannot be told apart after parsing.
     #[default]
+    #[serde(other)]
     Unknown,
 }
 
@@ -153,8 +155,9 @@ pub enum UnattendedObstacle {
     /// An MSIX package is deployed through the package manager, not run as a process.
     #[error("an MSIX package is deployed through the package manager, not run")]
     DeployedByPackageManager,
-    /// The catalog does not say which installer family this is.
-    #[error("the catalog does not record which installer family this is")]
+    /// There is no installer family this version can act on: the catalog does not record
+    /// one, or it records one this version cannot read.
+    #[error("there is no installer family this version can act on")]
     FamilyNotRecorded,
     /// The installer needs a window and no more precise cause is known.
     #[error("the installer cannot be run without a window")]
@@ -231,7 +234,14 @@ impl InstallSpec {
     #[must_use]
     pub fn can_run_unattended(&self) -> bool {
         // Arguments written in the catalog are the author saying they verified them, so
-        // they answer for a family that has no defaults, Unknown included.
+        // they answer for a family that has no defaults. `Unknown` is such a family, and it
+        // also stands for a family a later version knows and has defaults for. A catalog
+        // file from a later version that carries both an unknown family and explicit
+        // `arguments` is therefore the one input where the fallback leads to action rather
+        // than refusal: this is true here, so the artifact runs on arguments this version
+        // cannot validate. `detaches()` answers `false` for `Unknown`, so a detaching
+        // installer would be reported as not detected afterwards. That is a false negative
+        // and never a false "installed", which is why it is acceptable.
         !self.arguments.is_empty() || self.family.can_run_unattended()
     }
 
@@ -387,6 +397,56 @@ mod tests {
         EXIT_ALREADY_RUNNING, EXIT_REBOOT_INITIATED, EXIT_REBOOT_REQUIRED, ExitClass, InstallSpec,
         InstallerFamily, UnattendedObstacle, classify_exit_code, classify_winget_exit_code,
     };
+
+    const KNOWN_FAMILIES: [InstallerFamily; 9] = [
+        InstallerFamily::Msi,
+        InstallerFamily::InnoSetup,
+        InstallerFamily::Nsis,
+        InstallerFamily::InstallShield,
+        InstallerFamily::Squirrel,
+        InstallerFamily::Msix,
+        InstallerFamily::SelfExtracting,
+        InstallerFamily::PackageManaged,
+        InstallerFamily::Unknown,
+    ];
+
+    #[test]
+    fn an_unknown_installer_family_reads_as_the_fallback_variant() {
+        let family: InstallerFamily = serde_json::from_str(r#""a_future_family""#).unwrap();
+        assert_eq!(family, InstallerFamily::Unknown);
+        assert!(!family.can_run_unattended());
+        assert_eq!(
+            family.unattended_obstacle(),
+            Some(UnattendedObstacle::FamilyNotRecorded)
+        );
+        assert!(!family.detaches());
+    }
+
+    #[test]
+    fn a_known_installer_family_still_round_trips_next_to_the_fallback() {
+        for family in KNOWN_FAMILIES {
+            let json = serde_json::to_string(&family).unwrap();
+            assert_eq!(
+                serde_json::from_str::<InstallerFamily>(&json).unwrap(),
+                family
+            );
+        }
+    }
+
+    /// A family this build wrote as `unknown` and a family a later build wrote are
+    /// indistinguishable once parsed: both are `InstallerFamily::Unknown`. Nothing after
+    /// parsing can tell "the catalog records no family" from "the catalog records one this
+    /// build cannot read", which is why the obstacle names neither.
+    #[test]
+    fn a_family_written_as_unknown_and_a_later_builds_family_are_indistinguishable() {
+        let written_here: InstallerFamily = serde_json::from_str(r#""unknown""#).unwrap();
+        let written_later: InstallerFamily = serde_json::from_str(r#""a_future_family""#).unwrap();
+        assert_eq!(written_here, written_later);
+        assert_eq!(
+            written_here.unattended_obstacle(),
+            written_later.unattended_obstacle()
+        );
+    }
 
     fn spec(family: InstallerFamily) -> InstallSpec {
         InstallSpec {

@@ -836,11 +836,14 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 76 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 76 -->
-interface carry "install" in their name, 62 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 62 --> <!-- figure: fluent-install-keys-gui = 14 -->
+**The update command gets its own words.** 77 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 77 -->
+interface carry "install" in their name, 63 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 63 --> <!-- figure: fluent-install-keys-gui = 14 -->
 2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
 was never measured and was low even when written, and then said 68, which was worse because it
-looked measured. 55 and 13 cannot be produced by one rule: dropping the ids that only ever say
+looked measured. The seventy-seventh key arrived on 2026-12-06 with the serde fallback
+variants: `install-stopped-unknown` carries the verb in its name, so the count moved from 76 to
+77 and from 62 to 63 the moment a run could stop for a reason it cannot read. 55 and 13 cannot
+be produced by one rule: dropping the ids that only ever say
 "installer" gives 55 in the command line but 11 in the window, and dropping every id containing
 "uninstall" gives 13 in the window but 43 in the command line. Two incompatible narrowings were
 counted separately and added, which is how a figure that carries its own breakdown can be wrong

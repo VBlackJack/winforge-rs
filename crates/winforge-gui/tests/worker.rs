@@ -53,6 +53,10 @@ impl Inventory for Ledger {
     type Error = std::io::Error;
 
     fn evaluate(&self, rule: &DetectionRule) -> Result<DetectionOutcome, Self::Error> {
+        // Test double only: a rule kind or a hive scope this double does not model, such as
+        // `DetectionRule::Unknown`, is answered `Absent` here, while production refuses it. A
+        // future test that gives an application such a rule would see the engine plan an install,
+        // which is the exact failure the fallback exists to prevent.
         Ok(if self.done.lock().unwrap().contains(&key_of(rule)) {
             DetectionOutcome::Present { version: None }
         } else {

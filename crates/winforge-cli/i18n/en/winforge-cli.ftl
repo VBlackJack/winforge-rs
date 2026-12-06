@@ -192,7 +192,7 @@ detection-obstacle-unknown = this program read a reason it does not know
 detection-blocker-unknown = this program read a reason it does not know
 unattended-obstacle-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 unattended-obstacle-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
-unattended-obstacle-family-not-recorded = the catalog does not record which installer family this is
+unattended-obstacle-family-not-recorded = there is no installer family this version can act on
 unattended-obstacle-needs-window = no more precise reason is recorded
 
 ## The plan
@@ -339,6 +339,7 @@ install-progress-notice = { $name }: { $message }
 install-progress-finished = { $name }: { $outcome }
 install-stopped-restart = Stopped: the installer of { $name } restarted the computer. The rest of the plan was not installed.
 install-stopped-interrupted = Stopped before the end of the plan.
+install-stopped-unknown = Stopped before the end of the plan, for a reason this program does not know.
 install-resume-saved = What is left was saved in { $path }.
 install-stop-requested = Stop requested. The installation in progress will finish, then the run will stop. Press Ctrl+C again to stop at once.
 install-stopped-left =
@@ -619,6 +620,7 @@ resume-intro =
     }
 resume-reason-restart = the installer of { $name } restarted the computer
 resume-reason-interrupted = the run was interrupted
+resume-reason-unknown = this program read a reason it does not know
 resume-row-left =
     { $count ->
         [one] { $count } application

@@ -157,6 +157,9 @@ impl Inventory for FakeInventory {
             DetectionRule::WindowsFeature { .. } => DetectionOutcome::Unsupported {
                 reason: DetectionObstacle::WindowsFeature,
             },
+            DetectionRule::Unknown => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::Unknown,
+            },
         })
     }
 

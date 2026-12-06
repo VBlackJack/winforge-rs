@@ -1,0 +1,31 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-future-values"
+name = "Name of example-future-values"
+category = "utility"
+description = "Description of example-future-values."
+
+[[sources]]
+kind = "winget"
+id = "Example.example-future-values"
+
+[[sources]]
+kind = "direct"
+url = "https://example.invalid/setup.exe"
+
+[sources.resolver]
+kind = "a_future_resolver"
+mechanism = "something-a-later-build-knows"
+detail = "discarded when the fallback variant fires"
+
+[install]
+family = "a_future_family"
+requires_elevation = true
+
+[detection]
+kind = "registry"
+
+[detection.path]
+hive = "a_future_hive"
+path = "SOFTWARE\\Example"

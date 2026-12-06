@@ -1,0 +1,23 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-future-detection"
+name = "Name of example-future-detection"
+category = "utility"
+description = "Description of example-future-detection."
+
+[[sources]]
+kind = "winget"
+id = "Example.example-future-detection"
+
+[install]
+family = "inno_setup"
+requires_elevation = true
+
+[detection]
+kind = "a_future_rule"
+future_payload = "dropped with the rest of the table"
+
+[detection.path]
+hive = "local_machine"
+path = "SOFTWARE\\Example"

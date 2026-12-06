@@ -80,6 +80,9 @@ pub fn source_label(source: SourceKind) -> String {
 pub fn unavailable_reason(availability: &Availability) -> Option<String> {
     match availability {
         Availability::Available => None,
+        Availability::CannotBeDetected(DetectionObstacle::Unknown) => {
+            Some(fl!("unavailable-cannot-detect-unknown"))
+        }
         Availability::CannotBeDetected(_) => Some(fl!("unavailable-cannot-detect")),
         Availability::ExcludedHere(_) => Some(fl!("unavailable-excluded")),
         Availability::NoSource => Some(fl!("unavailable-no-source")),
@@ -273,7 +276,7 @@ pub fn what_ran_label(what_ran: WhatRan) -> String {
     }
 }
 
-/// Why an installer cannot run without a window, as a sentence.
+/// Why an installer cannot run without a window, as a fragment spliced into a sentence.
 #[must_use]
 pub fn unattended_obstacle_cause(obstacle: UnattendedObstacle) -> String {
     match obstacle {

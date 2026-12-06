@@ -21,7 +21,7 @@
 //! catalog: a fixture built from shipped data would only prove that the shipped files and
 //! their reader travel together.
 //!
-//! The fixtures under `tests/fixtures/` are of two kinds. The `unknown-fields-*.toml` files
+//! The fixtures under `tests/fixtures/` are of three kinds. The `unknown-fields-*.toml` files
 //! and everything under `legacy/` are hand-written. The seven goldens
 //! (`application-*.toml`, `profile-catalog.toml`, `profile-portable.toml`) are snapshots of
 //! the serialiser's output committed as files: their keys follow the `Application` field
@@ -33,6 +33,14 @@
 //! arrays and literal strings in this build's output), with the same keys in the same order.
 //! A golden produced by the build it tests still pins the shape against a later change; it
 //! is not an independent description of the format.
+//!
+//! The third kind is the `unknown-values-*.toml` files, also hand-written: they carry an
+//! enum value a later build might write and this build does not know (an installer family,
+//! a hive, a URL resolver, a detection rule kind), where the `unknown-fields-*.toml` files
+//! carry an unknown key. They pin that the file still parses and that the value reads as the
+//! fallback variant. They are two files because `DetectionRule` is internally tagged: an
+//! unknown `detection.kind` collapses the whole table, `path` included, so it cannot share
+//! a file with an unknown `detection.path.hive`.
 //!
 //! The three `.json` files under `legacy/` carry no header because JSON has no comments. The
 //! TOML fixtures carry the standard header, except that the two portable-profile fixtures
@@ -74,11 +82,12 @@ use winforge_core::catalog::toml_io::{
     write_application, write_profile,
 };
 use winforge_core::detection::{
-    DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath, RegistryView,
+    DetectionObstacle, DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath,
+    RegistryView,
 };
 use winforge_core::error::CoreError;
 use winforge_core::ids::{AppId, Category, Priority, ProfileName};
-use winforge_core::install::{InstallSpec, InstallerFamily};
+use winforge_core::install::{InstallSpec, InstallerFamily, UnattendedObstacle};
 use winforge_core::profile::{Profile, ProfileEntry};
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use winforge_core::version::Version;
@@ -587,6 +596,86 @@ fn an_unknown_field_in_a_catalog_application_file_is_ignored() {
         }),
     ];
     assert_eq!(parsed, expected);
+}
+
+// ---------------------------------------------------------------------------------------
+// T3b: an unknown value is read as the fallback variant
+// ---------------------------------------------------------------------------------------
+
+/// Guards the whole point of the `#[serde(other)]` fallbacks: a file written by a later
+/// build, carrying an installer family, a hive and a URL resolver this build does not know,
+/// still parses, because `read_directory` names the first unreadable file instead of
+/// skipping it and one such file would make every command fail.
+///
+/// This is a TOML test and not a JSON one because no catalog file ever goes through
+/// `serde_json`: it is the `toml` deserialiser, a different version from the manifest's
+/// floor, that must route an unknown bare string to the fallback.
+#[test]
+fn an_unknown_value_in_a_catalog_application_file_reads_as_the_fallback_variant() {
+    let text = fixture("unknown-values-application.toml");
+    let parsed = parse_application(&text, Path::new("apps/example-future-values.toml"))
+        .expect("an unknown value does not refuse the file");
+
+    assert_eq!(parsed.install.family, InstallerFamily::Unknown);
+    match &parsed.detection {
+        DetectionRule::Registry { path, .. } => assert_eq!(path.hive, HiveScope::Unknown),
+        other => panic!("the registry rule was read as {other:?}"),
+    }
+    let direct = parsed
+        .sources
+        .iter()
+        .find_map(|source| match source {
+            SourceSpec::Direct(direct) => Some(direct),
+            _ => None,
+        })
+        .expect("the direct source is kept");
+    assert_eq!(direct.resolver, UrlResolver::Unknown);
+}
+
+/// Guards what follows from the fallbacks and not only the parse: an application whose
+/// family was not recorded cannot be installed unattended, a direct source whose resolver
+/// is not known is not supported, and a hive that is not known is carried as such so the
+/// registry evaluation can refuse it. That evaluation lives in `winforge_detect`, which is
+/// not a dependency of this crate, so its refusal is asserted beside `registry.rs` there.
+#[test]
+fn the_fallback_variants_of_an_unknown_value_refuse_instead_of_guessing() {
+    let text = fixture("unknown-values-application.toml");
+    let parsed = parse_application(&text, Path::new("apps/example-future-values.toml"))
+        .expect("an unknown value does not refuse the file");
+
+    assert!(!parsed.install.can_run_unattended());
+    assert_eq!(
+        parsed.install.family.unattended_obstacle(),
+        Some(UnattendedObstacle::FamilyNotRecorded)
+    );
+    let direct = parsed
+        .sources
+        .iter()
+        .find(|source| matches!(source, SourceSpec::Direct(_)))
+        .expect("the direct source is kept");
+    assert!(!direct.is_supported());
+    match &parsed.detection {
+        DetectionRule::Registry { path, .. } => assert_eq!(path.hive, HiveScope::Unknown),
+        other => panic!("the registry rule was read as {other:?}"),
+    }
+}
+
+/// Guards an unknown `detection.kind` read from a TOML file: the file parses, the rule is
+/// `DetectionRule::Unknown` with its sibling `path` table dropped, and it reports itself
+/// unsupported with the matching obstacle instead of being evaluated as absent. TOML and not
+/// JSON for the reason given on the test above.
+#[test]
+fn an_unknown_detection_kind_in_a_catalog_application_file_reads_as_the_fallback_variant() {
+    let text = fixture("unknown-values-detection-application.toml");
+    let parsed = parse_application(&text, Path::new("apps/example-future-detection.toml"))
+        .expect("an unknown detection kind does not refuse the file");
+
+    assert_eq!(parsed.detection, DetectionRule::Unknown);
+    assert!(!parsed.detection.is_supported());
+    assert_eq!(
+        parsed.detection.obstacle(),
+        Some(DetectionObstacle::Unknown)
+    );
 }
 
 #[test]
