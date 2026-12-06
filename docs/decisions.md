@@ -2747,3 +2747,78 @@ engineering one: whether a refusal of this kind should read as not implemented y
 refused. Two keys run into it, `start-refusal-update-not-supported` and
 `failure-cause-source-not-supported`, and both were given the plainest factual sentence
 available rather than either phrasing.
+
+
+## 2026-12-06 - The freeze binds the reader, one decision taken here is withdrawn, and the word lists get the cheap guard
+
+Three arbitrations of one evening, written down together because they share a cause: every one
+of them turned on a measurement that was taken badly the first time.
+
+**The exit condition of v1.0 followed the writer.** It asked for a fixture pinning the
+serialised shape of every file the program *writes*. That is the same error the census two
+sections of the roadmap below it had already made and already corrected: a freeze binds what
+a reader accepts. This program's readers parse files it never writes, among them the tree left
+by the product it replaces, a catalog a user edited by hand, and winget's own output. A
+writer census answers four shapes; a reader census answers seven, and adds whole formats that
+have no writer at all. The condition now names the reader, the names of the files, and the
+bytes, in that order. Nothing is released, so the correction costs nothing today; after a
+release it would have cost the promise.
+
+**A decision taken here was withdrawn the same evening, and the reason is worth keeping.**
+Two tests assert that the catalog compiled into the binary is not a stale snapshot of the
+catalog on disk. They cannot fail: the crate that embeds the files only embeds them in a
+release build, in a debug build it walks the live directory, and the gate tests in debug. The
+repair chosen here was to switch the feature that embeds in debug too. Four of the facts that
+decision rested on were wrong. The dependency's source was read at the version sitting in the
+registry cache rather than the version in the lock. The catalog was measured with a tool that
+reports size on disk, giving a figure four and a half times the bytes that actually enter a
+binary. The feature was described as touching one derive when it touches three, two of them
+the translation folders, so every message edit would have begun to need a rebuild. And nothing
+makes a build depend on the *directory*, only on the files in it, so adding an application
+would not rebuild and the test would fail for a build-system reason with no remedy visible in
+the diff. On top of all four, the invariant those tests claim to protect is already enforced
+three times over, by the rule that a file's name must equal its declared id, by a count held
+in the crate's own tests, and by the documented figure in this repository's prose.
+
+So the question is no longer which repair to apply. It is whether two tests that guard nothing
+should exist at all, and that is not a question to answer by deleting tests unasked. It is
+written down as it stands.
+
+**The seven lists of English words that guard the French locale get the cheap guard, not the
+strong one.** Four of the seven already assert that each listed word occurs somewhere in the
+English messages; three do not. All seven now do, and all seven now test the *message text*
+rather than the file as a whole, because the file as a whole includes the message keys, and a
+key name is written in English too.
+
+The count was six until an implementer reported a seventh list that this session's own census
+had missed, which is the fourth time in one evening that a census taken here came back short.
+The others were a census of the types that reach a file, taken over writers; a count of six
+shapes of bytes written down as seven; and a surface of readers that strip a byte order mark,
+counted as one when there are three. The pattern is the same every time: the filter was narrower
+than the claim it was made to support.
+
+It is not a property of whoever takes the census either. The review that found three of those four
+counted the selector shapes of the translation files and named three; an implementer applying its
+findings checked and found four. Each of these was caught by the next pair of eyes rather than by
+the person who wrote it, which is the only reason any of them is written down here instead of
+sitting in the repository as a fact everyone believes. That distinction is not theoretical: one entry in one list
+matched only a key name. No English message in either interface uses the word, which lives
+only in key names and in the names of Rust variants, and no message that could use it is even
+reachable from the sweeps of the list it was in. That entry is removed, with both reasons
+recorded beside the list.
+
+The stronger design was to compare each list against the English sentences its own sweep
+renders, which is the exact denominator and would catch an entry that went dead when a message
+was reworded underneath it. It was rejected for now, with its cost measured: it rests on there
+being one sweep per list, and four of the six lists examined have five or six, so it needs a
+third hand-maintained artefact per list that nothing keeps in step with the sweeps; it turns
+five entries red across four lists; and one list cannot do it without restructuring, because
+four of its five sweeps build only a French loader and have no English text to compare with.
+Five dead entries are a finding worth having, and four of them would be removals rather than
+repairs, so the choice between a stronger guard and four fewer checks is written down rather
+than taken.
+
+What the cheap half does catch, that nothing caught before: a list entry written from a key
+name rather than from a sentence, which is how two of the five became inert on the day they
+were added. What it still does not catch is an entry that is live in the file and dead against
+the surface its own sweep renders. That is precisely what the strong half would add.

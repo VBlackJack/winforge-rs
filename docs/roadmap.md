@@ -121,8 +121,33 @@ no file name and no parsing rule belongs in a later release, where it still cost
 costs today. Two items were taken off the list on 2026-12-06 for failing exactly that test.
 
 **Done when** every item of "Before the first release freezes the on-disk format" below is
-settled, each one either repaired or written down as a property accepted on purpose, and a
-fixture outside the code pins the serialised shape of every file the program writes.
+settled, each one either repaired or written down as a property accepted on purpose, and
+fixtures outside the code pin, for every file this program parses and every file it writes:
+what it writes from a fixed value, the file and directory names it depends on, and what its
+reader does with a file a later build could have written.
+
+Three carve-outs, each because the plain reading of that sentence would promise something this
+list says is not yet true.
+
+"What it writes" means the bytes where the serialiser is fixed and the parsed value where it is
+not. The JSON files are pinned byte for byte: their formatter is settled in shape and neither
+tree holds a float. The TOML files are pinned as our own header byte for byte and the body as a
+parsed value, for the reason the serialiser item below gives. If that item is settled by pinning
+the version exactly, the TOML half becomes bytes too.
+
+"What its reader does with an unknown variant" is only recorded for a type that has a fallback.
+For the twelve with none, the answer today is a refusal, and a fixture that recorded it would
+freeze the defect the fallback item exists to repair. Those twelve are pinned after the repair,
+not before, and the freeze is not declared while any of them is unanswered.
+
+"A higher format number" applies to the files that declare one. The receipt does; the resume
+state and the catalog and profile files do not, and that is itself two items on this list.
+
+The first wording of this condition asked for the serialised shape of every file the program
+*writes*. That was the same error as the census two sections below, made one layer up: it
+followed the writer. A freeze binds the reader, and this program's readers parse files it
+never writes, among them a tree left by the product it replaces, a catalog a user edited by
+hand, and winget's own output. Corrected on 2026-12-06, before anything was released.
 
 ## Known gaps, found by building the thing
 
@@ -130,6 +155,21 @@ Each of these is real and written down rather than discovered. Most are reachabl
 item that is only a hazard of the test harness says so in its own text, and the product cannot
 reach it.
 
+- **The per-user overlay catalog is read by the command line only.** `apply_overlay` has
+  exactly one caller in production, in the command line crate; the window loads the shipped
+  catalog and stops. So a user who puts an application in their own folder sees it with one
+  interface and not the other. Measured on 2026-12-06 by listing the callers.
+- **A build that cannot find its catalog serves an empty one and says nothing.** In a debug
+  build the shipped catalog is read from a folder path baked in at compile time rather than
+  embedded, and the function that lists its files returns an empty list with no error when
+  that path does not resolve. Move the repository, rename the drive, or hand a debug build to
+  somebody else, and the product reports zero applications without a word about why. Release
+  builds embed the files and are not affected, and nothing is packaged or published today, so
+  this is a developer-facing gap rather than a user-facing one. Measured on 2026-12-06 by
+  searching the built binaries: the release one carries all 195 application names, the debug
+  ones carry a path instead. The neighbouring case is **not** a defect, and was checked for
+  the same reason: a missing download hosts file yields an empty list of *extra* hosts, which
+  is the default set alone, so that one fails closed.
 - **Every size this program printed read `{NUMBER()}` instead of a number, and that was
   repaired on 2026-12-04.** The three size messages and the duration in a receipt listing
   called Fluent's `NUMBER()`, which must be registered on the bundle with `add_builtins` and
@@ -1615,6 +1655,13 @@ The corrections are marked where they land.
   minimum rather than an equality. Already written down above, with its reasoning.
 - **`Receipt::format` has a serde default, so a file that never declared a format reads as the
   current one.** The repair is to give the field no default. Already written down above.
+- **Which fields a catalog file omits at their default value is part of the format, and the
+  rule is not the obvious one.** Only optional and list fields are left out when they are
+  empty; a boolean is written even when false and a priority is written even at its default of
+  fifty. So a reader cannot take the absence of one of those fields as "this build did not
+  know about it", and a later build that started omitting a default would change the bytes of
+  every file without changing any value. Noticed on 2026-12-06 while pinning the goldens, which
+  now record the rule as it stands.
 - **Seven internally tagged enums reach a file with no fallback variant.** Three through a
   file that records a run: `OperationOutcome` and `UninstallMethod` in a receipt entry,
   `ResumeReason` in a resume state. Four more through a catalog file, which this program
@@ -1625,7 +1672,12 @@ The corrections are marked where they land.
   usefully once the shapes are frozen.
   Measured on 2026-12-05 by listing every `#[serde(tag = ...)]` in the workspace: sixteen, of
   which four carry a fallback (`DetectionObstacle`, `DetectionFailure`, `DetectionBlocker`,
-  `SkipReason`) and twelve do not. Of those twelve, the seven above reach a file and the
+  `SkipReason`) and twelve do not. Recounted on 2026-12-06, after the typed cause landed:
+  twenty-one, of which nine carry a fallback and twelve do not. The five added that day
+  (`FailureCause`, `AcquisitionRefusal`, `StartRefusal`, `PostRunDetection`, `IoFailureKind`)
+  all carry one, so the twelve without a fallback are the same twelve. The workspace holds a
+  tenth `#[serde(other)]`, on `WhatRan`, which is externally tagged and therefore not one of
+  the twenty-one. Of those twelve, the seven above reach a file and the
   other five reach `--json`: `OperationReason` and `UpdateGap` in a plan, `DetectionOutcome`
   in a list or status entry, `UpdateOutcome` in a status entry, `Problem` in the output of
   `catalog validate`. None of the twelve reaches neither. The 2026-12-05 wording claimed two
@@ -1642,8 +1694,12 @@ The corrections are marked where they land.
   tagged unit-only enum is written as a bare string, so it carries two constraints at once. A
   variant added later is an unknown string that an older build refuses, which a `#[serde(other)]`
   fallback does fix and none of them has; and no variant can ever carry a payload, which a
-  fallback does not fix. That second constraint is the one that has to be answered before the
-  freeze, one enum at a time. The ten: `OperationKind` and `SourceKind` in a receipt entry,
+  fallback does not fix. For these ten the first constraint is the live one; the second only
+  becomes visible once a fallback is added, and `WhatRan` is the single place in the product
+  where it bites today, which its own doc comment states. Measured on 2026-12-06 against
+  `serde_derive`: `#[serde(other)]` does compile on an externally tagged unit-only enum and
+  does catch a future unit variant, while a future variant carrying a payload arrives as a map
+  and fails the generated `unit_variant` call whatever the fallback says. The ten: `OperationKind` and `SourceKind` in a receipt entry,
   `OperationKind` again in a resume state, `ExitClass` inside a failed outcome,
   `UnattendedObstacle` inside a skipped one, and `PathRoot`, `InstallerFamily`, `HiveScope`,
   `RegistryView`, `DependencyKind` and `Environment` in a catalog file. Three more are
@@ -1688,9 +1744,15 @@ The corrections are marked where they land.
   builds that would have to perform it are already on the user's machine. Found on
   2026-12-06.
 - **`Environment` is spelled `kebab-case` while every other enum in the format is
-  `snake_case`.** A catalog file says `environment = "windows-sandbox"` today. One
-  inconsistent spelling, frozen for good, and the cheapest item on this list to settle.
-  Found on 2026-12-06.
+  `snake_case`, and one of the five spellings it produces is a misspelt product name.**
+  A catalog file says `environment = "windows-sandbox"` today, which reads well. The same rule
+  turns `VMware` into `v-mware` and `VirtualBox` into `virtual-box`, and `v-mware` is in four
+  shipped catalog files right now, out of the twenty-eight environment restrictions: eighteen
+  `windows-sandbox`, five `hyper-v`, four `v-mware`, one `virtual-box`. Measured on the shipped
+  catalog on 2026-12-06. So this is not only an inconsistency of style. It is a name no vendor
+  spells that way, written into files the freeze would make permanent, and the files that hold
+  it would have to be rewritten by whatever repair is chosen. Still the cheapest item on this
+  list to settle, and now the one with the shortest fuse. Found on 2026-12-06.
 - **Several string forms are the format and nothing says so.** The timestamp and date fields
   are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
   `%Y%m%dT%H%M%SZ` string that is also the name of the receipt file, of the resume file and
@@ -1702,13 +1764,21 @@ The corrections are marked where they land.
   `artifact_sha256` names its algorithm in its own field name, so a different digest later
   means a second field beside it for good. Each of these is cheap to accept on purpose and
   impossible to revisit after the freeze. Found on 2026-12-06.
-- **Nothing pins the serialised shape of anything.** Every round-trip test builds a value in
-  Rust and compares it against Rust, so renaming a field, changing a `rename_all` or changing
-  a tag key changes both sides at once and every test still passes. Two narrow exceptions
-  exist, a literal receipt in the engine tests and one assertion that an entry's `kind` reads
-  as `"install"`. Without a fixture outside the code there is no way to enforce the freeze
-  after the day it is declared, which is why this is on the list rather than in the testing
-  notes. Found on 2026-12-06.
+- **Nothing pinned the serialised shape of anything, and now most of it is pinned.** Every
+  round-trip test built a value in Rust and compared it against Rust, so renaming a field,
+  changing a `rename_all` or changing a tag key changed both sides at once and every test still
+  passed. Settled in large part on 2026-12-06: committed files now pin the receipt and the resume
+  state, written through their real writers and compared as bytes; the catalog application file,
+  the catalog profile and the portable profile, with our own header as bytes and the body as a
+  parsed value; the file-name scheme; that an unknown field is ignored in every shape; that a
+  receipt of a higher format is refused naming both numbers; what the reader makes of a whole
+  receipt a later build could have written, for each of the ten types that carry a fallback; and a
+  tree left by the previous product, read through the importer.
+  What stays open is written in the carve-outs of the exit condition above, and one thing is worth
+  naming here: a golden produced by the build it tests proves that the build reproduces itself,
+  not that the shape is right. It catches drift from this day on, which is what the freeze needs,
+  and it is the reason the fixtures of a later build and the higher-format file are hand-written
+  instead. Found on 2026-12-06, settled the same day.
 - **`--json` prints a whole receipt**, so these shapes are a contract for a script reading
   stdout as well as for a file on disk, and a script is not upgraded with the program. That
   one output does carry the receipt's own `format` field; the other machine-readable outputs,
@@ -1727,6 +1797,73 @@ The corrections are marked where they land.
   when the window's rendering of the raw detail was moved off it as a gap that costs the same
   after the freeze; that gap is still there, through `cause-detection-other`, and is written
   down with the others.
+
+- **Six shapes of bytes reach a disk, not four, and one type accounts for two of them.**
+  A receipt and a resume state are JSON through `write_json`. A catalog application file and a
+  catalog profile file are TOML with a header, both through the same `write_entry`, and both
+  reachable in production only from the legacy importer. A portable `profile.toml` is the same
+  `Profile` type written *without* the header, by two call sites, so one type has two byte
+  shapes that a reader must both accept. The seventh is `<plan_id>.resume.json.done`, whose
+  meaning is carried by its name alone: the function that marks a state as taken up renames
+  the file rather than writing a new one, on purpose, so that the list stays readable for
+  anybody who wants to see what was left. Its contents are therefore the superseded state, and
+  a reader that went by contents could not tell the two apart. A plan that freezes four shapes
+  leaves two free to move. A seventh file is written and is deliberately not on this list: the
+  per-operation log, one text file per application under a folder named after the plan. It has no
+  serialised shape to freeze, so what it carries is an encoding question rather than a format one,
+  and that question is harder than any on this list. It is named here so that leaving it out stays
+  a decision.
+  Found on 2026-12-06 by a reader census, after a writer census had answered four. Two wordings of
+  this item were wrong before this one: the first said the marker file's content was its name,
+  taken from a report and not checked; the second said seven and then listed six.
+- **The file names are part of the format, and one of them is declared twice.** The suffix
+  that marks a resume state is chosen so the taken-up marker does not end in `.json`, and two
+  separate scanners depend on that choice: one filters on the suffix, the other filters on the
+  extension and then excludes the suffix. Rename either and a run picks up the wrong files,
+  with every file's contents still perfectly valid. `RESUME_SUFFIX` is declared in the engine
+  and again in the command line crate, so the freeze would pin one string in two places.
+  Found on 2026-12-06.
+- **`InstallerFamily` has a variant named `Unknown`, marked as the type's default, which serde
+  does not treat as a fallback.** Anyone reading the variant list, or writing a fixture from
+  it, will believe the type is protected against a future value. It is not: an installer
+  family this build does not know is a hard parse error on an application file, with a variant
+  called `Unknown` sitting in the same declaration. This is the one item on the list most
+  likely to be mistaken for already settled. Found on 2026-12-06.
+- **The bytes a TOML file gets are the serialiser's, and the serialiser is not pinned.** Every
+  dependency is declared as a caret range, and the lock has already moved inside those ranges
+  for the crate that formats catalog and profile files. Between the declared version and the
+  locked one, that crate's document serialiser was rewritten rather than adjusted. So a
+  promise of byte stability for the TOML files is a promise about somebody else's output
+  across a range this project does not control. Either the version is pinned exactly, which
+  is a dependency policy decision, or the promise is weakened to the parsed value and the
+  freeze says so. The JSON files are not in this position: their formatter is fixed in shape
+  and no field in either tree is a float. Found on 2026-12-06.
+- **A byte order mark is stripped in three places and refused in four, and no two of the three
+  are written the same way.** The importer of the previous product's tree strips it from a string;
+  the reader of winget's output strips it from bytes, alongside both UTF-16 marks; the sniffer that
+  decides whether a download is an HTML error page strips it from bytes before looking. Against
+  that, the receipt and resume reader and the three catalog and profile readers all read the file
+  to a string and hand it straight to a parser, so a leading mark is a parse error reported as "not
+  JSON" or "not TOML" rather than as a mark. Measured on 2026-12-06 for the three that strip and
+  for the receipt reader; inferred for the three TOML readers, which are in the same position in
+  the code but were not tested with a mark.
+  One behaviour is what the frozen format should promise for a file a person saved from an editor
+  that writes the mark, and the answer has to be decided before a fixture records it, because a
+  fixture written first freezes whichever happens to be there. The first wording of this item said
+  one reader strips and one refuses, which undercounted both sides of the very surface the item
+  exists to enumerate. Found on 2026-12-06.
+- **The tree the previous product left behind is a frozen input, and nothing pins it at all.**
+  The importer reads it weakly, as untyped JSON, from three shapes under three directories.
+  That format will never change again, which is exactly why it can be pinned once and for
+  good; and it is the only format in the product whose encoding has already bitten, with a
+  file that is valid UTF-8 carrying a byte no Windows code page accepts.
+  Partly settled on 2026-12-06: a small legacy tree is now committed as a fixture and read through
+  the importer, which pins the identifiers, the categories, the sources, the detection rules, the
+  argument precedence and the profile conversion. The first wording of this item called it the only
+  format with no coverage whatsoever, which was wrong twice over: the importer already carried
+  twenty-one tests of its own, and the fixture landed in the same change as the claim. What stays
+  open is the encoding: nothing yet pins what the importer does with the byte that has already
+  bitten.
 
 ## Not planned
 
