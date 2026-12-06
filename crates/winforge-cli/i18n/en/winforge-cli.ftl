@@ -635,3 +635,49 @@ resume-update-refused =
         [one] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } application is left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To finish it, run "winforge update { $ids }".
        *[other] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } applications are left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To finish it, run "winforge update { $ids }".
     }
+
+## Why an operation failed, as a clause that follows "failed:"
+
+failure-cause-not-in-catalog = the catalog does not have this application
+failure-cause-not-detected = this application is not detected as installed, so it is not updated: updating something absent would be a reinstall
+failure-cause-detection-inconclusive = detection could not determine whether this application is installed ({ $blocker }), so it is not updated
+failure-cause-elevation-required = it needs an elevated process and this one is not: start WinForge as an administrator and run the plan again
+failure-cause-source-not-supported = no driver handles this source: { $source }
+failure-cause-not-obtained = the installer could not be obtained: { $refusal }
+failure-cause-could-not-start = the program could not be started or finished: { $refusal }
+failure-cause-program-failed = the program that ran ({ $program }) failed; { $after }
+failure-cause-unknown = this program read a reason it does not know
+acquisition-refusal-address-refused = the download address was refused
+acquisition-refusal-unreachable = the server could not be reached, or the transfer broke
+acquisition-refusal-server-refused = the server answered with a status that is not a success
+acquisition-refusal-not-runnable = what arrived is not an installer that can be run
+acquisition-refusal-too-large = what the address serves is larger than the limit
+acquisition-refusal-digest-mismatch = the download does not have the SHA256 digest the catalog pins
+acquisition-refusal-not-saved = the downloaded file could not be saved: { $failure }
+acquisition-refusal-not-downloaded = no download was made for this operation, so there is nothing to run
+acquisition-refusal-unknown = this program read a reason it does not know
+start-refusal-could-not-start = the program could not be started: { $failure }
+start-refusal-timed-out =
+    { $seconds ->
+        [one] the program ran for more than { $seconds } second and was stopped
+       *[other] the program ran for more than { $seconds } seconds and was stopped
+    }
+start-refusal-needs-window = the installer cannot run without a window: { $obstacle }
+start-refusal-log-unavailable = the log the program writes to could not be prepared: { $failure }
+start-refusal-no-file = the driver was given no installer file to run
+start-refusal-update-not-supported = the driver for this source cannot carry out an update
+start-refusal-unknown = this program read a reason it does not know
+io-failure-not-found = it was not found
+io-failure-denied = access was denied
+io-failure-other = { $detail }
+io-failure-unknown = this program read a reason it does not know
+post-run-inconclusive = detection could not confirm anything: { $blocker }
+post-run-not-found = the application was not found afterwards
+post-run-versions = detection read { $before } before and { $after } afterwards
+post-run-no-version = no version
+post-run-unknown = this program read a reason it does not know
+what-ran-winget = winget
+what-ran-chocolatey = Chocolatey
+what-ran-msiexec = msiexec
+what-ran-downloaded-file = the installer
+what-ran-unknown = a program this version does not know

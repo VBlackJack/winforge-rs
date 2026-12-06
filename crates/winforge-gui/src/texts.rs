@@ -19,18 +19,21 @@
 //!
 //! Every sentence here is a Fluent message. The data they describe (application names, the
 //! catalog's descriptions) is shown as it came, because it is data and not text of this
-//! window. The engine's `detail` for a failure is shown as it came too, but it is not
-//! third-party data: it is winforge's own English, so a French reader is shown English
-//! there. The causes the core reports as typed values (why
-//! detection cannot decide, why an installer cannot run without a window) each have a message
-//! of their own, and no code path turns one into a sentence by formatting it.
+//! window. The engine's `detail` for a failure is winforge's own English and is for the logs:
+//! it is not shown, the typed cause beside it is. The causes the core reports as typed values
+//! (why detection cannot decide, why an installer cannot run without a window, why an
+//! operation failed) each have a message of their own, and no code path turns one into a
+//! sentence by formatting it.
 
 use winforge_core::app::Application;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::error::CoreCause;
 use winforge_core::ids::{Category, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::{ExitClass, UnattendedObstacle};
-use winforge_core::plan::{OperationOutcome, SkipReason};
+use winforge_core::plan::{
+    AcquisitionRefusal, FailureCause, IoFailureKind, OperationOutcome, PostRunDetection,
+    SkipReason, StartRefusal, WhatRan,
+};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
@@ -137,6 +140,136 @@ pub fn detection_blocker_cause(blocker: &DetectionBlocker) -> String {
         DetectionBlocker::Unsupported { obstacle } => detection_obstacle_cause(*obstacle),
         DetectionBlocker::Failed { failure } => detection_failure_cause(failure),
         DetectionBlocker::Unknown => fl!("cause-detection-blocker-unknown"),
+    }
+}
+
+/// Why an operation failed, as a sentence.
+///
+/// It words the typed cause. The free-text `detail` the engine also writes is for the logs
+/// and is not shown here.
+#[must_use]
+pub fn failure_cause(cause: &FailureCause) -> String {
+    match cause {
+        FailureCause::NotInCatalog => fl!("cause-failure-not-in-catalog"),
+        FailureCause::NotInstalled => fl!("cause-failure-not-detected"),
+        FailureCause::DetectionInconclusive { blocker } => fl!(
+            "cause-failure-detection-inconclusive",
+            blocker = detection_blocker_cause(blocker)
+        ),
+        FailureCause::ElevationRequired => fl!("cause-failure-elevation-required"),
+        FailureCause::SourceNotSupported { source } => fl!(
+            "cause-failure-source-not-supported",
+            source = source_label(*source)
+        ),
+        FailureCause::InstallerNotObtained { refusal } => fl!(
+            "cause-failure-not-obtained",
+            refusal = acquisition_refusal_cause(refusal)
+        ),
+        FailureCause::DriverCouldNotStart { refusal } => fl!(
+            "cause-failure-could-not-start",
+            refusal = start_refusal_cause(refusal)
+        ),
+        FailureCause::ProgramFailed { what_ran, after } => fl!(
+            "cause-failure-program-failed",
+            program = what_ran_label(*what_ran),
+            after = post_run_detection_cause(after)
+        ),
+        FailureCause::Unknown => fl!("cause-failure-unknown"),
+    }
+}
+
+/// Why an installer could not be obtained, as a sentence.
+#[must_use]
+pub fn acquisition_refusal_cause(refusal: &AcquisitionRefusal) -> String {
+    match refusal {
+        AcquisitionRefusal::AddressRefused => fl!("cause-acquisition-address-refused"),
+        AcquisitionRefusal::Unreachable => fl!("cause-acquisition-unreachable"),
+        AcquisitionRefusal::ServerRefused => fl!("cause-acquisition-server-refused"),
+        AcquisitionRefusal::NotAnInstaller => fl!("cause-acquisition-not-runnable"),
+        AcquisitionRefusal::TooLarge => fl!("cause-acquisition-too-large"),
+        AcquisitionRefusal::DigestMismatch => fl!("cause-acquisition-digest-mismatch"),
+        AcquisitionRefusal::NotSaved { failure } => fl!(
+            "cause-acquisition-not-saved",
+            failure = io_failure_kind_cause(failure)
+        ),
+        AcquisitionRefusal::NotDownloaded => fl!("cause-acquisition-not-downloaded"),
+        AcquisitionRefusal::Unknown => fl!("cause-acquisition-unknown"),
+    }
+}
+
+/// Why a program could not be started or finished, as a sentence.
+#[must_use]
+pub fn start_refusal_cause(refusal: &StartRefusal) -> String {
+    match refusal {
+        StartRefusal::CouldNotStart { failure } => fl!(
+            "cause-start-could-not-start",
+            failure = io_failure_kind_cause(failure)
+        ),
+        StartRefusal::TimedOut { seconds } => {
+            fl!("cause-start-timed-out", duration = duration_text(*seconds))
+        }
+        StartRefusal::NeedsWindow { obstacle } => fl!(
+            "cause-start-needs-window",
+            obstacle = unattended_obstacle_cause(*obstacle)
+        ),
+        StartRefusal::LogUnavailable { failure } => fl!(
+            "cause-start-log-unavailable",
+            failure = io_failure_kind_cause(failure)
+        ),
+        StartRefusal::NoInstallerFile => fl!("cause-start-no-file"),
+        StartRefusal::UpdateNotSupported => fl!("cause-start-update-not-supported"),
+        StartRefusal::Unknown => fl!("cause-start-unknown"),
+    }
+}
+
+/// What the operating system said about a file or a program, as a clause. The system's own
+/// words are shown as they came.
+#[must_use]
+pub fn io_failure_kind_cause(failure: &IoFailureKind) -> String {
+    match failure {
+        IoFailureKind::NotFound => fl!("cause-io-failure-not-found"),
+        IoFailureKind::PermissionDenied => fl!("cause-io-failure-denied"),
+        IoFailureKind::Other { detail } => {
+            fl!("cause-io-failure-other", detail = detail.as_str())
+        }
+        IoFailureKind::Unknown => fl!("cause-io-failure-unknown"),
+    }
+}
+
+/// What detection said after a program ran and failed, as a sentence.
+#[must_use]
+pub fn post_run_detection_cause(after: &PostRunDetection) -> String {
+    match after {
+        PostRunDetection::Inconclusive { blocker } => fl!(
+            "cause-post-run-inconclusive",
+            blocker = detection_blocker_cause(blocker)
+        ),
+        PostRunDetection::NotFoundAfterwards => fl!("cause-post-run-not-found"),
+        PostRunDetection::VersionsRead { before, after } => {
+            let reading = |version: &Option<Version>| {
+                version
+                    .as_ref()
+                    .map_or_else(|| fl!("cause-post-run-no-version"), version_text)
+            };
+            fl!(
+                "cause-post-run-versions",
+                before = reading(before),
+                after = reading(after)
+            )
+        }
+        PostRunDetection::Unknown => fl!("cause-post-run-unknown"),
+    }
+}
+
+/// Which program ran, as a noun phrase.
+#[must_use]
+pub fn what_ran_label(what_ran: WhatRan) -> String {
+    match what_ran {
+        WhatRan::Winget => fl!("cause-what-ran-winget"),
+        WhatRan::Chocolatey => fl!("cause-what-ran-chocolatey"),
+        WhatRan::Msiexec => fl!("cause-what-ran-msiexec"),
+        WhatRan::DownloadedInstaller => fl!("cause-what-ran-downloaded-file"),
+        WhatRan::Unknown => fl!("cause-what-ran-unknown"),
     }
 }
 
@@ -279,21 +412,20 @@ pub fn outcome_detail(outcome: &OperationOutcome) -> Option<String> {
         OperationOutcome::Failed {
             class,
             exit_code,
-            detail,
-            // The typed cause is not rendered yet: lot 4b-3 words it from `cause` and leaves
-            // `detail` for the logs.
-            cause: _,
+            // `detail` is the engine's English for the logs: the sentence comes from `cause`.
+            detail: _,
+            cause,
         } => Some(match exit_code {
             Some(code) => fl!(
                 "failure-with-code",
                 cause = failure_class(*class),
                 code = (*code),
-                detail = detail.as_str()
+                detail = failure_cause(cause)
             ),
             // With no exit code recorded, `class` carries no verdict this program obtained
             // from a program's exit, so no sentence is derived from it and nothing is said
-            // about an installer: the detail stands alone, as the engine wrote it.
-            None => detail.clone(),
+            // about an installer: the cause stands alone.
+            None => failure_cause(cause),
         }),
         OperationOutcome::Skipped { reason } => Some(skip_reason(reason)),
         OperationOutcome::Updated { .. }

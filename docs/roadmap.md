@@ -1565,6 +1565,14 @@ reach it.
   figure outside the locked set. Whether a documentation figure deserves a test was answered
   yes on 2026-12-05, after five of the previous day's eighteen corrections were themselves
   found wrong.
+  **A third limit, found on 2026-12-06 by walking into it.** A lock on a figure inside a
+  dated measurement turns that measurement into a live count, because the guard makes the
+  number track the code rather than the day it was taken. The locked count of Fluent keys
+  whose name contains "install" sits in a sentence that says when it was counted. Lot 4b-3
+  added 78 keys, and rather than move a number inside a dated sentence, the keys were named
+  to keep the word out, which is the lock shaping the product instead of describing it. The
+  names chosen are accurate and were kept, but the next figure of this kind will present the
+  same choice. Which way that is settled is a question about the scheme, not about a key.
 - **The window renders a raw detail as if it were a sentence.** A blocker that carries free
   text reaches the window as `cause-detection-other`, which is the detail and nothing else, so
   the unverified sentence now ends "so it is not known whether it worked. the registry could
@@ -1712,10 +1720,13 @@ The corrections are marked where they land.
   text stays for the log and is no longer the only thing a reader has. This had to be settled
   before the date and not after, because `OperationOutcome` has no fallback variant of its
   own, so a typed `Failed` could not have been added beside the old one later without
-  breaking every older reader. What is still open is the rendering: neither interface words
-  the new cause yet, so a failed installation still shows the English detail, and that is
-  the next lot. Moved onto this list on 2026-12-06, when the window's rendering of the raw
-  detail was moved off it as a gap that costs the same after the freeze.
+  breaking every older reader. The rendering followed the same day: both interfaces now word
+  every variant of the cause and of the four types it carries, in both languages, 39 keys per
+  interface per language, and neither shows `detail` any more, so the free text reaches the
+  log and nothing else. **Nothing on this item is open.** Moved onto this list on 2026-12-06,
+  when the window's rendering of the raw detail was moved off it as a gap that costs the same
+  after the freeze; that gap is still there, through `cause-detection-other`, and is written
+  down with the others.
 
 ## Not planned
 

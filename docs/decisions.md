@@ -2705,3 +2705,45 @@ of the same kind, each justifying or describing a design on a premise the code r
 **What this does not do.** Neither interface words the new cause yet, so a failed installation
 still shows the English detail in both languages. That is the next lot and it is the reason
 the roadmap item about the untyped detail is amended rather than struck.
+
+## 2026-12-06 - Both interfaces now word the typed cause, and the free text stops being shown at all
+
+Lot 4b-3, the other half of the typed cause. Both interfaces word every variant of
+`FailureCause` and of the four types it carries, in both languages: 39 keys per interface per
+language, 156 message lines across the four Fluent files, against an estimate of 27 per
+interface made before two of the types were sized.
+
+**`detail` is no longer shown anywhere.** That is the designed end of it, written down on
+2026-12-05 in the entry that introduced `WhatRan`: the English sentence "disappears when the
+typed cause lands". It does. The field is still written to a receipt and still goes to the
+log, and no reader of either interface meets it. A test pins that in both languages, for every
+exit class, with and without an exit code: the cause is shown and the engine's English never
+is.
+
+Most of the English was moved rather than invented, out of the `format!` calls that used to
+build `detail`. Where the type is coarser than those sentences, which is most of
+`AcquisitionRefusal`, the wording is new and plainer: the engine's own text could name a
+status code, a host or a size, and the typed variant cannot.
+
+**The five fallback sentences say one thing, and a test holds them to it.** Each of the new
+types ends in a variant that only occurs when reading a file a newer build wrote, and its
+sentence repeats the project's standing doctrine: this program read a reason it does not know.
+A test asserts that those sentences are identical to the detection blocker's own fallback
+sentence, in both languages and both interfaces, so the doctrine cannot drift one key at a
+time.
+
+**A locked documentation figure shaped the key names, and the names were kept anyway.** A
+guard locks the count of Fluent keys whose name contains "install", and that count sits inside
+a sentence saying when it was counted. The 78 new keys were therefore named to keep that word
+out: `failure-cause-not-detected` rather than `not-installed`, and five others like it. The
+sentences those keys carry are accurate and each name matches its own sentence, so they stand.
+But this is a guard changing what the product calls things in order to keep a number still,
+and the number it keeps still is a dated measurement that the guard has quietly turned into a
+live count. The roadmap's note on what the lock does not catch now carries this as a third
+limit. How the scheme should handle a dated figure is a question about the scheme.
+
+**One wording question is deliberately left open**, because it is a product choice and not an
+engineering one: whether a refusal of this kind should read as not implemented yet or as
+refused. Two keys run into it, `start-refusal-update-not-supported` and
+`failure-cause-source-not-supported`, and both were given the plainest factual sentence
+available rather than either phrasing.

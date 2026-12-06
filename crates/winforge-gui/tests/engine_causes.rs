@@ -1226,34 +1226,37 @@ fn every_exit_class() -> Vec<winforge_core::install::ExitClass> {
 }
 
 #[test]
-fn a_failure_with_no_exit_code_shows_its_detail_alone_whatever_its_class() {
-    use winforge_core::plan::OperationOutcome;
-    use winforge_gui::texts::outcome_detail;
+fn a_failure_with_no_exit_code_shows_its_cause_alone_whatever_its_class() {
+    use winforge_core::plan::{FailureCause, OperationOutcome};
+    use winforge_gui::texts::{failure_cause, outcome_detail};
+    const LOG_ENGLISH: &str = "detail as the engine wrote it";
     let _turn = turn();
     for language in ["en", "fr"] {
         use_language(language);
+        let sentence = failure_cause(&FailureCause::NotInCatalog);
         for class in every_exit_class() {
             let outcome = OperationOutcome::Failed {
                 class,
                 exit_code: None,
-                detail: "detail as the engine wrote it".to_owned(),
-                cause: winforge_core::plan::FailureCause::NotInCatalog,
+                detail: LOG_ENGLISH.to_owned(),
+                cause: FailureCause::NotInCatalog,
             };
+            // The engine's English is for the logs: only the typed cause is worded.
             assert_eq!(
                 outcome_detail(&outcome).as_deref(),
-                Some("detail as the engine wrote it"),
+                Some(sentence.as_str()),
                 "{language}: {class:?}"
             );
             // With a code, the class does speak, and the code is named.
             let with_code = OperationOutcome::Failed {
                 class,
                 exit_code: Some(1603),
-                detail: "detail as the engine wrote it".to_owned(),
-                cause: winforge_core::plan::FailureCause::NotInCatalog,
+                detail: LOG_ENGLISH.to_owned(),
+                cause: FailureCause::NotInCatalog,
             };
             let text = outcome_detail(&with_code).expect("a sentence");
             assert!(
-                text.contains("1603") && text.contains("detail as"),
+                text.contains("1603") && text.contains(&sentence) && !text.contains(LOG_ENGLISH),
                 "{text}"
             );
         }
@@ -1344,4 +1347,355 @@ fn a_failed_download_is_kept_as_a_cause_and_worded_in_the_language_shown() {
         log_line(&line),
         "Alpha: download failed. winget is not installed or is not on the PATH."
     );
+}
+
+/// The typed causes of a failed operation, worded in the window in both languages.
+mod failure_causes {
+    use std::collections::BTreeSet;
+
+    use winforge_core::Version;
+    use winforge_core::detection::{DetectionBlocker, DetectionFailure};
+    use winforge_core::install::UnattendedObstacle;
+    use winforge_core::plan::{
+        AcquisitionRefusal, FailureCause, IoFailureKind, PostRunDetection, StartRefusal, WhatRan,
+    };
+    use winforge_core::source::SourceKind;
+    use winforge_gui::i18n::use_language;
+    use winforge_gui::texts::{
+        acquisition_refusal_cause, detection_blocker_cause, failure_cause, io_failure_kind_cause,
+        post_run_detection_cause, start_refusal_cause, what_ran_label,
+    };
+
+    use super::turn;
+
+    /// What the system said, as it came: neither language translates it.
+    const SYSTEM_WORDS: &str = "the words of the system";
+
+    /// Words of the English messages that must not survive into a French sentence.
+    const ENGLISH_WORDS: [&str; 10] = [
+        "cannot",
+        "could not",
+        "needs",
+        "The catalog",
+        "installer",
+        "without a window",
+        "was not found",
+        "afterwards",
+        "This program",
+        "not a success",
+    ];
+
+    fn blocker() -> DetectionBlocker {
+        DetectionBlocker::Failed {
+            failure: DetectionFailure::NoCandidate,
+        }
+    }
+
+    /// Each list is paired with a match that has no wildcard, so a new variant stops this file
+    /// from compiling; the count then fails until the list holds it too.
+    fn io_failures() -> Vec<IoFailureKind> {
+        let all = vec![
+            IoFailureKind::NotFound,
+            IoFailureKind::PermissionDenied,
+            IoFailureKind::Other {
+                detail: SYSTEM_WORDS.to_owned(),
+            },
+            IoFailureKind::Unknown,
+        ];
+        let covered: BTreeSet<usize> = all
+            .iter()
+            .map(|value| match value {
+                IoFailureKind::NotFound => 0,
+                IoFailureKind::PermissionDenied => 1,
+                IoFailureKind::Other { .. } => 2,
+                IoFailureKind::Unknown => 3,
+            })
+            .collect();
+        assert_eq!(covered.len(), 4);
+        all
+    }
+
+    fn acquisition_refusals() -> Vec<AcquisitionRefusal> {
+        let all = vec![
+            AcquisitionRefusal::AddressRefused,
+            AcquisitionRefusal::Unreachable,
+            AcquisitionRefusal::ServerRefused,
+            AcquisitionRefusal::NotAnInstaller,
+            AcquisitionRefusal::TooLarge,
+            AcquisitionRefusal::DigestMismatch,
+            AcquisitionRefusal::NotSaved {
+                failure: IoFailureKind::NotFound,
+            },
+            AcquisitionRefusal::NotDownloaded,
+            AcquisitionRefusal::Unknown,
+        ];
+        let covered: BTreeSet<usize> = all
+            .iter()
+            .map(|value| match value {
+                AcquisitionRefusal::AddressRefused => 0,
+                AcquisitionRefusal::Unreachable => 1,
+                AcquisitionRefusal::ServerRefused => 2,
+                AcquisitionRefusal::NotAnInstaller => 3,
+                AcquisitionRefusal::TooLarge => 4,
+                AcquisitionRefusal::DigestMismatch => 5,
+                AcquisitionRefusal::NotSaved { .. } => 6,
+                AcquisitionRefusal::NotDownloaded => 7,
+                AcquisitionRefusal::Unknown => 8,
+            })
+            .collect();
+        assert_eq!(covered.len(), 9);
+        all
+    }
+
+    fn start_refusals() -> Vec<StartRefusal> {
+        let all = vec![
+            StartRefusal::CouldNotStart {
+                failure: IoFailureKind::PermissionDenied,
+            },
+            StartRefusal::TimedOut { seconds: 1800 },
+            StartRefusal::NeedsWindow {
+                obstacle: UnattendedObstacle::NeedsWindow,
+            },
+            StartRefusal::LogUnavailable {
+                failure: IoFailureKind::NotFound,
+            },
+            StartRefusal::NoInstallerFile,
+            StartRefusal::UpdateNotSupported,
+            StartRefusal::Unknown,
+        ];
+        let covered: BTreeSet<usize> = all
+            .iter()
+            .map(|value| match value {
+                StartRefusal::CouldNotStart { .. } => 0,
+                StartRefusal::TimedOut { .. } => 1,
+                StartRefusal::NeedsWindow { .. } => 2,
+                StartRefusal::LogUnavailable { .. } => 3,
+                StartRefusal::NoInstallerFile => 4,
+                StartRefusal::UpdateNotSupported => 5,
+                StartRefusal::Unknown => 6,
+            })
+            .collect();
+        assert_eq!(covered.len(), 7);
+        all
+    }
+
+    fn post_run_detections() -> Vec<PostRunDetection> {
+        let all = vec![
+            PostRunDetection::Inconclusive { blocker: blocker() },
+            PostRunDetection::NotFoundAfterwards,
+            PostRunDetection::VersionsRead {
+                before: Some(Version::parse("1.2.3")),
+                after: Some(Version::parse("4.5.6")),
+            },
+            PostRunDetection::Unknown,
+        ];
+        let covered: BTreeSet<usize> = all
+            .iter()
+            .map(|value| match value {
+                PostRunDetection::Inconclusive { .. } => 0,
+                PostRunDetection::NotFoundAfterwards => 1,
+                PostRunDetection::VersionsRead { .. } => 2,
+                PostRunDetection::Unknown => 3,
+            })
+            .collect();
+        assert_eq!(covered.len(), 4);
+        all
+    }
+
+    fn programs() -> Vec<WhatRan> {
+        let all = vec![
+            WhatRan::Winget,
+            WhatRan::Chocolatey,
+            WhatRan::Msiexec,
+            WhatRan::DownloadedInstaller,
+            WhatRan::Unknown,
+        ];
+        let covered: BTreeSet<usize> = all
+            .iter()
+            .map(|value| match value {
+                WhatRan::Winget => 0,
+                WhatRan::Chocolatey => 1,
+                WhatRan::Msiexec => 2,
+                WhatRan::DownloadedInstaller => 3,
+                WhatRan::Unknown => 4,
+            })
+            .collect();
+        assert_eq!(covered.len(), 5);
+        all
+    }
+
+    fn failure_causes() -> Vec<FailureCause> {
+        let all = vec![
+            FailureCause::NotInCatalog,
+            FailureCause::NotInstalled,
+            FailureCause::DetectionInconclusive { blocker: blocker() },
+            FailureCause::ElevationRequired,
+            FailureCause::SourceNotSupported {
+                source: SourceKind::Store,
+            },
+            FailureCause::InstallerNotObtained {
+                refusal: AcquisitionRefusal::DigestMismatch,
+            },
+            FailureCause::DriverCouldNotStart {
+                refusal: StartRefusal::NoInstallerFile,
+            },
+            FailureCause::ProgramFailed {
+                what_ran: WhatRan::Msiexec,
+                after: PostRunDetection::NotFoundAfterwards,
+            },
+            FailureCause::Unknown,
+        ];
+        let covered: BTreeSet<usize> = all
+            .iter()
+            .map(|value| match value {
+                FailureCause::NotInCatalog => 0,
+                FailureCause::NotInstalled => 1,
+                FailureCause::DetectionInconclusive { .. } => 2,
+                FailureCause::ElevationRequired => 3,
+                FailureCause::SourceNotSupported { .. } => 4,
+                FailureCause::InstallerNotObtained { .. } => 5,
+                FailureCause::DriverCouldNotStart { .. } => 6,
+                FailureCause::ProgramFailed { .. } => 7,
+                FailureCause::Unknown => 8,
+            })
+            .collect();
+        assert_eq!(covered.len(), 9);
+        all
+    }
+
+    /// The text of every value in one language.
+    fn render_all<T>(values: &[T], render: impl Fn(&T) -> String, language: &str) -> Vec<String> {
+        use_language(language);
+        values.iter().map(render).collect()
+    }
+
+    /// Each value renders to a text of its own in each language, the French carries no
+    /// English, and the system's own words come through untouched.
+    fn assert_worded<T: std::fmt::Debug>(values: &[T], render: impl Fn(&T) -> String + Copy) {
+        let _turn = turn();
+        let english = render_all(values, render, "en");
+        let french = render_all(values, render, "fr");
+        use_language("en");
+        for ((value, english), french) in values.iter().zip(&english).zip(&french) {
+            for text in [english, french] {
+                assert!(
+                    !text.trim().is_empty() && !text.contains(['{', '$']),
+                    "{value:?} renders as {text:?}"
+                );
+                assert!(!text.starts_with("No localization"), "{value:?}: {text:?}");
+            }
+            if english.contains(SYSTEM_WORDS) {
+                assert!(french.contains(SYSTEM_WORDS), "{value:?}: {french:?}");
+                continue;
+            }
+            assert_ne!(english, french, "{value:?} is not translated");
+            for word in ENGLISH_WORDS {
+                assert!(!french.contains(word), "{word:?} left in {french:?}");
+            }
+        }
+        for texts in [&english, &french] {
+            let distinct: BTreeSet<&String> = texts.iter().collect();
+            assert_eq!(distinct.len(), values.len(), "two variants read alike");
+        }
+    }
+
+    #[test]
+    fn every_failure_cause_has_a_sentence_in_both_languages() {
+        assert_worded(&failure_causes(), failure_cause);
+    }
+
+    #[test]
+    fn every_acquisition_refusal_has_a_sentence_in_both_languages() {
+        assert_worded(&acquisition_refusals(), acquisition_refusal_cause);
+    }
+
+    #[test]
+    fn every_start_refusal_has_a_sentence_in_both_languages() {
+        assert_worded(&start_refusals(), start_refusal_cause);
+    }
+
+    #[test]
+    fn every_io_failure_has_a_sentence_in_both_languages() {
+        assert_worded(&io_failures(), io_failure_kind_cause);
+    }
+
+    #[test]
+    fn every_post_run_detection_has_a_sentence_in_both_languages() {
+        assert_worded(&post_run_detections(), post_run_detection_cause);
+    }
+
+    #[test]
+    fn every_program_that_ran_has_a_name_in_both_languages() {
+        let _turn = turn();
+        let names = render_all(&programs(), |what_ran| what_ran_label(*what_ran), "en");
+        let french = render_all(&programs(), |what_ran| what_ran_label(*what_ran), "fr");
+        use_language("en");
+        assert!(names.iter().chain(&french).all(|name| !name.is_empty()));
+        assert!(!names.iter().chain(&french).any(|name| name.contains('{')));
+        assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), 5);
+        // The fallback is the one name that is a phrase: it invents no program.
+        assert_ne!(names[4], french[4]);
+    }
+
+    #[test]
+    fn a_fallback_concludes_nothing_and_says_so_in_the_same_words_everywhere() {
+        let _turn = turn();
+        for language in ["en", "fr"] {
+            use_language(language);
+            let doctrine = detection_blocker_cause(&DetectionBlocker::Unknown);
+            let doctrine_clause = doctrine.to_lowercase();
+            assert_eq!(failure_cause(&FailureCause::Unknown), doctrine);
+            assert_eq!(
+                acquisition_refusal_cause(&AcquisitionRefusal::Unknown),
+                doctrine
+            );
+            assert_eq!(start_refusal_cause(&StartRefusal::Unknown), doctrine);
+            assert_eq!(
+                post_run_detection_cause(&PostRunDetection::Unknown),
+                doctrine
+            );
+            // Inside a sentence it is a clause, so it starts in lower case.
+            assert_eq!(
+                io_failure_kind_cause(&IoFailureKind::Unknown),
+                doctrine_clause.trim_end_matches('.')
+            );
+        }
+        use_language("en");
+    }
+
+    #[test]
+    fn what_a_cause_holds_reaches_the_sentence() {
+        let _turn = turn();
+        use_language("en");
+        assert_eq!(
+            failure_cause(&FailureCause::DetectionInconclusive { blocker: blocker() }),
+            format!(
+                "Detection could not determine whether this application is installed, so it is \
+                 not updated. {}",
+                detection_blocker_cause(&blocker())
+            )
+        );
+        assert!(start_refusal_cause(&StartRefusal::TimedOut { seconds: 1800 }).contains("1800"));
+        assert!(
+            acquisition_refusal_cause(&AcquisitionRefusal::NotSaved {
+                failure: IoFailureKind::Other {
+                    detail: SYSTEM_WORDS.to_owned()
+                }
+            })
+            .contains(SYSTEM_WORDS)
+        );
+        assert_eq!(
+            post_run_detection_cause(&PostRunDetection::VersionsRead {
+                before: None,
+                after: Some(Version::parse("4.5.6")),
+            }),
+            "Detection read no version before and 4.5.6 afterwards."
+        );
+        let program = failure_cause(&FailureCause::ProgramFailed {
+            what_ran: WhatRan::Chocolatey,
+            after: PostRunDetection::NotFoundAfterwards,
+        });
+        assert!(program.contains("Chocolatey"), "{program}");
+        assert!(program.contains("not found afterwards"), "{program}");
+    }
 }

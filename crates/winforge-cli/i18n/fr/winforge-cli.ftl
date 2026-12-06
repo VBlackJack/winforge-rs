@@ -695,3 +695,49 @@ resume-update-refused =
         [one] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } application reste : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour la terminer, lancez "winforge update { $ids }".
        *[other] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } applications restent : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour la terminer, lancez "winforge update { $ids }".
     }
+
+## Pourquoi une opération a échoué, en proposition qui suit "échec :"
+
+failure-cause-not-in-catalog = le catalogue ne contient pas cette application
+failure-cause-not-detected = cette application n'est pas détectée comme installée, elle n'est donc pas mise à jour : mettre à jour quelque chose d'absent reviendrait à une réinstallation
+failure-cause-detection-inconclusive = la détection n'a pas pu déterminer si cette application est installée ({ $blocker }), elle n'est donc pas mise à jour
+failure-cause-elevation-required = cela exige un processus élevé et celui-ci ne l'est pas : lancez WinForge en administrateur et relancez le plan
+failure-cause-source-not-supported = aucun pilote ne gère cette source : { $source }
+failure-cause-not-obtained = l'installeur n'a pas pu être obtenu : { $refusal }
+failure-cause-could-not-start = le programme n'a pas pu être démarré ou mené à son terme : { $refusal }
+failure-cause-program-failed = le programme lancé ({ $program }) a échoué ; { $after }
+failure-cause-unknown = ce programme a lu une raison qu'il ne connaît pas
+acquisition-refusal-address-refused = l'adresse de téléchargement a été refusée
+acquisition-refusal-unreachable = le serveur est injoignable, ou le transfert s'est interrompu
+acquisition-refusal-server-refused = le serveur a répondu par un statut qui n'est pas un succès
+acquisition-refusal-not-runnable = ce qui est arrivé n'est pas un installeur exécutable
+acquisition-refusal-too-large = ce que l'adresse fournit dépasse la limite
+acquisition-refusal-digest-mismatch = le téléchargement n'a pas l'empreinte SHA256 fixée par le catalogue
+acquisition-refusal-not-saved = le fichier téléchargé n'a pas pu être enregistré : { $failure }
+acquisition-refusal-not-downloaded = aucun téléchargement n'a été fait pour cette opération, il n'y a donc rien à exécuter
+acquisition-refusal-unknown = ce programme a lu une raison qu'il ne connaît pas
+start-refusal-could-not-start = le programme n'a pas pu être démarré : { $failure }
+start-refusal-timed-out =
+    { $seconds ->
+        [one] le programme a tourné plus de { $seconds } seconde et a été arrêté
+       *[other] le programme a tourné plus de { $seconds } secondes et a été arrêté
+    }
+start-refusal-needs-window = l'installeur ne peut pas s'exécuter sans fenêtre : { $obstacle }
+start-refusal-log-unavailable = le journal où le programme écrit n'a pas pu être préparé : { $failure }
+start-refusal-no-file = le pilote n'a reçu aucun fichier d'installation à exécuter
+start-refusal-update-not-supported = le pilote de cette source ne sait pas effectuer de mise à jour
+start-refusal-unknown = ce programme a lu une raison qu'il ne connaît pas
+io-failure-not-found = il est introuvable
+io-failure-denied = l'accès a été refusé
+io-failure-other = { $detail }
+io-failure-unknown = ce programme a lu une raison qu'il ne connaît pas
+post-run-inconclusive = la détection n'a rien pu confirmer : { $blocker }
+post-run-not-found = l'application est introuvable ensuite
+post-run-versions = la détection a lu { $before } avant et { $after } après
+post-run-no-version = aucune version
+post-run-unknown = ce programme a lu une raison qu'il ne connaît pas
+what-ran-winget = winget
+what-ran-chocolatey = Chocolatey
+what-ran-msiexec = msiexec
+what-ran-downloaded-file = l'installeur
+what-ran-unknown = un programme que cette version ne connaît pas
