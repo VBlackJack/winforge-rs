@@ -2573,3 +2573,66 @@ single-thread samples have different sizes and are not averaged. One thread lowe
 does not eliminate it, so a single red run of that step is not by itself evidence of a
 regression, and the cause remains below this project and unexplained. Both the gate comment and
 the roadmap item now carry both measurements with their dates and their denominators.
+
+## 2026-12-06 - The project gets a v1.0 whose only job is to freeze the on-disk format, at the strict minimum that does it cleanly
+
+Until today the roadmap carried a list of things that stop being possible on a date and no
+date. The receipt format number is compared with `!=`, so from the first release people
+upgrade across, every serialised shape is fixed. The list of what to settle before then was
+written on 2026-12-05 and ended by saying the release it freezes at was not named, because
+naming one is a product decision. It is now named: v1.0, whose exit condition is that list
+and whose scope is the strict minimum that freezes the format cleanly.
+
+**Why a milestone rather than either of the alternatives.** Leaving the list with no release
+attached was the state that produced it, and it has a failure mode: the expiry is written
+down and nothing says when it expires, so the list competes with feature work forever and
+loses. Freezing today was the other option and it is worse, because the list is the evidence
+that the format is not ready. A milestone that contains nothing but this list makes the
+sequence explicit: the format is settled, and only then does anything ship.
+
+**What "strict minimum" buys, stated as a test rather than as a feeling.** An item belongs in
+v1.0 when it changes a serialised shape, a file name or a parsing rule. Everything else is a
+gap like any other and goes to a later release, where it costs exactly what it costs today.
+Two items failed that test and left the list the same day it was named: the window rendering
+a raw detail as if it were a sentence, which writes nothing to a file, and the half-covering
+word guard in the French test, which is test coverage. Both are written down with the other
+known gaps and neither is less real for having moved.
+
+**The list was checked for completeness before it became an exit condition, and it did not
+survive intact.** An incomplete exit condition is the most expensive kind of error available
+at this point, because the defect it misses is frozen for good. The check enumerated the
+types that reach a file or a machine-readable output from the code rather than from the
+roadmap. Two results:
+
+- One count was wrong. The 2026-12-05 census said that of the twelve internally tagged enums
+  with no fallback, seven reach a file, two reach `--json` and the rest reach nothing.
+  Measured again: seven reach a file and the other five reach `--json`. None reaches
+  nothing. `DetectionOutcome`, `UpdateOutcome` and `Problem` were each in a payload the
+  commands print and the census never looked there.
+- The list was short by nine items. The largest is that the catalog and profile files carry
+  no version field at all, which is the resume state's own defect in a second family of
+  files, and in the one file the product is meant to be handed around on. Then: three serde
+  defaults on disk that cannot tell a missing value from a real one, an enum spelled
+  `kebab-case` while the whole rest of the format is `snake_case`, a set of string forms
+  that are the format without being written down as such, the untyped English detail inside
+  an enum that has no fallback, and the absence of any fixture pinning a serialised shape.
+
+**One correction is to the census method, not only to its output.** Both wrong figures come
+from the same cause: the 2026-12-05 census was run by listing `#[serde(tag = ...)]`, and that
+filter cannot see an externally tagged enum. So the bullet about externally tagged enums
+named three, from memory, where walking the fields of the written types finds nine reaching a
+file, and it placed `UnattendedObstacle` in the file format, where it does not appear. The
+shape of the mistake is the same one this repository has now recorded several times: a
+hand-run census whose filter is narrower than the claim it supports.
+
+**One measurement recorded on 2026-12-05 changes, and its conclusion does not.** That day's
+entry established that nothing has shipped, and listed among the evidence that there was no
+v1.0 milestone in the roadmap. There is one now. Every other item of that evidence stands
+unchanged, naming a milestone is not shipping, and the conclusion it supported is unaffected:
+no tag, no remote, no release step, no packaging, and a set of receipts on disk that contains
+this machine and nothing else.
+
+**What is deliberately not settled here.** The repairs themselves. Each item on the list says
+what it is and what the repair would be; which repair is taken, and whether some of them are
+written down as properties accepted on purpose instead, is decided item by item. The
+milestone's exit condition is that each one has an answer, not that each one has a change.

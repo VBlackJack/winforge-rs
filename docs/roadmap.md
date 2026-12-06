@@ -107,6 +107,23 @@ machines and the receipts collected, not patch management. The products that do 
 management employ people to repackage and test every application, which is the work this
 project has already decided it cannot sustain at 195 entries. <!-- figure: catalog-applications = 195 -->
 
+## v1.0 - the on-disk format stops being free to change
+
+Not a feature milestone. The only thing it adds is a promise: from this release on, a file
+this program wrote stays readable by the builds that come after it, and a file a later build
+wrote is refused with a sentence that says so rather than read wrong. Everything a user can
+do is already in v0.1 through v0.5. This milestone exists because the promise cannot be made
+backwards, and because the work that makes it cheap is only cheap before it.
+
+Its scope is the strict minimum that freezes the format cleanly, decided on 2026-12-06.
+Nothing is pulled into it for being worth shipping: an item that changes no serialised shape,
+no file name and no parsing rule belongs in a later release, where it still costs what it
+costs today. Two items were taken off the list on 2026-12-06 for failing exactly that test.
+
+**Done when** every item of "Before the first release freezes the on-disk format" below is
+settled, each one either repaired or written down as a property accepted on purpose, and a
+fixture outside the code pins the serialised shape of every file the program writes.
+
 ## Known gaps, found by building the thing
 
 Each of these is real and written down rather than discovered. Most are reachable by a user; an
@@ -1547,6 +1564,24 @@ reach it.
   figure outside the locked set. Whether a documentation figure deserves a test was answered
   yes on 2026-12-05, after five of the previous day's eighteen corrections were themselves
   found wrong.
+- **The window renders a raw detail as if it were a sentence.** A blocker that carries free
+  text reaches the window as `cause-detection-other`, which is the detail and nothing else, so
+  the unverified sentence now ends "so it is not known whether it worked. the registry could
+  not be read": lowercase, no full stop, and English in the French window. Accepted knowingly
+  rather than introduced blindly, because the window already does exactly this in
+  `failure-with-code`, which ends `. { $detail }` in both languages. The repair is the same
+  one in both places and belongs with the lot that types the failure detail. The command line
+  is unaffected: it keeps the parenthetical, and its causes are lowercase clauses. Written
+  down here on 2026-12-06, after sitting on the pre-freeze list: it changes nothing that is
+  written to a file, so it costs the same before and after the freeze.
+- **The guard against English in the French unverified sentence only catches about half of
+  what it walks.** `ENGLISH_WORDS` holds fourteen phrases, and six of the twelve blockers the
+  new guard iterates contain none of them, so pasting their English value into the French
+  file would pass. The missing phrases are the ones in "no place to look", "wildcard", "known
+  folder", "only works on Windows" and "does not know". The guard is worth having as it
+  stands, because it does cover the two reshaped sentences themselves, but it is not the
+  proof it looks like. Written down here on 2026-12-06, for the same reason as the item
+  above: it is test coverage, and no format depends on it.
 
 ## Before the first release freezes the on-disk format
 
@@ -1557,8 +1592,15 @@ been raised once, on 2026-12-03, for exactly that kind of change. So this is not
 wishes, it is a list of things that stop being possible on a date. The reasoning is in
 `docs/decisions.md`.
 
-The release this freezes at is not named here: there is no v1.0 milestone in this file, and
-defining one is a product decision rather than an engineering note.
+The release this freezes at is v1.0, named above on 2026-12-06. That milestone is this list
+and nothing else, which is also the test for whether something belongs here: an item that
+changes no serialised shape, no file name and no parsing rule is a gap like any other and
+goes to a later release, where it costs the same as it costs today.
+
+The list below was checked for completeness on 2026-12-06, by enumerating the types that
+reach a file or a machine-readable output from the code rather than from this document. It
+found the list right about what it named, wrong about one count, and short by nine items.
+The corrections are marked where they land.
 
 - **The format check cannot say "readable but older".** The repair is a field that expresses a
   minimum rather than an equality. Already written down above, with its reasoning.
@@ -1574,42 +1616,91 @@ defining one is a product decision rather than an engineering note.
   usefully once the shapes are frozen.
   Measured on 2026-12-05 by listing every `#[serde(tag = ...)]` in the workspace: sixteen, of
   which four carry a fallback (`DetectionObstacle`, `DetectionFailure`, `DetectionBlocker`,
-  `SkipReason`) and twelve do not. Of those twelve, the seven above reach a file; two more,
-  `OperationReason` and `UpdateGap`, reach `--json` but no file; the rest reach neither
-  today. The two counts in the first draft of this bullet did not add up, which is how the
-  catalog four were found.
+  `SkipReason`) and twelve do not. Of those twelve, the seven above reach a file and the
+  other five reach `--json`: `OperationReason` and `UpdateGap` in a plan, `DetectionOutcome`
+  in a list or status entry, `UpdateOutcome` in a status entry, `Problem` in the output of
+  `catalog validate`. None of the twelve reaches neither. The 2026-12-05 wording claimed two
+  reached `--json` and that the rest reached nothing, which was wrong about three of them:
+  that census read the enum declarations and never the payload types the commands print.
+  Corrected on 2026-12-06 by reading the `--json` payloads. The two counts in the first draft
+  of this bullet did not add up either, which is how the catalog four were found.
 - **The resume state is not version checked at all.** `read_resume` is a bare `read_json`,
   `ResumeState` declares no format field, and `ResumeReason` is internally tagged with no
   fallback variant. This is the file most likely of all of them to be read by a different
   build, because it exists precisely to be picked up after a restart, and a restart is when a
   build gets upgraded. Measured by reading the code on 2026-12-05.
-- **The externally tagged enums already in the format are frozen whatever is added to them.**
-  `SourceKind`, `ExitClass` and `UnattendedObstacle` are unit only, and a fallback variant
-  does not lift that: it only promises that every variant added after it will carry no
-  payload, forever. If any of them needs to carry a payload one day, that shape has to change
-  before the freeze. `DetectionObstacle` used to be named here and in `docs/decisions.md` as a
-  fourth; it is internally tagged (`detection.rs:305`) and already carries a fallback, so it
-  is not frozen that way. Corrected on 2026-12-05 by listing the tags rather than trusting
-  the earlier list.
+- **Nine externally tagged enums reach a file, and each is frozen twice over.** An externally
+  tagged unit-only enum is written as a bare string, so it carries two constraints at once. A
+  variant added later is an unknown string that an older build refuses, which a `#[serde(other)]`
+  fallback does fix and none of them has; and no variant can ever carry a payload, which a
+  fallback does not fix. That second constraint is the one that has to be answered before the
+  freeze, one enum at a time. The nine: `OperationKind` and `SourceKind` in a receipt entry,
+  `OperationKind` again in a resume state, `ExitClass` inside a failed outcome, and
+  `PathRoot`, `InstallerFamily`, `HiveScope`, `RegistryView`, `DependencyKind` and
+  `Environment` in a catalog file. Four more are unit-only and reach only `--json`
+  (`UnattendedObstacle`, `RemovalStatus`) or nothing at all (`InstallScope`, `Hive`, the
+  latter carrying a derive it does not need).
+  The 2026-12-05 wording named three of the nine and said `UnattendedObstacle` was in the
+  file format, which it is not. Both came from a census run on `#[serde(tag = ...)]`, which
+  by construction cannot see an externally tagged enum. Corrected on 2026-12-06 by walking
+  the fields of the written types instead. `DetectionObstacle` used to be named here and in
+  `docs/decisions.md` as a fourth; it is internally tagged (`detection.rs:305`) and already
+  carries a fallback, so it is not frozen that way, and that correction of 2026-12-05 stands.
+  Measured the same day: `#[serde(other)]` does work on an externally tagged unit-only enum,
+  so the fallback repair is the same one everywhere and the serde documentation's "internally
+  or adjacently tagged" is narrower than what the derive accepts.
+- **Three fields on disk cannot tell a missing value from a real one.** `Receipt::format` is
+  the one above; two more are the same defect one level down. `ReceiptEntry::kind` defaults
+  to an install, and the comment that justifies it (reading a receipt written before updates
+  existed) describes a case the equality check at `receipts.rs:109` already rejects before an
+  entry is parsed, so the default now only fires on a current-format file that omits the
+  field and silently calls it an install, on the very field that decides whether removal runs
+  an uninstaller. `ReceiptEntry::digest_verified` is a bool defaulting to false, and its own
+  doc says false already means both "not pinned" and "written before this existed".
+  `ResumeState::kind` is the third, with the same default as the receipt's. Found on
+  2026-12-06.
+- **The catalog and the profile files carry no version field at all.** Neither `Application`
+  nor `Profile` declares one, and nothing checks one. This is the resume state's defect in a
+  whole second family of files, and the argument the resume-state item makes is stronger
+  here: the overlay catalog is a per-user folder that survives upgrades, `--catalog` points
+  anywhere, and `profile.toml` is the portable artifact the product is sold on, written by
+  two separate code paths and meant to be handed to somebody else. Adding the field later is
+  free, because nothing refuses an unknown key; adding the check later is not, because the
+  builds that would have to perform it are already on the user's machine. Found on
+  2026-12-06.
+- **`Environment` is spelled `kebab-case` while every other enum in the format is
+  `snake_case`.** A catalog file says `environment = "windows-sandbox"` today. One
+  inconsistent spelling, frozen for good, and the cheapest item on this list to settle.
+  Found on 2026-12-06.
+- **Several string forms are the format and nothing says so.** The timestamp and date fields
+  are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
+  `%Y%m%dT%H%M%SZ` string that is also the name of the receipt file, of the resume file and
+  of the log folder, and the resume scan keys off that suffix, so it is a file-naming
+  contract as well as a field. `AppId`, `Category` and `ProfileName` validate on the way in
+  (64 bytes, lower-case ASCII, digits, `-` and `.`, no separator at an edge) and `Priority`
+  is a hard range of 1 to 1000, so a file written by a build with looser rules is a parse
+  error in an older one, which is the failure the fallback item exists to prevent.
+  `artifact_sha256` names its algorithm in its own field name, so a different digest later
+  means a second field beside it for good. Each of these is cheap to accept on purpose and
+  impossible to revisit after the freeze. Found on 2026-12-06.
+- **Nothing pins the serialised shape of anything.** Every round-trip test builds a value in
+  Rust and compares it against Rust, so renaming a field, changing a `rename_all` or changing
+  a tag key changes both sides at once and every test still passes. Two narrow exceptions
+  exist, a literal receipt in the engine tests and one assertion that an entry's `kind` reads
+  as `"install"`. Without a fixture outside the code there is no way to enforce the freeze
+  after the day it is declared, which is why this is on the list rather than in the testing
+  notes. Found on 2026-12-06.
 - **`--json` prints a whole receipt**, so these shapes are a contract for a script reading
   stdout as well as for a file on disk, and a script is not upgraded with the program. That
   one output does carry the receipt's own `format` field; the other machine-readable outputs,
   which print a plan, a query result or a profile, carry no version at all.
-- **The window renders a raw detail as if it were a sentence.** A blocker that carries free
-  text reaches the window as `cause-detection-other`, which is the detail and nothing else, so
-  the unverified sentence now ends "so it is not known whether it worked. the registry could
-  not be read": lowercase, no full stop, and English in the French window. Accepted knowingly
-  rather than introduced blindly, because the window already does exactly this in
-  `failure-with-code`, which ends `. { $detail }` in both languages. The repair is the same
-  one in both places and belongs with the lot that types the failure detail. The command line
-  is unaffected: it keeps the parenthetical, and its causes are lowercase clauses.
-- **The guard against English in the French unverified sentence only catches about half of
-  what it walks.** `ENGLISH_WORDS` holds fourteen phrases, and six of the twelve blockers the
-  new guard iterates contain none of them, so pasting their English value into the French
-  file would pass. The missing phrases are the ones in "no place to look", "wildcard", "known
-  folder", "only works on Windows" and "does not know". The guard is worth having as it
-  stands, because it does cover the two reshaped sentences themselves, but it is not the
-  proof it looks like.
+- **The failure detail in a receipt is untyped English inside an enum with no fallback.**
+  `OperationOutcome::Failed` carries a `detail: String` that the engine writes in its own
+  words, and its doc comment already says typing it is open work. Because the enum has no
+  fallback variant, a typed `Failed` cannot be added beside this one after the freeze without
+  breaking every older reader, so the choice between keeping free text for good and typing it
+  now has to be made before the date, not after. Moved onto this list on 2026-12-06: the
+  window's rendering of that detail is a separate gap and is written down with the others.
 
 ## Not planned
 
