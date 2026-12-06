@@ -9,3 +9,9 @@
 *.ico binary
 *.msi binary
 *.exe binary
+
+# The UTF-16 capture fixtures exist to be read byte for byte by a test. Measured on 2026-12-06:
+# git's own text=auto detection already treats them as binary, because of their NUL bytes, and
+# the staged blob matched the working file hash. This line changes nothing today; it keeps them
+# out of reach of that heuristic.
+crates/winforge-engine/tests/fixtures/*-utf16*.txt binary

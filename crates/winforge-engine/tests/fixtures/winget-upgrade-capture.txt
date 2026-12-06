@@ -1,0 +1,7 @@
+> winget.exe upgrade
+Name                     Id                    Version Available Source
+-----------------------------------------------------------------------
+7-Zip 26.01 (x64)        7zip.7zip             26.01   26.06     winget
+Mozilla Firefox (x64 fr) Mozilla.Firefox       147.0   160.0.1   winget
+Claude Code              Anthropic.ClaudeCode  2.0.1   2.1.0     winget
+3 upgrades available.

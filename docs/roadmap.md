@@ -2026,6 +2026,25 @@ corrections are marked where they land.
   red. What the tests still say nothing about is what becomes of an unknown field after
   parsing, because whether it should be dropped or carried through is on the list above and is
   not settled.
+  One reader had never been handed a committed byte at all, and it is the one that reads the only
+  file this product reads back without having serialised it: winget's captured upgrade output.
+  `decode_output` (`crates/winforge-engine/src/updates.rs:357`) chooses between a UTF-8 byte order
+  mark, UTF-16 LE and UTF-16 BE, and the committed capture reached `parse_offers` through
+  `include_str!`, which skips the decoding entirely; its three branches were exercised only
+  against byte vectors built in Rust. Four captures of the same text are committed now, plain,
+  with a UTF-8 mark, UTF-16 LE and UTF-16 BE, each read with `fs::read` and pushed through
+  `decode_output` and then `parse_offers`, and the four must decode to one string and give the
+  same three offers. Measured on 2026-12-06, and the measurement is worth keeping: breaking
+  either decode branch leaves the offers green, because `clean_line` strips the control
+  characters the mangling leaves behind and the same three rows still parse out. So a decoding
+  regression is caught by the equality of the decoded text and by nothing else, and the offers
+  are not sensitive to it. The `> ` line our own runner writes is pinned as something the parser
+  steps over and not as a format: nothing compares it to what `ProcessSpec::display` prints,
+  because that text is not a decided format. No single change to `parse_offers` was found that
+  turns the header test red, because the header is refused twice over, by the wanted-identifier
+  test and by the field count, and the test says so. This settles nothing that the byte order
+  mark item below asks: that item is about the readers that hand bytes straight to a parser, and
+  this one strips the mark on purpose.
   What stays open is written in the carve-outs of the exit condition above, and one thing is worth
   naming here: a golden produced by the build it tests proves that the build reproduces itself,
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,

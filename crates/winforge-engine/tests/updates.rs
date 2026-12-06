@@ -223,6 +223,118 @@ fn a_utf16_output_is_decoded_and_parsed() {
     assert_eq!(decode_output(text.as_bytes()), text);
 }
 
+/// The captures here are the first committed bytes to reach `decode_output`: every other
+/// test hands `parse_offers` a string, and the `include_str!` fixture above covers the
+/// table and not the decoding. The same capture is committed as plain UTF-8, with a UTF-8
+/// byte order mark, and as UTF-16 in both byte orders, and the four must give one answer.
+/// Each begins with the `> ` line the runner writes before the process output, and that
+/// line is pinned as something the parser steps over, not as a format: nothing here
+/// compares it to what the runner prints. Breaking either decode branch leaves the offers
+/// tests green, because `clean_line` strips the control characters and the mangled text
+/// still yields the same three rows. The equality of the decoded text is what catches a
+/// decoding regression, and the offers are not sensitive to it.
+mod captured_bytes {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use super::*;
+
+    const PLAIN: &str = "winget-upgrade-capture.txt";
+    const UTF8_BOM: &str = "winget-upgrade-capture-utf8-bom.txt";
+    const UTF16_LE: &str = "winget-upgrade-capture-utf16le.txt";
+    const UTF16_BE: &str = "winget-upgrade-capture-utf16be.txt";
+
+    /// The identifiers the capture lists, in table order.
+    const LISTED: [&str; 3] = ["7zip.7zip", "Mozilla.Firefox", "Anthropic.ClaudeCode"];
+
+    fn raw(name: &str) -> Vec<u8> {
+        let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", name]
+            .iter()
+            .collect();
+        fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    }
+
+    /// The capture as the production path reads it: raw bytes, then `decode_output`.
+    fn decoded(name: &str) -> String {
+        decode_output(&raw(name))
+    }
+
+    #[test]
+    fn the_four_encodings_start_with_the_marks_they_are_named_for() {
+        assert!(raw(PLAIN).starts_with(b"> "));
+        assert!(raw(UTF8_BOM).starts_with(&[0xEF, 0xBB, 0xBF, b'>', b' ']));
+        assert!(raw(UTF16_LE).starts_with(&[0xFF, 0xFE, b'>', 0x00, b' ', 0x00]));
+        assert!(raw(UTF16_BE).starts_with(&[0xFE, 0xFF, 0x00, b'>', 0x00, b' ']));
+    }
+
+    #[test]
+    fn the_four_encodings_decode_to_the_same_text() {
+        let plain = decoded(PLAIN);
+        assert!(plain.starts_with("> "), "{plain:?}");
+        for name in [UTF8_BOM, UTF16_LE, UTF16_BE] {
+            assert_eq!(decoded(name), plain, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_capture_has_a_header_line_before_the_table() {
+        let text = decoded(PLAIN);
+        let mut lines = text.lines();
+        let first = lines.next().expect("the capture is not empty");
+        assert!(first.starts_with("> "), "{first:?}");
+        // The table header follows it: the reader meets both on a real machine.
+        let second = lines.next().expect("the table header follows");
+        assert!(!second.starts_with("> "), "{second:?}");
+    }
+
+    #[test]
+    fn the_four_encodings_give_the_offers_the_table_says() {
+        for name in [PLAIN, UTF8_BOM, UTF16_LE, UTF16_BE] {
+            let offers = parse_offers(&decoded(name), &wanted());
+            assert_eq!(offers.matched_rows(), 3, "{name}");
+            assert_eq!(
+                offers.for_identifier("7zip.7zip"),
+                [offer("26.01", "26.06", true)],
+                "{name}"
+            );
+            assert_eq!(
+                offers.for_identifier("Mozilla.Firefox"),
+                [offer("147.0", "160.0.1", true)],
+                "{name}"
+            );
+            assert_eq!(
+                offers.for_identifier("Anthropic.ClaudeCode"),
+                [offer("2.0.1", "2.1.0", true)],
+                "{name}"
+            );
+            for identifier in LISTED {
+                assert!(!offers.was_refused(identifier), "{name} {identifier}");
+            }
+        }
+    }
+
+    /// No single change to `parse_offers` was found that turns this red, because the header
+    /// is refused twice over: by the wanted-identifier test and by the field count. It records
+    /// a property of the reader and does not guard one line of code. Dropping the field-count
+    /// guard turns three existing tests red instead.
+    #[test]
+    fn the_header_line_is_stepped_over_and_not_read_as_a_row() {
+        let with_header = parse_offers(&decoded(PLAIN), &wanted());
+        let text = decoded(PLAIN);
+        let without_header = text.split_once('\n').expect("a first line").1;
+        assert!(!without_header.contains("> "));
+        assert_eq!(parse_offers(without_header, &wanted()), with_header);
+    }
+
+    #[test]
+    fn the_capture_goes_through_the_run_check_whole() {
+        for name in [PLAIN, UTF8_BOM, UTF16_LE, UTF16_BE] {
+            let offers = check_run(0, &decoded(name), &wanted()).expect("exit code 0");
+            assert_eq!(offers.matched_rows(), 3, "{name}");
+        }
+    }
+}
+
 #[test]
 fn a_run_that_exits_non_zero_is_a_failed_source() {
     let result = check_run(20, "> winget.exe upgrade\nanything\n", &wanted());
