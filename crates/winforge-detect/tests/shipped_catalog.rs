@@ -93,9 +93,10 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
         failed.join("; ")
     );
 
-    // 1 detection by command, 14 by Store package and 2 by Windows feature, which are
-    // declared unimplemented rather than answered. If this number moves, either the
-    // catalog changed or one of them was implemented; both deserve a look.
+    // 1 detection by command and 14 by Store package, which are declared unimplemented
+    // rather than answered. No catalog file declares a windows_feature detection rule today
+    // (one declares windows_feature as a source, which is not a detection). If this number
+    // moves, either the catalog changed or one of them was implemented; both deserve a look.
     //
     // 32 rather than 31 since 2026-12-03: microsoft-teams moved to a Store package rule.
     // Its file rule named classic Teams, a retired product, so it answered "absent" for an

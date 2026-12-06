@@ -260,6 +260,13 @@ reach it.
   it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
+  The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is
+  `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
+  at `install.rs:294`, `resume.rs:79` and `update.rs:76`, and the window answers the same
+  from `crates/winforge-gui/src/machine.rs:149`. Nothing in the workspace detects a guest or
+  a sandbox, so none of the 28 rows can match today. That does not take the spelling of
+  these values off the pre-freeze list below: the freeze binds what a reader accepts, not
+  what a writer emits. Citations read on 2026-12-06.
 - **The command line is the accessible path and does not yet reach everything the window
   does.** Audited 2026-12-03 by walking every gesture the window can perform and looking
   for its equivalent command. Three holes, in order of how early a person meets them:
@@ -1643,6 +1650,19 @@ reach it.
   proof it looks like. Written down here on 2026-12-06, for the same reason as the item
   above: it is test coverage, and no format depends on it.
 
+- **A saved portable profile can carry an empty description.** `Profile::description`
+  (`crates/winforge-core/src/profile.rs:42`) carries `#[serde(default)]` and no
+  `skip_serializing_if`, so a String at its default value is written out as
+  `description = ""`. It is reachable by the most ordinary invocation:
+  `crates/winforge-cli/src/save.rs:194` passes `args.description.clone().unwrap_or_default()`,
+  so `winforge save` with no `--description` writes an empty one, while the window always
+  supplies text (`crates/winforge-gui/src/app.rs:1142`). No golden exercises it: the two
+  committed profile fixtures both carry a real description, and all five shipped profiles do
+  too. This is a third class of omission beside the two the catalog-omission item on the
+  pre-freeze list already describes, and it is the only one of the three that no test pins. A
+  later build adding `skip_serializing_if` there would change the bytes of a saved portable
+  profile while every golden still passed. Measured by reading the code on 2026-12-06.
+
 ## Before the first release freezes the on-disk format
 
 The receipt format number is checked with `!=`, so from the first release that people upgrade
@@ -1661,7 +1681,7 @@ The list below was checked for completeness on 2026-12-06, by enumerating the ty
 reach a file or a machine-readable output from the code rather than from this document. It
 found the list right about what it named, wrong about one count, and short by nine items.
 That is what the census found: a tenth item was found afterwards, on 2026-12-06, while
-classifying the list rather than while counting it, and the list now holds twenty. The
+classifying the list rather than while counting it, and the list now holds twenty-two. The
 corrections are marked where they land.
 
 - **The format check cannot say "readable but older".** The repair is a field that expresses a
@@ -1752,7 +1772,7 @@ corrections are marked where they land.
   the very field that decides whether removal runs an uninstaller. The
   mechanism was stated backwards until 2026-12-06: line 109 is the parse of the whole
   receipt, `let receipt: Receipt = read_json(path)?;`, and the check runs after it, so the
-  order is itself a new item on this list, the last one below.
+  order is itself a new item on this list, near the end of it.
   `ReceiptEntry::digest_verified` is a bool defaulting to false, and its own doc says false
   already means both "not pinned" and "written before this existed".
   `ResumeState::kind` is the third, with the same default as the receipt's. Found on
@@ -2022,6 +2042,38 @@ corrections are marked where they land.
   about expressing a minimum rather than an equality: that one is about what the number says,
   this one is about when it is looked at, and a minimum checked after the body has already
   failed to parse would be just as useless. Found on 2026-12-06 while classifying this list.
+- **A receipt from a later build is rewritten poorer when one application is removed.**
+  `mark_removed` (`crates/winforge-engine/src/receipts.rs:303`) reads the whole receipt with
+  `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
+  `write_receipt` (`:319`), so it is a read-modify-write of the entire file. serde drops
+  unknown fields on read, which the committed fixture
+  `crates/winforge-engine/tests/fixtures/receipt-from-a-later-build.json` exists to pin, and
+  the ten types that carry a `#[serde(other)]` fallback fold an unknown variant into that
+  fallback. So removing one application from a receipt written by a later build writes the
+  file back without the parts this build did not understand: the later build's history is
+  destroyed by a successful, ordinary operation. `#[serde(other)]` must sit on a unit variant,
+  so for an internally tagged enum the payload the fallback swallowed is discarded entirely.
+  No test covers this write-back: `mark_removed` appears in tests only at
+  `crates/winforge-engine/tests/receipts.rs:355` and `:371`, and neither uses the later-build
+  fixture. It is on this list and not among the gaps because it changes what the fallback
+  repairs of the two fallback items above actually mean, and every fallback added widens it.
+  The choice is between refusing to write back a receipt that holds something unknown, and
+  accepting the loss and writing that down, and that choice has to be made in the same breath
+  as the fallbacks. Measured by reading the code on 2026-12-06.
+- **An unreadable resume state is reported as nothing to resume.** `scan_resumes`
+  (`crates/winforge-engine/src/receipts.rs:168`) is careful: a resume file it cannot read goes
+  into `ResumeScan.unreadable` instead of failing the scan. `latest_resume` (`:207`) is
+  `Ok(scan_resumes(directory)?.pending.pop())`, which discards the `unreadable` list entirely,
+  and `latest_resume` is what the window uses (`crates/winforge-gui/src/app.rs:903`) and what
+  the command line install path uses (`crates/winforge-cli/src/install.rs:781`). Only
+  `winforge resume` reports the unreadable list (`crates/winforge-cli/src/resume.rs:50`). So a
+  resume state whose shape moved, or that is corrupt, makes two of the three entry points say
+  there is nothing to pick up, and the interrupted run is silently forgotten. This is the
+  measured consequence of the resume state carrying no version field, the item above, and it
+  means that item's repair improves the message in only one of three entry points. The two
+  should be decided apart for that reason: surfacing the unreadable list is pure code with no
+  on-disk effect and stays free after the freeze, while the version field does not. Measured
+  by reading the code on 2026-12-06.
 
 ## Not planned
 
