@@ -178,6 +178,33 @@ mod tests {
         assert_eq!(gaps.affected_applications(), EXPECTED_AFFECTED);
     }
 
+    // Same shape as `no_entry_detects_by_a_windows_feature_today` in
+    // `crates/winforge-cli/tests/documented_figures.rs`: it refuses a shipped declaration the
+    // program cannot honour. Here the field is parsed and never read, so this closes the silent
+    // half of the gap and not the enforcement itself. Only the shipped catalog is swept: the
+    // test fixtures pin `min_version` bytes on purpose and must stay out of this population.
+    #[test]
+    fn no_shipped_dependency_declares_a_min_version_because_nothing_enforces_it_today() {
+        let catalog = shipped_catalog().unwrap();
+        let mut dependency_count = 0_usize;
+        for application in catalog.applications() {
+            for dependency in &application.dependencies {
+                dependency_count += 1;
+                assert!(
+                    dependency.min_version.is_none(),
+                    "application {} declares min_version {:?} on its dependency {}: the field                      is never enforced, so declaring it would be silently ignored",
+                    application.id,
+                    dependency.min_version,
+                    dependency.app_id
+                );
+            }
+        }
+        assert!(
+            dependency_count > 0,
+            "the shipped catalog declares no dependency at all, so this sweep would prove nothing"
+        );
+    }
+
     /// 3 applications nothing can install, 15 whose presence cannot be decided and 12
     /// direct installers with no recorded family, 28 applications in all.
     ///

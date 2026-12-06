@@ -145,8 +145,17 @@ impl Inventory for FakeInventory {
                     .collect();
                 self.answer(&paths)
             }
-            _ => DetectionOutcome::Unsupported {
+            // The remaining kinds are listed one by one rather than delegated to
+            // `DetectionRule::obstacle`, so that a new rule kind fails to compile here until
+            // someone decides what this double answers for it.
+            DetectionRule::Command { .. } => DetectionOutcome::Unsupported {
                 reason: DetectionObstacle::Command,
+            },
+            DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::StoreApp,
+            },
+            DetectionRule::WindowsFeature { .. } => DetectionOutcome::Unsupported {
+                reason: DetectionObstacle::WindowsFeature,
             },
         })
     }

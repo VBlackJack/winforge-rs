@@ -928,6 +928,48 @@ mod tests {
         assert!(!rules[0].is_supported());
     }
 
+    #[test]
+    fn a_rule_is_supported_exactly_when_it_has_no_obstacle_and_only_registry_and_file_are() {
+        let rules = [
+            DetectionRule::Registry {
+                path: RegistryPath {
+                    hive: HiveScope::LocalMachine,
+                    path: "SOFTWARE\\Vendor\\App".to_owned(),
+                    view: RegistryView::Both,
+                },
+                version_key: None,
+            },
+            DetectionRule::File {
+                candidates: Vec::new(),
+            },
+            DetectionRule::Command {
+                program: "tool".to_owned(),
+                arguments: Vec::new(),
+            },
+            DetectionRule::StoreApp {
+                family_name: "Vendor.App_1".to_owned(),
+            },
+            DetectionRule::WindowsFeature {
+                feature: "Feature".to_owned(),
+            },
+        ];
+        // A variant added to the enum fails this exhaustive match to compile until it has an arm.
+        // That is all the compiler forces: it does not force a value in `rules`, so a variant with
+        // an arm but no entry is silently never exercised. The length literal below is
+        // hand-written, and a kind missing from the array is caught only by it.
+        for rule in &rules {
+            let expected_supported = match rule {
+                DetectionRule::Registry { .. } | DetectionRule::File { .. } => true,
+                DetectionRule::Command { .. }
+                | DetectionRule::StoreApp { .. }
+                | DetectionRule::WindowsFeature { .. } => false,
+            };
+            assert_eq!(rule.is_supported(), expected_supported, "{rule:?}");
+            assert_eq!(rule.is_supported(), rule.obstacle().is_none(), "{rule:?}");
+        }
+        assert_eq!(rules.len(), 5);
+    }
+
     fn failures() -> Vec<DetectionFailure> {
         vec![
             DetectionFailure::NoCandidate,

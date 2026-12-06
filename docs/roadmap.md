@@ -543,7 +543,7 @@ reach it.
   0.16.0, `src/fluent.rs:106-110`) and `en` is the fallback
   (`crates/winforge-gui/i18n.toml:7`), so the sweep's own setup call `use_language("en")`
   returns early and the assertion observes whatever the process left behind. Deleting the clear
-  at the end of `select` (`src/i18n.rs:107`) fails the sweep on `en/after-aborted`, and
+  at the end of `select` (`src/i18n.rs:124`) fails the sweep on `en/after-aborted`, and
   `every_size_band_is_rendered_in_both_languages` and
   `the_unit_is_chosen_from_the_rounded_value` fail too; the interface binary still passes,
   because it never calls `select`. Deleting the clear in the `LOADER` initializer
@@ -633,8 +633,8 @@ reach it.
   guard-returning wrapper autoderefs. It would touch 278 lookup sites (280 occurrences of
   `fl!(` under `crates/winforge-gui/src/`, minus the 2 in `i18n.rs` that are the macro's own
   arms expanding `i18n_embed_fl::fl!(`, recounted on 2026-12-05) with an uncontended read lock,
-  and rewrite the 3 external `LOADER` call sites, in two files: `tests/i18n.rs:135`,
-  `tests/i18n.rs:165` and `tests/engine_causes.rs:1072`. It is owed the day a language control
+  and rewrite the 3 external `LOADER` call sites, in two files: `tests/i18n.rs:136`,
+  `tests/i18n.rs:167` and `tests/engine_causes.rs:1130`. It is owed the day a language control
   ships in the window, and not before, because the product cannot reach either race today: the
   language is chosen once, before iced exists.
 
@@ -926,11 +926,24 @@ reach it.
   It is also a repair rather than a guard. The predicted way in is `ERROR_MORE_DATA` from a
   subkey name longer than a buffer sized once at walk start, and a fresh iterator re-queries the
   longest name, so a bounded retry of the whole walk recovers the lost tail instead of refusing a
-  match because of it. Two costs to carry honestly: child values still come from
-  `windows_registry::Key`, so the sweep keeps two root opens until `read_entry` is ported, and
-  forcing an error in a test is as hard as forcing a short walk, so the retry branch stays
-  uncovered. An uncovered branch that recovers data is a different risk class from an uncovered
-  branch that refuses a correct match.
+  match because of it. One cost to carry honestly: child values still come from
+  `windows_registry::Key`, so each root is opened three times inside the loop over
+  `UNINSTALL_ROOTS`, through two libraries (measured 2026-12-06). `registry::open`
+  (`crates/winforge-detect/src/windows.rs:123`, the `windows_registry` crate) serves the
+  children's values; `collect_subkey_names` (`windows.rs:178`, opening at `:232`, winsafe) is the
+  name walk; and `subkey_count` (`windows.rs:137`, opening at `:308`, winsafe) is the count
+  cross-check deliberately kept on 2026-12-05, as the comment at `windows.rs:130-136` records.
+  The third is the one extra key open per root priced elsewhere in this file, so the two
+  statements no longer disagree.
+
+  Corrected on 2026-12-06: the previous wording of this paragraph said that forcing an error in
+  a test is as hard as forcing a short walk, so the retry branch stays uncovered, and reasoned
+  from an uncovered branch. That claimed a hole that was not there. `retry_listing` takes its
+  walk as a closure (`windows.rs:255`), and two tests drive it with a predicted error:
+  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:577`) and
+  `a_walk_that_always_fails_is_attempted_exactly_the_configured_number_of_times`
+  (`windows.rs:599`). The item directly above this one already recorded the separation into
+  functions taking an iterator and a producer, which is what made that coverage possible.
 
   Why the recency veto dies. On the containment tiers its reach is exactly the sub-root loss,
   which is the conclusion the `InstallDate` refusal had already reached, so it lands on that
@@ -1498,8 +1511,19 @@ reach it.
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
   the number to watch as zero, is the current state; this one contradicted it in the same file.
 
-- **The reason an application was left out is tested for presence, not for being French.** An
-  earlier version of this entry said a missing French key falls back to English in silence and
+  Held on 2026-12-06, not decided: the two present facts in the first paragraph, that 18 of the
+  21 entries declaring a direct source also declare winget, and that three do not (`battle-net`,
+  `fluent-cleaner` and `windows-app-sdk21`), carry no figure marker. Both were re-measured on
+  2026-12-06 and hold. They are candidates for the same lock the marked figures in that sentence
+  carry. The lock was not added, because both sit inside a sentence that states when it was
+  measured, which is the open question about the scheme recorded later in this file, in the item
+  about the figure lock and its limits (its third limit).
+
+- ~~**The reason an application was left out is tested for presence, not for being French.**~~
+  Struck on 2026-12-06: both of its claims were measured false in the body below, and the one
+  case that was blind to both instruments, `plan-skipped-excluded`, was closed the same day. The
+  body is kept whole, because the lesson in its last sentence is the reason the entry stays.
+  An earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
   `winforge-cli/tests/cli.rs:3971` and `winforge-gui/tests/i18n.rs:40` each read
@@ -1515,19 +1539,19 @@ reach it.
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
   constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:265`);
-  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:2827`) walks it and asserts
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3078`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
-  (`crates/winforge-gui/tests/skip_reasons.rs:57`) walks it in both languages and asserts the
+  (`crates/winforge-gui/tests/skip_reasons.rs:60`) walks it in both languages and asserts the
   same. Both interfaces assert exactly what this entry said nothing asserted. The entry was
   written once, corrected once for a different reason, and never re-measured: a retraction that
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:2756`, 14 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:2929`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
-  blind. The window's list (`winforge-gui/tests/engine_causes.rs:253`, 34 entries) is matched as
+  blind. The window's list (`winforge-gui/tests/engine_causes.rs:273`, 33 entries) is matched as
   whole tokens and holds function words such as the, is, not, does, was, with and from, which
   appear in nearly every English sentence and in none of the French ones, so its hit rate per
   sentence is far higher. Re-deriving the command line's list in that style is the single
@@ -1550,7 +1574,7 @@ reach it.
   files, because a word can be English vocabulary and French vocabulary at once.
 
 - **The window says less about a skipped application than the command line, and two of those
-  losses matter.** `skip_reason` (`winforge-gui/src/texts.rs:217`) discards the payload of five
+  losses matter.** `skip_reason` (`winforge-gui/src/texts.rs:352`) discards the payload of five
   variants, matching them as `{ .. }`. For `CannotRunUnattended`, `DetectionUnsupported` and
   `NoUpdateOffered` that is a defensible simplification: the window states the kind of obstacle
   and leaves the detail out. Two are not. `PresenceDisputed` exists to report a disagreement the
