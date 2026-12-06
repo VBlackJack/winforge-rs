@@ -2108,7 +2108,7 @@ corrections are marked where they land.
   it has no serialised shape to freeze was wrong about the path. Both halves are pinned now.
   The receipt field is, byte for byte, and the writer that fills it is compared against that
   field: `the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout`
-  (`crates/winforge-engine/tests/format_fixtures.rs:503`) reads the golden, finds the one entry
+  (`crates/winforge-engine/tests/format_fixtures.rs:535`) reads the golden, finds the one entry
   that carries a log, and asserts that `log_relative_path` still produces that string, so
   changing the layout in the writer turns it red. Two hard-coded copies of the layout survive in
   tests, at `crates/winforge-engine/tests/format_fixtures.rs:143` and
@@ -2174,13 +2174,13 @@ corrections are marked where they land.
   red.
   `crates/winforge-engine/tests/resume.rs:117` writes a file literally named
   `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
-  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:435` asserts `resume_path`'s
+  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:466` asserts `resume_path`'s
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
   and by `crates/winforge-cli/tests/cli.rs:954`, which hard-codes it too; and the test at
   `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not
-  listed as one, which guards the command line constant. `format_fixtures.rs:495` is not one of
+  listed as one, which guards the command line constant. `format_fixtures.rs:526` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
   `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
   the suffix and does not have the `json` extension, which is what the two scanners depend on,
@@ -2206,6 +2206,12 @@ corrections are marked where they land.
   written. The claim at every one of the six was still true where its line had moved to, so what
   rotted was the citation and not the finding. A line number into a test file is the least durable
   citation this document uses.
+  Four more were repaired later the same day, and three of the four had been written only hours
+  earlier in that same batch: the tests committed after them pushed the lines they named down by
+  thirty-one, thirty-two and thirty-one. The fourth cited the call inside a function where its
+  neighbour cited the function, and now both say the function. The lesson is the one above, except
+  sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
+  after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
   two directory names the command line declares. `crates/winforge-gui/src/app.rs:108`, `:109` and
   `:116` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:119` and
@@ -2268,7 +2274,7 @@ corrections are marked where they land.
   question with no subject: `parse_download_hosts` refuses an unknown key, because both of its
   structs carry `deny_unknown_fields` (`hosts.rs:41`, `:51`), and no file from any other build can
   ever reach it. Re-measured on 2026-12-06: outside its own unit tests the function has exactly
-  one caller, `shipped_download_hosts` (`hosts.rs:127`), which hands it `embedded_text` of the
+  one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has one caller,
   `crates/winforge-cli/src/data.rs:112`. No path a person can name reaches either. So that cell is
   a property accepted on purpose rather than a gap: a fixture written for it would record a
