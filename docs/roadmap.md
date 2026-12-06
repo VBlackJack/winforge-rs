@@ -2045,6 +2045,19 @@ corrections are marked where they land.
   test and by the field count, and the test says so. This settles nothing that the byte order
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
+  The last writer with no committed golden was the window's own save path.
+  `crates/winforge-gui/src/app.rs:1133` builds a profile and serialises it, and the test beside it
+  wrote a profile and read it back in one process, so a licence header added at that call site, or
+  an extra key, or a different serialiser call, kept every test green while the file on disk
+  changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
+  that site writes for a known selection, and the test compares the two texts line by line,
+  leaving out the `name` assignment because it carries a timestamp and the `description`
+  assignment because it comes from a locale, both found by key and never by line number. Measured
+  on 2026-12-06: prepending the licence header inside `write_profile` reddens that test and
+  nothing else, thirty-five passed and one failed, and the round-trip test beside it stays green,
+  which is the whole reason the golden exists. Two limits are written on the test itself: the
+  comparison goes through `str::lines()`, so a missing final newline is not caught, and the
+  golden's own licence footer is stripped before comparing, because the window writes none.
   What stays open is written in the carve-outs of the exit condition above, and one thing is worth
   naming here: a golden produced by the build it tests proves that the build reproduces itself,
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,

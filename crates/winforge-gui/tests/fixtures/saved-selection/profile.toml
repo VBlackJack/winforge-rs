@@ -1,0 +1,13 @@
+name = "selection-20260101-000000"
+description = "A selection saved by WinForge."
+
+[[applications]]
+app_id = "beta"
+selected = true
+
+[[applications]]
+app_id = "delta"
+selected = true
+
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.

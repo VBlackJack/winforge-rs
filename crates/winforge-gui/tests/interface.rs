@@ -1155,6 +1155,98 @@ fn the_selection_can_be_saved_as_a_profile_that_opens_on_its_plan_again() {
     );
 }
 
+/// The key under which a profile file carries its name.
+const NAME_KEY: &str = "name";
+/// The key under which a profile file carries its description.
+const DESCRIPTION_KEY: &str = "description";
+/// First line of the licence footer the portable fixtures carry at the end of the file.
+const FOOTER_START: &str = "# Copyright";
+
+/// The golden, without the licence footer that only the committed copy carries.
+fn golden_text(raw: &str) -> String {
+    let mut lines: Vec<&str> = raw.lines().collect();
+    if let Some(at) = lines.iter().position(|line| line.starts_with(FOOTER_START)) {
+        lines.truncate(at);
+        while lines.last().is_some_and(|line| line.is_empty()) {
+            lines.pop();
+        }
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
+}
+
+/// True when `line` assigns `key`, whatever the spacing around the `=`.
+fn assigns(line: &str, key: &str) -> bool {
+    line.strip_prefix(key)
+        .is_some_and(|rest| rest.trim_start().starts_with('='))
+}
+
+/// Pins the bytes the window writes when it saves a selection: no header at the top, the key
+/// order, and the shape of the `[[applications]]` tables. Two lines are left out of the
+/// comparison, the `name` assignment because it carries a timestamp and the `description`
+/// assignment because it comes from a locale; every other line must be equal and in the same
+/// order, and both texts must carry exactly one of each of those two lines, found by key and
+/// never by line number. The round-trip test above writes and reads in one process, so a change
+/// of shape that still parses cannot fail it. The golden is the window's own output, not an
+/// independent description of the format: it catches drift, it does not say the format is right.
+/// The comparison goes through `str::lines()`, so a missing or extra final newline at the very
+/// end of the file is not caught, though a trailing blank line is. The licence footer the
+/// committed golden carries at its end is stripped before comparing, because the window's
+/// output has none, so the footer's own text is not pinned by this test.
+#[test]
+fn the_saved_profile_has_the_shape_the_golden_pins() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::Toggled(app_id("delta"), true),
+            Message::SaveProfile,
+        ],
+    );
+    let Some(Banner::ProfileSaved(file)) = app.notice().cloned() else {
+        panic!("the save is reported: {:?}", app.notice());
+    };
+    let written = std::fs::read_to_string(&file).unwrap();
+    let golden = golden_text(include_str!("fixtures/saved-selection/profile.toml"));
+
+    let written_lines: Vec<&str> = written.lines().collect();
+    let golden_lines: Vec<&str> = golden.lines().collect();
+    for key in [NAME_KEY, DESCRIPTION_KEY] {
+        for (label, lines) in [("written", &written_lines), ("golden", &golden_lines)] {
+            let count = lines.iter().filter(|line| assigns(line, key)).count();
+            assert_eq!(
+                count, 1,
+                "the {label} text has one `{key}` line:\n{written}"
+            );
+        }
+    }
+    let stable = |lines: &[&str]| -> Vec<String> {
+        lines
+            .iter()
+            .filter(|line| !assigns(line, NAME_KEY) && !assigns(line, DESCRIPTION_KEY))
+            .map(|line| (*line).to_owned())
+            .collect()
+    };
+    let (written_stable, golden_stable) = (stable(&written_lines), stable(&golden_lines));
+    for (index, expected) in golden_stable.iter().enumerate() {
+        assert_eq!(
+            written_stable.get(index),
+            Some(expected),
+            "saved profile differs from the golden at stable line {}:\n{written}",
+            index + 1
+        );
+    }
+    assert_eq!(
+        written_stable.len(),
+        golden_stable.len(),
+        "saved profile has a different number of lines:\n{written}"
+    );
+}
+
 #[test]
 fn the_receipt_and_the_saved_folder_open_through_the_machine() {
     let dir = TempDir::new().unwrap();
