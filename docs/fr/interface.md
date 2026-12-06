@@ -1,0 +1,159 @@
+# L'interface graphique
+
+[English](../interface.md)
+
+Les gens à qui ce produit s'adresse ne tapent pas de commandes. Ils ont un ordinateur neuf,
+ou qu'ils viennent de réinstaller, et ils veulent retrouver leurs applications. Tout ce qui
+suit en découle.
+
+L'interface est construite avec `iced`, comme l'autre projet Rust de cet auteur, donc les
+conventions sont partagées. C'est une fenêtre, pas un assistant.
+
+## Le seul geste qui doit fonctionner
+
+On remet à quelqu'un un dossier contenant `winforge.exe` et `profile.toml`. Il double-clique
+sur l'exécutable. Il voit ce qui va être installé, appuie sur un bouton, et regarde faire.
+
+Donc : quand un `profile.toml` se trouve à côté de l'exécutable, la fenêtre s'ouvre **sur le
+plan**, avec cette sélection déjà chargée et un seul bouton principal. Choisir les
+applications est un autre point d'entrée, pas une étape du chemin.
+
+## Quatre endroits, dans une liste à gauche
+
+### 1. Applications
+
+- Un champ de recherche, qui a le focus à l'ouverture de la fenêtre.
+- Les catégories sur le côté, prises dans le catalogue, jamais une liste figée dans le code.
+- Une ligne par application : le nom, une description d'une ligne, la version installée
+  quand elle est là, une case à cocher. Une application déjà présente sur l'ordinateur est
+  montrée comme telle plutôt que masquée, parce que la masquer fait changer la liste sous
+  les yeux de quelqu'un qui réinstalle.
+- Un sélecteur de profil en haut : les profils livrés, ceux de l'utilisateur, et "rien". Il
+  remplit les cases ; il ne les verrouille pas.
+- Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
+  raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.
+- Le compte de ce qui est coché est toujours visible, à côté du bouton qui mène au plan.
+
+### 2. Plan
+
+L'écran qui rend ce produit digne de confiance. Il montre, avant que quoi que ce soit ne
+s'exécute :
+
+- ce qui va être installé, dans l'ordre où cela se produira, avec la source choisie pour
+  chaque élément ;
+- ce qui a été ajouté parce qu'autre chose en a besoin, et ce qui en a besoin ;
+- **ce qui va être sauté et pourquoi**, dans la même liste, pas en note de bas de page :
+  déjà présent, pas de source, installation silencieuse impossible, détection impossible
+  sur cet ordinateur ;
+- si l'exécution va demander les droits d'administrateur, une fois, avant de commencer.
+
+Un bouton principal. Un seul retour.
+
+### 3. Progression
+
+- Une ligne par application avec son propre état : en attente, téléchargement avec les
+  octets et une barre, installation, vérification, terminé, échec.
+- Les téléchargements et les installations sont des étapes différentes et se présentent
+  différemment : plusieurs lignes téléchargent en même temps, exactement une installe à la
+  fois. L'interface ne doit pas suggérer le contraire, sinon quelqu'un qui regarde une
+  installation à la fois croira que tout est bloqué.
+- Une barre d'ensemble et une phrase simple : "4 sur 17 faits".
+- Un volet de journal, replié, qui peut s'ouvrir sans rien arrêter.
+- Annuler arrête après l'installation en cours, plutôt que de tuer un installeur en pleine
+  écriture.
+- Quand un installeur déclenche un redémarrage, l'exécution s'arrête et le dit clairement,
+  avec ce qui reste et le fait qu'elle reprendra après le redémarrage.
+
+### 4. Après
+
+- Installé, déjà présent, en échec, chacun avec sa raison, lue dans le reçu.
+- Une bannière quand un redémarrage est en attente.
+- "Enregistrer cette sélection comme profil", qui écrit un `profile.toml` que l'utilisateur
+  peut transmettre.
+- Le fichier de reçu, ouvrable.
+
+Plus un cinquième endroit une fois les mises à jour en place : ce qui est installé, ce qui a
+une version plus récente, et les mêmes écrans de plan et de progression, réutilisés.
+
+## Droits d'administrateur
+
+Une seule demande, au début de l'exécution, quand le plan en a besoin. Jamais une par
+application. L'exécutable lui-même tourne avec le compte qui l'a lancé, donc les écrans en
+lecture seule fonctionnent pour quelqu'un qui n'a aucun droit d'administrateur.
+
+Un installeur que le catalogue marque comme par-utilisateur tourne **sans élévation, et
+c'est voulu**, même pendant une exécution élevée ; sinon il atterrit dans le profil de
+l'administrateur et la personne qui se sert de l'ordinateur n'a rien.
+
+## Accessibilité
+
+Le produit remplacé avait été testé avec des lecteurs d'écran et le résultat avait été
+publié. Ce document disait d'abord que cette barre ne baisse pas parce que la boîte à outils
+a changé. Elle a baissé, et la suite de cette section est ce qui a été mesuré plutôt que ce
+qui était prévu. Ce qui était demandé, c'étaient ces quatre points ensemble :
+
+- Chaque contrôle atteignable et actionnable au clavier, dans un ordre sensé, avec un anneau
+  de focus visible.
+- Chaque ligne et chaque état avec un nom accessible qui dit ce qu'un utilisateur voyant
+  voit, y compris la raison pour laquelle une application est indisponible.
+- Rien transmis par la couleur seule ; un échec est un mot, pas un point rouge.
+- Le texte suit le réglage de taille du système.
+
+Le premier et le troisième ont été construits. Le deuxième n'est pas possible du tout dans
+cette boîte à outils, et le quatrième n'est pas fait.
+
+**Mesuré le 2026-12-03, et pire que ce que ce document supposait d'abord.** Il n'y a aucune
+occurrence de `accesskit` dans les sources d'`iced` 0.14, ni dans le graphe de dépendances
+de ce projet. `iced` ne publie aucun arbre d'accessibilité, donc **un lecteur d'écran ne lit
+rien à l'intérieur de cette fenêtre**. C'est un rectangle opaque.
+
+Ce qui a été fait à ce sujet, et ce que cela vaut :
+
+- Chaque état est un mot, jamais une couleur seule, et chaque raison pour laquelle une
+  application est indisponible est du texte visible plutôt qu'une simple infobulle.
+  Quelqu'un qui lit l'écran a toute la vérité.
+- Le pilotage au clavier a été construit à la main, parce que dans `iced` 0.14 seul un champ
+  de saisie participe au focus : un anneau de focus, Tab et Maj+Tab, les flèches qui font
+  défiler une ligne jusqu'à la rendre visible, Espace et Entrée pour activer, Ctrl+F pour
+  chercher, Échap pour revenir. Le sélecteur de profil est une rangée de boutons plutôt
+  qu'une liste déroulante, pour la même raison.
+- Cela rend la fenêtre utilisable sans souris. Cela ne la rend pas utilisable sans la vue.
+
+**Décidé le 2026-12-03 : ceci est livré, et c'est dit clairement.** Le chemin accessible est
+la ligne de commande, qu'un lecteur d'écran traite nativement. La limite a sa place dans le
+README et dans les notes de version, là où une personne concernée la lit avant de
+télécharger, et pas dans un journal des modifications ; elle est dans les deux README
+aujourd'hui. L'autre voie, une fenêtre sur une boîte à outils dotée d'un vrai arbre
+d'accessibilité, a été chiffrée en semaines et rejetée pour cette version. Elle peut être
+reconsidérée ; attendre `iced` ne peut pas l'être, parce que le support amont est demandé
+depuis des années sans rien de livré et sans date.
+
+Cette décision met sur la ligne de commande une charge qu'elle ne portait pas avant : **tout
+ce que la fenêtre sait faire, `winforge` doit savoir le faire**, sinon le chemin accessible
+est un produit plus petit au lieu d'un produit différent. C'est désormais une obligation de
+test, pas une phrase. La première chose qu'elle a attrapée : la fenêtre liste les profils
+livrés et permet d'en choisir un, et la ligne de commande ne savait recevoir qu'un chemin de
+fichier.
+
+Également mesuré et pas encore traité : le thème est fixe en clair, il n'y a pas de mode à
+contraste élevé, et le texte ne suit pas la taille de texte du système (Ctrl+plus et
+Ctrl+moins zooment).
+
+## Affichage sur un ordinateur sans pilote graphique
+
+Un Windows fraîchement installé tourne sur le Microsoft Basic Display Adapter jusqu'à
+l'arrivée d'un pilote du constructeur. C'est exactement l'ordinateur auquel ce produit
+s'adresse, et les backends matériels du moteur de rendu peuvent y échouer.
+
+Le moteur de rendu logiciel doit être activé dans le jeu de fonctionnalités et la fenêtre
+doit s'être ouverte sur une telle machine avant que ce point soit tenu pour fait. Une
+machine virtuelle jetable sans additions invité en est une approximation honnête, et le
+projet a déjà l'outillage pour en créer une.
+
+## Ce qui n'est délibérément pas dans l'interface
+
+- Pas de compte, pas de connexion, pas de télémétrie.
+- Pas de fenêtre modale qui bloque une exécution en cours.
+- Pas de progression qui mente : une barre ne bouge que sur une quantité mesurée. Là où rien
+  ne peut être mesuré, l'interface dit en mots ce qu'elle est en train de faire.
+- Aucune affirmation qu'une chose a été installée avant que la détection l'ait confirmé.

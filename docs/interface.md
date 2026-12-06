@@ -1,5 +1,7 @@
 # The graphical interface
 
+[Francais](fr/interface.md)
+
 The people this is for do not type commands. They have a new computer, or one they have
 just reinstalled, and they want their applications back. Everything below follows from
 that.
