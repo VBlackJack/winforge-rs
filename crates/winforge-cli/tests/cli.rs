@@ -60,7 +60,9 @@ use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
 use winforge_engine::error::Result as EngineResult;
-use winforge_engine::receipts::{write_receipt, write_resume};
+use winforge_engine::receipts::{
+    mark_resume_taken_up, read_receipt, receipt_path, write_receipt, write_resume,
+};
 use winforge_engine::{
     BootstrapArtifact, BootstrapCause, BootstrapFailure, BootstrapFiles, CheckCause, DeployCause,
     DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, ToolProbe,
@@ -491,6 +493,12 @@ impl Harness {
 
     fn receipts_dir(&self) -> PathBuf {
         self.locations().receipts
+    }
+
+    /// The folder the harness roots its [`Locations`] at, which a test may fill with files
+    /// before a run.
+    fn data_root(&self) -> PathBuf {
+        self.root.path().join("state")
     }
 }
 
@@ -4125,4 +4133,159 @@ fn no_message_renders_an_unresolved_placeholder_or_a_missing_key() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// The names the command line reads from disk
+// ---------------------------------------------------------------------------------------
+
+/// The committed data root, whose folder names are the only statement of what the command
+/// line looks for.
+const DATA_ROOT_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/data-root");
+
+/// Copies `from` into `to` by a blind walk: whatever is there is copied under the same
+/// relative name, and nothing in this routine names a folder.
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+/// Every file under `directory` with the given extension, whatever folder it is in.
+fn files_with_extension(directory: &Path, extension: &str, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files_with_extension(&path, extension, found);
+        } else if path
+            .extension()
+            .is_some_and(|candidate| candidate == extension)
+        {
+            found.push(path);
+        }
+    }
+}
+
+/// The only file with `extension` under the fixture root.
+fn only_fixture_file(extension: &str) -> PathBuf {
+    let mut found = Vec::new();
+    files_with_extension(Path::new(DATA_ROOT_FIXTURE), extension, &mut found);
+    assert_eq!(
+        found.len(),
+        1,
+        "expected one .{extension} fixture: {found:?}"
+    );
+    found.remove(0)
+}
+
+/// Pins the two top-level folder names of the per-user data the command line reads: the
+/// folder of the user's catalog entries and the folder of receipts. The names come from the
+/// committed tree under `tests/fixtures/data-root` alone, which is copied blind into the
+/// folder the harness roots its locations at, so renaming either constant in `data.rs` makes
+/// this test fail.
+///
+/// What it does not pin: the application folder name (`APPLICATION_DIRECTORY` in `data.rs`),
+/// because that is only read on the branch that asks the system for the per-user folders and
+/// the harness never takes that branch. It does not cover the graphical application either:
+/// `crates/winforge-gui/src/app.rs` declares its own copies of the application folder name
+/// and of the receipts folder name, and nothing here reads them.
+#[test]
+fn the_folder_names_the_command_line_reads_come_from_the_committed_tree() {
+    let harness = Harness::new();
+    copy_tree(Path::new(DATA_ROOT_FIXTURE), &harness.data_root());
+
+    let receipt = read_receipt(&only_fixture_file("json")).unwrap();
+    let overlay_text = fs::read_to_string(only_fixture_file("toml")).unwrap();
+    let overlay_id = overlay_text
+        .lines()
+        .find_map(|line| line.strip_prefix("id = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("the overlay fixture declares an id")
+        .to_owned();
+    assert!(
+        shipped_catalog()
+            .unwrap()
+            .application(&AppId::new(&overlay_id).unwrap())
+            .is_none(),
+        "the overlay fixture id must not belong to a shipped application"
+    );
+
+    let receipts = harness.run(&["receipts"], "");
+    assert_eq!(receipts.exit, Exit::Success, "{}", receipts.err);
+    assert!(
+        receipts.out.contains(&receipt.plan_id.to_string()),
+        "{}",
+        receipts.out
+    );
+
+    let listing = harness.run(&["list"], "");
+    assert_eq!(listing.exit, Exit::Success, "{}", listing.err);
+    assert!(
+        listing.out.lines().any(|line| line.contains(&overlay_id)),
+        "{}",
+        listing.out
+    );
+}
+
+/// A stale temporary file and a taken-up resume marker beside a good receipt are not
+/// receipts. Both names are derived from the receipt path the way the engine derives them.
+#[test]
+fn the_receipts_listing_ignores_a_stale_temporary_file_and_a_taken_up_marker() {
+    let harness = Harness::new();
+    let receipt = manual_receipt();
+    let directory = harness.receipts_dir();
+    let good = write_receipt(&directory, &receipt).unwrap();
+
+    let stale = good.with_extension("json.tmp");
+    fs::write(&stale, "{ \"half\": ").unwrap();
+
+    write_resume(
+        &directory,
+        &resume_state("20261203T090000Z", "2026-12-03T09:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    let taken_plan = PlanId::from_text("20261203T090000Z");
+    mark_resume_taken_up(&directory, &taken_plan).unwrap();
+    let taken_up_marker = fs::read_dir(&directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(&taken_plan.to_string()))
+                && path
+                    .extension()
+                    .is_some_and(|extension| extension != "json")
+        })
+        .expect("marking a resume state taken up leaves a marker");
+    assert_ne!(taken_up_marker, receipt_path(&directory, &taken_plan));
+
+    let listing = harness.run(&["receipts"], "");
+    assert_eq!(listing.exit, Exit::Success, "{}", listing.err);
+    assert!(
+        listing.out.contains(&receipt.plan_id.to_string()),
+        "{}",
+        listing.out
+    );
+    assert!(
+        !listing.out.contains(&taken_plan.to_string()),
+        "{}",
+        listing.out
+    );
+    assert_eq!(
+        listing.out.matches(&receipt.plan_id.to_string()).count(),
+        1,
+        "{}",
+        listing.out
+    );
+    assert!(!listing.out.contains("tmp"), "{}", listing.out);
+    assert!(!listing.out.contains(".done"), "{}", listing.out);
+    assert!(!listing.out.contains("half"), "{}", listing.out);
 }

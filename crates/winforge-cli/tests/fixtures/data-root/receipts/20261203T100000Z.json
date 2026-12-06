@@ -1,0 +1,24 @@
+{
+  "format": 2,
+  "plan_id": "20261203T100000Z",
+  "started_at": "2026-12-03T10:00:00Z",
+  "finished_at": "2026-12-03T10:00:00Z",
+  "entries": [
+    {
+      "kind": "install",
+      "app_id": "fixture-receipt-app",
+      "app_name": "Fixture Receipt Application",
+      "source": "direct",
+      "source_identifier": "https://example.test/fixture.exe",
+      "started_at": "2026-12-03T10:00:00Z",
+      "duration_ms": 1000,
+      "version_after": "1.0",
+      "exit_code": 0,
+      "outcome": {
+        "kind": "installed",
+        "version": "1.0"
+      },
+      "digest_verified": false
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "fixture-overlay-app"
+name = "Fixture Overlay Application"
+category = "media"
+description = "An entry that exists only to prove the overlay folder is read"
+priority = 5
+tags = ["fixture"]
+
+[[sources]]
+kind = "winget"
+id = "Example.FixtureOverlay"
+
+[detection]
+kind = "registry"
+version_key = "Version"
+
+[detection.path]
+hive = "local_machine"
+path = 'SOFTWARE\Example\FixtureOverlay'
+view = "both"
+
+[install]
+family = "package_managed"

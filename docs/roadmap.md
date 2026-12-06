@@ -131,9 +131,15 @@ list says is not yet true.
 
 "What it writes" means the bytes where the serialiser is fixed and the parsed value where it is
 not. The JSON files are pinned byte for byte: their formatter is settled in shape and neither
-tree holds a float. The TOML files are pinned as our own header byte for byte and the body as a
-parsed value, for the reason the serialiser item below gives. If that item is settled by pinning
-the version exactly, the TOML half becomes bytes too.
+tree holds a float. The TOML files are pinned as the body parsed to a value, and
+as the opening of our own header rather than the header byte for byte, for the reason the
+serialiser item below gives. If that item is settled by pinning the version exactly, the TOML
+half becomes bytes too. Narrowed on 2026-12-06, because the earlier wording promised more than
+the tests keep: the header is checked with `starts_with`, on the written text and on the golden
+alike, and against a hand copy of the production constant written into the test file, while the
+body is compared after parsing, so a line appended to the header stays green in both directions.
+And one of the three TOML shapes carries no header at all: a portable profile is written without
+one, and a test pins that absence.
 
 "What its reader does with an unknown variant" is only recorded for a type that has a fallback.
 For the nineteen with none, the answer today is a refusal, and a fixture that recorded it
@@ -1907,7 +1913,7 @@ corrections are marked where they land.
   variant of every written type, writer or not. Two censuses in two days made the same kind
   of mistake: each used a filter narrower than the claim it supported.
   `DetectionObstacle` used to be named here and in
-  `docs/decisions.md` as a fourth; it is internally tagged (`detection.rs:305`) and already
+  `docs/decisions.md` as a fourth; it is internally tagged (`detection.rs:332`) and already
   carries a fallback, so it is not frozen that way, and that correction of 2026-12-05 stands.
   Measured the same day: `#[serde(other)]` does work on an externally tagged unit-only enum,
   so the fallback repair is the same one everywhere and the serde documentation's "internally
@@ -2042,7 +2048,7 @@ corrections are marked where they land.
   it has no serialised shape to freeze was wrong about the path. Only half of that is pinned:
   the receipt field is, byte for byte, and the writer that fills it is not. The golden's value
   is built by a hard-coded `format!("logs/{PLAN}/alpha.log")` at
-  `crates/winforge-engine/tests/format_fixtures.rs:142`, and the only other appearance of the
+  `crates/winforge-engine/tests/format_fixtures.rs:143`, and the only other appearance of the
   layout is a second hard-coded string at `crates/winforge-engine/tests/receipts.rs:60`.
   Nothing calls `log_relative_path` (`receipts.rs:74`) and asserts its output, so changing that
   function to emit a different layout turns no test red while the golden keeps passing. It is
@@ -2063,10 +2069,22 @@ corrections are marked where they land.
   Six files carry a serialised shape, but the two temporaries carry a complete receipt and a
   complete resume state, shapes one and two, so counting the files that can hold a serialised
   shape gives eight.
+  Disposed of on 2026-12-06, as a property accepted on purpose rather than by a fixture, which is
+  what the condition above allows: no reader ever opens the two temporaries or the taken-up
+  marker, because the receipts listing filters on the `json` extension and the resume scan on the
+  `.resume.json` suffix before a byte is read, so a committed fixture for any of the three would
+  pin nothing. The property is now asserted rather than assumed:
+  `the_file_names_keep_receipts_resumes_and_taken_up_markers_apart` writes both temporaries into
+  the folder and asserts the resume scan still reports exactly the one pending state, and it
+  selects the marker by setting aside the files it created itself rather than by a prefix search,
+  which a leftover temporary could satisfy while both of the marker's own checks passed on it
+  without the marker ever being examined. The marker's contents stay unpinned on purpose: they
+  are the superseded resume state, and freezing them would forbid the repair this item asks for,
+  which is to make the marker distinguishable from a waiting resume state.
   Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
   renamed destination under the download folder (`download.rs:435`, `:462`), and
   `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
-  (`crates/winforge-engine/src/updates.rs:326`).
+  (`crates/winforge-engine/src/updates.rs:325`).
   Found on 2026-12-06 by a reader census, after a writer census had answered four. Three
   wordings of this item were wrong before this one: the first said the marker file's content was
   its name, taken from a report and not checked; the second said seven and then listed six; the
@@ -2093,13 +2111,13 @@ corrections are marked where they land.
   red.
   `crates/winforge-engine/tests/resume.rs:117` writes a file literally named
   `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
-  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:394` asserts `resume_path`'s
+  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:435` asserts `resume_path`'s
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:943`, which hard-codes it too; and the test at
+  and by `crates/winforge-cli/tests/cli.rs:954`, which hard-codes it too; and the test at
   `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not
-  listed as one, which guards the command line constant. `format_fixtures.rs:427` is not one of
+  listed as one, which guards the command line constant. `format_fixtures.rs:495` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
   `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
   the suffix and does not have the `json` extension, which is what the two scanners depend on,
@@ -2107,6 +2125,23 @@ corrections are marked where they land.
   unguarded freeze risk but tidiness: one declaration instead of four. The drift that stays
   silent is changing an occurrence together with its guarding literal, which is a deliberate
   format change and exactly what this list exists to decide. Found on 2026-12-06.
+  Six line citations in this list were repaired on 2026-12-06, measured after this batch's own
+  tests were written rather than before, which is what the repair needed: one pointed into
+  unrelated code, three pointed at a neighbouring line of the right site, and two had moved under
+  a test inserted earlier the same day, one of those two moving again while this batch was being
+  written. The claim at every one of the six was still true where its line had moved to, so what
+  rotted was the citation and not the finding. A line number into a test file is the least durable
+  citation this document uses.
+  Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:108`, `:109` and
+  `:116` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:119` and
+  `:130` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
+  line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
+  tests: the two interfaces are free to drift apart, which would leave one writing receipts where
+  the other cannot find them. One shared constant is the repair, and it changes no serialised
+  shape, no file name and no parsing rule, so this list's own membership test puts it after the
+  freeze rather than before it. It is written down here because a fixture that pins the command
+  line's two names reads as coverage of both interfaces and is not.
 - **`InstallerFamily` has a variant named `Unknown`, marked as the type's default, which serde
   does not treat as a fallback.** Anyone reading the variant list, or writing a fixture from
   it, will believe the type is protected against a future value. It is not: an installer
@@ -2167,6 +2202,15 @@ corrections are marked where they land.
   for the readers that hand bytes to a parser, inferred for the three TOML readers and not
   measured; measurement found one refusing, which is the second time this item undercounted the
   surface it exists to enumerate. Found on 2026-12-06.
+  One more constraint on the decision, measured on 2026-12-06: this repository's own gate refuses
+  the mark. The typography guard lists it among the characters it refuses
+  (`xtask/src/typography.rs:69`) and scans seven extensions, `json` and `toml` among them
+  (`xtask/src/typography.rs:77`), so a fixture carrying a leading mark under either name fails
+  `cargo xtask check` before any test reads it. Whichever behaviour is chosen, recording it with a
+  fixture needs the guard to grant that file an exception, or an unscanned extension: the one
+  committed fixture that already carries a character the guard refuses takes the second route
+  (`crates/winforge-engine/tests/fixtures/winget-upgrade.txt` carries a one-character ellipsis on
+  its seventh line).
 - **The tree the previous product left behind is a frozen input, and nothing pins it at all.**
   The importer reads it weakly, as untyped JSON, from three shapes under three directories.
   That format will never change again, which is exactly why it can be pinned once and for

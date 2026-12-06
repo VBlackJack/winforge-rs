@@ -50,8 +50,8 @@ use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::error::EngineError;
 use winforge_engine::receipts::{
-    mark_resume_taken_up, read_receipt, read_resume, receipt_path, resume_path, scan_resumes,
-    write_receipt, write_resume,
+    log_relative_path, mark_resume_taken_up, read_receipt, read_resume, receipt_path, resume_path,
+    scan_resumes, write_receipt, write_resume,
 };
 
 const PLAN: &str = "20261203T100000Z";
@@ -444,6 +444,21 @@ fn the_file_names_keep_receipts_resumes_and_taken_up_markers_apart() {
 
     // The scan finds the resume state, and the receipt next to it is not taken for one.
     let scan = scan_resumes(directory.path()).unwrap();
+    assert_eq!(scan.pending, vec![state.clone()]);
+    assert!(scan.unreadable.is_empty());
+
+    // Stale temporaries of a save that never finished sit next to the files. They are ignored
+    // by the scan, which is proven here rather than assumed, and they are the leftovers that
+    // could be mistaken for the marker below.
+    let mut receipt_tmp_name = receipt_file.as_os_str().to_owned();
+    receipt_tmp_name.push(".tmp");
+    let stale_receipt_tmp = PathBuf::from(receipt_tmp_name);
+    let mut resume_tmp_name = resume_file.as_os_str().to_owned();
+    resume_tmp_name.push(".tmp");
+    let stale_resume_tmp = PathBuf::from(resume_tmp_name);
+    fs::write(&stale_receipt_tmp, b"stale").unwrap();
+    fs::write(&stale_resume_tmp, b"stale").unwrap();
+    let scan = scan_resumes(directory.path()).unwrap();
     assert_eq!(scan.pending, vec![state]);
     assert!(scan.unreadable.is_empty());
 
@@ -453,11 +468,23 @@ fn the_file_names_keep_receipts_resumes_and_taken_up_markers_apart() {
     // ending in `.json` would be offered there as a receipt.
     mark_resume_taken_up(directory.path(), &plan_id).unwrap();
     assert!(!resume_file.exists());
-    let marker = fs::read_dir(directory.path())
+    // The marker is whatever is left once the files this test created are set aside, and
+    // exactly one name must be left. A `find` on the plan prefix could return a leftover
+    // temporary instead, and the two checks below would then pass without ever looking at
+    // the marker.
+    let created = [&receipt_file, &stale_receipt_tmp, &stale_resume_tmp]
+        .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned());
+    let remaining: Vec<String> = fs::read_dir(directory.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_str().unwrap().to_owned())
-        .find(|name| name.starts_with(PLAN) && name != &format!("{PLAN}.json"))
-        .expect("the taken-up marker is left in the folder");
+        .filter(|name| !created.contains(name))
+        .collect();
+    assert_eq!(
+        remaining.len(),
+        1,
+        "exactly the taken-up marker must be left: {remaining:?}"
+    );
+    let marker = remaining.into_iter().next().unwrap();
     assert!(
         Path::new(&marker)
             .extension()
@@ -471,4 +498,24 @@ fn the_file_names_keep_receipts_resumes_and_taken_up_markers_apart() {
     let scan = scan_resumes(directory.path()).unwrap();
     assert!(scan.pending.is_empty());
     assert!(scan.unreadable.is_empty());
+}
+
+#[test]
+fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout() {
+    let text = fs::read_to_string(fixture_path("receipt-golden.json")).unwrap();
+    let golden: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let plan_id = PlanId::from_text(golden["plan_id"].as_str().unwrap());
+    let logged: Vec<&serde_json::Value> = golden["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry.get("log").is_some())
+        .collect();
+    assert_eq!(logged.len(), 1, "the golden file names one log");
+    let entry = logged[0];
+    assert_eq!(
+        log_relative_path(&plan_id, entry["app_id"].as_str().unwrap()),
+        entry["log"].as_str().unwrap(),
+        "the log layout no longer matches the committed golden receipt"
+    );
 }
