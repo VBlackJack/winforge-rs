@@ -343,6 +343,16 @@ impl FakeDriver {
             Some(Err(EngineError::ToolMissing { tool })) => {
                 Err(EngineError::ToolMissing { tool: *tool })
             }
+            Some(Err(EngineError::Timeout { program, seconds })) => Err(EngineError::Timeout {
+                program: program.clone(),
+                seconds: *seconds,
+            }),
+            // An operating-system error cannot be cloned, so it is rebuilt from its kind and
+            // its message, which is all a cause keeps of it.
+            Some(Err(EngineError::Spawn { program, source })) => Err(EngineError::Spawn {
+                program: program.clone(),
+                source: std::io::Error::new(source.kind(), source.to_string()),
+            }),
             Some(Err(error)) => Err(EngineError::Inventory(error.to_string())),
             None => Ok(self.default_reply.clone()),
         }

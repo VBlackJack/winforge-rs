@@ -49,7 +49,8 @@ use winforge_core::detection::{DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{
-    Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
+    AcquisitionRefusal, FailureCause, IoFailureKind, Operation, OperationKind, OperationOutcome,
+    Plan, PlanId, PostRunDetection, ResumeReason, ResumeState, StartRefusal,
 };
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
@@ -242,11 +243,16 @@ struct Settled {
 }
 
 impl Settled {
-    fn failed(detail: impl Into<String>) -> Self {
+    /// A failure with no exit code to report: the catalog, the elevation check, detection, the
+    /// download or the driver stopped it before a program ran to the end. That includes a
+    /// driver that did start its program and then killed it for running too long, or lost it
+    /// while waiting (see `start_refusal`). Carries the English detail and the typed cause.
+    fn failed(detail: impl Into<String>, cause: FailureCause) -> Self {
         Self::of(OperationOutcome::Failed {
             class: ExitClass::Failed,
             exit_code: None,
             detail: detail.into(),
+            cause,
         })
     }
 
@@ -436,7 +442,10 @@ impl<'a, I: Inventory> Executor<'a, I> {
 
         let mut version_before = None;
         let settled = match self.catalog.application(&operation.app_id) {
-            None => Settled::failed(format!("{} is not in the catalog", operation.app_id)),
+            None => Settled::failed(
+                format!("{} is not in the catalog", operation.app_id),
+                FailureCause::NotInCatalog,
+            ),
             Some(application) => {
                 let before = self.detect(application);
                 version_before = before.version().cloned();
@@ -468,18 +477,25 @@ impl<'a, I: Inventory> Executor<'a, I> {
                             // `is_present` is false for an absence and for a refusal to look
                             // alike, and those are different answers: only a conclusive
                             // `Absent` may be called an absence.
-                            Settled::failed(match before.blocker() {
-                                Some(blocker) => format!(
-                                    "detection could not determine whether {} is installed \
-                                     ({blocker}), so it is not updated",
-                                    operation.app_name
+                            match before.blocker() {
+                                Some(blocker) => Settled::failed(
+                                    format!(
+                                        "detection could not determine whether {} is installed \
+                                         ({blocker}), so it is not updated",
+                                        operation.app_name
+                                    ),
+                                    FailureCause::DetectionInconclusive { blocker },
                                 ),
-                                None => format!(
-                                    "{} is not detected as installed, so it is not updated: \
-                                     updating something absent would be a reinstall",
-                                    operation.app_name
+                                None => Settled::failed(
+                                    format!(
+                                        "{} is not detected as installed, so it is not \
+                                         updated: updating something absent would be a \
+                                         reinstall",
+                                        operation.app_name
+                                    ),
+                                    FailureCause::NotInstalled,
                                 ),
-                            })
+                            }
                         }
                     }
                 }
@@ -554,12 +570,22 @@ impl<'a, I: Inventory> Executor<'a, I> {
                     source_kind: operation.source,
                 }
                 .to_string(),
+                FailureCause::SourceNotSupported {
+                    source: operation.source,
+                },
             );
         };
 
         let artifact = match Self::take_artifact(operation, downloads, log_path, observer) {
             Ok(artifact) => artifact,
-            Err(error) => return Settled::failed(error.to_string()),
+            Err(error) => {
+                return Settled::failed(
+                    error.to_string(),
+                    FailureCause::InstallerNotObtained {
+                        refusal: acquisition_refusal(&error),
+                    },
+                );
+            }
         };
         *digest = artifact
             .as_ref()
@@ -577,7 +603,14 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let report = self.run_with_retries(operation, observer, || driver.install(&request));
         let report = match report {
             Ok(report) => report,
-            Err(error) => return Settled::failed(error.to_string()),
+            Err(error) => {
+                return Settled::failed(
+                    error.to_string(),
+                    FailureCause::DriverCouldNotStart {
+                        refusal: start_refusal(&error),
+                    },
+                );
+            }
         };
 
         let after = self.confirm(operation, application, &report, None, observer);
@@ -587,11 +620,14 @@ impl<'a, I: Inventory> Executor<'a, I> {
     /// The refusal for an operation that needs an elevated process when this one is not.
     fn refuse_without_elevation(&self, operation: &Operation) -> Option<Settled> {
         (operation.requires_elevation && !self.options.elevated).then(|| {
-            Settled::failed(format!(
-                "{} needs an elevated process and this one is not; start WinForge as an \
-                 administrator and run the plan again",
-                operation.app_name
-            ))
+            Settled::failed(
+                format!(
+                    "{} needs an elevated process and this one is not; start WinForge as an \
+                     administrator and run the plan again",
+                    operation.app_name
+                ),
+                FailureCause::ElevationRequired,
+            )
         })
     }
 
@@ -642,6 +678,9 @@ impl<'a, I: Inventory> Executor<'a, I> {
                     source_kind: operation.source,
                 }
                 .to_string(),
+                FailureCause::SourceNotSupported {
+                    source: operation.source,
+                },
             );
         };
         let request = InstallRequest {
@@ -654,7 +693,14 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let report = self.run_with_retries(operation, observer, || driver.upgrade(&request));
         let report = match report {
             Ok(report) => report,
-            Err(error) => return Settled::failed(error.to_string()),
+            Err(error) => {
+                return Settled::failed(
+                    error.to_string(),
+                    FailureCause::DriverCouldNotStart {
+                        refusal: start_refusal(&error),
+                    },
+                );
+            }
         };
 
         let after = self.confirm(operation, application, &report, before, observer);
@@ -902,6 +948,10 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 class: report.class,
                 exit_code: Some(report.exit_code),
                 detail: update_failure_detail(report, before, after),
+                cause: FailureCause::ProgramFailed {
+                    what_ran: report.what_ran,
+                    after: update_post_run(before, after),
+                },
             });
         }
         // 4. The comparison, or no verdict.
@@ -1000,6 +1050,10 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 class: report.class,
                 exit_code: Some(report.exit_code),
                 detail: failure_detail(report, after),
+                cause: FailureCause::ProgramFailed {
+                    what_ran: report.what_ran,
+                    after: install_post_run(after),
+                },
             })
         };
         settled.exit_code = Some(report.exit_code);
@@ -1014,6 +1068,105 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 reason: I::failure(&error),
             },
         }
+    }
+}
+
+/// What detection said after an install failed: it could not look, or it looked and the
+/// application was not there.
+fn install_post_run(after: &DetectionOutcome) -> PostRunDetection {
+    after
+        .blocker()
+        .map_or(PostRunDetection::NotFoundAfterwards, |blocker| {
+            PostRunDetection::Inconclusive { blocker }
+        })
+}
+
+/// What detection said after an update failed: it could not look, or what it read before and
+/// afterwards.
+fn update_post_run(before: Option<&Version>, after: &DetectionOutcome) -> PostRunDetection {
+    after.blocker().map_or_else(
+        || PostRunDetection::VersionsRead {
+            before: before.cloned(),
+            after: after.version().cloned(),
+        },
+        |blocker| PostRunDetection::Inconclusive { blocker },
+    )
+}
+
+/// The verdict of a failed download, in the vocabulary of the core.
+///
+/// Exhaustive on purpose: a new engine error has to be placed here. The variants that a
+/// download cannot produce read as [`AcquisitionRefusal::Unknown`], which says nothing, rather
+/// than as an invented reason.
+fn acquisition_refusal(error: &EngineError) -> AcquisitionRefusal {
+    match error {
+        EngineError::InvalidUrl { .. }
+        | EngineError::HostNotAllowed { .. }
+        | EngineError::InsecureUrl { .. }
+        | EngineError::TooManyRedirects { .. } => AcquisitionRefusal::AddressRefused,
+        EngineError::Network { .. } => AcquisitionRefusal::Unreachable,
+        EngineError::HttpStatus { .. } => AcquisitionRefusal::ServerRefused,
+        EngineError::NotAnInstaller { .. } => AcquisitionRefusal::NotAnInstaller,
+        EngineError::TooLarge { .. } => AcquisitionRefusal::TooLarge,
+        EngineError::DigestMismatch { .. } => AcquisitionRefusal::DigestMismatch,
+        EngineError::Io { source, .. } => AcquisitionRefusal::NotSaved {
+            failure: IoFailureKind::from(source),
+        },
+        EngineError::MissingArtifact(_) => AcquisitionRefusal::NotDownloaded,
+        EngineError::Core(_)
+        | EngineError::Json { .. }
+        | EngineError::ToolMissing { .. }
+        | EngineError::Spawn { .. }
+        | EngineError::Timeout { .. }
+        | EngineError::CannotRunUnattended { .. }
+        | EngineError::ReceiptFormat { .. }
+        | EngineError::NoDriver { .. }
+        | EngineError::UpgradeNotSupported { .. }
+        | EngineError::MixedOperationKinds { .. }
+        | EngineError::UpdateSourceNotWinget { .. }
+        | EngineError::Inventory(_) => AcquisitionRefusal::Unknown,
+    }
+}
+
+/// The verdict of a driver that could not run its program to the end, in the vocabulary of
+/// the core.
+///
+/// Exhaustive on purpose, like [`acquisition_refusal`]. One known imprecision: the runner
+/// reports a failed wait on a program that did start as the same error as a failed start, so
+/// that case reads as [`StartRefusal::CouldNotStart`].
+fn start_refusal(error: &EngineError) -> StartRefusal {
+    match error {
+        EngineError::ToolMissing { .. } => StartRefusal::CouldNotStart {
+            failure: IoFailureKind::NotFound,
+        },
+        EngineError::Spawn { source, .. } => StartRefusal::CouldNotStart {
+            failure: IoFailureKind::from(source),
+        },
+        EngineError::Timeout { seconds, .. } => StartRefusal::TimedOut { seconds: *seconds },
+        EngineError::CannotRunUnattended { obstacle, .. } => StartRefusal::NeedsWindow {
+            obstacle: *obstacle,
+        },
+        EngineError::Io { source, .. } => StartRefusal::LogUnavailable {
+            failure: IoFailureKind::from(source),
+        },
+        EngineError::MissingArtifact(_) => StartRefusal::NoInstallerFile,
+        EngineError::UpgradeNotSupported { .. } => StartRefusal::UpdateNotSupported,
+        EngineError::Core(_)
+        | EngineError::Json { .. }
+        | EngineError::InvalidUrl { .. }
+        | EngineError::HostNotAllowed { .. }
+        | EngineError::InsecureUrl { .. }
+        | EngineError::TooManyRedirects { .. }
+        | EngineError::HttpStatus { .. }
+        | EngineError::Network { .. }
+        | EngineError::NotAnInstaller { .. }
+        | EngineError::TooLarge { .. }
+        | EngineError::DigestMismatch { .. }
+        | EngineError::ReceiptFormat { .. }
+        | EngineError::NoDriver { .. }
+        | EngineError::MixedOperationKinds { .. }
+        | EngineError::UpdateSourceNotWinget { .. }
+        | EngineError::Inventory(_) => StartRefusal::Unknown,
     }
 }
 
@@ -1040,8 +1193,9 @@ fn update_failure_detail(
 }
 
 fn failure_detail(report: &DriverReport, after: &DetectionOutcome) -> String {
-    // The detail is still a `String` (see `OperationOutcome::Failed`), so the typed
-    // blocker cannot travel as a value and is put into it in its English wording.
+    // The typed blocker travels as a value in the cause (see `install_post_run`, which reads
+    // the same `blocker()`); `detail` is still a `String`, so it also gets the blocker in its
+    // English wording, for the logs.
     match after.blocker() {
         Some(blocker) => {
             format!(
@@ -1100,5 +1254,200 @@ fn append_note(path: &Path, line: &str) {
     }
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "# {line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use winforge_core::plan::{AcquisitionRefusal, IoFailureKind, StartRefusal};
+    use winforge_core::source::SourceKind;
+
+    use super::{acquisition_refusal, start_refusal};
+    use crate::error::{EngineError, IoAction, RequiredTool, UrlRefusal};
+    use crate::verify::{ContentKind, InstallerRefusal};
+
+    fn url() -> String {
+        "https://example.com/setup.exe".to_owned()
+    }
+
+    #[test]
+    fn every_refusal_a_download_can_produce_is_placed_on_its_own_verdict() {
+        let io = |kind| EngineError::io(IoAction::Save, PathBuf::from("x"), kind);
+        let cases = [
+            (
+                EngineError::InvalidUrl {
+                    url: url(),
+                    reason: UrlRefusal::NoHost,
+                },
+                AcquisitionRefusal::AddressRefused,
+            ),
+            (
+                EngineError::HostNotAllowed {
+                    host: "example.com".to_owned(),
+                    url: url(),
+                    redirected_from: None,
+                },
+                AcquisitionRefusal::AddressRefused,
+            ),
+            (
+                EngineError::InsecureUrl { url: url() },
+                AcquisitionRefusal::AddressRefused,
+            ),
+            (
+                EngineError::TooManyRedirects {
+                    url: url(),
+                    limit: 5,
+                },
+                AcquisitionRefusal::AddressRefused,
+            ),
+            (
+                EngineError::Network {
+                    url: url(),
+                    message: "dns".to_owned(),
+                },
+                AcquisitionRefusal::Unreachable,
+            ),
+            (
+                EngineError::HttpStatus {
+                    url: url(),
+                    status: 404,
+                },
+                AcquisitionRefusal::ServerRefused,
+            ),
+            (
+                EngineError::NotAnInstaller {
+                    url: url(),
+                    refusal: InstallerRefusal::WrongKind {
+                        found: ContentKind::Html,
+                        expected: Vec::new(),
+                        media: None,
+                    },
+                },
+                AcquisitionRefusal::NotAnInstaller,
+            ),
+            (
+                EngineError::TooLarge {
+                    url: url(),
+                    limit: 1,
+                },
+                AcquisitionRefusal::TooLarge,
+            ),
+            (
+                EngineError::io(
+                    IoAction::Write,
+                    PathBuf::from("x"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                AcquisitionRefusal::NotSaved {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
+                io(std::io::Error::other("disk full")),
+                AcquisitionRefusal::NotSaved {
+                    failure: IoFailureKind::Other {
+                        detail: "disk full".to_owned(),
+                    },
+                },
+            ),
+            (
+                EngineError::MissingArtifact(app()),
+                AcquisitionRefusal::NotDownloaded,
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(acquisition_refusal(&error), expected, "{error}");
+        }
+    }
+
+    #[test]
+    fn an_error_a_download_cannot_produce_reads_as_unknown_and_not_as_a_reason() {
+        let error = EngineError::NoDriver {
+            source_kind: SourceKind::Direct,
+        };
+        assert_eq!(acquisition_refusal(&error), AcquisitionRefusal::Unknown);
+    }
+
+    #[test]
+    fn every_error_a_driver_can_produce_is_placed_on_its_own_verdict() {
+        let cases = [
+            (
+                EngineError::ToolMissing {
+                    tool: RequiredTool::Choco,
+                },
+                StartRefusal::CouldNotStart {
+                    failure: IoFailureKind::NotFound,
+                },
+            ),
+            (
+                EngineError::Spawn {
+                    program: "msiexec".to_owned(),
+                    source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                },
+                StartRefusal::CouldNotStart {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
+                EngineError::Timeout {
+                    program: "msiexec".to_owned(),
+                    seconds: 90,
+                },
+                StartRefusal::TimedOut { seconds: 90 },
+            ),
+            (
+                EngineError::io(
+                    IoAction::Share,
+                    PathBuf::from("log"),
+                    std::io::Error::other("locked"),
+                ),
+                StartRefusal::LogUnavailable {
+                    failure: IoFailureKind::Other {
+                        detail: "locked".to_owned(),
+                    },
+                },
+            ),
+            (
+                EngineError::MissingArtifact(app()),
+                StartRefusal::NoInstallerFile,
+            ),
+            (
+                EngineError::UpgradeNotSupported {
+                    source_kind: SourceKind::Chocolatey,
+                },
+                StartRefusal::UpdateNotSupported,
+            ),
+            // Defence in depth: the planner skips an application whose installer cannot run
+            // unattended (`SkipReason::CannotRunUnattended`), so no plan it builds reaches
+            // this arm in production. It is covered so that a plan built by other means is
+            // still placed on its own verdict.
+            (
+                EngineError::CannotRunUnattended {
+                    app_id: app(),
+                    obstacle: winforge_core::install::UnattendedObstacle::ResponseFileRequired,
+                },
+                StartRefusal::NeedsWindow {
+                    obstacle: winforge_core::install::UnattendedObstacle::ResponseFileRequired,
+                },
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(start_refusal(&error), expected, "{error}");
+        }
+    }
+
+    #[test]
+    fn an_error_a_driver_cannot_produce_reads_as_unknown_and_not_as_a_reason() {
+        let error = EngineError::HttpStatus {
+            url: url(),
+            status: 500,
+        };
+        assert_eq!(start_refusal(&error), StartRefusal::Unknown);
+    }
+
+    fn app() -> winforge_core::ids::AppId {
+        winforge_core::ids::AppId::new("tool").unwrap()
     }
 }

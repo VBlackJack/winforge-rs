@@ -953,6 +953,7 @@ fn a_download_and_an_installation_are_different_states_on_the_progress_screen() 
                     class: winforge_core::install::ExitClass::Failed,
                     exit_code: Some(1603),
                     detail: "fatal error during installation".to_owned(),
+                    cause: winforge_core::plan::FailureCause::NotInCatalog,
                 },
             },
         ))],

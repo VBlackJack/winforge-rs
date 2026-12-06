@@ -2620,10 +2620,22 @@ roadmap. Two results:
 **One correction is to the census method, not only to its output.** Both wrong figures come
 from the same cause: the 2026-12-05 census was run by listing `#[serde(tag = ...)]`, and that
 filter cannot see an externally tagged enum. So the bullet about externally tagged enums
-named three, from memory, where walking the fields of the written types finds nine reaching a
-file, and it placed `UnattendedObstacle` in the file format, where it does not appear. The
-shape of the mistake is the same one this repository has now recorded several times: a
-hand-run census whose filter is narrower than the claim it supports.
+named three, from memory, where a field walk finds ten reaching a file. The shape of the
+mistake is the same one this repository has now recorded several times: a hand-run census
+whose filter is narrower than the claim it supports.
+
+**The correction written here first made that same mistake one layer down, and it was caught
+the same night.** This entry originally said the earlier list had wrongly placed
+`UnattendedObstacle` in the file format. It had not. `UnattendedObstacle` reaches a receipt
+through `OperationOutcome::Skipped { reason: SkipReason }` and
+`SkipReason::CannotRunUnattended { obstacle }`, so a reader of the format must accept it. The
+replacement census walked the fields of the outcomes a writer builds and stopped there, and
+no production code constructs a skipped outcome, so it concluded the type was absent. **What
+a frozen format fixes is what a reader accepts, not what a writer emits**, and a census that
+follows writers answers a different question than the one the freeze asks. The count is ten,
+not nine. The 2026-12-05 wording was right about all three types it named, this one included;
+its fault was omitting the other seven, and the fault of the correction was to turn one of
+its three right answers into a wrong one.
 
 **One measurement recorded on 2026-12-05 changes, and its conclusion does not.** That day's
 entry established that nothing has shipped, and listed among the evidence that there was no
@@ -2636,3 +2648,60 @@ this machine and nothing else.
 what it is and what the repair would be; which repair is taken, and whether some of them are
 written down as properties accepted on purpose instead, is decided item by item. The
 milestone's exit condition is that each one has an answer, not that each one has a change.
+
+## 2026-12-06 - A failed operation carries a typed cause, and the deferred question was answered by challenge
+
+`OperationOutcome::Failed` now carries `cause: FailureCause` beside its `detail: String`. The
+cause is internally tagged with a fallback variant, it is required rather than optional, and
+every failure site in the engine builds one. The free text stays, for the log and for the
+sentence a reader is shown until the two interfaces word the cause, which is the next lot.
+
+This is the change that the 2026-12-05 entry on the format number said was free today and
+impossible after the first release people upgrade across. It was held back by one open
+question, which was decided on 2026-12-06: this project gets a v1.0 whose exit condition is
+the freeze. The repairs on that list are taken one at a time, and this is the first.
+
+**The deferred question, and why the answer was not the obvious one.** The 2026-12-05 entry
+that introduced `WhatRan` ended by saying it deliberately derived no serde yet, that it would
+enter the on-disk format only when the typed cause carried it, and that whether it needed a
+fallback variant would be "decided there, with the measurement that question deserves". That
+is now decided. `WhatRan` is externally tagged, unit only, with a `#[serde(other)]` fallback.
+
+The obvious objection was raised and lost. An externally tagged unit-only enum is a bare
+string, so no variant of it can ever carry a payload, and this repository spent the same day
+writing down ten such enums in the format as a thing to answer before the freeze. Making
+`WhatRan` internally tagged instead costs nothing today, since nothing has shipped. Two
+arguments defeated it:
+
+- Inside the written object, the sibling scalars are bare strings: `class` and `source` are
+  both externally tagged and both frozen. A `{"kind": "winget"}` next to a `"class": "failed"`
+  is an inconsistency a frozen format keeps for good, and consistency is worth more here than
+  an escape hatch nobody has a use for.
+- The escape hatch exists one level up anyway. `ProgramFailed` is internally tagged, so a
+  future version that wants to record an installer's path or a product code adds a field
+  beside `what_ran` rather than a payload inside it. The constraint the bare string imposes
+  is therefore on a shape that has an alternative, not on the information.
+
+**One field was refused in review, for the defect class this repository documented the same
+morning.** The cause first landed as `Option<FailureCause>`, with a doc saying an absent value
+meant either a receipt written before the field existed or the engine having no typed cause to
+give. Both are uninhabited. There are three production construction sites of a failed outcome
+and all three supply a cause; the engine's "no better answer" case is written as a cause that
+says so, never as an absence; and no build predating the field was ever released. So the
+option added a fourth field whose absence means two things, hours after three such fields were
+written onto the pre-freeze list for exactly that reason. The field is required, and a receipt
+that omits it is refused on read rather than read as something else.
+
+**Three comments in this repository were false and one was written the same day.** A new doc
+comment said the helper covered "a failure that never reached a program", which is wrong for a
+driver that started a program and then killed it for running too long. Two older comments were
+falsified by this change itself and had been left standing: one said a typed blocker could not
+travel as a value, which it now does, and one said no run writes a detection obstacle into a
+receipt, which one now does. A fourth was caught before it was committed because its author
+reported it as unverified rather than leaving it: it claimed the plan writes an obstacle as
+well, and no plan is ever written to disk. That makes five such comments found in a week, all
+of the same kind, each justifying or describing a design on a premise the code refuses.
+
+**What this does not do.** Neither interface words the new cause yet, so a failed installation
+still shows the English detail in both languages. That is the next lot and it is the reason
+the roadmap item about the untyped detail is amended rather than struck.

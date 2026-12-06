@@ -290,6 +290,7 @@ mod tests {
                 class: crate::install::ExitClass::Failed,
                 exit_code: Some(1),
                 detail: "no".to_owned(),
+                cause: crate::plan::FailureCause::NotInCatalog,
             },
             Some(UninstallMethod::WindowsInstaller {
                 product_code: "{2}".to_owned(),

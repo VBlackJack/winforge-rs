@@ -280,6 +280,9 @@ pub fn outcome_detail(outcome: &OperationOutcome) -> Option<String> {
             class,
             exit_code,
             detail,
+            // The typed cause is not rendered yet: lot 4b-3 words it from `cause` and leaves
+            // `detail` for the logs.
+            cause: _,
         } => Some(match exit_code {
             Some(code) => fl!(
                 "failure-with-code",

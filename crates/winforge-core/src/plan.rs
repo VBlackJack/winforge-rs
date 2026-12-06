@@ -330,7 +330,15 @@ pub enum UpdateGap {
 }
 
 /// Which program a driver ran.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// It is written into a receipt (inside [`FailureCause::ProgramFailed`]) by its name, so a
+/// version that learns a fifth program writes a string an older reader has never seen. The
+/// format number cannot be raised to say so, which is why this has a fallback variant:
+/// without it the older reader would reject the whole receipt as corrupt. The price is that
+/// no variant of this type can ever carry a payload, and that the string `"unknown"` is
+/// reserved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WhatRan {
     /// The Windows package manager.
     Winget,
@@ -343,11 +351,16 @@ pub enum WhatRan {
     /// file under a temporary folder, which is not a name a reader would recognise. The
     /// folder comes from `std::env::temp_dir`, so a sentence says "the installer" instead.
     DownloadedInstaller,
+    /// A program this version does not know. It only occurs when reading something written
+    /// by a newer version.
+    #[serde(other)]
+    Unknown,
 }
 
 impl WhatRan {
     /// The words an English sentence uses for the program that ran. For
-    /// [`Self::DownloadedInstaller`] these are a noun phrase, not a program name.
+    /// [`Self::DownloadedInstaller`] these are a noun phrase, not a program name, and for
+    /// [`Self::Unknown`] they say that the program is not known rather than invent a name.
     #[must_use]
     pub fn program_name(self) -> &'static str {
         match self {
@@ -355,8 +368,210 @@ impl WhatRan {
             Self::Chocolatey => "choco",
             Self::Msiexec => "msiexec",
             Self::DownloadedInstaller => "the installer",
+            Self::Unknown => "a program this version does not know",
         }
     }
+}
+
+/// What the operating system said when it refused a file or a program, projected onto the
+/// two answers a person can act on.
+///
+/// `std::io::ErrorKind` is not serialisable and has dozens of members, so a receipt cannot
+/// hold it. Both interfaces only ever branch on "not found" and "permission denied" and
+/// print the system's own words for everything else, and this type keeps exactly that.
+///
+/// Internally tagged with a fallback variant, like the other causes a receipt holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum IoFailureKind {
+    /// The file, the folder or the program is not there.
+    NotFound,
+    /// The system refused access.
+    PermissionDenied,
+    /// Any other failure.
+    Other {
+        /// The operating system's own message, as it wrote it. These are the words of the
+        /// system and not of this program: nothing here is translated, and a reader must
+        /// not take them for a sentence this program chose. They stay in the receipt for
+        /// good.
+        detail: String,
+    },
+    /// A failure this version does not know. It only occurs when reading something written
+    /// by a newer version.
+    #[serde(other)]
+    Unknown,
+}
+
+impl From<&std::io::Error> for IoFailureKind {
+    fn from(error: &std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::NotFound,
+            std::io::ErrorKind::PermissionDenied => Self::PermissionDenied,
+            _ => Self::Other {
+                detail: error.to_string(),
+            },
+        }
+    }
+}
+
+/// Why an installer could not be obtained, in the vocabulary of the core.
+///
+/// It says what the verdict was and nothing about the machinery: the HTTP status, the number
+/// of redirects allowed, the kind of content found and the partial files stay in the live
+/// event, the log and the English `Display` of the engine's error. The engine projects its
+/// error onto this type with an exhaustive match, so a new engine error has to be placed.
+///
+/// Internally tagged with a fallback variant, like the other causes a receipt holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AcquisitionRefusal {
+    /// The address was refused before or during the request: it cannot be understood, its
+    /// host is not allowed, it is not HTTPS, or it redirects too often.
+    AddressRefused,
+    /// The machine could not be reached or the transfer broke: name resolution, connection,
+    /// TLS, a truncated body.
+    Unreachable,
+    /// The server answered, with a status that is not a success.
+    ServerRefused,
+    /// What arrived is not an installer that can be run: a web page, text, an archive.
+    NotAnInstaller,
+    /// What the address serves is larger than the limit.
+    TooLarge,
+    /// The bytes do not have the digest the catalog pins.
+    DigestMismatch,
+    /// The file could not be written or put in place.
+    NotSaved {
+        /// What the system said.
+        failure: IoFailureKind,
+    },
+    /// No download was made for this operation, so there is nothing to install.
+    NotDownloaded,
+    /// A refusal this version does not know. It only occurs when reading something written
+    /// by a newer version.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a program could not be started or finished, in the vocabulary of the core.
+///
+/// A program that ran and failed is not here: that is [`FailureCause::ProgramFailed`]. The
+/// engine projects its error onto this type with an exhaustive match.
+///
+/// Internally tagged with a fallback variant, like the other causes a receipt holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StartRefusal {
+    /// The system could not start the program: it is missing, or access was refused.
+    CouldNotStart {
+        /// What the system said.
+        failure: IoFailureKind,
+    },
+    /// The program ran for longer than allowed and was stopped.
+    TimedOut {
+        /// The limit, in seconds.
+        seconds: u64,
+    },
+    /// The installer cannot be run without a window.
+    NeedsWindow {
+        /// What is in the way.
+        obstacle: UnattendedObstacle,
+    },
+    /// The log the program writes to could not be prepared.
+    LogUnavailable {
+        /// What the system said.
+        failure: IoFailureKind,
+    },
+    /// The driver was given no installer file to run.
+    NoInstallerFile,
+    /// The driver for this source cannot carry out an update.
+    UpdateNotSupported,
+    /// A refusal this version does not know, or an engine error that no driver can
+    /// produce. It says nothing about why the program did not start.
+    #[serde(other)]
+    Unknown,
+}
+
+/// What detection said after a program ran and failed.
+///
+/// Both readings of a version are kept when there are two, for the reason given on
+/// [`OperationOutcome::UpdateDidNotMove`]: naming one of them would put in the program's
+/// mouth an interpretation it did not make.
+///
+/// Internally tagged with a fallback variant, like the other causes a receipt holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PostRunDetection {
+    /// Detection could not look afterwards.
+    Inconclusive {
+        /// Why.
+        blocker: DetectionBlocker,
+    },
+    /// Detection looked after an install and the application was not there.
+    NotFoundAfterwards,
+    /// Detection answered after an update: what it read before and afterwards, either of
+    /// which may be missing.
+    VersionsRead {
+        /// What detection read before, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<Version>,
+        /// What detection read afterwards, when it read anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<Version>,
+    },
+    /// An answer this version does not know. It only occurs when reading something written
+    /// by a newer version.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why an operation failed, as data and without a sentence.
+///
+/// It sits beside the free-text `detail` of [`OperationOutcome::Failed`], which is still
+/// written, so that a presentation layer can word the failure in its own language.
+///
+/// Internally tagged with a fallback variant: a cause written by a newer version reads as
+/// [`Self::Unknown`] instead of making the whole receipt unreadable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FailureCause {
+    /// The catalog does not have the application.
+    NotInCatalog,
+    /// An update was asked for an application detection does not find.
+    NotInstalled,
+    /// Detection could not decide whether the application is installed, so an update was
+    /// not attempted.
+    DetectionInconclusive {
+        /// Why detection could not decide.
+        blocker: DetectionBlocker,
+    },
+    /// The operation needs an elevated process and this one is not.
+    ElevationRequired,
+    /// No driver handles the source the plan chose.
+    SourceNotSupported {
+        /// The source.
+        source: SourceKind,
+    },
+    /// The installer could not be obtained.
+    InstallerNotObtained {
+        /// Why.
+        refusal: AcquisitionRefusal,
+    },
+    /// The program could not be started or finished.
+    DriverCouldNotStart {
+        /// Why.
+        refusal: StartRefusal,
+    },
+    /// The program ran and failed. Its exit code and class are on the outcome.
+    ProgramFailed {
+        /// Which program.
+        what_ran: WhatRan,
+        /// What detection said afterwards.
+        after: PostRunDetection,
+    },
+    /// A cause this version does not know. It only occurs when reading something written
+    /// by a newer version.
+    #[serde(other)]
+    Unknown,
 }
 
 /// What became of one operation.
@@ -396,16 +611,21 @@ pub enum OperationOutcome {
         exit_code: Option<i32>,
         /// What went wrong, in English.
         ///
-        /// Free text today, and not yet a typed cause. It holds winforge's own English: the
-        /// engine builds it from the driver's report (which program exited with which code)
-        /// and the typed blocker that detection returned, or from its own sentences (not in
-        /// the catalog, needs elevation). What an installer or a package manager printed
-        /// never reaches it, because the engine does not read a child process's output.
-        /// The one exception is when the download or the driver could not run at all: the
-        /// engine error's display is then used, and it can embed an operating-system or
-        /// serde error message. It is the one place where English can still reach a
-        /// translated report. Typing it is open work, not something the design refuses.
+        /// Kept for logs; the typed reason is
+        /// `cause`, and that is what a presentation layer words. It holds winforge's own
+        /// English: the engine builds it from the driver's report (which program exited with
+        /// which code) and the typed blocker that detection returned, or from its own
+        /// sentences (not in the catalog, needs elevation). What an installer or a package
+        /// manager printed never reaches it, because the engine does not read a child
+        /// process's output. The one exception is when the download or the driver could not
+        /// run at all: the engine error's display is then used, and it can embed an
+        /// operating-system or serde error message. It is the one place where English can
+        /// still reach a translated report.
         detail: String,
+        /// Why, as data. Always present: a failure the engine cannot place any better is
+        /// still written as a cause that says so (for example
+        /// `DriverCouldNotStart` with `StartRefusal::Unknown`). `detail` is written beside it.
+        cause: FailureCause,
     },
     /// It was not attempted.
     Skipped {
@@ -583,8 +803,9 @@ pub enum ResumeReason {
 #[cfg(test)]
 mod tests {
     use super::{
-        OfferedUpdate, Operation, OperationKind, OperationOutcome, OperationReason, Plan, PlanId,
-        ResumeReason, ResumeState, SkipReason, SkippedOperation, UpdateGap, WhatRan,
+        AcquisitionRefusal, FailureCause, IoFailureKind, OfferedUpdate, Operation, OperationKind,
+        OperationOutcome, OperationReason, Plan, PlanId, PostRunDetection, ResumeReason,
+        ResumeState, SkipReason, SkippedOperation, StartRefusal, UpdateGap, WhatRan,
     };
     use crate::app::Environment;
     use crate::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
@@ -909,6 +1130,7 @@ mod tests {
             class: ExitClass::UserCancelled,
             exit_code: Some(1602),
             detail: "somebody dismissed the window".to_owned(),
+            cause: FailureCause::NotInCatalog,
         };
         assert!(outcome.is_failure());
     }
@@ -969,19 +1191,21 @@ mod tests {
             (WhatRan::Chocolatey, "choco"),
             (WhatRan::Msiexec, "msiexec"),
             (WhatRan::DownloadedInstaller, "the installer"),
+            (WhatRan::Unknown, "a program this version does not know"),
         ] {
             match what_ran {
                 WhatRan::Winget
                 | WhatRan::Chocolatey
                 | WhatRan::Msiexec
-                | WhatRan::DownloadedInstaller => {}
+                | WhatRan::DownloadedInstaller
+                | WhatRan::Unknown => {}
             }
             assert_eq!(what_ran.program_name(), name);
             names.push(what_ran.program_name());
         }
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 4);
+        assert_eq!(names.len(), 5);
     }
 
     #[test]
@@ -1068,5 +1292,197 @@ mod tests {
         let operation: Operation = serde_json::from_str(text).unwrap();
         assert_eq!(operation.kind, OperationKind::Install);
         assert_eq!(operation.offered, None);
+    }
+
+    #[test]
+    fn a_failure_cause_is_written_with_its_tag_and_its_payload_beside_it() {
+        let cause = FailureCause::ProgramFailed {
+            what_ran: WhatRan::DownloadedInstaller,
+            after: PostRunDetection::VersionsRead {
+                before: Some(Version::parse("1.0.0")),
+                after: None,
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(&cause).unwrap(),
+            serde_json::json!({
+                "kind": "program_failed",
+                "what_ran": "downloaded_installer",
+                "after": { "kind": "versions_read", "before": "1.0.0" },
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(FailureCause::InstallerNotObtained {
+                refusal: AcquisitionRefusal::NotSaved {
+                    failure: IoFailureKind::Other {
+                        detail: "disk full".to_owned()
+                    }
+                }
+            })
+            .unwrap(),
+            serde_json::json!({
+                "kind": "installer_not_obtained",
+                "refusal": {
+                    "kind": "not_saved",
+                    "failure": { "kind": "other", "detail": "disk full" },
+                },
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(FailureCause::SourceNotSupported {
+                source: SourceKind::Store
+            })
+            .unwrap(),
+            serde_json::json!({ "kind": "source_not_supported", "source": "store" })
+        );
+    }
+
+    #[test]
+    fn every_failure_cause_round_trips() {
+        let causes = [
+            FailureCause::NotInCatalog,
+            FailureCause::NotInstalled,
+            FailureCause::DetectionInconclusive {
+                blocker: DetectionBlocker::Unknown,
+            },
+            FailureCause::ElevationRequired,
+            FailureCause::SourceNotSupported {
+                source: SourceKind::Chocolatey,
+            },
+            FailureCause::InstallerNotObtained {
+                refusal: AcquisitionRefusal::TooLarge,
+            },
+            FailureCause::DriverCouldNotStart {
+                refusal: StartRefusal::NeedsWindow {
+                    obstacle: UnattendedObstacle::NeedsWindow,
+                },
+            },
+            FailureCause::ProgramFailed {
+                what_ran: WhatRan::Msiexec,
+                after: PostRunDetection::Inconclusive {
+                    blocker: DetectionBlocker::Unknown,
+                },
+            },
+        ];
+        for cause in causes {
+            let json = serde_json::to_string(&cause).unwrap();
+            assert_eq!(serde_json::from_str::<FailureCause>(&json).unwrap(), cause);
+        }
+    }
+
+    #[test]
+    fn a_future_cause_with_a_payload_reads_as_the_fallback_at_every_level() {
+        let future = r#"{"kind":"a_future","detail":{"nested":[1,2]},"more":"x"}"#;
+        assert_eq!(
+            serde_json::from_str::<FailureCause>(future).unwrap(),
+            FailureCause::Unknown
+        );
+        assert_eq!(
+            serde_json::from_str::<AcquisitionRefusal>(future).unwrap(),
+            AcquisitionRefusal::Unknown
+        );
+        assert_eq!(
+            serde_json::from_str::<StartRefusal>(future).unwrap(),
+            StartRefusal::Unknown
+        );
+        assert_eq!(
+            serde_json::from_str::<PostRunDetection>(future).unwrap(),
+            PostRunDetection::Unknown
+        );
+        assert_eq!(
+            serde_json::from_str::<IoFailureKind>(future).unwrap(),
+            IoFailureKind::Unknown
+        );
+    }
+
+    #[test]
+    fn a_program_this_version_does_not_know_does_not_make_the_receipt_unreadable() {
+        // The reason WhatRan has a fallback: the receipt format cannot be raised, so a newer
+        // version writes this string into a file an older reader accepts.
+        let written = r#"{
+            "kind": "program_failed",
+            "what_ran": "a_fifth_program",
+            "after": { "kind": "not_found_afterwards" }
+        }"#;
+        assert_eq!(
+            serde_json::from_str::<FailureCause>(written).unwrap(),
+            FailureCause::ProgramFailed {
+                what_ran: WhatRan::Unknown,
+                after: PostRunDetection::NotFoundAfterwards,
+            }
+        );
+    }
+
+    #[test]
+    fn a_future_cause_inside_a_failed_outcome_leaves_the_rest_of_the_outcome_intact() {
+        let written = r#"{
+            "kind": "failed",
+            "class": "failed",
+            "exit_code": 1603,
+            "detail": "winget exited with 1603",
+            "cause": { "kind": "a_future", "payload": { "a": 1 } }
+        }"#;
+        match serde_json::from_str::<OperationOutcome>(written).unwrap() {
+            OperationOutcome::Failed {
+                class,
+                exit_code,
+                detail,
+                cause,
+            } => {
+                assert_eq!(class, ExitClass::Failed);
+                assert_eq!(exit_code, Some(1603));
+                assert_eq!(detail, "winget exited with 1603");
+                assert_eq!(cause, FailureCause::Unknown);
+            }
+            other => panic!("unexpected outcome {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_failed_outcome_without_a_cause_is_refused_on_read() {
+        let written = r#"{"kind":"failed","class":"failed","exit_code":1,"detail":"no"}"#;
+        let error = serde_json::from_str::<OperationOutcome>(written).unwrap_err();
+        assert!(error.to_string().contains("cause"), "{error}");
+    }
+
+    #[test]
+    fn a_failed_outcome_is_always_written_with_its_cause() {
+        let value = serde_json::to_value(OperationOutcome::Failed {
+            class: ExitClass::Failed,
+            exit_code: None,
+            detail: "x".to_owned(),
+            cause: FailureCause::NotInCatalog,
+        })
+        .unwrap();
+        assert_eq!(value["cause"]["kind"], "not_in_catalog", "{value}");
+    }
+
+    #[test]
+    fn an_operating_system_error_projects_onto_the_two_answers_and_keeps_the_words_of_the_rest() {
+        use std::io::{Error, ErrorKind};
+
+        assert_eq!(
+            IoFailureKind::from(&Error::from(ErrorKind::NotFound)),
+            IoFailureKind::NotFound
+        );
+        assert_eq!(
+            IoFailureKind::from(&Error::from(ErrorKind::PermissionDenied)),
+            IoFailureKind::PermissionDenied
+        );
+        // Any other kind lands on Other, with the system's message and not the kind's name.
+        for kind in [
+            ErrorKind::TimedOut,
+            ErrorKind::AlreadyExists,
+            ErrorKind::Other,
+        ] {
+            let error = Error::new(kind, "the words of the system");
+            assert_eq!(
+                IoFailureKind::from(&error),
+                IoFailureKind::Other {
+                    detail: "the words of the system".to_owned()
+                },
+                "{kind:?}"
+            );
+        }
     }
 }

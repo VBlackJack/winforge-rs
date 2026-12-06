@@ -1237,6 +1237,7 @@ fn a_failure_with_no_exit_code_shows_its_detail_alone_whatever_its_class() {
                 class,
                 exit_code: None,
                 detail: "detail as the engine wrote it".to_owned(),
+                cause: winforge_core::plan::FailureCause::NotInCatalog,
             };
             assert_eq!(
                 outcome_detail(&outcome).as_deref(),
@@ -1248,6 +1249,7 @@ fn a_failure_with_no_exit_code_shows_its_detail_alone_whatever_its_class() {
                 class,
                 exit_code: Some(1603),
                 detail: "detail as the engine wrote it".to_owned(),
+                cause: winforge_core::plan::FailureCause::NotInCatalog,
             };
             let text = outcome_detail(&with_code).expect("a sentence");
             assert!(

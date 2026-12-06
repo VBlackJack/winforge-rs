@@ -1273,15 +1273,16 @@ reach it.
   unreachable guard that stays correct costs nothing and a forward-compatibility path is
   worth having, but nobody should read the count as five clauses a reader meets. It is three.
   Reach rather than frequency is what orders them: a removal is a rarer act than running a plan,
-  and only `OperationOutcome::Failed.detail` is persisted. That field's doc comment defends
-  the free text by saying it carries what an installer, a package manager or the system said.
-  That is not what it carries.
+  and only `OperationOutcome::Failed.detail` is persisted. That field's doc comment used to
+  defend the free text by saying it carries what an installer, a package manager or the
+  system said. That is not what it carries, and the comment was corrected on 2026-12-06,
+  along with three others in other files that repeated the same defence.
   The engine never reads a child process's output into memory: `runner.rs` sends a program's
   stdout and stderr to `Stdio::null()` or to a file, never to `Stdio::piped()`, and
   `ProcessResult` holds nothing but an exit code. Every value in that field is this program's
-  own English, and five of the ten sites already have a typed cause to hand. The same defence is
-  repeated for `OperationOutcome::UpdateUnverified.blocker`, which stringifies a
-  `DetectionBlocker` that both interfaces already translate and already test.
+  own English. The typed cause landed beside it on 2026-12-06, so the field is no longer the
+  only thing a receipt keeps about a failure; what a reader is shown is still the English
+  detail until the renderers word the cause.
 
 - **The name heuristic cannot simply be removed: it carries most of the real matches.** Counted
   on 2026-12-05 against this machine's three uninstall roots and the 195 catalog entries. 34
@@ -1629,21 +1630,31 @@ The corrections are marked where they land.
   fallback variant. This is the file most likely of all of them to be read by a different
   build, because it exists precisely to be picked up after a restart, and a restart is when a
   build gets upgraded. Measured by reading the code on 2026-12-05.
-- **Nine externally tagged enums reach a file, and each is frozen twice over.** An externally
+- **Ten externally tagged enums reach a file, and each is frozen twice over.** An externally
   tagged unit-only enum is written as a bare string, so it carries two constraints at once. A
   variant added later is an unknown string that an older build refuses, which a `#[serde(other)]`
   fallback does fix and none of them has; and no variant can ever carry a payload, which a
   fallback does not fix. That second constraint is the one that has to be answered before the
-  freeze, one enum at a time. The nine: `OperationKind` and `SourceKind` in a receipt entry,
-  `OperationKind` again in a resume state, `ExitClass` inside a failed outcome, and
-  `PathRoot`, `InstallerFamily`, `HiveScope`, `RegistryView`, `DependencyKind` and
-  `Environment` in a catalog file. Four more are unit-only and reach only `--json`
-  (`UnattendedObstacle`, `RemovalStatus`) or nothing at all (`InstallScope`, `Hive`, the
-  latter carrying a derive it does not need).
-  The 2026-12-05 wording named three of the nine and said `UnattendedObstacle` was in the
-  file format, which it is not. Both came from a census run on `#[serde(tag = ...)]`, which
-  by construction cannot see an externally tagged enum. Corrected on 2026-12-06 by walking
-  the fields of the written types instead. `DetectionObstacle` used to be named here and in
+  freeze, one enum at a time. The ten: `OperationKind` and `SourceKind` in a receipt entry,
+  `OperationKind` again in a resume state, `ExitClass` inside a failed outcome,
+  `UnattendedObstacle` inside a skipped one, and `PathRoot`, `InstallerFamily`, `HiveScope`,
+  `RegistryView`, `DependencyKind` and `Environment` in a catalog file. Three more are
+  unit-only and reach only `--json` (`RemovalStatus`) or nothing at all (`InstallScope`,
+  `Hive`, the latter carrying a derive it does not need).
+  **What the format freezes is what a reader accepts, not what a writer emits today.**
+  `UnattendedObstacle` is the case that makes the difference visible: it reaches a receipt
+  through `OperationOutcome::Skipped { reason: SkipReason }` and
+  `SkipReason::CannotRunUnattended { obstacle }`, so any reader of the format must accept it,
+  although no production code constructs a skipped outcome, so nothing writes one today. A
+  census of writers would miss it, and after the freeze the reader is what cannot change.
+  The 2026-12-05 wording named three of the ten. That came from a census run on
+  `#[serde(tag = ...)]`, which by construction cannot see an externally tagged enum. The
+  first correction, on 2026-12-06, replaced it with a field walk that stopped at the
+  outcomes a writer builds, and so moved `UnattendedObstacle` out of the file format, where
+  the 2026-12-05 wording had put it correctly. Corrected again the same day by walking every
+  variant of every written type, writer or not. Two censuses in two days made the same kind
+  of mistake: each used a filter narrower than the claim it supported.
+  `DetectionObstacle` used to be named here and in
   `docs/decisions.md` as a fourth; it is internally tagged (`detection.rs:305`) and already
   carries a fallback, so it is not frozen that way, and that correction of 2026-12-05 stands.
   Measured the same day: `#[serde(other)]` does work on an externally tagged unit-only enum,
@@ -1694,13 +1705,17 @@ The corrections are marked where they land.
   stdout as well as for a file on disk, and a script is not upgraded with the program. That
   one output does carry the receipt's own `format` field; the other machine-readable outputs,
   which print a plan, a query result or a profile, carry no version at all.
-- **The failure detail in a receipt is untyped English inside an enum with no fallback.**
-  `OperationOutcome::Failed` carries a `detail: String` that the engine writes in its own
-  words, and its doc comment already says typing it is open work. Because the enum has no
-  fallback variant, a typed `Failed` cannot be added beside this one after the freeze without
-  breaking every older reader, so the choice between keeping free text for good and typing it
-  now has to be made before the date, not after. Moved onto this list on 2026-12-06: the
-  window's rendering of that detail is a separate gap and is written down with the others.
+- **The failure detail in a receipt is untyped English, and the typed cause beside it is new.**
+  Settled on 2026-12-06 rather than left open. `OperationOutcome::Failed` now carries a
+  required `cause: FailureCause` next to its `detail: String`: the reason as data, internally
+  tagged, with a fallback variant, built at every one of the engine's failure sites. The free
+  text stays for the log and is no longer the only thing a reader has. This had to be settled
+  before the date and not after, because `OperationOutcome` has no fallback variant of its
+  own, so a typed `Failed` could not have been added beside the old one later without
+  breaking every older reader. What is still open is the rendering: neither interface words
+  the new cause yet, so a failed installation still shows the English detail, and that is
+  the next lot. Moved onto this list on 2026-12-06, when the window's rendering of the raw
+  detail was moved off it as a gap that costs the same after the freeze.
 
 ## Not planned
 

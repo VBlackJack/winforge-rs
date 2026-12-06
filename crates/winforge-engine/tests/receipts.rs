@@ -245,6 +245,7 @@ fn an_entry_that_was_not_installed_is_never_removed() {
             class: ExitClass::Failed,
             exit_code: Some(1),
             detail: "no".to_owned(),
+            cause: winforge_core::plan::FailureCause::NotInCatalog,
         },
         Some(UninstallMethod::QuietCommand {
             command: "unins000.exe /VERYSILENT".to_owned(),

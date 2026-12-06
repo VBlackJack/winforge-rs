@@ -2293,6 +2293,7 @@ fn a_failed_entry_is_not_something_to_remove() {
         class: ExitClass::Failed,
         exit_code: Some(1),
         detail: "boom".to_owned(),
+        cause: winforge_core::plan::FailureCause::NotInCatalog,
     };
     write_receipt(&harness.receipts_dir(), &receipt).unwrap();
     let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");

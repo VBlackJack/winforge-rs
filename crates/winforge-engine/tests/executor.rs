@@ -27,7 +27,10 @@ use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionOutcome, UninstallMethod};
 use winforge_core::install::{ExitClass, InstallerFamily};
-use winforge_core::plan::{OperationOutcome, Plan, ResumeReason};
+use winforge_core::plan::{
+    AcquisitionRefusal, FailureCause, IoFailureKind, OperationOutcome, Plan, PostRunDetection,
+    ResumeReason, StartRefusal, WhatRan,
+};
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::download::{DownloadSet, DownloadedArtifact};
@@ -221,10 +224,18 @@ fn an_installer_that_fails_and_leaves_nothing_is_a_failure_with_its_class() {
             class,
             exit_code,
             detail,
+            cause,
         } => {
             assert_eq!(*class, ExitClass::Failed);
             assert_eq!(*exit_code, Some(1603));
             assert!(detail.contains("not found afterwards"), "{detail}");
+            assert_eq!(
+                cause,
+                &FailureCause::ProgramFailed {
+                    what_ran: WhatRan::DownloadedInstaller,
+                    after: PostRunDetection::NotFoundAfterwards,
+                }
+            );
         }
         other => panic!("unexpected outcome {other:?}"),
     }
@@ -1669,4 +1680,409 @@ fn a_failed_lookup_during_a_run_is_typed_by_the_inventory_that_reported_it() {
     );
     assert!(!detail.contains("the lookup broke"));
     assert!(log.installs.borrow().is_empty());
+}
+
+/// The typed cause of a failed outcome, failing the test when the outcome is anything else.
+fn cause_of(outcome: &OperationOutcome) -> &FailureCause {
+    match outcome {
+        OperationOutcome::Failed { cause, .. } => cause,
+        other => panic!("expected a failure with a typed cause, got {other:?}"),
+    }
+}
+
+/// Runs one install of `tool` through winget, detection answering `script`, the driver
+/// answering `reply`.
+fn run_install(
+    script: Vec<DetectionOutcome>,
+    reply: winforge_engine::error::Result<winforge_engine::drivers::DriverReport>,
+    options: ExecutorOptions,
+) -> Run {
+    let tool = application("tool", 50);
+    let catalog = catalog_of(vec![tool.clone()]);
+    let plan = plan_of(vec![operation(&tool, SourceKind::Winget)]);
+    let inventory = FakeInventory::new();
+    inventory.script("tool", script);
+    let (driver, _) = winget_driver();
+    driver.reply("tool", vec![reply]);
+    execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options,
+    )
+}
+
+#[test]
+fn an_operation_for_an_application_the_catalog_lacks_fails_as_not_in_the_catalog() {
+    let ghost = application("ghost", 50);
+    let plan = plan_of(vec![operation(&ghost, SourceKind::Winget)]);
+    let (driver, _) = winget_driver();
+
+    let run = execute(
+        &catalog_of(Vec::new()),
+        &plan,
+        &FakeInventory::new(),
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "ghost")),
+        &FailureCause::NotInCatalog
+    );
+}
+
+#[test]
+fn an_install_needing_elevation_fails_with_the_elevation_cause() {
+    let mut standard = options();
+    standard.elevated = false;
+    let tool = application("tool", 10);
+    let catalog = catalog_of(vec![tool.clone()]);
+    let mut install = operation(&tool, SourceKind::Winget);
+    install.requires_elevation = true;
+    let inventory = FakeInventory::new();
+    inventory.script("tool", vec![DetectionOutcome::Absent]);
+    let (driver, log) = winget_driver();
+
+    let run = execute(
+        &catalog,
+        &plan_of(vec![install]),
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        standard,
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "tool")),
+        &FailureCause::ElevationRequired
+    );
+    assert!(log.installs.borrow().is_empty());
+}
+
+#[test]
+fn an_update_of_an_application_that_needs_elevation_fails_with_the_elevation_cause() {
+    let mut standard = options();
+    standard.elevated = false;
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let mut update = update_operation(&firefox);
+    update.requires_elevation = true;
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", vec![present("1.0")]);
+    let (driver, log) = winget_driver();
+
+    let run = execute(
+        &catalog,
+        &plan_of(vec![update]),
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        standard,
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "firefox")),
+        &FailureCause::ElevationRequired
+    );
+    assert!(log.upgrades.borrow().is_empty());
+}
+
+#[test]
+fn a_source_with_no_driver_names_that_source_on_both_paths() {
+    let tool = application("tool", 50);
+    let catalog = catalog_of(vec![tool.clone()]);
+
+    let inventory = FakeInventory::new();
+    inventory.script("tool", vec![DetectionOutcome::Absent]);
+    let (winget_only, _) = FakeDriver::new(&[SourceKind::Winget]);
+    let install = execute(
+        &catalog,
+        &plan_of(vec![operation(&tool, SourceKind::Chocolatey)]),
+        &inventory,
+        winget_only,
+        DownloadSet::empty(),
+        options(),
+    );
+    assert_eq!(
+        cause_of(outcome_of(&install, "tool")),
+        &FailureCause::SourceNotSupported {
+            source: SourceKind::Chocolatey
+        }
+    );
+
+    let inventory = FakeInventory::new();
+    inventory.script("tool", vec![present("1.0")]);
+    let (chocolatey_only, _) = FakeDriver::new(&[SourceKind::Chocolatey]);
+    let update = execute(
+        &catalog,
+        &plan_of(vec![update_operation(&tool)]),
+        &inventory,
+        chocolatey_only,
+        DownloadSet::empty(),
+        options(),
+    );
+    assert_eq!(
+        cause_of(outcome_of(&update, "tool")),
+        &FailureCause::SourceNotSupported {
+            source: SourceKind::Winget
+        }
+    );
+}
+
+#[test]
+fn a_refused_download_is_a_failure_to_obtain_the_installer_with_the_verdict() {
+    let squirrel = detaching_application();
+    let catalog = catalog_of(vec![squirrel.clone()]);
+    let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
+    let mut downloads = DownloadSet::empty();
+    downloads.insert(
+        app_id("squirrel-app"),
+        Err(EngineError::DigestMismatch {
+            url: "https://example.com/setup.exe".to_owned(),
+            expected: Sha256Digest::from_bytes([1; 32]),
+            actual: Sha256Digest::from_bytes([2; 32]),
+        }),
+    );
+    let (direct, _) = FakeDriver::new(&[SourceKind::Direct]);
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &FakeInventory::new(),
+        direct,
+        downloads,
+        options(),
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "squirrel-app")),
+        &FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::DigestMismatch
+        }
+    );
+}
+
+#[test]
+fn a_direct_operation_with_no_download_at_all_is_not_downloaded() {
+    let squirrel = detaching_application();
+    let catalog = catalog_of(vec![squirrel.clone()]);
+    let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
+    let (direct, _) = FakeDriver::new(&[SourceKind::Direct]);
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &FakeInventory::new(),
+        direct,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "squirrel-app")),
+        &FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::NotDownloaded
+        }
+    );
+}
+
+#[test]
+fn a_driver_that_could_not_start_its_program_carries_what_the_system_said() {
+    let missing = run_install(
+        vec![DetectionOutcome::Absent],
+        Err(EngineError::ToolMissing {
+            tool: RequiredTool::Winget,
+        }),
+        options(),
+    );
+    assert_eq!(
+        cause_of(outcome_of(&missing, "tool")),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::CouldNotStart {
+                failure: IoFailureKind::NotFound
+            }
+        }
+    );
+
+    let words = "the system's own words";
+    let other = run_install(
+        vec![DetectionOutcome::Absent],
+        Err(EngineError::Spawn {
+            program: "winget".to_owned(),
+            source: std::io::Error::other(words),
+        }),
+        options(),
+    );
+    assert_eq!(
+        cause_of(outcome_of(&other, "tool")),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::CouldNotStart {
+                failure: IoFailureKind::Other {
+                    detail: words.to_owned()
+                }
+            }
+        }
+    );
+}
+
+#[test]
+fn a_program_stopped_for_running_too_long_carries_the_limit() {
+    let run = run_install(
+        vec![DetectionOutcome::Absent],
+        Err(EngineError::Timeout {
+            program: "winget".to_owned(),
+            seconds: 1800,
+        }),
+        options(),
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "tool")),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::TimedOut { seconds: 1800 }
+        }
+    );
+}
+
+#[test]
+fn a_driver_that_cannot_update_is_a_start_refusal_that_says_so() {
+    struct InstallOnly;
+    impl winforge_engine::drivers::InstallDriver for InstallOnly {
+        fn handles(&self, source: SourceKind) -> bool {
+            source == SourceKind::Winget
+        }
+        fn install(
+            &self,
+            _: &winforge_engine::drivers::InstallRequest<'_>,
+        ) -> winforge_engine::error::Result<winforge_engine::drivers::DriverReport> {
+            panic!("an update must never reach install");
+        }
+        fn uninstall(
+            &self,
+            _: &winforge_engine::drivers::UninstallRequest<'_>,
+        ) -> winforge_engine::error::Result<winforge_engine::drivers::DriverReport> {
+            unreachable!()
+        }
+    }
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", vec![present("1.0")]);
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(InstallOnly));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
+
+    let report = executor
+        .run(
+            &plan_of(vec![update_operation(&firefox)]),
+            DownloadSet::empty(),
+            &RunsToTheEnd,
+            &mut |_| {},
+        )
+        .unwrap();
+
+    assert_eq!(
+        cause_of(&report.receipt.entry(&app_id("firefox")).unwrap().outcome),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::UpdateNotSupported
+        }
+    );
+}
+
+#[test]
+fn a_failed_install_that_detection_could_not_check_carries_the_blocker_not_an_absence() {
+    use winforge_core::detection::DetectionObstacle;
+
+    let unsupported = DetectionOutcome::Unsupported {
+        reason: DetectionObstacle::WindowsFeature,
+    };
+    let blocker = unsupported.blocker().unwrap();
+    let run = run_install(
+        vec![DetectionOutcome::Absent, unsupported],
+        Ok(report(1603, ExitClass::Failed)),
+        options(),
+    );
+
+    assert_eq!(
+        cause_of(outcome_of(&run, "tool")),
+        &FailureCause::ProgramFailed {
+            what_ran: WhatRan::DownloadedInstaller,
+            after: PostRunDetection::Inconclusive { blocker },
+        }
+    );
+}
+
+#[test]
+fn a_failed_update_keeps_both_readings_in_its_cause_even_when_one_is_missing() {
+    let both = run_update(vec![present("1.0"), present("1.0")], ExitClass::Failed, -1);
+    assert_eq!(
+        cause_of(both.outcome()),
+        &FailureCause::ProgramFailed {
+            what_ran: WhatRan::DownloadedInstaller,
+            after: PostRunDetection::VersionsRead {
+                before: Some(v("1.0")),
+                after: Some(v("1.0")),
+            },
+        }
+    );
+
+    let gone = run_update(
+        vec![present("1.0"), DetectionOutcome::Absent],
+        ExitClass::Failed,
+        -1,
+    );
+    assert_eq!(
+        cause_of(gone.outcome()),
+        &FailureCause::ProgramFailed {
+            what_ran: WhatRan::DownloadedInstaller,
+            after: PostRunDetection::VersionsRead {
+                before: Some(v("1.0")),
+                after: None,
+            },
+        }
+    );
+}
+
+#[test]
+fn an_update_refused_for_want_of_a_conclusive_absence_says_which_of_the_two_it_was() {
+    use winforge_core::detection::DetectionObstacle;
+
+    let absent = run_update(vec![DetectionOutcome::Absent], ExitClass::Reported, 0);
+    assert_eq!(cause_of(absent.outcome()), &FailureCause::NotInstalled);
+
+    let unsupported = DetectionOutcome::Unsupported {
+        reason: DetectionObstacle::WindowsFeature,
+    };
+    let blocker = unsupported.blocker().unwrap();
+    let undecided = run_update(vec![unsupported], ExitClass::Reported, 0);
+    assert_eq!(
+        cause_of(undecided.outcome()),
+        &FailureCause::DetectionInconclusive { blocker }
+    );
+}
+
+#[test]
+fn the_typed_cause_survives_the_receipt_on_disk() {
+    let run = run_install(
+        vec![DetectionOutcome::Absent],
+        Err(EngineError::Timeout {
+            program: "winget".to_owned(),
+            seconds: 5,
+        }),
+        options(),
+    );
+
+    let written = read_receipt(&run.report.receipt_path).unwrap();
+
+    assert_eq!(
+        cause_of(&written.entry(&app_id("tool")).unwrap().outcome),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::TimedOut { seconds: 5 }
+        }
+    );
 }
