@@ -550,3 +550,57 @@ fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout() {
         "the log layout no longer matches the committed golden receipt"
     );
 }
+
+/// Pins the name of a resume state file to a file committed in the repository, not to a
+/// string in the code. The assertions that already exist compare the name with a Rust
+/// literal, so renaming every copy of the suffix at once keeps them green while every resume
+/// file already on a user's disk stops being found. The suffix lives in three places in
+/// production (a constant and a hard-coded format string in `receipts.rs`, and a copy in the
+/// CLI crate); this test measures the writer at `resume_path` and the scanner at
+/// `scan_resumes` against the same committed bytes, and learns the name from the directory
+/// listing, so the committed file keeps the old name whatever the code is renamed to.
+#[test]
+fn a_resume_state_committed_by_an_earlier_build_is_found_and_named_by_the_current_one() {
+    let directory = fixture_path("resume-tree");
+
+    // The name is learned from the directory, never written in this test.
+    let names: Vec<String> = fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("the committed resume tree must be listable: {error}"))
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(
+        names.len(),
+        1,
+        "the committed resume tree must hold exactly one file: {names:?}"
+    );
+    let committed_name = &names[0];
+    // A plan identifier is a timestamp and carries no dot, so what precedes the first dot is
+    // the identifier the file name declares.
+    let declared_id = committed_name.split('.').next().unwrap();
+    assert!(
+        !declared_id.is_empty() && declared_id != committed_name,
+        "the committed file name must be an identifier followed by a suffix: {committed_name}"
+    );
+    let plan_id = PlanId::from_text(declared_id);
+
+    // The scanner finds the committed file and routes it to `pending`.
+    let scan = scan_resumes(&directory).unwrap();
+    assert!(
+        scan.unreadable.is_empty(),
+        "the committed resume state must be readable: {:?}",
+        scan.unreadable
+    );
+    assert_eq!(
+        scan.pending.len(),
+        1,
+        "the scanner no longer finds the committed resume state: {committed_name}"
+    );
+    assert_eq!(scan.pending[0].plan_id, plan_id);
+
+    // The writer's path for that plan is the committed file, byte for byte in its name.
+    assert_eq!(
+        resume_path(&directory, &plan_id),
+        directory.join(committed_name),
+        "the writer no longer names a resume state the way the committed file is named"
+    );
+}

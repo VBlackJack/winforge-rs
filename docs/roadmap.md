@@ -2156,6 +2156,17 @@ corrections are marked where they land.
   unguarded freeze risk but tidiness: one declaration instead of four. The drift that stays
   silent is changing an occurrence together with its guarding literal, which is a deliberate
   format change and exactly what this list exists to decide. Found on 2026-12-06.
+  That deliberate change is no longer silent, which is what the exit condition asks of a name.
+  `crates/winforge-engine/tests/fixtures/resume-tree/` holds one resume state under a name an
+  earlier build chose, and
+  `a_resume_state_committed_by_an_earlier_build_is_found_and_named_by_the_current_one` learns
+  that name from the directory listing, writing neither the suffix nor either constant, then
+  asserts that `scan_resumes` finds the file and puts it in `pending` and that `resume_path`
+  builds exactly that name. Renaming the engine's constant and the bare literal beside it
+  together, which the four literal guards let through, turns it red: measured on 2026-12-06 with
+  both set to `.state.json`. The fixture's contents are read and not merely present, because
+  replacing them with a word turns the same test red on its readable assertion. The tidiness is
+  untouched: there are still four spellings, and reducing them to one is a decision on this list.
   Six line citations in this list were repaired on 2026-12-06, measured after this batch's own
   tests were written rather than before, which is what the repair needed: one pointed into
   unrelated code, three pointed at a neighbouring line of the right site, and two had moved under
