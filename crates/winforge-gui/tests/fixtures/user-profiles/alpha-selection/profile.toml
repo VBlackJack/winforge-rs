@@ -1,0 +1,9 @@
+name = "alpha-selection"
+description = "The profile whose folder sorts first"
+
+[[applications]]
+app_id = "7-zip"
+selected = true
+
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.

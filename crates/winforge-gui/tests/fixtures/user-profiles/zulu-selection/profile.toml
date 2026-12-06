@@ -1,0 +1,13 @@
+name = "zulu-selection"
+description = "The profile whose folder sorts last"
+
+[[applications]]
+app_id = "git"
+selected = true
+
+[[applications]]
+app_id = "vlc"
+selected = true
+
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
