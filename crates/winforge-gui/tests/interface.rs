@@ -38,6 +38,7 @@ use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{read_receipt, write_resume};
 use winforge_gui::app::{Message, Place, PlanState, RowState, Work};
 use winforge_gui::launch::Banner;
+use winforge_gui::machine::ShellFailure;
 use winforge_gui::model::{Availability, ProfileProblem};
 use winforge_gui::worker::{EndKind, RunEvent};
 
@@ -644,7 +645,8 @@ fn an_interrupted_run_is_offered_above_the_applications_with_one_button_for_its_
         Some(&Banner::ResumeAvailable {
             plan_id: PlanId::from_text("20261203T100000Z"),
             count: 2,
-            damaged: 0
+            damaged: 0,
+            folder: dir.path().join("receipts"),
         })
     );
     {
@@ -694,6 +696,7 @@ fn a_saved_update_run_is_refused_with_the_command_that_finishes_it_and_is_not_co
         ids: "alpha beta".to_owned(),
         count: 2,
         damaged: 0,
+        folder: dir.path().join("receipts"),
     };
 
     assert_eq!(app.notice(), Some(&expected));
@@ -738,7 +741,8 @@ fn save_damaged_resume(state_dir: &TempDir) {
 }
 
 #[test]
-fn a_damaged_saved_state_beside_a_good_one_is_said_in_the_offer_and_the_two_buttons_stay() {
+fn a_damaged_saved_state_beside_a_good_one_is_said_in_the_offer_with_its_two_buttons_and_the_way_to_the_folder()
+ {
     let dir = TempDir::new().unwrap();
     save_resume(&dir, &["alpha", "beta"]);
     save_damaged_resume(&dir);
@@ -750,7 +754,8 @@ fn a_damaged_saved_state_beside_a_good_one_is_said_in_the_offer_and_the_two_butt
         Some(&Banner::ResumeAvailable {
             plan_id: PlanId::from_text("20261203T100000Z"),
             count: 2,
-            damaged: 1
+            damaged: 1,
+            folder: dir.path().join("receipts"),
         })
     );
     let mut ui = draw(&app, WINDOW);
@@ -760,6 +765,7 @@ fn a_damaged_saved_state_beside_a_good_one_is_said_in_the_offer_and_the_two_butt
     ));
     assert!(shows(&mut ui, "Open the plan for them"));
     assert!(shows(&mut ui, "Not now"));
+    assert!(shows(&mut ui, "Show the folder"));
 }
 
 #[test]
@@ -777,6 +783,7 @@ fn a_damaged_saved_state_beside_a_saved_update_run_is_said_in_the_update_banner(
             ids: "alpha beta".to_owned(),
             count: 2,
             damaged: 1,
+            folder: dir.path().join("receipts"),
         })
     );
     let mut ui = draw(&app, WINDOW);
@@ -785,6 +792,103 @@ fn a_damaged_saved_state_beside_a_saved_update_run_is_said_in_the_update_banner(
         "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
     ));
     assert!(shows(&mut ui, "Not now"));
+    assert!(shows(&mut ui, "Show the folder"));
+}
+
+#[test]
+fn an_offer_with_nothing_unreadable_beside_it_has_no_button_for_the_folder() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let app = small_app(&machine, &dir, Work::Inline);
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Open the plan for them"));
+    assert!(!shows(&mut ui, "Show the folder"));
+}
+
+#[test]
+fn an_update_banner_with_nothing_unreadable_beside_it_has_no_button_for_the_folder() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let app = small_app(&machine, &dir, Work::Inline);
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Not now"));
+    assert!(!shows(&mut ui, "Show the folder"));
+}
+
+/// The sentence of a banner, followed by what the window adds beside it when the shell
+/// refused to open something. The window says both in one piece of text.
+fn with_open_failure_sentence(sentence: &str) -> String {
+    let failure = ShellFailure::Refused {
+        detail: "no shell".to_owned(),
+    };
+    format!(
+        "{sentence} Could not open it: {}",
+        winforge_gui::texts::shell_failure(&failure)
+    )
+}
+
+#[test]
+fn a_failed_open_from_the_offer_is_said_beside_it_and_the_offer_still_opens_the_plan() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    *machine.open_error.lock().unwrap() = Some("no shell".to_owned());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    feed(&mut app, [Message::OpenPath(dir.path().join("receipts"))]);
+
+    assert!(
+        matches!(app.notice(), Some(Banner::ResumeAvailable { .. })),
+        "the offer is not replaced: {:?}",
+        app.notice()
+    );
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(
+            &mut ui,
+            &with_open_failure_sentence(
+                "An earlier run stopped before the end of its plan. 2 applications are left to install. Another saved state could not be read and is not counted here."
+            )
+        ));
+        assert!(shows(&mut ui, "Open the plan for them"));
+    }
+
+    feed(&mut app, [Message::OpenResume]);
+
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(*app.selection(), ids(&["alpha", "beta"]));
+    assert!(app.notice().is_none(), "the failure goes with the banner");
+}
+
+#[test]
+fn a_failed_open_from_the_update_banner_keeps_the_command_that_finishes_the_run() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["alpha", "beta"]);
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    *machine.open_error.lock().unwrap() = Some("no shell".to_owned());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    feed(&mut app, [Message::OpenPath(dir.path().join("receipts"))]);
+
+    assert!(
+        matches!(app.notice(), Some(Banner::UpdateResumeUnsupported { .. })),
+        "the notice is not replaced: {:?}",
+        app.notice()
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        &with_open_failure_sentence(
+            "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
+        )
+    ));
+    assert!(shows(&mut ui, "Show the folder"));
 }
 
 #[test]
@@ -1365,6 +1469,76 @@ fn the_receipt_and_the_saved_folder_open_through_the_machine() {
 
     *machine.open_error.lock().unwrap() = Some("no program is associated".to_owned());
     feed(&mut app, [Message::OpenReceipt]);
+    assert!(matches!(app.notice(), Some(Banner::OpenFailed(_))));
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "Could not open it: no program is associated"
+    ));
+}
+
+/// The receipt button is on the page, not on the banner: a refusal met from it must not be
+/// welded into a banner that is about something else.
+#[test]
+fn a_failed_open_of_the_receipt_replaces_a_saved_profile_banner_instead_of_joining_it() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+            Message::SaveProfile,
+        ],
+    );
+    assert!(matches!(app.notice(), Some(Banner::ProfileSaved(_))));
+    *machine.open_error.lock().unwrap() = Some("no program is associated".to_owned());
+
+    feed(&mut app, [Message::OpenReceipt]);
+
+    assert!(matches!(app.notice(), Some(Banner::OpenFailed(_))));
+}
+
+#[test]
+fn the_button_for_the_folder_opens_the_folder_the_banner_carries() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha"]);
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    let mut ui = draw(&app, WINDOW);
+    ui.click("Show the folder").expect("the button is drawn");
+    let messages = ui.into_messages();
+    feed(&mut app, messages);
+
+    assert_eq!(
+        *machine.opened.lock().unwrap(),
+        vec![dir.path().join("receipts")]
+    );
+}
+
+/// The first failure is the whole banner, so the second one must replace it: appended beside
+/// it, the person would read the same sentence twice.
+#[test]
+fn two_failed_opens_in_a_row_say_the_failure_once() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+        ],
+    );
+    *machine.open_error.lock().unwrap() = Some("no program is associated".to_owned());
+
+    feed(&mut app, [Message::OpenReceipt, Message::OpenReceipt]);
+
     assert!(matches!(app.notice(), Some(Banner::OpenFailed(_))));
     let mut ui = draw(&app, WINDOW);
     assert!(shows(

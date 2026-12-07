@@ -22,9 +22,10 @@ use iced::widget::{column, container, row, rule, text};
 use iced::{Element, Length, Theme};
 use winforge_engine::EngineCause;
 
-use crate::app::{App, Message, Place};
+use crate::app::{App, Message, Notice, Place};
 use crate::i18n::fl;
 use crate::launch::{Banner, ElevationFailure};
+use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
 use crate::widgets::{Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, action, boxed, heading};
@@ -41,8 +42,8 @@ impl App {
             Place::Afterwards => view_afterwards::page(self),
         };
         let mut content = column![].spacing(SPACING).width(Length::Fill);
-        if let Some(banner) = &self.notice {
-            content = content.push(banner_view(banner));
+        if let Some(notice) = &self.notice {
+            content = content.push(banner_view(notice));
         }
         content = content.push(page);
         row![
@@ -89,10 +90,24 @@ fn navigation(app: &App) -> Element<'_, Message> {
     .into()
 }
 
+/// The button that shows the folder the saved states are kept in.
+fn show_folder<'a>(folder: &Path) -> Element<'a, Message> {
+    action(
+        fl!("banner-show-folder"),
+        Some(Message::OpenPath(folder.to_path_buf())),
+        Emphasis::Secondary,
+    )
+}
+
 /// The offer to pick up an interrupted run, with the two buttons, and the count of saved states
-/// beside it that could not be read when there are any.
-fn resume_offer<'a>(count: usize, damaged: usize) -> (String, Option<Element<'a, Message>>) {
-    let buttons = row![
+/// beside it that could not be read when there are any, with the way to the folder that holds
+/// them.
+fn resume_offer<'a>(
+    count: usize,
+    damaged: usize,
+    folder: &Path,
+) -> (String, Option<Element<'a, Message>>) {
+    let mut buttons = row![
         action(
             fl!("banner-resume-open"),
             Some(Message::OpenResume),
@@ -105,6 +120,10 @@ fn resume_offer<'a>(count: usize, damaged: usize) -> (String, Option<Element<'a,
         ),
     ]
     .spacing(SPACING);
+    if damaged > 0 {
+        buttons = buttons.push(show_folder(folder));
+    }
+    let buttons = buttons.wrap();
     let sentence = with_damaged(fl!("banner-resume-interrupted", count = count), damaged);
     (sentence, Some(buttons.into()))
 }
@@ -129,24 +148,31 @@ fn resume_damaged<'a>(
     count: usize,
     cause: &EngineCause,
 ) -> (String, Option<Element<'a, Message>>) {
-    let show = action(
-        fl!("banner-show-folder"),
-        Some(Message::OpenPath(folder.to_path_buf())),
-        Emphasis::Secondary,
-    );
     (
         fl!(
             "banner-resume-damaged",
             count = count,
             detail = texts::engine_cause(cause)
         ),
-        Some(show),
+        Some(show_folder(folder)),
     )
 }
 
-/// A message above the page.
-fn banner_view(banner: &Banner) -> Element<'_, Message> {
-    let (sentence, follow_up): (String, Option<Element<'_, Message>>) = match banner {
+/// The sentence, followed by why the last attempt to open something from the banner failed
+/// when it did. One clause serves every banner.
+fn with_open_failure(sentence: String, failure: Option<&ShellFailure>) -> String {
+    match failure {
+        None => sentence,
+        Some(failure) => format!(
+            "{sentence} {}",
+            fl!("banner-open-failed", detail = texts::shell_failure(failure))
+        ),
+    }
+}
+
+/// A message above the page, with the failure of the last attempt to open something from it.
+fn banner_view(notice: &Notice) -> Element<'_, Message> {
+    let (sentence, follow_up): (String, Option<Element<'_, Message>>) = match notice.banner() {
         Banner::ProfileRejected { path, problem } => {
             let file = path.display().to_string();
             let sentence = match problem {
@@ -161,7 +187,12 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             };
             (sentence, None)
         }
-        Banner::ResumeAvailable { count, damaged, .. } => resume_offer(*count, *damaged),
+        Banner::ResumeAvailable {
+            count,
+            damaged,
+            folder,
+            ..
+        } => resume_offer(*count, *damaged, folder),
         Banner::ResumeDamaged {
             folder,
             count,
@@ -171,13 +202,19 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             ids,
             count,
             damaged,
+            folder,
             ..
         } => {
-            let dismiss = action(
+            let mut buttons = row![action(
                 fl!("banner-resume-dismiss"),
                 Some(Message::DismissNotice),
                 Emphasis::Secondary,
-            );
+            )]
+            .spacing(SPACING);
+            if *damaged > 0 {
+                buttons = buttons.push(show_folder(folder));
+            }
+            let buttons = buttons.wrap();
             (
                 with_damaged(
                     fl!(
@@ -187,18 +224,11 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
                     ),
                     *damaged,
                 ),
-                Some(dismiss),
+                Some(buttons.into()),
             )
         }
         Banner::ProfileSaved(path) => {
-            let folder = path.parent().map(Path::to_path_buf);
-            let show = folder.map(|folder| {
-                action(
-                    fl!("banner-show-folder"),
-                    Some(Message::OpenPath(folder)),
-                    Emphasis::Secondary,
-                )
-            });
+            let show = path.parent().map(show_folder);
             (
                 fl!("banner-profile-saved", path = path.display().to_string()),
                 show,
@@ -225,6 +255,7 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             (sentence, None)
         }
     };
+    let sentence = with_open_failure(sentence, notice.open_failure());
     let mut body = column![text(sentence)].spacing(SPACING);
     if let Some(follow_up) = follow_up {
         body = body.push(follow_up);

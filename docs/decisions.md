@@ -3043,3 +3043,68 @@ the variant's own name in the `Debug` form in the window. So naming the variant 
 pays, which was done; the sentence is kept because it costs nothing and becomes right the day a
 caller renders it. Repairing the embedded translations, and making that `Display` reachable, are
 each a lot of their own.
+
+## 2026-12-07 - Damage that is reported has to be reachable, and saying so must not cost the offer
+
+**Decided.** The resume offer and the notice for a saved update run carry the same "Show the
+folder" button as the banner for damage alone, and they carry it only when something beside them
+could not be read. The folder is carried on both shapes unconditionally, because it is always
+known; the button is what the count gates. Extending this to the second banner rather than only
+to the primary offer was decided here: the principle, that reporting damage while giving no way
+to reach it is not tenable, does not distinguish the two screens, and nothing in either screen
+argues for one and against the other.
+
+**Decided.** What the window holds above the page is a banner and, beside it, the failure of the
+last attempt to open something from that banner. A failed open is said next to the banner and
+never in its place. Writing a banner starts a fresh notice, so the rule that no failure outlives
+the banner it was said beside is a fact of the type rather than a discipline held at every
+assignment site. A banner that already says a failed open is replaced rather than annotated, so
+the sentence is said once. Only a click on the banner annotates the banner. A control on the page
+below it still replaces the notice, because that failure is what the person just asked about, and
+a failure from the page attached to an unrelated banner would make its "it" point at the wrong
+file: saving a profile and then failing to open the receipt put "could not open it" inside the
+profile-saved banner, immediately above that banner's own button for a different folder.
+
+**Measured.** This second decision exists because of the first, and it was found by review before
+the button was written. Replacing the notice on a failed open cost little while the only banners
+carrying that button could lose at most something a person can find again, which is where the
+profile was saved. The resume offer is not one of them: the window
+scans for an interrupted run exactly once, when it starts, and the only control that picks one up
+is drawn by the offer itself. One failed click would have left the saved run pending, present and
+unreachable until the window was closed and opened again, and on the saved update run it would
+have destroyed the `winforge update <ids>` command, which is that notice's whole payload. Two
+banners that already carried the button gained the protection for nothing: a failed open from
+"the profile was saved" no longer loses the path that was just saved.
+
+**Measured.** The button row on the offer did not wrap. Three buttons carrying the French labels
+do not fit the banner's share of the window at its minimum size, nothing in the window clips, and
+the test helper that asserts a label is on screen searches the widget tree, so no test could have
+caught the overflow at any window size. Both other rows in the window that can hold three or more
+buttons wrap; this one now does too. The button order is what limited the damage in the
+meantime: the primary action is first, so an overflow would have pushed the new button off the
+edge rather than the one that matters.
+
+**Refused.** Replacing `damaged: usize` with one `Option` carrying the count and the folder
+together. It is the better shape in the abstract, and it would make "the count and the folder
+arrive together or not at all" a type fact instead of a magic zero. It was refused because the
+banner for damage alone keeps a flat pair of the same two values and is out of scope here, so the
+result would be two spellings of one idea inside one enumeration.
+
+**Refused.** Putting the folder in the sentence instead of behind a button. It would have avoided
+the clobber, the wrap and the whole second decision above, at the price of changing what had
+already been decided about this screen. The hazard is a reason to fix the hazard, not a reason to
+quietly deliver something smaller.
+
+**Open, and the same class of loss.** Measured on 2026-12-08, after the decisions above were
+taken: an administrator prompt that is declined or cannot be shown replaces the notice outright,
+so a resume offer on screen is lost exactly the way this entry prevents, by ticking an
+application and asking to install it. It was left open because closing it means deciding whether
+every failure the window reports is said beside what is already there, and the notice carries one
+slot for the failure of an open, not for failures in general. That is a wider question than the
+one answered here, and it is the owner's.
+
+**Open, and unchanged by this entry.** The window looks for an interrupted run only on the arm
+that is taken when nothing was handed over on the command line, so a profile given as an argument
+hides the damage. And the notice for a saved update run still reads its damaged count back out of
+the banner on screen, with a fallback to zero, rather than out of a scan; no production control
+reaches that fallback today, and no test covers it.

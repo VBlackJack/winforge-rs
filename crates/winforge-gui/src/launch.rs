@@ -96,6 +96,9 @@ pub enum Banner {
         /// How many other saved states could not be read, and so are not offered. The offer
         /// says so rather than hiding the damage behind the one thing that can be acted on.
         damaged: usize,
+        /// The folder the saved states are kept in, so that the damage said beside the offer
+        /// can be reached.
+        folder: PathBuf,
     },
     /// Saved states are there and none of them could be read, so nothing can be offered. A
     /// window that said nothing here would let an interrupted run be forgotten unseen.
@@ -119,12 +122,16 @@ pub enum Banner {
         /// How many other saved states could not be read, said beside the notice as the
         /// offer says it.
         damaged: usize,
+        /// The folder the saved states are kept in, so that the damage said beside the notice
+        /// can be reached.
+        folder: PathBuf,
     },
     /// The selection was saved to this file.
     ProfileSaved(PathBuf),
     /// The selection could not be saved.
     ProfileSaveFailed(SaveFailure),
-    /// A file or a folder could not be opened.
+    /// A file or a folder could not be opened. This is the notice only when no other banner is
+    /// up: a refusal met from a banner is said beside it, never in its place.
     OpenFailed(ShellFailure),
     /// The administrator prompt was declined or could not be shown.
     ElevationFailed(ElevationFailure),
