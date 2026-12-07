@@ -26,7 +26,7 @@ use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::hosts::{DownloadHost, shipped_download_hosts};
 use winforge_core::catalog::toml_io::{OverlayOutcome, apply_overlay};
 use winforge_core::receipt::Receipt;
-use winforge_engine::receipts::read_receipt;
+use winforge_engine::receipts::{RESUME_SUFFIX, read_receipt};
 
 use crate::error::CliError;
 
@@ -38,8 +38,6 @@ const OVERLAY_DIRECTORY: &str = "catalog";
 const RECEIPTS_DIRECTORY: &str = "receipts";
 /// The extension of a receipt file.
 const RECEIPT_EXTENSION: &str = "json";
-/// What ends the name of a resume state, which shares the extension and is not a receipt.
-const RESUME_SUFFIX: &str = ".resume.json";
 
 /// The folders winforge reads and writes outside the catalog it ships.
 #[derive(Debug, Clone, PartialEq, Eq)]

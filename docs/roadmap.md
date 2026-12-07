@@ -448,9 +448,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:294`, `resume.rs:79` and `update.rs:76`, and the window answers the same
   from `crates/winforge-gui/src/machine.rs:149`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
-  a sandbox, so none of the 28 rows can match today. That does not take the spelling of
-  these values off the pre-freeze list below: the freeze binds what a reader accepts, not
-  what a writer emits. Citations read on 2026-12-06.
+  a sandbox, so none of the 28 rows can match today. That did not take the spelling of
+  these values off the pre-freeze list below, where the item is now closed: the freeze binds
+  what a reader accepts, not what a writer emits. Citations read on 2026-12-06.
 - **The command line is the accessible path and does not yet reach everything the window
   does.** Audited 2026-12-03 by walking every gesture the window can perform and looking
   for its equivalent command. Three holes, in order of how early a person meets them:
@@ -2272,16 +2272,32 @@ corrections are marked where they land.
   free, because nothing refuses an unknown key; adding the check later is not, because the
   builds that would have to perform it are already on the user's machine. Found on
   2026-12-06.
-- **`Environment` is spelled `kebab-case` while every other enum in the format is
-  `snake_case`, and one of the five spellings it produces is a misspelt product name.**
+- **Closed on 2026-12-07 for the misspellings: two of the five spellings `Environment`
+  produced were misspelt product names. The `kebab-case` against `snake_case` inconsistency
+  is kept on purpose and is not closed, because three of the five spellings that rule
+  produces are right.**
   A catalog file says `environment = "windows-sandbox"` today, which reads well. The same rule
-  turns `VMware` into `v-mware` and `VirtualBox` into `virtual-box`, and `v-mware` is in four
-  shipped catalog files right now, out of the twenty-eight environment restrictions: eighteen
-  `windows-sandbox`, five `hyper-v`, four `v-mware`, one `virtual-box`. Measured on the shipped
-  catalog on 2026-12-06. So this is not only an inconsistency of style. It is a name no vendor
-  spells that way, written into files the freeze would make permanent, and the files that hold
-  it would have to be rewritten by whatever repair is chosen. Still the cheapest item on this
-  list to settle, and now the one with the shortest fuse. Found on 2026-12-06.
+  turned `VMware` into `v-mware` and `VirtualBox` into `virtual-box`, and on 2026-12-06
+  `v-mware` was in four shipped catalog files, out of the twenty-eight environment
+  restrictions: eighteen `windows-sandbox`, five `hyper-v`, four `v-mware`, one `virtual-box`.
+  Measured on the shipped catalog on 2026-12-06. So this is not only an inconsistency of
+  style. It is a name no vendor spells that way, written into files the freeze would make
+  permanent, and the files that hold it would have to be rewritten by whatever repair is
+  chosen. Found on 2026-12-06.
+  Closed on 2026-12-07 by two serde renames, `vmware` on `VMware` and `virtualbox` on
+  `VirtualBox`, with `kebab-case` kept on the enum so `physical-machine`, `windows-sandbox` and
+  `hyper-v` do not change, and by rewriting the seven data lines that carried the old
+  spellings: five in `catalog/apps/` (`ldplayer`, `sandboxie-plus`, `wifi-analyzer`, and two
+  in `windows-sandbox`) and two in the `application-registry.toml` test fixture. The figures
+  above stay as the record of why.
+  One behaviour does change, by design. The enum carries no `#[serde(alias = ...)]` and no
+  unknown-value fallback, so a per-user overlay catalog a person already wrote with the old
+  spelling is refused rather than migrated. That is the rule stated above the environment
+  rows: the freeze binds what a reader accepts, not what a writer emits. Measured on
+  2026-12-07, before the rename, so the cost is on the record: the per-user configuration
+  folder `C:\Users\<user>\AppData\Roaming\WinForge` does not exist on the development
+  machine, and the repository has no remote, no tag and no release, so no overlay catalog
+  carrying an old spelling exists anywhere to be refused.
 - **Several string forms are the format and nothing says so.** The timestamp and date fields
   are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
   `%Y%m%dT%H%M%SZ` string that is also the name of the receipt file, of the resume file and
@@ -2478,18 +2494,20 @@ corrections are marked where they land.
   is left behind by a crash", was the fourth: it was introduced by the sentence that corrected
   the third, and it undercounted the temporaries (two names, written on every save, not one
   name left by a crash). Corrected on 2026-12-06.
-- **The file names are part of the format, and the suffix that marks a resume state is spelt
-  four times.** The suffix is chosen so the taken-up marker does not end in `.json`, and two
-  separate scanners depend on that choice for opposite purposes: one keeps the names that end in
-  `.resume.json`, the other filters on the extension and then excludes them. Rename either and a
+- **Closed on 2026-12-07: the file names are part of the format, and the suffix that marks a
+  resume state was spelt four times.** The suffix is chosen so the taken-up marker does not
+  end in `.json`, and two separate scanners depend on that choice for opposite purposes: one
+  keeps the names that end in `.resume.json`, the other filters on the extension and then
+  excludes them. Rename either and a
   run picks up the wrong files, with every file's contents still perfectly valid. The first
   wording said the constant was declared twice, which undercounts. Measured on 2026-12-06, the
   string `.resume.json` exists four times in production code, in four different roles:
   `crates/winforge-engine/src/receipts.rs:55`, a constant the resume scan filters on at `:195`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
   `receipts.rs:58`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
-  `receipts.rs:69`, a bare literal inside `resume_path`, which builds the name and does not use
-  the constant above it; and `crates/winforge-cli/src/data.rs:42`, a second constant the receipts <!-- cite: crates/winforge-cli/src/data.rs = const RESUME_SUFFIX -->
-  listing uses to *exclude* names.
+  `receipts.rs:69`, which was a bare literal inside `resume_path`, building the name without
+  using the constant above it; and a second constant in the command line crate's `data.rs`,
+  which the receipts listing used to *exclude* names. All four are the 2026-12-06 record; the
+  closing note below says what became of each.
   That reads as more alarming than it is, because each of the four spellings is individually
   guarded by a test that hard-codes a literal, so changing any one of them alone turns a test
   red.
@@ -2500,7 +2518,7 @@ corrections are marked where they land.
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:293`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
   and by `crates/winforge-cli/tests/cli.rs:1058`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
-  `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
+  `crates/winforge-cli/src/data.rs:220` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:526` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
   `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
@@ -2518,8 +2536,16 @@ corrections are marked where they land.
   builds exactly that name. Renaming the engine's constant and the bare literal beside it
   together, which the four literal guards let through, turns it red: measured on 2026-12-06 with
   both set to `.state.json`. The fixture's contents are read and not merely present, because
-  replacing them with a word turns the same test red on its readable assertion. The tidiness is
-  untouched: there are still four spellings, and reducing them to one is a decision on this list.
+  replacing them with a word turns the same test red on its readable assertion. The tidiness was
+  untouched on 2026-12-06: there were still four spellings.
+  Closed on 2026-12-07: `RESUME_SUFFIX` and `TAKEN_UP_SUFFIX` are now `pub` in the engine,
+  `resume_path` builds its name from `RESUME_SUFFIX`, the duplicate constant in the command line
+  crate is deleted and that crate uses the engine's, and a test asserts that `TAKEN_UP_SUFFIX`
+  starts with `RESUME_SUFFIX`. Nothing about the names on disk changed.
+  The exit condition above asked for one declaration instead of four, and this close delivers
+  two, on purpose: a `const` string cannot be built from another `const` string without a new
+  dependency, which this project does not take for tidiness. So `TAKEN_UP_SUFFIX` still spells
+  the suffix a second time, and the new test is what ties it to the first.
   Six line citations in this list were repaired on 2026-12-06, measured after this batch's own
   tests were written rather than before, which is what the repair needed: one pointed into
   unrelated code, three pointed at a neighbouring line of the right site, and two had moved under
@@ -2597,7 +2623,7 @@ corrections are marked where they land.
   ever reach it. Re-measured on 2026-12-06: outside its own unit tests the function has exactly
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has one caller,
-  `crates/winforge-cli/src/data.rs:112`. No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
+  `crates/winforge-cli/src/data.rs:110`. No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.

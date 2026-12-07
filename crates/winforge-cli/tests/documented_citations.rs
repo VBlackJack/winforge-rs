@@ -96,7 +96,7 @@ const IN_SCOPE_PREFIXES: [&str; 2] = ["crates/", "xtask/"];
 /// How many markers each document carries. A marker that was deleted, renamed, added or moved
 /// from one document to the other changes a number and fails the guard, so a citation cannot
 /// silently leave it. Raise a number on purpose when a citation is newly marked.
-const EXPECTED_ROADMAP_MARKERS: usize = 63;
+const EXPECTED_ROADMAP_MARKERS: usize = 62;
 const EXPECTED_DECISIONS_MARKERS: usize = 1;
 
 /// The repository root: from `crates/winforge-cli`, two levels up.

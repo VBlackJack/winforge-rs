@@ -52,10 +52,10 @@ const WINGET_MANAGER: &str = "winget";
 const CHOCOLATEY_MANAGER: &str = "chocolatey";
 const MIN_PARTIAL_NAME: usize = 4;
 /// What ends the name of a resume state that is waiting to be picked up.
-const RESUME_SUFFIX: &str = ".resume.json";
+pub const RESUME_SUFFIX: &str = ".resume.json";
 /// What ends the name of a resume state that has been picked up. It does not end in
 /// `.json`, so neither the receipts listing nor the resume search ever reads it again.
-const TAKEN_UP_SUFFIX: &str = ".resume.json.done";
+pub const TAKEN_UP_SUFFIX: &str = ".resume.json.done";
 
 /// The file a plan's receipt is written to.
 #[must_use]
@@ -66,7 +66,7 @@ pub fn receipt_path(directory: &Path, plan_id: &PlanId) -> PathBuf {
 /// The file a plan's resume state is written to.
 #[must_use]
 pub fn resume_path(directory: &Path, plan_id: &PlanId) -> PathBuf {
-    directory.join(format!("{plan_id}.resume.json"))
+    directory.join(format!("{plan_id}{RESUME_SUFFIX}"))
 }
 
 /// The folder an operation's log is written to, relative to the receipts folder.
@@ -1220,5 +1220,10 @@ mod tests {
         let scan = scan_resumes(folder.path()).unwrap();
         assert!(scan.pending.is_empty());
         assert_eq!(scan.unreadable.len(), 1);
+    }
+
+    #[test]
+    fn the_taken_up_suffix_extends_the_resume_suffix() {
+        assert!(super::TAKEN_UP_SUFFIX.starts_with(super::RESUME_SUFFIX));
     }
 }

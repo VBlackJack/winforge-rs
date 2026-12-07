@@ -84,7 +84,7 @@ reason = "editing"
 
 [[environment_restrictions]]
 kind = "excluded_in"
-environment = "v-mware"
+environment = "vmware"
 
 [[environment_restrictions]]
 kind = "only_in"
@@ -100,4 +100,4 @@ environment = "hyper-v"
 
 [[environment_restrictions]]
 kind = "excluded_in"
-environment = "virtual-box"
+environment = "virtualbox"

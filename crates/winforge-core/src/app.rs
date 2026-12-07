@@ -174,8 +174,10 @@ pub enum Environment {
     /// A Hyper-V guest.
     HyperV,
     /// A `VMware` guest.
+    #[serde(rename = "vmware")]
     VMware,
     /// A `VirtualBox` guest.
+    #[serde(rename = "virtualbox")]
     VirtualBox,
 }
 

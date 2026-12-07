@@ -44,7 +44,7 @@ environment = "windows-sandbox"
 
 [[environment_restrictions]]
 kind = "excluded_in"
-environment = "v-mware"
+environment = "vmware"
 
 [[environment_restrictions]]
 kind = "excluded_in"
