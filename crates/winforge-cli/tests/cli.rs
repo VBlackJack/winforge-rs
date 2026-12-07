@@ -1202,6 +1202,143 @@ fn install_names_a_waiting_resume_state_and_the_command_before_building_a_new_pl
     assert!(!without.out.contains("winforge resume"), "{}", without.out);
 }
 
+/// Leaves a resume state that cannot be read in the receipts folder of `harness`.
+fn write_damaged_resume(harness: &Harness, plan: &str) {
+    std::fs::create_dir_all(harness.receipts_dir()).unwrap();
+    std::fs::write(
+        harness.receipts_dir().join(format!("{plan}.resume.json")),
+        "nope",
+    )
+    .unwrap();
+}
+
+#[test]
+fn install_says_aloud_that_a_saved_state_could_not_be_read_and_is_not_counted() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["install", "7-zip", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .err
+            .contains("This saved state could not be read, so it is not counted"),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("20261203T080000Z.resume.json"),
+        "the cause names the file: {}",
+        outcome.err
+    );
+    assert!(
+        !outcome.out.contains("winforge resume"),
+        "a damaged state is not counted as waiting: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn update_says_aloud_that_a_saved_state_could_not_be_read_and_still_names_the_good_one() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget(Some("26.06"));
+    write_damaged_resume(&harness, "20261203T080000Z");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["update", "--yes", "7-zip"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .err
+            .contains("This saved state could not be read, so it is not counted"),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("A run that a restart interrupted is waiting"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn install_in_french_says_a_saved_state_could_not_be_read_in_french() {
+    let harness = Harness::new();
+    write_damaged_resume(&harness, "20261203T080000Z");
+    let args: Vec<OsString> = [
+        "winforge",
+        "--language",
+        "fr",
+        "install",
+        "7-zip",
+        "--dry-run",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    let services = Services {
+        inventory: FakeInventory::default(),
+        drivers: DriverSet::new(),
+        updates: Box::new(NoUpdateSource),
+        tools: Box::new(FakeTools::default()),
+        bootstrap: Box::new(FakeBootstrap::new(
+            harness.root.path().join("bootstrap-work"),
+        )),
+        elevated: true,
+        executable_dir: None,
+        locations: harness.locations(),
+        stop: Box::new(FakeStop::never()),
+    };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut input = Cursor::new(Vec::new());
+    let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut input);
+    let text = String::from_utf8(err).unwrap();
+    assert_eq!(exit, Exit::Success, "{text}");
+    assert!(
+        text.contains("Cet état enregistré n'a pas pu être lu, donc il n'est pas compté"),
+        "{text}"
+    );
+}
+
+#[test]
+fn install_says_each_of_several_saved_states_that_could_not_be_read_with_its_own_cause() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_damaged_resume(&harness, "20261203T080000Z");
+    write_damaged_resume(&harness, "20261203T090000Z");
+
+    let outcome = harness.run(&["install", "7-zip", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let sentence = "This saved state could not be read, so it is not counted";
+    assert_eq!(
+        outcome.err.matches(sentence).count(),
+        2,
+        "one sentence per damaged state: {}",
+        outcome.err
+    );
+    for file in [
+        "20261203T080000Z.resume.json",
+        "20261203T090000Z.resume.json",
+    ] {
+        assert!(
+            outcome.err.contains(file),
+            "each cause names its own file ({file}): {}",
+            outcome.err
+        );
+    }
+}
+
 #[test]
 fn a_second_uninstall_of_an_application_already_recorded_as_removed_says_so() {
     let harness = Harness::new();

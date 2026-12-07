@@ -681,6 +681,7 @@ update-resume-waiting =
 
 resume-none = Rien à reprendre : aucune exécution ne s'est arrêtée avant la fin de son plan.
 resume-unreadable = Cet état enregistré n'a pas pu être lu : { $detail }
+resume-damaged = Cet état enregistré n'a pas pu être lu, donc il n'est pas compté parmi les exécutions en attente : { $detail }
 resume-intro =
     { $count ->
         [one] Reprise du plan { $id }, arrêté { $stopped } parce que { $reason }. { $count } application restait. Ce que le redémarrage a terminé est revérifié ci-dessous.

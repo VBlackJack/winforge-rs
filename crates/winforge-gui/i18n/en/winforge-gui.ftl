@@ -246,6 +246,16 @@ banner-resume-interrupted =
         [one] An earlier run stopped before the end of its plan. 1 application is left to install.
        *[other] An earlier run stopped before the end of its plan. { $count } applications are left to install.
     }
+banner-resume-also-damaged =
+    { $damaged ->
+        [one] Another saved state could not be read and is not counted here.
+       *[other] { $damaged } other saved states could not be read and are not counted here.
+    }
+banner-resume-damaged =
+    { $count ->
+        [one] An earlier run left a saved state that could not be read, so there is nothing to pick up from it. { $detail }
+       *[other] Earlier runs left { $count } saved states that could not be read, so there is nothing to pick up from them. The first: { $detail }
+    }
 banner-resume-open = Open the plan for them
 banner-resume-dismiss = Not now
 banner-resume-update-unsupported =

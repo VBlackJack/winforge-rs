@@ -16,8 +16,11 @@
 
 //! The window: the list of places on the left, and the place on show.
 
+use std::path::Path;
+
 use iced::widget::{column, container, row, rule, text};
 use iced::{Element, Length, Theme};
+use winforge_engine::EngineCause;
 
 use crate::app::{App, Message, Place};
 use crate::i18n::fl;
@@ -86,6 +89,61 @@ fn navigation(app: &App) -> Element<'_, Message> {
     .into()
 }
 
+/// The offer to pick up an interrupted run, with the two buttons, and the count of saved states
+/// beside it that could not be read when there are any.
+fn resume_offer<'a>(count: usize, damaged: usize) -> (String, Option<Element<'a, Message>>) {
+    let buttons = row![
+        action(
+            fl!("banner-resume-open"),
+            Some(Message::OpenResume),
+            Emphasis::Primary,
+        ),
+        action(
+            fl!("banner-resume-dismiss"),
+            Some(Message::DismissNotice),
+            Emphasis::Secondary,
+        ),
+    ]
+    .spacing(SPACING);
+    let sentence = with_damaged(fl!("banner-resume-interrupted", count = count), damaged);
+    (sentence, Some(buttons.into()))
+}
+
+/// The sentence, followed by the count of saved states that could not be read when there are
+/// any. One clause serves every banner that offers or names a saved run.
+fn with_damaged(sentence: String, damaged: usize) -> String {
+    if damaged == 0 {
+        sentence
+    } else {
+        format!(
+            "{sentence} {}",
+            fl!("banner-resume-also-damaged", damaged = damaged)
+        )
+    }
+}
+
+/// The banner for saved states that could not be read when none could be, with the way to the
+/// folder that holds them.
+fn resume_damaged<'a>(
+    folder: &Path,
+    count: usize,
+    cause: &EngineCause,
+) -> (String, Option<Element<'a, Message>>) {
+    let show = action(
+        fl!("banner-show-folder"),
+        Some(Message::OpenPath(folder.to_path_buf())),
+        Emphasis::Secondary,
+    );
+    (
+        fl!(
+            "banner-resume-damaged",
+            count = count,
+            detail = texts::engine_cause(cause)
+        ),
+        Some(show),
+    )
+}
+
 /// A message above the page.
 fn banner_view(banner: &Banner) -> Element<'_, Message> {
     let (sentence, follow_up): (String, Option<Element<'_, Message>>) = match banner {
@@ -103,42 +161,37 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             };
             (sentence, None)
         }
-        Banner::ResumeAvailable { count, .. } => {
-            let buttons = row![
-                action(
-                    fl!("banner-resume-open"),
-                    Some(Message::OpenResume),
-                    Emphasis::Primary,
-                ),
-                action(
-                    fl!("banner-resume-dismiss"),
-                    Some(Message::DismissNotice),
-                    Emphasis::Secondary,
-                ),
-            ]
-            .spacing(SPACING);
-            (
-                fl!("banner-resume-interrupted", count = (*count)),
-                Some(buttons.into()),
-            )
-        }
-        Banner::UpdateResumeUnsupported { ids, count, .. } => {
+        Banner::ResumeAvailable { count, damaged, .. } => resume_offer(*count, *damaged),
+        Banner::ResumeDamaged {
+            folder,
+            count,
+            cause,
+        } => resume_damaged(folder, *count, cause),
+        Banner::UpdateResumeUnsupported {
+            ids,
+            count,
+            damaged,
+            ..
+        } => {
             let dismiss = action(
                 fl!("banner-resume-dismiss"),
                 Some(Message::DismissNotice),
                 Emphasis::Secondary,
             );
             (
-                fl!(
-                    "banner-resume-update-unsupported",
-                    count = (*count),
-                    ids = ids.as_str()
+                with_damaged(
+                    fl!(
+                        "banner-resume-update-unsupported",
+                        count = (*count),
+                        ids = ids.as_str()
+                    ),
+                    *damaged,
                 ),
                 Some(dismiss),
             )
         }
         Banner::ProfileSaved(path) => {
-            let folder = path.parent().map(std::path::Path::to_path_buf);
+            let folder = path.parent().map(Path::to_path_buf);
             let show = folder.map(|folder| {
                 action(
                     fl!("banner-show-folder"),

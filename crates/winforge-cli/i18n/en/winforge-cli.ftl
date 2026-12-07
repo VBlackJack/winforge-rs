@@ -621,6 +621,7 @@ update-resume-waiting =
 
 resume-none = Nothing to pick up: no run stopped before the end of its plan.
 resume-unreadable = This saved state could not be read: { $detail }
+resume-damaged = This saved state could not be read, so it is not counted among the runs that are waiting: { $detail }
 resume-intro =
     { $count ->
         [one] Picking up plan { $id }, which stopped { $stopped } because { $reason }. { $count } application was left. What the restart finished is checked again below.

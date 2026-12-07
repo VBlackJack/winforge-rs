@@ -60,7 +60,7 @@ impl<I: Inventory> Session<'_, I> {
         if args.list {
             return self.resume_list(&scan.pending);
         }
-        let Some(state) = scan.pending.last().cloned() else {
+        let Some(state) = scan.newest_pending().cloned() else {
             let text = fl!(self.loader, "resume-none");
             self.term.say(&text)?;
             return Ok(Exit::Success);

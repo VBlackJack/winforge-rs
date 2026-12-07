@@ -36,6 +36,8 @@ use std::path::{Path, PathBuf};
 use winforge_core::catalog::Catalog;
 use winforge_core::plan::PlanId;
 
+use winforge_engine::EngineCause;
+
 use crate::machine::ShellFailure;
 use crate::model::{
     PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, SaveFailure, read_profile_file,
@@ -91,6 +93,19 @@ pub enum Banner {
         plan_id: PlanId,
         /// How many applications are left.
         count: usize,
+        /// How many other saved states could not be read, and so are not offered. The offer
+        /// says so rather than hiding the damage behind the one thing that can be acted on.
+        damaged: usize,
+    },
+    /// Saved states are there and none of them could be read, so nothing can be offered. A
+    /// window that said nothing here would let an interrupted run be forgotten unseen.
+    ResumeDamaged {
+        /// The folder the saved states are kept in.
+        folder: PathBuf,
+        /// How many saved states could not be read.
+        count: usize,
+        /// Why the first of them could not be read. The cause names the file.
+        cause: EngineCause,
     },
     /// A saved run that was updating applications is waiting. This window cannot continue an
     /// update run, so the banner only says so and names the command that finishes it.
@@ -101,6 +116,9 @@ pub enum Banner {
         ids: String,
         /// How many applications are left.
         count: usize,
+        /// How many other saved states could not be read, said beside the notice as the
+        /// offer says it.
+        damaged: usize,
     },
     /// The selection was saved to this file.
     ProfileSaved(PathBuf),

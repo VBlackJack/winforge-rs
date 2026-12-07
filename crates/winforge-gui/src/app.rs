@@ -37,7 +37,7 @@ use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
-use winforge_engine::receipts::{catalog_in_saved_order, latest_resume, mark_resume_taken_up};
+use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
 use winforge_engine::{EngineCause, IoAction};
 
 use crate::launch::{Banner, ElevationFailure, Launch};
@@ -885,7 +885,7 @@ impl App {
     }
 
     /// The notice for a saved update run, which this window does not continue.
-    fn update_resume_notice(state: &ResumeState) -> Banner {
+    fn update_resume_notice(state: &ResumeState, damaged: usize) -> Banner {
         Banner::UpdateResumeUnsupported {
             plan_id: state.plan_id.clone(),
             ids: state
@@ -895,24 +895,33 @@ impl App {
                 .collect::<Vec<_>>()
                 .join(" "),
             count: state.remaining.len(),
+            damaged,
         }
     }
 
     /// Looks for a run a restart interrupted and, when there is one, says so above the page.
     fn offer_resume(&mut self) {
-        match latest_resume(&self.paths.receipts) {
-            Ok(Some(state)) => {
-                self.notice = Some(if state.kind == OperationKind::Update {
-                    Self::update_resume_notice(&state)
-                } else {
-                    Banner::ResumeAvailable {
-                        plan_id: state.plan_id.clone(),
-                        count: state.remaining.len(),
-                    }
-                });
-                self.resume = Some(state);
+        match scan_resumes(&self.paths.receipts) {
+            Ok(scan) => {
+                if let Some(state) = scan.newest_pending() {
+                    self.notice = Some(if state.kind == OperationKind::Update {
+                        Self::update_resume_notice(state, scan.unreadable.len())
+                    } else {
+                        Banner::ResumeAvailable {
+                            plan_id: state.plan_id.clone(),
+                            count: state.remaining.len(),
+                            damaged: scan.unreadable.len(),
+                        }
+                    });
+                    self.resume = Some(state.clone());
+                } else if let Some(first) = scan.unreadable.first() {
+                    self.notice = Some(Banner::ResumeDamaged {
+                        folder: self.paths.receipts.clone(),
+                        count: scan.unreadable.len(),
+                        cause: first.error.cause(),
+                    });
+                }
             }
-            Ok(None) => {}
             Err(error) => log::warn!("cannot look for an interrupted run: {error}"),
         }
     }
@@ -932,7 +941,11 @@ impl App {
             .as_ref()
             .filter(|state| state.kind == OperationKind::Update)
         {
-            self.notice = Some(Self::update_resume_notice(state));
+            let damaged = match &self.notice {
+                Some(Banner::UpdateResumeUnsupported { damaged, .. }) => *damaged,
+                _ => 0,
+            };
+            self.notice = Some(Self::update_resume_notice(state, damaged));
             return Task::none();
         }
         let Some(state) = self.resume.take() else {

@@ -2006,7 +2006,7 @@ Written on 2026-12-05, correcting this repository and one commit message of the 
 Three documents here said that a French Fluent key absent from a translation falls back to
 English in silence, so that the per-family sweeps were the only thing standing between a
 forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
-assert it over the whole file: `winforge-cli/tests/cli.rs:3978` and `winforge-gui/tests/i18n.rs:40`
+assert it over the whole file: `winforge-cli/tests/cli.rs:4419` and `winforge-gui/tests/i18n.rs:40`
 each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
 `plan-skipped-` keys fails the suite, and the failure names all six.
 

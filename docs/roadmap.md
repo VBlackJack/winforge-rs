@@ -756,10 +756,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   because it never calls `select`. Deleting the clear in the `LOADER` initializer
   (`src/i18n.rs:40`) leaves the sweep passing in a whole-binary run, because an earlier test's
   `select` clears the flag before the sweep runs; but the whole interface binary then fails
-  deterministically on every run, because all 36 of its tests reach `use_language` only with
+  deterministically on every run, because all 39 of its tests reach `use_language` only with
   `"en"` (every one reaches `app_with` either directly or through two local helpers that chain
-  to it, `small_app` at `tests/interface.rs:83` and `half_way` at `:848`, measured 2026-12-05;
-  only 12 of the 35 call `app_with` directly, and two of the tests named below as having failed
+  to it, `small_app` at `tests/interface.rs:83` and `half_way` at `:935`, remeasured 2026-12-07;
+  only 11 of the 39 call `app_with` directly, and two of the tests named below as having failed
   reach it only through `half_way`), so after the early return they all skip and `select` is
   never called.
   Observed before the change, on `main` at e241520 with nothing changed in the tree, on 16 CPUs
@@ -863,9 +863,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   a fresh loader, selects into it and clears isolation while it is still private, then takes
   the write lock only to move the pointer. It is feasible despite the `fl!` macro, because
   `i18n-embed-fl` parses the loader argument as an expression and emits a method call, so a
-  guard-returning wrapper autoderefs. It would touch 318 lookup sites (320 occurrences of
+  guard-returning wrapper autoderefs. It would touch 322 lookup sites (324 occurrences of
   `fl!(` under `crates/winforge-gui/src/`, minus the 2 in `i18n.rs` that are the macro's own
-  arms expanding `i18n_embed_fl::fl!(`, recounted on 2026-12-07; it was 278 on 2026-12-05 and
+  arms expanding `i18n_embed_fl::fl!(`, recounted on 2026-12-07 with `grep -rho 'fl!(' crates/winforge-gui/src | wc -l`; it was 278 on 2026-12-05 and
   grew with the wording of the typed failure cause) with an uncontended read lock,
   and rewrite the 3 external `LOADER` call sites, in two files: `tests/i18n.rs:136`,
   `tests/i18n.rs:167` and `tests/engine_causes.rs:1130`. It is owed the day a language control
@@ -1120,7 +1120,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:497`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
+  (`crates/winforge-engine/src/receipts.rs:499`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -1131,11 +1131,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   all. It would be strong enough to guard the single-new-registration fallback, which a
   day-granular date is not. It is **not** strong enough to guard an exact name, and the earlier
   claim here that it was is wrong. When nothing looks created the pool is the whole of `after`
-  (`receipts.rs:501`) and only an exact name survives there; a registration chosen from an
+  (`receipts.rs:503`) and only an exact name survives there; a registration chosen from an
   unnarrowed pool is pre-existing by construction, so its key always predates the before sweep
   and a recency test would refuse every one of those matches. That would delete the behaviour
   asserted by `an_exact_name_match_is_still_accepted_when_nothing_looks_created`
-  (`receipts.rs:897`). Any recency rule has to be scoped to candidates from a narrowed pool.
+  (`receipts.rs:899`). Any recency rule has to be scoped to candidates from a narrowed pool.
 
   Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
   identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
@@ -1200,7 +1200,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
-  failure needs no sweep loss at all.** `receipts.rs:562` accepts a lone created registration on
+  failure needs no sweep loss at all.** `receipts.rs:564` accepts a lone created registration on
   zero name evidence, deliberately outside the version veto and deliberately still reachable when
   a root was missed. Nothing requires that registration to be the application's. One path reaches
   it with a genuinely new stranger: a direct install whose installer registers nothing while a
@@ -1688,11 +1688,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **Of the eight English shapes in `RemovalOutcome::Failed.message`, six are reachable, and
   the exit code is not the duplication it looks like.** Measured on 2026-12-05, the same
   scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
-  be produced by a run of this program. The malformed product code at `receipts.rs:655` is
+  be produced by a run of this program. The malformed product code at `receipts.rs:657` is
   refused by a guard weaker than the one the detector already applied: `is_braced_guid`
   (`winforge-detect/src/uninstall.rs:49`) demands an exact length, five groups of exact lengths
   and hex only, so a code that fails the engine's looser check cannot have come out of the
-  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:736`
+  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:738`
   is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
   is only reached after the manager mapped to one of those two. Both are correct guards worth
   keeping; neither is a clause a reader meets. The window reaches none of the eight: it has no
@@ -1760,7 +1760,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   because a wait on a running process failed. Measured as reachable in principle rather than
   observed: a failing `try_wait` is rare and this has not been seen. Noted also because
   `run_tool` is called by the winget and chocolatey drivers, by the removal path
-  (`winforge-engine/src/receipts.rs:680`) and by the update check
+  (`winforge-engine/src/receipts.rs:683`) and by the update check
   (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
   directly, so a downloaded installer that has vanished between the download and the run
   surfaces as a spawn failure and never as a missing tool. This line said the winget and
@@ -1826,7 +1826,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   An earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
-  `winforge-cli/tests/cli.rs:3978` and `winforge-gui/tests/i18n.rs:40` each read
+  `winforge-cli/tests/cli.rs:4419` and `winforge-gui/tests/i18n.rs:40` each read
   `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
   `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
   crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
@@ -2042,7 +2042,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:194` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1142`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1155`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2335,7 +2335,7 @@ corrections are marked where they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1133` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1146` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2379,10 +2379,10 @@ corrections are marked where they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from two call sites (`crates/winforge-cli/src/save.rs:198` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1155`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1168`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
-  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:286`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
+  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:288`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
   file instead of writing a new one, on purpose, so that the list stays readable for anybody who
   wants to see what was left. Its bytes are therefore the superseded resume state, shape two of
   the five, and a reader that went by contents could not tell the two apart. A plan that freezes
@@ -2407,10 +2407,10 @@ corrections are marked where they land.
   asserted its output, and that it was the same shape of risk as the resume suffix two items
   below; the resume suffix turned out to be guarded too.
   The eighth and ninth names are ones that nothing on this list enumerated. `write_json`
-  (`crates/winforge-engine/src/receipts.rs:324`) writes `path.with_extension("json.tmp")` on <!-- cite: crates/winforge-engine/src/receipts.rs = fn write_json<T: Serialize> -->
+  (`crates/winforge-engine/src/receipts.rs:326`) writes `path.with_extension("json.tmp")` on <!-- cite: crates/winforge-engine/src/receipts.rs = fn write_json<T: Serialize> -->
   **every** successful save and then renames it into place, so bytes always reach the disk under
   `<plan_id>.json.tmp` or `<plan_id>.resume.json.tmp`. The name survives when the process dies
-  and also when the rename itself fails, because the error path at `receipts.rs:335` returns
+  and also when the rename itself fails, because the error path of the rename at `receipts.rs:338` returns
   without removing it, and nothing else ever does. That is what makes it notable: the download
   path cleans up its own `.part` file on every failure path
   (`crates/winforge-engine/src/download.rs:445`, `:453`, `:463`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
@@ -2453,7 +2453,7 @@ corrections are marked where they land.
   run picks up the wrong files, with every file's contents still perfectly valid. The first
   wording said the constant was declared twice, which undercounts. Measured on 2026-12-06, the
   string `.resume.json` exists four times in production code, in four different roles:
-  `crates/winforge-engine/src/receipts.rs:55`, a constant the resume scan filters on at `:184`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
+  `crates/winforge-engine/src/receipts.rs:55`, a constant the resume scan filters on at `:195`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
   `receipts.rs:58`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
   `receipts.rs:69`, a bare literal inside `resume_path`, which builds the name and does not use
   the constant above it; and `crates/winforge-cli/src/data.rs:42`, a second constant the receipts <!-- cite: crates/winforge-cli/src/data.rs = const RESUME_SUFFIX -->
@@ -2461,11 +2461,11 @@ corrections are marked where they land.
   That reads as more alarming than it is, because each of the four spellings is individually
   guarded by a test that hard-codes a literal, so changing any one of them alone turns a test
   red.
-  `crates/winforge-engine/tests/resume.rs:117` writes a file literally named <!-- cite: crates/winforge-engine/tests/resume.rs = std::fs::write( -->
+  `crates/winforge-engine/tests/resume.rs:122`, the test that writes a file literally named <!-- cite: crates/winforge-engine/tests/resume.rs = fn a_damaged_resume_state_is_reported_and_does_not_hide_the_good_one -->
   `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
   engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:466` asserts `resume_path`'s <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = assert!(resume_name.ends_with(".resume.json") -->
   output ends with `.resume.json`, which guards the literal; the derived constant
-  `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
+  `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:293`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
   and by `crates/winforge-cli/tests/cli.rs:1058`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
@@ -2546,7 +2546,7 @@ corrections are marked where they land.
   The TOML 1.1 specification allows a leading mark and the parser applies it. Each of the three
   rejects a mark anywhere else outside a string, as a stray character: "invalid unquoted key" for
   the hosts file, "key with no value, expected `=`" for the other two.
-  One reader refuses it: the single `read_json` helper (`receipts.rs:339`) that serves both
+  One reader refuses it: the single `read_json` helper (`receipts.rs:341`) that serves both
   `read_receipt` and `read_resume`. The measured error is identical for both: top-level `cannot
   process <path>: expected value at line 1 column 1`, and the source level says the same. Neither
   message names the mark; a person is told the file is not JSON.
@@ -2646,9 +2646,9 @@ corrections are marked where they land.
   this one is about when it is looked at, and a minimum checked after the body has already
   failed to parse would be just as useless. Found on 2026-12-06 while classifying this list.
 - **A receipt from a later build is rewritten poorer when one application is removed.**
-  `mark_removed` (`crates/winforge-engine/src/receipts.rs:303`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
+  `mark_removed` (`crates/winforge-engine/src/receipts.rs:305`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
   `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
-  `write_receipt` (`:319`), so it is a read-modify-write of the entire file. serde drops
+  `write_receipt` (`:321`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
   `crates/winforge-engine/tests/fixtures/receipt-from-a-later-build.json` exists to pin, and
   the fifteen types that carry a `#[serde(other)]` fallback fold an unknown variant into that
@@ -2667,20 +2667,38 @@ corrections are marked where they land.
   `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:330`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
   caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:741`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
-- **An unreadable resume state is reported as nothing to resume.** `scan_resumes`
-  (`crates/winforge-engine/src/receipts.rs:168`) is careful: a resume file it cannot read goes <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
-  into `ResumeScan.unreadable` instead of failing the scan. `latest_resume` (`:207`) is
-  `Ok(scan_resumes(directory)?.pending.pop())`, which discards the `unreadable` list entirely,
-  and `latest_resume` is what the window uses (`crates/winforge-gui/src/app.rs:903`) and what <!-- cite: crates/winforge-gui/src/app.rs = match latest_resume(&self.paths.receipts) -->
-  the command line install path uses (`crates/winforge-cli/src/install.rs:781`). Only <!-- cite: crates/winforge-cli/src/install.rs = let latest = match latest_resume -->
-  `winforge resume` reports the unreadable list (`crates/winforge-cli/src/resume.rs:50`). So a <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  resume state whose shape moved, or that is corrupt, makes two of the three entry points say
-  there is nothing to pick up, and the interrupted run is silently forgotten. This is the
-  measured consequence of the resume state carrying no version field, the item above, and it
-  means that item's repair improves the message in only one of three entry points. The two
-  should be decided apart for that reason: surfacing the unreadable list is pure code with no
-  on-disk effect and stays free after the freeze, while the version field does not. Measured
-  by reading the code on 2026-12-06.
+- **Closed on 2026-12-07: an unreadable resume state was reported as nothing to resume.**
+  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:179`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
+  read into `ResumeScan.unreadable` instead of failing the scan, so that a damaged file is not
+  mistaken for nothing to pick up. The free function `latest_resume` threw that list away, and
+  it was what the window and `winforge install` used, so a resume state whose shape moved, or
+  that was corrupt, made them say there was nothing to pick up. `winforge update` shared the
+  install path and had the same blind spot. The function is gone: `ResumeScan::newest_pending`
+  is now the only caller that answers the question, and every entry point goes through it, so
+  nobody asks what is offered without holding the damaged list beside it. The rule is a
+  convention rather than an invariant: `pending` stays public, so a future caller could still
+  write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
+  the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
+  `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:781`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  the error stream and add that the state is not counted as waiting. The window
+  (`crates/winforge-gui/src/app.rs:904`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  beside it (or inside the notice of a saved update run), and in a banner of its own when
+  nothing good is. No byte of a `.resume.json`
+  changed and `winforge resume --list --json` still omits the damaged files, which is the
+  neighbouring output-shape decision for the v1.0 freeze. Still open on purpose: a receipts
+  folder that cannot be listed at all is still reported as nothing waiting by the window and
+  by `winforge install`, the same lie about a different cause, and closing it means deciding
+  what a command does when it cannot tell whether work is waiting. Also open on purpose: the
+  offer and the update notice say that a saved state could not be read but carry no "Show the
+  folder" button, as the banner for damage alone does; adding a third button to the primary
+  offer is a decision about a shipped screen that belongs to the owner. Two more, measured on
+  2026-12-07: the window calls `offer_resume` only from its `Launch::Absent` arm, so a profile
+  handed over on the command line hides the damage in every column of that matrix, and no line
+  is cited here because that arm moves; and `open_resume` reads the damaged count back out
+  of `self.notice` with a fallback to zero instead of out of a scan, which no production
+  control can reach today because `Message::OpenResume` is drawn only for the offer banner, but
+  which is the same shape this entry removed and is covered by no test.
 
 ## Not planned
 

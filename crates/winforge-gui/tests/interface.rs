@@ -639,7 +639,8 @@ fn an_interrupted_run_is_offered_above_the_applications_with_one_button_for_its_
         app.notice(),
         Some(&Banner::ResumeAvailable {
             plan_id: PlanId::from_text("20261203T100000Z"),
-            count: 2
+            count: 2,
+            damaged: 0
         })
     );
     {
@@ -687,6 +688,7 @@ fn a_saved_update_run_is_refused_with_the_command_that_finishes_it_and_is_not_co
         plan_id: PlanId::from_text("20261203T100000Z"),
         ids: "alpha beta".to_owned(),
         count: 2,
+        damaged: 0,
     };
 
     assert_eq!(app.notice(), Some(&expected));
@@ -721,6 +723,91 @@ fn with_no_interrupted_run_there_is_no_banner() {
     let app = small_app(&machine, &dir, Work::Inline);
     assert!(app.notice().is_none());
     assert_eq!(app.place(), Place::Applications);
+}
+
+/// Leaves a saved state that cannot be read in the folder the window reads.
+fn save_damaged_resume(state_dir: &TempDir) {
+    let receipts = state_dir.path().join("receipts");
+    std::fs::create_dir_all(&receipts).unwrap();
+    std::fs::write(receipts.join("20261203T080000Z.resume.json"), "nope").unwrap();
+}
+
+#[test]
+fn a_damaged_saved_state_beside_a_good_one_is_said_in_the_offer_and_the_two_buttons_stay() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    let app = small_app(&machine, &dir, Work::Inline);
+
+    assert_eq!(
+        app.notice(),
+        Some(&Banner::ResumeAvailable {
+            plan_id: PlanId::from_text("20261203T100000Z"),
+            count: 2,
+            damaged: 1
+        })
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "An earlier run stopped before the end of its plan. 2 applications are left to install. Another saved state could not be read and is not counted here."
+    ));
+    assert!(shows(&mut ui, "Open the plan for them"));
+    assert!(shows(&mut ui, "Not now"));
+}
+
+#[test]
+fn a_damaged_saved_state_beside_a_saved_update_run_is_said_in_the_update_banner() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["alpha", "beta"]);
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    let app = small_app(&machine, &dir, Work::Inline);
+
+    assert_eq!(
+        app.notice(),
+        Some(&Banner::UpdateResumeUnsupported {
+            plan_id: PlanId::from_text("20261203T100000Z"),
+            ids: "alpha beta".to_owned(),
+            count: 2,
+            damaged: 1,
+        })
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
+    ));
+    assert!(shows(&mut ui, "Not now"));
+}
+
+#[test]
+fn a_damaged_saved_state_alone_gets_its_own_banner_instead_of_silence() {
+    let dir = TempDir::new().unwrap();
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    let app = small_app(&machine, &dir, Work::Inline);
+
+    let Some(Banner::ResumeDamaged { folder, count, .. }) = app.notice() else {
+        panic!("a banner was expected: {:?}", app.notice());
+    };
+    assert_eq!(*folder, dir.path().join("receipts"));
+    assert_eq!(*count, 1);
+    let mut ui = draw(&app, WINDOW);
+    let Some(Banner::ResumeDamaged { cause, .. }) = app.notice() else {
+        unreachable!("checked above");
+    };
+    let sentence = format!(
+        "An earlier run left a saved state that could not be read, so there is nothing to pick up from it. {}",
+        winforge_gui::texts::engine_cause(cause)
+    );
+    assert!(shows(&mut ui, &sentence), "{sentence}");
+    assert!(shows(&mut ui, "Show the folder"));
+    assert!(
+        !shows(&mut ui, "Open the plan for them"),
+        "there is nothing to open"
+    );
 }
 
 #[test]

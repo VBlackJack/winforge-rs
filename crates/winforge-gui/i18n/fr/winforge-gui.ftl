@@ -246,6 +246,16 @@ banner-resume-interrupted =
         [one] Une exécution précédente s'est arrêtée avant la fin de son plan. 1 application reste à installer.
        *[other] Une exécution précédente s'est arrêtée avant la fin de son plan. { $count } applications restent à installer.
     }
+banner-resume-also-damaged =
+    { $damaged ->
+        [one] Un autre état enregistré n'a pas pu être lu et n'est pas compté ici.
+       *[other] { $damaged } autres états enregistrés n'ont pas pu être lus et ne sont pas comptés ici.
+    }
+banner-resume-damaged =
+    { $count ->
+        [one] Une exécution précédente a laissé un état enregistré qui n'a pas pu être lu : il n'y a donc rien à reprendre. { $detail }
+       *[other] Des exécutions précédentes ont laissé { $count } états enregistrés qui n'ont pas pu être lus : il n'y a donc rien à reprendre. Le premier : { $detail }
+    }
 banner-resume-open = Ouvrir le plan pour elles
 banner-resume-dismiss = Plus tard
 banner-resume-update-unsupported =

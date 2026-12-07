@@ -40,8 +40,8 @@ use winforge_core::receipt::Receipt;
 use winforge_core::source::SourceKind;
 use winforge_engine::{
     BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapFailure, BootstrapFiles, DownloadEvent,
-    DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan, download_plan,
-    latest_resume, plan_kind, tool_name,
+    DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan, download_plan, plan_kind,
+    scan_resumes, tool_name,
 };
 
 use crate::bootstrap::{
@@ -55,8 +55,8 @@ use crate::interrupt;
 use crate::progress::{ProgressTracker, Report};
 use crate::query::parse_app_id;
 use crate::render::{
-    download_text, elevation_names, not_verified, plan_report, progress_text, size_text,
-    stop_lines, update_command_ids, update_summary,
+    download_text, elevation_names, engine_cause_text, not_verified, plan_report, progress_text,
+    size_text, stop_lines, update_command_ids, update_summary,
 };
 use crate::session::Session;
 
@@ -778,15 +778,25 @@ impl<I: Inventory> Session<'_, I> {
     /// user's call, with `winforge resume`, or with `winforge update` for a saved update run,
     /// which `resume` does not continue. Failing to look is not worth stopping for.
     pub(crate) fn warn_about_waiting_resume(&mut self) -> Result<(), CliError> {
-        let latest = match latest_resume(&self.services.locations.receipts) {
-            Ok(latest) => latest,
+        let scan = match scan_resumes(&self.services.locations.receipts) {
+            Ok(scan) => scan,
             Err(error) => {
                 log::warn!("cannot look for a resume state: {error}");
-                None
+                return Ok(());
             }
         };
-        if let Some(state) = latest {
-            let text = waiting_text(&self.loader, &state);
+        // A damaged file is said aloud, on the error stream like `winforge resume` does, so
+        // that it is not mistaken for nothing waiting. The text says it is not counted below.
+        for damaged in &scan.unreadable {
+            let text = fl!(
+                self.loader,
+                "resume-damaged",
+                detail = engine_cause_text(&self.loader, &damaged.error.cause())
+            );
+            self.term.problem(&text)?;
+        }
+        if let Some(state) = scan.newest_pending() {
+            let text = waiting_text(&self.loader, state);
             self.term.say(&text)?;
             self.term.say("")?;
         }

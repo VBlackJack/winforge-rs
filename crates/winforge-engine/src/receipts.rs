@@ -156,6 +156,17 @@ pub struct ResumeScan {
     pub unreadable: Vec<UnreadableResume>,
 }
 
+impl ResumeScan {
+    /// The newest state that is still waiting, which is the one offered, or nothing.
+    ///
+    /// This is a method on the scan, not a function of a folder, so that nobody can ask what is
+    /// waiting without holding [`ResumeScan::unreadable`] in the same hand.
+    #[must_use]
+    pub fn newest_pending(&self) -> Option<&ResumeState> {
+        self.pending.last()
+    }
+}
+
 /// Finds the resume states waiting under `directory`.
 ///
 /// A state with nothing left in it, and one that was already picked up, are not waiting.
@@ -197,15 +208,6 @@ pub fn scan_resumes(directory: &Path) -> Result<ResumeScan> {
     scan.unreadable
         .sort_by(|left, right| left.path.cmp(&right.path));
     Ok(scan)
-}
-
-/// The most recent resume state that is still waiting, or nothing.
-///
-/// # Errors
-///
-/// Returns an error when the folder exists and cannot be listed.
-pub fn latest_resume(directory: &Path) -> Result<Option<ResumeState>> {
-    Ok(scan_resumes(directory)?.pending.pop())
 }
 
 /// The resume state of one plan, or nothing when it has none or it was already picked up.

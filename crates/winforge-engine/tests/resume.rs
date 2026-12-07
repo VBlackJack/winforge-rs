@@ -19,13 +19,14 @@
 
 mod support;
 
+use std::fs;
+
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::plan::{PlanId, ResumeReason, ResumeState, SkipReason};
 use winforge_engine::planner::PlanOptions;
 use winforge_engine::receipts::{
-    find_resume, latest_resume, mark_resume_taken_up, resume_path, resume_plan, scan_resumes,
-    write_resume,
+    find_resume, mark_resume_taken_up, resume_path, resume_plan, scan_resumes, write_resume,
 };
 
 use support::{FakeInventory, app_id, application, present, requires};
@@ -45,6 +46,11 @@ fn state(plan: &str, stopped: &str, restarted: &str, remaining: &[&str]) -> Resu
         completed: vec![app_id("done")],
         remaining: remaining.iter().map(|id| app_id(id)).collect(),
     }
+}
+
+/// The state the scan offers, which is the newest one still waiting.
+fn offered(directory: &std::path::Path) -> Option<ResumeState> {
+    scan_resumes(directory).unwrap().newest_pending().cloned()
 }
 
 fn catalog() -> Catalog {
@@ -74,7 +80,7 @@ fn a_resume_state_written_is_read_back_by_its_plan_identifier() {
         find_resume(directory.path(), &PlanId::from_text("20200101T000000Z")).unwrap(),
         None
     );
-    assert_eq!(latest_resume(directory.path()).unwrap(), Some(saved));
+    assert_eq!(offered(directory.path()), Some(saved));
 }
 
 #[test]
@@ -97,17 +103,18 @@ fn the_newest_of_several_resume_states_is_the_one_offered() {
 
     let scan = scan_resumes(directory.path()).unwrap();
     assert_eq!(scan.pending, vec![older, newer.clone()], "oldest first");
-    assert_eq!(latest_resume(directory.path()).unwrap(), Some(newer));
+    assert_eq!(
+        offered(directory.path()).as_ref(),
+        Some(&newer),
+        "the newest is the one offered, read from the folder afresh"
+    );
 }
 
 #[test]
 fn a_folder_with_no_resume_state_gives_nothing_and_not_an_error() {
     let directory = tempfile::tempdir().unwrap();
-    assert_eq!(latest_resume(directory.path()).unwrap(), None);
-    assert_eq!(
-        latest_resume(&directory.path().join("never-created")).unwrap(),
-        None
-    );
+    assert_eq!(offered(directory.path()), None);
+    assert_eq!(offered(&directory.path().join("never-created")), None);
     assert!(scan_resumes(directory.path()).unwrap().pending.is_empty());
 }
 
@@ -133,6 +140,45 @@ fn a_damaged_resume_state_is_reported_and_does_not_hide_the_good_one() {
 }
 
 #[test]
+fn the_scan_that_offers_a_state_still_holds_the_damaged_file_beside_it() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("20261203T080000Z.resume.json"),
+        "nope",
+    )
+    .unwrap();
+    let good = state(
+        "20261203T100000Z",
+        "2026-12-03T10:05:00Z",
+        "alpha",
+        &["beta"],
+    );
+    write_resume(directory.path(), &good).unwrap();
+
+    let scan = scan_resumes(directory.path()).unwrap();
+
+    assert_eq!(scan.newest_pending(), Some(&good));
+    assert_eq!(
+        scan.unreadable.len(),
+        1,
+        "whoever asks what is offered is holding the damage too"
+    );
+}
+
+#[test]
+fn a_damaged_state_alone_offers_nothing_and_is_not_mistaken_for_nothing_to_resume() {
+    let directory = tempfile::tempdir().unwrap();
+    let damaged = directory.path().join("20261203T080000Z.resume.json");
+    fs::write(&damaged, "nope").unwrap();
+
+    let scan = scan_resumes(directory.path()).unwrap();
+
+    assert_eq!(scan.newest_pending(), None);
+    assert_eq!(scan.unreadable.len(), 1);
+    assert_eq!(scan.unreadable[0].path, damaged);
+}
+
+#[test]
 fn a_state_with_nothing_left_is_not_waiting() {
     let directory = tempfile::tempdir().unwrap();
     write_resume(
@@ -140,7 +186,7 @@ fn a_state_with_nothing_left_is_not_waiting() {
         &state("20261203T100000Z", "2026-12-03T10:05:00Z", "alpha", &[]),
     )
     .unwrap();
-    assert_eq!(latest_resume(directory.path()).unwrap(), None);
+    assert_eq!(offered(directory.path()), None);
 }
 
 #[test]
@@ -232,7 +278,7 @@ fn a_state_taken_up_is_not_offered_again_and_marking_twice_is_harmless() {
     write_resume(directory.path(), &saved).unwrap();
 
     mark_resume_taken_up(directory.path(), &saved.plan_id).unwrap();
-    assert_eq!(latest_resume(directory.path()).unwrap(), None);
+    assert_eq!(offered(directory.path()), None);
     assert_eq!(find_resume(directory.path(), &saved.plan_id).unwrap(), None);
     assert!(!resume_path(directory.path(), &saved.plan_id).exists());
     mark_resume_taken_up(directory.path(), &saved.plan_id).unwrap();
@@ -260,5 +306,5 @@ fn a_state_that_is_not_marked_stays_whole_for_the_next_attempt() {
     );
     write_resume(directory.path(), &saved).unwrap();
     // A resume that crashed before it ended never calls the marker: the list is intact.
-    assert_eq!(latest_resume(directory.path()).unwrap(), Some(saved));
+    assert_eq!(offered(directory.path()), Some(saved));
 }

@@ -72,7 +72,7 @@ pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 pub use planner::{PlanOptions, build_plan, plan_kind};
 pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
-    latest_resume, mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
+    mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
 pub use stop::{RunsToTheEnd, StopSignal};
 pub use tools::{SystemTools, ToolProbe, tool_name};
