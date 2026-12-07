@@ -211,18 +211,62 @@ drifted into the cited line rather than on the construct the sentence names, so 
   exactly one caller in production, in the command line crate; the window loads the shipped
   catalog and stops. So a user who puts an application in their own folder sees it with one
   interface and not the other. Measured on 2026-12-06 by listing the callers.
-- **A build that cannot find its catalog serves an empty one and says nothing.** In a debug
-  build the shipped catalog is read from a folder path baked in at compile time rather than
-  embedded, and the function that lists its files returns an empty list with no error when
-  that path does not resolve. Move the repository, rename the drive, or hand a debug build to
-  somebody else, and the product reports zero applications without a word about why. Release
-  builds embed the files and are not affected, and nothing is packaged or published today, so
-  this is a developer-facing gap rather than a user-facing one. Measured on 2026-12-06 by
-  searching the built binaries, before the catalog grew: the release one carried all 195
-  application names then in it, the debug ones carry a path instead. The neighbouring case
-  is **not** a defect, and was checked for the same reason: a missing download hosts file
-  yields an empty list of *extra* hosts, which is the default set alone, so that one fails
-  closed.
+- **A build that carried no catalog served an empty one and said nothing. Closed 2026-12-07.**
+  `shipped_catalog` returned `Ok` with an empty catalog whenever the embedded listing came back
+  empty, so the product reported zero applications with no error. It now refuses an empty listing
+  for the applications directory and for the profiles directory, naming the one it found nothing
+  in, through an error of its own. Both callers already propagated, so failing closed needed no
+  new plumbing.
+- **This item called the defect developer-facing, and that was the weaker half of it.** A debug
+  build does not embed the catalog, it reads a path baked in at compile time, so a moved checkout
+  or a renamed drive breaks it; that is what the item described, and it is a developer's problem
+  because nothing is packaged yet. The half it missed: the embed derive checks only that the
+  folder **exists** at build time and never that it holds anything
+  (`rust-embed-impl-8.14.0/src/lib.rs:482`, read in the registry source on 2026-12-07). So a
+  **release** build made from a tree where `catalog/apps/` is present but empty compiles cleanly,
+  embeds nothing, and ships a zero-application product to a user. A bad merge, a sparse or
+  incomplete checkout, a `.gitignore` slip or a quarantined folder produces that tree. The repair
+  is the same either way; the priority is not, which is why this closed before the release rather
+  than after. Measured on 2026-12-06 by searching the built binaries, before the catalog grew: the
+  release one carried all 195 application names then in it, the debug ones carry a path instead.
+- **No test in this tree can prove that the unembedded configuration fails closed**, and the code
+  says so where the check sits. The only way to make the dependency return nothing is to make the
+  baked path not resolve, which means moving the real `catalog/` directory out from under a
+  running test. The three tests that exist cover the assembly through a seam that takes the two
+  listings and a reader, which is where the check is, and they catch a check that is absent,
+  misplaced or mislabelled. That is the honest boundary of what they prove.
+- **The translations are embedded the same way and die at the same instant, so the program cannot
+  report this in a sentence.** `winforge-cli/src/locale.rs:32-34` and
+  `winforge-gui/src/i18n.rs:29-31` both embed `i18n/` through the same mechanism and the same
+  kind of compile-time path, and both
+  fail open and silent by construction. In a moved checkout every lookup returns the loader's
+  fallback, which names the key rather than saying anything. So what carries the diagnosis is a
+  name, and it is worth knowing which one: on the command line the Fluent key, and in the window
+  the variant's own name inside the `Debug` form that Rust prints for a returned error. **Not the
+  error's English `Display` string**, which was written for this and which nothing prints:
+  `CliError::Catalog` holds the cause as a `#[source]` under its own `#[error("catalog error")]`,
+  the command line words the cause through Fluent instead, and the window's wrapper has a fixed
+  sentence of its own that omits its source. Naming the variant well is therefore the thing that
+  pays, and it is cheap; making that `Display` string reachable is a change to how two callers
+  render an error and belongs to its own lot. Repairing the `i18n/` folders belongs to another
+  one again: a program whose translations are gone cannot announce that through its translations,
+  which is a different design problem.
+- **Refusing to start leaves the window with no way to say why, and in a release build it says
+  nothing at all.** A release window is built with `windows_subsystem = "windows"`
+  (`winforge-gui/src/main.rs:20`, deliberately, because people double click it), so it has no
+  console and the error Rust prints on a returned `Err` goes nowhere. The window also installs no
+  logger, so its `log::error!` lines are discarded too. Measured consequence of closing the gap
+  above, and it is a trade rather than a win: in the release half that the gap item says reaches a
+  user, the window used to open and list zero applications, and now it does not open and shows no
+  message. Failing closed is still right, because a product that quietly claims to know about no
+  applications is a wrong answer rather than a quiet one, but the reader is owed a sentence. The
+  repair is a dialog on the one path that refuses to start, before `run` returns, and it is a lot
+  of its own because the window has no mechanism for saying anything before it exists. Found on
+  2026-12-07 by reviewing the repair above rather than by using the program.
+- The neighbouring case is **not** a defect, and was checked again for the same reason: a missing
+  download hosts file yields an empty list of *extra* hosts, which is the default set alone, so
+  that one fails closed. It reads the file by name through `embedded_text` and never calls
+  `shipped_catalog`, which is why the new error cannot reach its fail-open arm.
 - **Every size this program printed read `{NUMBER()}` instead of a number, and that was
   repaired on 2026-12-04.** The three size messages and the duration in a receipt listing
   called Fluent's `NUMBER()`, which must be registered on the bundle with `add_builtins` and

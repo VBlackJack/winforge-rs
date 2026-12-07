@@ -488,6 +488,7 @@ core-error-unknown-profile = The catalog has no profile { $name }.
 core-error-profile-cycle = Profile inheritance forms a cycle: { $profiles }, then back to { $first }.
 core-error-dependency-order-impossible = No installation order was found for the selected applications and their dependencies. Applications that could not be placed, in alphabetical order: { $unorderable }. This list is not a cycle: it holds every application still waiting when none could be placed, which can include applications that are on no cycle.
 core-error-missing-embedded-file = The catalog built into this program is missing the file { $name }.
+core-error-embedded-catalog-empty = This build carries no catalog: the catalog built into this program holds no files under the { $directory } directory.
 
 identifier-kind-application = an application name
 identifier-kind-category = a category name

@@ -368,6 +368,7 @@ cause-core-unknown-profile = The profile { $name } is named as a parent, but the
 cause-core-profile-cycle = Profile inheritance loops: { $chain }, then back to the first one.
 cause-core-dependency-order-impossible = No installation order could be found. Could not be placed: { $names }. The list can include applications that only depend on one that is blocked.
 cause-core-missing-embedded-file = The embedded catalog is missing the file { $name }.
+cause-core-embedded-catalog-empty = This build carries no catalog: the embedded catalog holds no files under the { $directory } directory.
 
 # What the shell, the profile writer and the planner can report. The first two are clauses that
 # complete a banner, so they have no final period; what the system said is shown as it came.

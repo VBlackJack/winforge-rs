@@ -2975,3 +2975,66 @@ into the first design of this repair without being re-derived either time. A sen
 path a reader reaches is not a property the gate can disagree with, so the only defence is to
 re-derive the reachability of a defect from the code before designing its fix, even when the
 report that found it states it.
+
+## 2026-12-07 - A build that carries no catalog says so, and the cheap option was chosen on a price that did not exist
+
+**Decided.** `shipped_catalog` refuses an empty embedded listing instead of returning an empty
+catalog, for the applications directory and for the profiles directory, through an error of its
+own that names the directory it found nothing in. Both are guarded, not only applications: they
+are empty together in the moved-checkout case, but only a profiles guard catches
+`catalog/profiles/` emptied while `catalog/apps/` survives, which compiles and ships by the same
+mechanism and leaves the window with no profile and no way to acquire one.
+
+**Measured.** `rust_embed` is declared without `debug-embed`, so the switch is `debug_assertions`:
+a build with assertions on reads the catalog folder at run time from an absolute path baked in at
+compile time, and the walk over a path that does not resolve yields one error which the dependency
+drops, giving an empty listing and no failure. The derive checks only that the folder **exists**
+at build time and never that it holds anything (`rust-embed-impl-8.14.0/src/lib.rs:482`, read in
+the registry source). So a release build made from a tree where `catalog/apps/` is present but
+empty compiles cleanly and ships a product with zero applications. That is the half the gap item
+missed, and it is the half that reaches a user.
+
+**The alternatives, and the price that turned out not to exist.** The design first recommended
+reusing `CoreError::MissingEmbeddedFile` and widening its wording in both languages, for one
+reason: that a new variant would force a new exit code, and exit codes are a contract for a script
+with an arbitration already open. **That was false.** `Exit` has seven variants with codes 0 to 6,
+none about the catalog, and every error of this family already becomes `Exit::Failure`; the `9`
+the reasoning rested on is a hand-written variant index inside a coverage table in a test. No
+option here changes an exit code, so there was nothing to trade against a looser sentence, and the
+clean option was always the cheap one. Two further measurements then settled it: the existing
+sentence is all but unreachable in production. A missing embedded file is impossible in a release
+build, where the listing and the fetch are the same static array; the only other producer swallows
+that variant on purpose; and the one way left to reach it is a debug build losing a file between
+the listing and the read inside one run, which the assembly can do because its reader goes to disk
+at call time. So widening it would have reworded a near-dead sentence to describe the one case
+that does happen, while still calling it by the name of the case that essentially never does; and reusing the variant would leave one name meaning
+both "an absent optional resource, use the defaults" and "this build is broken, fail closed",
+with the tree's one fail-open arm matching it on a wildcard payload.
+
+**What the tests prove, and what they cannot.** The check sits behind a seam that takes the two
+listings and a reader, so three tests cover a check that is absent, misplaced or mislabelled, and
+a fourth mutation confirmed that swapping the two listings at the call site reddens seven existing
+tests. Writing the check as a function over a slice and testing that was refused: its body can only
+compare `is_empty`, so such a test asserts that `is_empty` is `is_empty` while a deleted call stays
+green. **No test in this tree can prove the unembedded configuration fails closed**, because the
+only way to make the dependency return nothing is to move the real catalog directory out from
+under a running test. The code says so where the check sits.
+
+**The limit a reader should know about.** The translations are embedded by the same mechanism and
+fail at the same instant, so in the configuration this diagnoses no message renders as a sentence:
+every lookup returns the loader's fallback, which names the key. The new Fluent key and the new
+English Display string were each written to stand alone for that reason. The window compounds it
+by installing no logger, and a release window has no console at all, so in that build it shows
+nothing: the gap list now carries that as its own item, because failing closed without a sentence
+is a trade and not a win.
+
+**The English sentence written for this is not the one that prints, and these documents first said
+otherwise.** The new variant's `Display` string was written to stand alone, on the reasoning that
+a reader would get it once Fluent was gone. Measured during review: nothing prints it.
+`CliError::Catalog` carries the cause as a `#[source]` under its own `#[error("catalog error")]`,
+the command line words causes through Fluent, and the window's wrapper has a fixed sentence that
+omits its source. What a reader actually gets is a name: the Fluent key on the command line, and
+the variant's own name in the `Debug` form in the window. So naming the variant carefully is what
+pays, which was done; the sentence is kept because it costs nothing and becomes right the day a
+caller renders it. Repairing the embedded translations, and making that `Display` reachable, are
+each a lot of their own.

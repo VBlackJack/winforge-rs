@@ -1146,6 +1146,12 @@ fn core_cause_text(cause: &CoreCause) -> String {
         CoreCause::MissingEmbeddedFile { name } => {
             fl!("cause-core-missing-embedded-file", name = name.as_str())
         }
+        CoreCause::EmbeddedCatalogEmpty { directory } => {
+            fl!(
+                "cause-core-embedded-catalog-empty",
+                directory = directory.as_str()
+            )
+        }
     }
 }
 

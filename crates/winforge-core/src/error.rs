@@ -90,6 +90,17 @@ pub enum CoreError {
     /// The embedded catalog is missing a file it declares.
     #[error("the embedded catalog is missing {0}")]
     MissingEmbeddedFile(String),
+
+    /// The catalog compiled into this build holds no file at all under one of its two
+    /// directories (`apps` or `profiles`), so the build carries no catalog there.
+    ///
+    /// Unlike [`CoreError::MissingEmbeddedFile`], which names one optional file a caller may
+    /// do without, this is a broken build and must fail closed: no caller may map it to an
+    /// empty default.
+    #[error(
+        "this build carries no catalog: the embedded catalog holds no files under the {0} directory"
+    )]
+    EmbeddedCatalogEmpty(String),
 }
 
 /// A profile name carried by an error, kept as text so an unparsed name can still be
@@ -180,6 +191,11 @@ pub enum CoreCause {
         /// The name of the missing file.
         name: String,
     },
+    /// The embedded catalog holds no file under one of its directories.
+    EmbeddedCatalogEmpty {
+        /// The embedded directory that is empty: `apps` or `profiles`.
+        directory: String,
+    },
 }
 
 impl CoreError {
@@ -225,6 +241,9 @@ impl CoreError {
             Self::MissingEmbeddedFile(name) => {
                 CoreCause::MissingEmbeddedFile { name: name.clone() }
             }
+            Self::EmbeddedCatalogEmpty(directory) => CoreCause::EmbeddedCatalogEmpty {
+                directory: directory.clone(),
+            },
         }
     }
 }
@@ -253,7 +272,7 @@ mod tests {
     /// arm but no entry is silently never exercised. The count is a hand-written literal, so
     /// keeping the guard whole takes two steps and the compiler holds only the first.
     fn every_error() -> Vec<CoreError> {
-        const VARIANTS: usize = 10;
+        const VARIANTS: usize = 11;
         fn index(error: &CoreError) -> usize {
             match error {
                 CoreError::InvalidIdentifier { .. } => 0,
@@ -266,6 +285,7 @@ mod tests {
                 CoreError::ProfileCycle(_) => 7,
                 CoreError::DependencyCycle(_) => 8,
                 CoreError::MissingEmbeddedFile(_) => 9,
+                CoreError::EmbeddedCatalogEmpty(_) => 10,
             }
         }
         let errors = vec![
@@ -289,6 +309,7 @@ mod tests {
             CoreError::ProfileCycle("left -> right -> left".to_owned()),
             CoreError::DependencyCycle("a, b, c".to_owned()),
             CoreError::MissingEmbeddedFile("hosts.toml".to_owned()),
+            CoreError::EmbeddedCatalogEmpty("profiles".to_owned()),
         ];
         let covered: BTreeSet<usize> = errors.iter().map(index).collect();
         assert_eq!(covered.len(), VARIANTS);
@@ -332,6 +353,9 @@ mod tests {
             },
             CoreCause::MissingEmbeddedFile {
                 name: "hosts.toml".to_owned(),
+            },
+            CoreCause::EmbeddedCatalogEmpty {
+                directory: "profiles".to_owned(),
             },
         ];
         let causes: Vec<CoreCause> = every_error().iter().map(CoreError::cause).collect();

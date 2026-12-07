@@ -541,6 +541,7 @@ core-error-unknown-profile = Le catalogue ne contient pas de profil { $name }.
 core-error-profile-cycle = L'héritage entre profils forme un cycle : { $profiles }, puis retour à { $first }.
 core-error-dependency-order-impossible = Aucun ordre d'installation n'a été trouvé pour les applications choisies et leurs dépendances. Applications qui n'ont pas pu être placées, par ordre alphabétique : { $unorderable }. Cette liste n'est pas un cycle : elle réunit toutes les applications encore en attente quand plus aucune ne pouvait être placée, et peut inclure des applications qui ne sont sur aucun cycle.
 core-error-missing-embedded-file = Le catalogue intégré à ce programme ne contient pas le fichier { $name }.
+core-error-embedded-catalog-empty = Cette version du programme ne contient aucun catalogue : le catalogue intégré ne renferme aucun fichier dans le dossier { $directory }.
 
 identifier-kind-application = un nom d'application
 identifier-kind-category = un nom de catégorie

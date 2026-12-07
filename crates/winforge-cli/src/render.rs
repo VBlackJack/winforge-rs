@@ -1734,6 +1734,11 @@ pub fn core_cause_text(loader: &FluentLanguageLoader, cause: &CoreCause) -> Stri
                 name = name.clone()
             )
         }
+        CoreCause::EmbeddedCatalogEmpty { directory } => fl!(
+            loader,
+            "core-error-embedded-catalog-empty",
+            directory = directory.clone()
+        ),
     }
 }
 
@@ -3636,7 +3641,7 @@ mod cause_tests {
 
     /// One cause per variant of the catalog, with the foreign detail as [`FOREIGN`].
     fn every_core_cause() -> Vec<CoreCause> {
-        const VARIANTS: usize = 10;
+        const VARIANTS: usize = 11;
         fn index(cause: &CoreCause) -> usize {
             match cause {
                 CoreCause::InvalidIdentifier { .. } => 0,
@@ -3649,6 +3654,7 @@ mod cause_tests {
                 CoreCause::ProfileCycle { .. } => 7,
                 CoreCause::DependencyOrderImpossible { .. } => 8,
                 CoreCause::MissingEmbeddedFile { .. } => 9,
+                CoreCause::EmbeddedCatalogEmpty { .. } => 10,
             }
         }
         let causes = vec![
@@ -3680,6 +3686,9 @@ mod cause_tests {
             },
             CoreCause::MissingEmbeddedFile {
                 name: "apps.toml".to_owned(),
+            },
+            CoreCause::EmbeddedCatalogEmpty {
+                directory: "apps".to_owned(),
             },
         ];
         let covered: BTreeSet<usize> = causes.iter().map(index).collect();

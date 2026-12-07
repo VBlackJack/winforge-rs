@@ -199,7 +199,7 @@ fn every_engine_cause() -> Vec<EngineCause> {
 
 /// One cause per variant, checked the same way.
 fn every_core_cause() -> Vec<CoreCause> {
-    const VARIANTS: usize = 10;
+    const VARIANTS: usize = 11;
     fn index(cause: &CoreCause) -> usize {
         match cause {
             CoreCause::InvalidIdentifier { .. } => 0,
@@ -212,6 +212,7 @@ fn every_core_cause() -> Vec<CoreCause> {
             CoreCause::ProfileCycle { .. } => 7,
             CoreCause::DependencyOrderImpossible { .. } => 8,
             CoreCause::MissingEmbeddedFile { .. } => 9,
+            CoreCause::EmbeddedCatalogEmpty { .. } => 10,
         }
     }
     let causes = vec![
@@ -247,6 +248,9 @@ fn every_core_cause() -> Vec<CoreCause> {
         },
         CoreCause::MissingEmbeddedFile {
             name: "extra.toml".to_owned(),
+        },
+        CoreCause::EmbeddedCatalogEmpty {
+            directory: "apps".to_owned(),
         },
     ];
     let covered: BTreeSet<usize> = causes.iter().map(index).collect();

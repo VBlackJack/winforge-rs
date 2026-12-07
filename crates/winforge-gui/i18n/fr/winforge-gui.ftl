@@ -370,6 +370,7 @@ cause-core-unknown-profile = Le profil { $name } est nommé comme parent, mais l
 cause-core-profile-cycle = L'héritage des profils boucle : { $chain }, puis retour au premier.
 cause-core-dependency-order-impossible = Aucun ordre d'installation n'a pu être trouvé. N'ont pas pu être placées : { $names }. La liste peut contenir des applications qui dépendent seulement d'une application bloquée.
 cause-core-missing-embedded-file = Le catalogue intégré ne contient pas le fichier { $name }.
+cause-core-embedded-catalog-empty = Cette version du programme ne contient aucun catalogue : le catalogue intégré ne renferme aucun fichier dans le dossier { $directory }.
 
 # Ce que le shell, l'écriture de profil et le planificateur peuvent rapporter. Les deux premiers
 # complètent un bandeau, ils n'ont donc pas de point final ; ce que dit le système s'affiche tel quel.

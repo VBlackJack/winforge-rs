@@ -65,26 +65,67 @@ pub fn embedded_text(name: &str) -> Result<String, CoreError> {
 
 /// The catalog shipped inside this build.
 ///
+/// A build with no catalog in it is refused rather than returned as an empty catalog: the
+/// product would otherwise report zero applications and never say why. The derive behind
+/// [`Shipped`] checks that the folder exists, not that it has contents, so a tree where
+/// `catalog/apps/` is present but empty compiles and would ship that way.
+///
+/// The emptiness check lives here and not in `names_under` or `embedded_text` on purpose: the
+/// download-hosts reader maps [`CoreError::MissingEmbeddedFile`] to an empty default, and a
+/// check pushed down into `embedded_text` would be swallowed by it.
+///
+/// Limit, stated so no test implies otherwise: nothing in this tree can prove that a debug
+/// build fails closed. A debug build reads the folder named by the derive at run time, and the
+/// only way to make that listing come back empty is to move the real `catalog/` directory, so
+/// that configuration stays uncovered by construction. The tests below cover the assembly in
+/// [`catalog_from`], which is where the check sits.
+///
 /// # Errors
 ///
-/// Returns a [`CoreError`] naming the first embedded file that does not parse, or
-/// [`CoreError::DuplicateApplication`] when two files declare one application.
+/// Returns [`CoreError::EmbeddedCatalogEmpty`] naming the directory when the build embeds no
+/// application file or no profile file, a [`CoreError`] naming the first embedded file that
+/// does not parse, or [`CoreError::DuplicateApplication`] when two files declare one
+/// application.
 pub fn shipped_catalog() -> Result<Catalog, CoreError> {
-    let mut catalog = Catalog::new(EMBEDDED_REVISION);
-    for name in names_under(APPLICATIONS_DIR) {
-        let text = embedded_text(&name)?;
-        catalog.insert_application(parse_application(&text, Path::new(&name))?)?;
+    catalog_from(
+        &names_under(APPLICATIONS_DIR),
+        &names_under(PROFILES_DIR),
+        embedded_text,
+    )
+}
+
+/// Assembles a catalog from the names of its application files and profile files, reading
+/// each one through `read`.
+///
+/// Both lists must be non-empty: an empty one is [`CoreError::EmbeddedCatalogEmpty`] naming
+/// its directory, checked before anything is read.
+fn catalog_from(
+    applications: &[String],
+    profiles: &[String],
+    read: impl Fn(&str) -> Result<String, CoreError>,
+) -> Result<Catalog, CoreError> {
+    for (directory, names) in [(APPLICATIONS_DIR, applications), (PROFILES_DIR, profiles)] {
+        if names.is_empty() {
+            return Err(CoreError::EmbeddedCatalogEmpty(directory.to_owned()));
+        }
     }
-    for name in names_under(PROFILES_DIR) {
-        let text = embedded_text(&name)?;
-        catalog.insert_profile(parse_catalog_profile(&text, Path::new(&name))?);
+    let mut catalog = Catalog::new(EMBEDDED_REVISION);
+    for name in applications {
+        let text = read(name)?;
+        catalog.insert_application(parse_application(&text, Path::new(name))?)?;
+    }
+    for name in profiles {
+        let text = read(name)?;
+        catalog.insert_profile(parse_catalog_profile(&text, Path::new(name))?);
     }
     Ok(catalog)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{embedded_text, shipped_catalog};
+    use std::path::Path;
+
+    use super::{catalog_from, embedded_text, shipped_catalog};
     use crate::error::CoreError;
     use crate::ids::{AppId, ProfileName};
 
@@ -229,4 +270,104 @@ mod tests {
     // of git was measured on a clean virtual machine, so both left the unattended gap.
     const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 12;
     const EXPECTED_AFFECTED: usize = 28;
+
+    const FIXTURE_APPLICATION: &str = r#"
+id = "fixture-app"
+name = "Fixture"
+category = "utility"
+description = "A fixture"
+homepage = "https://example.com/"
+priority = 5
+tags = []
+
+[[sources]]
+kind = "winget"
+id = "Fixture.App"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Fixture\fixture.exe'
+
+[install]
+family = "package_managed"
+requires_elevation = false
+per_user = false
+"#;
+
+    const FIXTURE_PROFILE: &str = r#"
+name = "fixture-profile"
+description = "A fixture profile"
+
+[[applications]]
+app_id = "fixture-app"
+selected = true
+"#;
+
+    fn names(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    /// The text a reader would give for `name`: a fixture whose identifier is the file stem, so
+    /// that every file handed to the reader in these tests really would parse and several can
+    /// sit in one catalog.
+    fn fixture_text(name: &str) -> String {
+        let stem = Path::new(name)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap();
+        if name.starts_with("profiles/") {
+            FIXTURE_PROFILE.replace("fixture-profile", stem)
+        } else {
+            FIXTURE_APPLICATION.replace("fixture-app", stem)
+        }
+    }
+
+    #[test]
+    fn an_embedded_catalog_with_no_application_file_is_refused_naming_the_applications_directory() {
+        let error = catalog_from(&[], &names(&["profiles/fixture-profile.toml"]), |name| {
+            Ok(fixture_text(name))
+        })
+        .unwrap_err();
+        assert!(matches!(error, CoreError::EmbeddedCatalogEmpty(directory) if directory == "apps"));
+    }
+
+    #[test]
+    fn an_embedded_catalog_with_no_profile_file_is_refused_naming_the_profiles_directory() {
+        let error = catalog_from(&names(&["apps/fixture-app.toml"]), &[], |name| {
+            Ok(fixture_text(name))
+        })
+        .unwrap_err();
+        assert!(
+            matches!(error, CoreError::EmbeddedCatalogEmpty(directory) if directory == "profiles")
+        );
+    }
+
+    #[test]
+    fn an_embedded_catalog_with_both_directories_filled_assembles_every_application_and_profile() {
+        let catalog = catalog_from(
+            &names(&["apps/first-app.toml", "apps/second-app.toml"]),
+            &names(&[
+                "profiles/first-profile.toml",
+                "profiles/second-profile.toml",
+            ]),
+            |name| Ok(fixture_text(name)),
+        )
+        .unwrap();
+        assert_eq!(catalog.len(), 2);
+        assert_eq!(catalog.profiles().count(), 2);
+    }
+
+    #[test]
+    fn the_emptiness_check_runs_before_any_file_is_read() {
+        let error = catalog_from(&names(&["apps/fixture-app.toml"]), &[], |_| {
+            Ok("this is not valid TOML [[[".to_owned())
+        })
+        .unwrap_err();
+        assert!(
+            matches!(error, CoreError::EmbeddedCatalogEmpty(directory) if directory == "profiles")
+        );
+    }
 }
