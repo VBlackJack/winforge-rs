@@ -3043,3 +3043,36 @@ the variant's own name in the `Debug` form in the window. So naming the variant 
 pays, which was done; the sentence is kept because it costs nothing and becomes right the day a
 caller renders it. Repairing the embedded translations, and making that `Display` reachable, are
 each a lot of their own.
+
+## 2026-12-07 - Both front ends write a diagnostics file, one per process, and "a product decision" is settled
+
+**Decided.** The window and the command line install a file sink built on the standard
+library, in `crates/winforge-engine/src/diagnostics.rs`. Each process owns one file,
+`<data_local_dir>/logs/<front>-<UTC stamp>-<pid>.log`, created on the first record that passes
+the level. The level is `warn`, or the most verbose level named anywhere in `WINFORGE_LOG`
+(`debug`, or `winforge_engine=debug,warn`, which gives `debug`). The file keeps a record only
+when its target starts with `winforge` or its level is `error`, so that warnings from the window
+toolkit do not push out useful files. At most 20 files of a front end remain once the new one
+exists, and a deletion touches only names matching that pattern. A
+record is one line, formatted whole and handed to one `write_all`. Any I/O error is swallowed
+and the sink falls back to writing nothing. The command line keeps its error stream exactly as
+it was, only when `WINFORGE_LOG` is set, and `env_logger` stays pending the owner.
+
+**What this settles.** The entry of 2026-12-05 about the truncation guard called a file sink
+"a product decision and not a missing call". It is decided. The reason it had been held back
+was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:197` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
+program and all its arguments to a file under the user's profile on each run, so a log that
+names applications adds nothing the machine does not already hold.
+
+**Measured.** Design follows the probes of the arbitration: a rename succeeds while another
+process holds the file open and the holder keeps writing to the renamed file, so a shared
+rotated file loses lines, and a single `write_all` per record was atomic across two processes
+over 4000 lines, five runs out of five, while several calls per record tore thousands of them.
+The window relaunches itself elevated without waiting, so two live processes is the normal
+case, which is why the file is per process.
+
+**What it costs.** The bound is on the number of files (20 per front end), not on their size,
+so a very verbose `WINFORGE_LOG` can make one file large. Nothing bounds installer logs or
+receipts (item 28a of `local/open-decisions.md`), and the window has no gesture that opens the
+folder (28d). An elevated copy started under another account writes into that
+account's profile, and that was not measured.

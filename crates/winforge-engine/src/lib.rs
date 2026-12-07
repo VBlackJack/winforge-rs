@@ -37,6 +37,7 @@
 
 pub mod bootstrap;
 pub mod deploy;
+pub mod diagnostics;
 pub mod download;
 pub mod drivers;
 pub mod elevation;
