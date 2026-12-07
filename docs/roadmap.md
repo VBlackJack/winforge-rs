@@ -2219,11 +2219,16 @@ reach a file or a machine-readable output from the code rather than from this do
 found the list right about what it named, wrong about one count, and short by nine items.
 That is what the census found: a tenth item was found afterwards, on 2026-12-06, while
 classifying the list rather than while counting it. The list held twenty-two then and holds
-twenty-seven now: of the five added on 2026-12-07, four came from arbitrations rather than
+twenty-eight now: of the five added on 2026-12-07, four came from arbitrations rather than
 from the census, which is why the census was not wrong to miss them, and the fifth is a
-commitment this work itself created and has not answered. Thirteen of the twenty-seven are
-closed and one more is closed in part, which is the resume state: it is version checked now,
-and the verb it carries still has no fallback variant. The corrections are marked where
+commitment this work itself created and has not answered. The twenty-eighth was added already
+closed, because the work that closed a note inside another item created a defect and fixed it in
+the same breath, and a defect this work made is worth a line of its own rather than a sentence
+inside the entry that caused it. Fifteen of the twenty-eight are closed and one more is closed
+in part, which is the resume state: it is version checked now, and the verb it carries still has
+no fallback variant. That count was stale by one until 2026-12-08: the entry closed by the
+machine-readable outputs was not counted here when it closed, which is the failure mode a count
+written by hand has and a figure marker does not. The corrections are marked where
 they land.
 
 - **Closed on 2026-12-07: the resume state declared no format number, and its verb could be
