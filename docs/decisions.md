@@ -2032,7 +2032,7 @@ three.
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
 (`winforge-cli/src/render.rs:3078`) and `every_skip_reason_has_a_sentence_in_both_languages`
-(`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the
+(`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
 narrows a claim is still a claim, and this one was not re-measured.

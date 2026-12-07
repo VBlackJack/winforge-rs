@@ -160,7 +160,7 @@ thirteen externally tagged unit-only, and the old eleven was the `tag` filter, s
 included the two adjacent ones. Five enums gained a fallback afterwards (`DetectionRule`,
 `UrlResolver` and `ResumeReason`, internally tagged, and `HiveScope` and `InstallerFamily`,
 externally tagged), which takes the eleven to eight and the thirteen to eleven. One more type
-has no fallback and is deliberately not among the nineteen: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and
+has no fallback and is deliberately not among the nineteen: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and <!-- cite: crates/winforge-cli/src/maintenance.rs = #[derive(Debug, Clone, PartialEq, Eq, Serialize)] -->
 not `Deserialize`, so nothing ever reads it and it has no reader behaviour to record. That is
 why the older figure of twelve internally tagged was not wrong for its own purpose: twelve was
 eleven plus `Problem`, and with the three new fallbacks the same filter gives eight plus
@@ -281,10 +281,10 @@ reach it.
   it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
-  The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is
+  The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:294`, `resume.rs:79` and `update.rs:76`, and the window answers the same
-  from `crates/winforge-gui/src/machine.rs:149`. Nothing in the workspace detects a guest or
+  from `crates/winforge-gui/src/machine.rs:149`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That does not take the spelling of
   these values off the pre-freeze list below: the freeze binds what a reader accepts, not
   what a writer emits. Citations read on 2026-12-06.
@@ -564,7 +564,7 @@ reach it.
   assertion does not guard both. It also no longer establishes the flag it checks:
   `FluentLanguageLoader::new` seeds `current_languages` with the fallback language (i18n-embed
   0.16.0, `src/fluent.rs:106-110`) and `en` is the fallback
-  (`crates/winforge-gui/i18n.toml:7`), so the sweep's own setup call `use_language("en")`
+  (`crates/winforge-gui/i18n.toml:7`), so the sweep's own setup call `use_language("en")` <!-- cite: crates/winforge-gui/i18n.toml = fallback_language -->
   returns early and the assertion observes whatever the process left behind. Deleting the clear
   at the end of `select` (`src/i18n.rs:124`) fails the sweep on `en/after-aborted`, and
   `every_size_band_is_rendered_in_both_languages` and
@@ -927,7 +927,7 @@ reach it.
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:497`), and over a created set taken from two complete
+  (`crates/winforge-engine/src/receipts.rs:497`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -974,7 +974,7 @@ reach it.
   match because of it. One cost to carry honestly: child values still come from
   `windows_registry::Key`, so each root is opened three times inside the loop over
   `UNINSTALL_ROOTS`, through two libraries (measured 2026-12-06). `registry::open`
-  (`crates/winforge-detect/src/windows.rs:123`, the `windows_registry` crate) serves the
+  (`crates/winforge-detect/src/windows.rs:123`, the `windows_registry` crate) serves the <!-- cite: crates/winforge-detect/src/windows.rs = failures = Vec::new -->
   children's values; `collect_subkey_names` (`windows.rs:178`, opening at `:232`, winsafe) is the
   name walk; and `subkey_count` (`windows.rs:137`, opening at `:308`, winsafe) is the count
   cross-check deliberately kept on 2026-12-05, as the comment at `windows.rs:130-136` records.
@@ -1000,7 +1000,7 @@ reach it.
   opened by a free function with no seam, and it does not even cover the worst case: the fallback
   below sits after the tier block, so removing tiers leaves it reachable. One smaller thing it
   got right, worth knowing if the guard above is ever kept: the count is taken after the walk
-  (`crates/winforge-detect/src/windows.rs:132`), which maximises the concurrent-writer window;
+  (`crates/winforge-detect/src/windows.rs:132`), which maximises the concurrent-writer window; <!-- cite: crates/winforge-detect/src/windows.rs = (scope, view), -->
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
@@ -1025,7 +1025,7 @@ reach it.
   `static` resolver, so supported and selected since the entry has no winget source, installing a
   runtime that creates no uninstall registration ever. It is spared only by its detection kind,
   `store_app`, which the inventory answers `Unsupported`
-  (`crates/winforge-detect/src/windows.rs:109`), so the application is not seen as present
+  (`crates/winforge-detect/src/windows.rs:109`), so the application is not seen as present <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported -->
   afterwards and the capture is skipped. Change that entry's detection to a file rule and the
   fallback would adopt whatever single registration happened to appear. A test added on
   2026-12-05, `a_direct_source_adopts_a_lone_new_registration_whatever_its_name`, pins that
@@ -1033,22 +1033,22 @@ reach it.
 
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
-  (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking
+  (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking <!-- cite: crates/winforge-core/src/source.rs = DEFAULT_SOURCE_ORDER: [SourceKind; 5] -->
   it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 210 application files, 21 declare a direct <!-- figure: catalog-applications = 210 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
   detects by `store_app`, which the inventory answers `Unsupported`
-  (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and
+  (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported -->
   `fluent-cleaner` points its direct source at a `.zip`, which is refused as an installer
-  (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That
+  (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That <!-- cite: crates/winforge-engine/src/verify.rs = ContentKind::Archive => f.write_str( -->
   leaves `battle-net` alone. For the other 209 a wrong match costs a wrong name in a listing and
   a stranger's command printed for a human to run: dishonest, not destructive.
 
   Windows Sandbox was named here too, through the `WindowsFeature` arm, and that was wrong.
   `SourceSpec::is_supported` answers false for a feature source
-  (`crates/winforge-core/src/source.rs:146`), `Application::is_installable` is
-  `any(SourceSpec::is_supported)` (`crates/winforge-core/src/app.rs:102`), and `choose_source`
+  (`crates/winforge-core/src/source.rs:146`), `Application::is_installable` is <!-- cite: crates/winforge-core/src/source.rs = Self::WindowsFeature { .. } => false -->
+  `any(SourceSpec::is_supported)` (`crates/winforge-core/src/app.rs:102`), and `choose_source` <!-- cite: crates/winforge-core/src/app.rs = self.sources.iter().any(SourceSpec::is_supported) -->
   skips with `NoSupportedSource` when that is false
-  (`crates/winforge-engine/src/planner.rs:419`). `catalog/apps/windows-sandbox.toml` declares
+  (`crates/winforge-engine/src/planner.rs:419`). `catalog/apps/windows-sandbox.toml` declares <!-- cite: crates/winforge-engine/src/planner.rs = if !application.is_installable() -->
   exactly one source, the feature one, so no operation is ever built for it, the executor never
   settles one, and no uninstall record can exist to be acted on. Corrected after a challenge on
   2026-12-05. It is the second wrong figure in this one area in a day, and the reason is worth
@@ -1057,7 +1057,7 @@ reach it.
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:223` prints the entries before the prompt and also on a
+  `crates/winforge-cli/src/receipts.rs:223` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
   `--yes` run, and line 225 skips the prompt entirely when `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
@@ -1587,7 +1587,7 @@ reach it.
   `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3078`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
-  (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the
+  (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
   same. Both interfaces assert exactly what this entry said nothing asserted. The entry was
   written once, corrected once for a different reason, and never re-measured: a retraction that
   only narrows the claim is still a claim, and it needed its own command.
@@ -1731,7 +1731,7 @@ reach it.
   list can see it. Its subject is half-translated French, not a wholesale paste.
   One case was blind to both instruments until today: `plan-skipped-excluded`, English "not
   installed on this kind of computer: { $environment }" at
-  `crates/winforge-cli/i18n/en/winforge-cli.ftl:230`. It is one of the four wrapper keys, and
+  `crates/winforge-cli/i18n/en/winforge-cli.ftl:230`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
   none of the fourteen phrases matched it.
   What changed today: a new test, `every_swept_english_case_holds_a_listed_phrase`, is the
   converse of the certification that each entry occurs in the English messages. For every
@@ -1771,38 +1771,67 @@ reach it.
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:487` reads "Passez --catalog avec un dossier
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:487` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
 
 - **A saved portable profile can carry an empty description.** `Profile::description`
-  (`crates/winforge-core/src/profile.rs:42`) carries `#[serde(default)]` and no
+  (`crates/winforge-core/src/profile.rs:42`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
   `skip_serializing_if`, so a String at its default value is written out as
   `description = ""`. It is reachable by the most ordinary invocation:
-  `crates/winforge-cli/src/save.rs:194` passes `args.description.clone().unwrap_or_default()`,
+  `crates/winforge-cli/src/save.rs:194` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1142`). No golden exercises it: the two
+  supplies text (`crates/winforge-gui/src/app.rs:1142`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
   later build adding `skip_serializing_if` there would change the bytes of a saved portable
   profile while every golden still passed. Measured by reading the code on 2026-12-06.
 
-- **Nothing checks that a citation in these documents still points at what it names, and six
-  were wrong tonight.** This file carries 113 `file:line` citations, counted on 2026-12-06: 56
-  resolve from the repository root as written, 40 are short forms whose path is established
-  earlier in the same item, and 17 point into vendored crate sources that are not in this
-  repository at all. A citation goes stale whenever a line is inserted above it, which is every
-  edit, and nothing fails when it does. Counted from this session's own diff on 2026-12-06,
-  eleven citation values were corrected out of these two documents and did not come back; two of
-  them stood in both documents, so correcting one document left the other wrong. One of the
-  eleven was corrected in one lot of the session and moved again by the next, which is the
-  sweep-every-sentence rule of 2026-12-05 applied to citations rather than to figures. A guard is
-  cheap for the 56 that resolve as written, and the part that is not a measurement is the other
-  40: resolving a short form needs a rule about how these documents are written, such as reading
-  the nearest preceding full path, and choosing that rule is the same kind of question as the
-  figure lock above. Recorded with its measurement, undecided.
+- **A citation that resolves from the repository root is now checked; the other shapes are
+  not.** The gap as recorded on 2026-12-06: a citation goes stale whenever a line is inserted
+  above it, which is every edit, and nothing failed when it did. Eleven citation values were
+  corrected out of these two documents that day; two of them stood in both documents, so
+  correcting one document left the other wrong, and one was corrected in one lot of the session
+  and moved again by the next. Four more rotted overnight, three of them written hours earlier.
+  Repaired on 2026-12-07 by `crates/winforge-cli/tests/documented_citations.rs`, which refuses a
+  document whose citation no longer names the text it points at.
+  How it works: each in-scope citation carries, at the end of its line, an HTML comment of the
+  figure marker's family with `cite:` in place of `figure:`, holding the path and an anchor, and
+  the anchor is a literal substring of the cited line that occurs exactly once in that file. The
+  marker carries no line number, on purpose: a marker holding a path and a line would contain a
+  complete citation of its own, a scan of the raw line would find that citation inside the
+  marker, and every marker would vouch for itself whatever the prose said. Without a number the
+  guard computes the line the anchor is on and compares it with the number the prose states. The
+  first design did carry the number and was refused on 2026-12-07 for exactly that, before
+  anything was written. One citation of the 64 is anchorable only by keeping the twelve leading
+  spaces of its line: the statement it names appears three times in its file and the other two
+  are indented by eight.
+  What the guard does not do, and this is the part to read before trusting it: it pins the line,
+  not the claim. The item on byte shapes above cites `write_json` in
+  `crates/winforge-engine/src/receipts.rs` at its declaration and then states what the body does
+  with a temporary file. Rewriting that body so the sentence becomes false, without moving a
+  line, leaves all five tests green. Measured by mutation on 2026-12-07. The first attempt at
+  that measurement inserted a line instead of rewriting one, went red, and proved nothing: the
+  insertion also shifted another citation lower in the same file. That accident is the guard's
+  real reach, and it is wider than one citation at a time, since an insertion anywhere above a
+  cited line reddens every citation below it in that file. Six bare offsets that share a line
+  with an in-scope citation are dragged along by it for free.
+  The 2026-12-06 figures in this item could not be reproduced and are withdrawn. They said 113
+  citations, 56 resolving as written, 40 short forms and 17 into vendored crates. Measured again
+  on 2026-12-07: 64 occurrences resolve from the repository root as a single line, 63 here and
+  one in the decisions document, 61 of them distinct; 139 citation shapes in all, plus 28 bare
+  offsets that name a line and no file. Two causes, both worth remembering: the earlier count
+  mixed lines with occurrences, which understates every family that shares a line, and the
+  families are not disjoint, since a vendored path can also be a line range.
+  What stays undecided is the same question as before: resolving a short form needs a rule about
+  how these documents are written, such as reading the nearest preceding full path. That rule is
+  not chosen here, and the guard declares the shapes it ignores rather than pretending to cover
+  them. No count of prose citations is pinned either, deliberately: such a count fails with a
+  number and no location, it moves on most documentation edits, and raising it while lowering
+  the other is indistinguishable from the escape it would exist to block. Only the marker count
+  per document is pinned, which is what the figure guard already does.
 
 ## Before the first release freezes the on-disk format
 
@@ -1928,7 +1957,7 @@ corrections are marked where they land.
   existed) describes a case the equality check at `receipts.rs:110` rejects only in part: the check
   rejects a file that declared an older number, and does not reject a file that declared no
   number, because `Receipt::format` carries `#[serde(default = "default_format")]`
-  (`crates/winforge-core/src/receipt.rs:46`), which reads an absent field as the current format
+  (`crates/winforge-core/src/receipt.rs:46`), which reads an absent field as the current format <!-- cite: crates/winforge-core/src/receipt.rs = #[serde(default = "default_format")] -->
   (the second item on this list). A file written before updates existed is exactly the file
   likeliest to have no format field, so for that file the entry default fires on precisely the
   case its comment describes. The default therefore fires on a current-format file that omits
@@ -2005,7 +2034,7 @@ corrections are marked where they land.
   The directory names and the file extension of the catalog were already pinned by committed
   bytes before any of this, and finding that out cost a lot of work that then had to be
   narrowed. The shipped catalog is the repository's own `catalog/` directory, embedded as it is
-  by `crates/winforge-core/src/catalog/embedded.rs:37` and walked with the same three constants,
+  by `crates/winforge-core/src/catalog/embedded.rs:37` and walked with the same three constants, <!-- cite: crates/winforge-core/src/catalog/embedded.rs = #[folder = "../../catalog"] -->
   so changing one of them empties it: measured on 2026-12-06, fifteen tests red for the
   applications directory, five for the profiles directory and fourteen for the extension. A grep
   over the test fixtures had said the opposite, because the data a product ships is a committed
@@ -2028,7 +2057,7 @@ corrections are marked where they land.
   not settled.
   One reader had never been handed a committed byte at all, and it is the one that reads the only
   file this product reads back without having serialised it: winget's captured upgrade output.
-  `decode_output` (`crates/winforge-engine/src/updates.rs:357`) chooses between a UTF-8 byte order
+  `decode_output` (`crates/winforge-engine/src/updates.rs:357`) chooses between a UTF-8 byte order <!-- cite: crates/winforge-engine/src/updates.rs = pub fn decode_output -->
   mark, UTF-16 LE and UTF-16 BE, and the committed capture reached `parse_offers` through
   `include_str!`, which skips the decoding entirely; its three branches were exercised only
   against byte vectors built in Rust. Four captures of the same text are committed now, plain,
@@ -2046,7 +2075,7 @@ corrections are marked where they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1133` builds a profile and serialises it, and the test beside it
+  `crates/winforge-gui/src/app.rs:1133` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2089,42 +2118,42 @@ corrections are marked where they land.
   through `write_json`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
-  the header, from two call sites (`crates/winforge-cli/src/save.rs:198` and
-  `crates/winforge-gui/src/app.rs:1155`). So `Profile` is the one type with two shapes, and that
+  the header, from two call sites (`crates/winforge-cli/src/save.rs:198` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
+  `crates/winforge-gui/src/app.rs:1155`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
-  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:286`) *renames* the resume
+  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:286`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
   file instead of writing a new one, on purpose, so that the list stays readable for anybody who
   wants to see what was left. Its bytes are therefore the superseded resume state, shape two of
   the five, and a reader that went by contents could not tell the two apart. A plan that freezes
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
   file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:74`, used from
-  `crates/winforge-engine/src/executor.rs:440`). It has no serialised shape, only an encoding
+  `crates/winforge-engine/src/executor.rs:440`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
-  part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:30` holds
+  part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:30` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->
   `"log": "logs/20261203T100000Z/alpha.log"`, a frozen receipt field. The earlier sentence that
   it has no serialised shape to freeze was wrong about the path. Both halves are pinned now.
   The receipt field is, byte for byte, and the writer that fills it is compared against that
   field: `the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout`
-  (`crates/winforge-engine/tests/format_fixtures.rs:535`) reads the golden, finds the one entry
+  (`crates/winforge-engine/tests/format_fixtures.rs:535`) reads the golden, finds the one entry <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout -->
   that carries a log, and asserts that `log_relative_path` still produces that string, so
   changing the layout in the writer turns it red. Two hard-coded copies of the layout survive in
-  tests, at `crates/winforge-engine/tests/format_fixtures.rs:143` and
-  `crates/winforge-engine/tests/receipts.rs:60`; both build a value rather than check one, so
+  tests, at `crates/winforge-engine/tests/format_fixtures.rs:143` and <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = installed.uninstall = Some(UninstallRecord -->
+  `crates/winforge-engine/tests/receipts.rs:60`; both build a value rather than check one, so <!-- cite: crates/winforge-engine/tests/receipts.rs = log: Some(format!("logs/20261202T210000Z/{id}.log")) -->
   they would move with a rename and are not what holds the layout. Closed on 2026-12-06 in
   commit 2ba3b30. The sentence here before that said nothing called `log_relative_path` and
   asserted its output, and that it was the same shape of risk as the resume suffix two items
   below; the resume suffix turned out to be guarded too.
   The eighth and ninth names are ones that nothing on this list enumerated. `write_json`
-  (`crates/winforge-engine/src/receipts.rs:324`) writes `path.with_extension("json.tmp")` on
+  (`crates/winforge-engine/src/receipts.rs:324`) writes `path.with_extension("json.tmp")` on <!-- cite: crates/winforge-engine/src/receipts.rs = fn write_json<T: Serialize> -->
   **every** successful save and then renames it into place, so bytes always reach the disk under
   `<plan_id>.json.tmp` or `<plan_id>.resume.json.tmp`. The name survives when the process dies
   and also when the rename itself fails, because the error path at `receipts.rs:335` returns
   without removing it, and nothing else ever does. That is what makes it notable: the download
   path cleans up its own `.part` file on every failure path
-  (`crates/winforge-engine/src/download.rs:445`, `:453`, `:463`), so the product is inconsistent
+  (`crates/winforge-engine/src/download.rs:445`, `:453`, `:463`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
   with itself rather than simply careless. Both scanners ignore the temporaries today, the
   receipts listing because it filters on the `json` extension and the resume scan because it
   filters on the `.resume.json` suffix, so they are harmless; they are named here because the
@@ -2147,7 +2176,7 @@ corrections are marked where they land.
   Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
   renamed destination under the download folder (`download.rs:435`, `:462`), and
   `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
-  (`crates/winforge-engine/src/updates.rs:325`).
+  (`crates/winforge-engine/src/updates.rs:325`). <!-- cite: crates/winforge-engine/src/updates.rs = "winforge-upgrade-{}-{nanos}-{serial}.log" -->
   Found on 2026-12-06 by a reader census, after a writer census had answered four. Three
   wordings of this item were wrong before this one: the first said the marker file's content was
   its name, taken from a report and not checked; the second said seven and then listed six; the
@@ -2164,22 +2193,22 @@ corrections are marked where they land.
   run picks up the wrong files, with every file's contents still perfectly valid. The first
   wording said the constant was declared twice, which undercounts. Measured on 2026-12-06, the
   string `.resume.json` exists four times in production code, in four different roles:
-  `crates/winforge-engine/src/receipts.rs:55`, a constant the resume scan filters on at `:184`;
+  `crates/winforge-engine/src/receipts.rs:55`, a constant the resume scan filters on at `:184`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
   `receipts.rs:58`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
   `receipts.rs:69`, a bare literal inside `resume_path`, which builds the name and does not use
-  the constant above it; and `crates/winforge-cli/src/data.rs:42`, a second constant the receipts
+  the constant above it; and `crates/winforge-cli/src/data.rs:42`, a second constant the receipts <!-- cite: crates/winforge-cli/src/data.rs = const RESUME_SUFFIX -->
   listing uses to *exclude* names.
   That reads as more alarming than it is, because each of the four spellings is individually
   guarded by a test that hard-codes a literal, so changing any one of them alone turns a test
   red.
-  `crates/winforge-engine/tests/resume.rs:117` writes a file literally named
+  `crates/winforge-engine/tests/resume.rs:117` writes a file literally named <!-- cite: crates/winforge-engine/tests/resume.rs = std::fs::write( -->
   `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
-  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:466` asserts `resume_path`'s
+  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:466` asserts `resume_path`'s <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = assert!(resume_name.ends_with(".resume.json") -->
   output ends with `.resume.json`, which guards the literal; the derived constant
-  `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the
+  `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:954`, which hard-codes it too; and the test at
-  `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not
+  and by `crates/winforge-cli/tests/cli.rs:954`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:526` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
   `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
@@ -2213,8 +2242,8 @@ corrections are marked where they land.
   sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
   after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
-  two directory names the command line declares. `crates/winforge-gui/src/app.rs:108`, `:109` and
-  `:116` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:119` and
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:108`, `:109` and <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
+  `:116` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:119` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
   `:130` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
   line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
   tests: the two interfaces are free to drift apart, which would leave one writing receipts where
@@ -2245,14 +2274,14 @@ corrections are marked where they land.
   to, and refused by one, and the format's promise about it is not ours.** Measured on 2026-12-06
   through the real public entry points, with temporary tests deleted afterwards. Three places
   strip it explicitly, and no two are written the same way: the importer of the previous
-  product's tree strips it from a string (`crates/winforge-core/src/catalog/legacy.rs:1021`); the
+  product's tree strips it from a string (`crates/winforge-core/src/catalog/legacy.rs:1021`); the <!-- cite: crates/winforge-core/src/catalog/legacy.rs = strip_prefix('\u{feff}') -->
   reader of winget's output strips it from bytes, alongside both UTF-16 marks
-  (`crates/winforge-engine/src/updates.rs:357`); and the sniffer that decides whether a download
+  (`crates/winforge-engine/src/updates.rs:357`); and the sniffer that decides whether a download <!-- cite: crates/winforge-engine/src/updates.rs = pub fn decode_output -->
   is an HTML error page strips it from bytes before looking
-  (`crates/winforge-engine/src/verify.rs:82`, inside `looks_like_html`).
+  (`crates/winforge-engine/src/verify.rs:82`, inside `looks_like_html`). <!-- cite: crates/winforge-engine/src/verify.rs = head.strip_prefix(UTF8_BOM) -->
   Three readers tolerate a leading mark without a line of our code deciding so: the three TOML
-  readers, `crates/winforge-core/src/catalog/hosts.rs:94`,
-  `crates/winforge-core/src/catalog/toml_io.rs:138` (the application) and `:155` (the profile,
+  readers, `crates/winforge-core/src/catalog/hosts.rs:94`, <!-- cite: crates/winforge-core/src/catalog/hosts.rs = let file: HostsFile = toml::from_str(text) -->
+  `crates/winforge-core/src/catalog/toml_io.rs:138` (the application) and `:155` (the profile, <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = toml::from_str(text).map_err(|source| parse_error(path, source))?; -->
   which the catalog profile reader also delegates to).
   The TOML 1.1 specification allows a leading mark and the parser applies it. Each of the three
   rejects a mark anywhere else outside a string, as a stray character: "invalid unquoted key" for
@@ -2276,7 +2305,7 @@ corrections are marked where they land.
   ever reach it. Re-measured on 2026-12-06: outside its own unit tests the function has exactly
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has one caller,
-  `crates/winforge-cli/src/data.rs:112`. No path a person can name reaches either. So that cell is
+  `crates/winforge-cli/src/data.rs:112`. No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -2295,8 +2324,8 @@ corrections are marked where they land.
   surface it exists to enumerate. Found on 2026-12-06.
   One more constraint on the decision, measured on 2026-12-06: this repository's own gate refuses
   the mark. The typography guard lists it among the characters it refuses
-  (`xtask/src/typography.rs:69`) and scans seven extensions, `json` and `toml` among them
-  (`xtask/src/typography.rs:77`), so a fixture carrying a leading mark under either name fails
+  (`xtask/src/typography.rs:69`) and scans seven extensions, `json` and `toml` among them <!-- cite: xtask/src/typography.rs = byte order mark -->
+  (`xtask/src/typography.rs:77`), so a fixture carrying a leading mark under either name fails <!-- cite: xtask/src/typography.rs = SCANNED_EXTENSIONS: [&str; 7] -->
   `cargo xtask check` before any test reads it. Whichever behaviour is chosen, recording it with a
   fixture needs the guard to grant that file an exception, or an unscanned extension: the one
   committed fixture that already carries a character the guard refuses takes the second route
@@ -2314,7 +2343,7 @@ corrections are marked where they land.
   twenty-one tests of its own, and the fixture landed in the same change as the claim. What stays
   open is narrower than the encoding, and was measured on 2026-12-06.
   The reader itself is determined and not in question:
-  `crates/winforge-core/src/catalog/legacy.rs:1013` does `fs::read` then `String::from_utf8`, so
+  `crates/winforge-core/src/catalog/legacy.rs:1013` does `fs::read` then `String::from_utf8`, so <!-- cite: crates/winforge-core/src/catalog/legacy.rs = let bytes = fs::read(path) -->
   a legacy file written in a Windows code page is
   refused as `ImportError::NotUtf8`, and a leading byte order mark is stripped at `:1021`.
   What is open is the identifier. `kebab_case` (`legacy.rs:756`) keeps a character only when
@@ -2341,7 +2370,7 @@ corrections are marked where they land.
   a legacy text field, as opposed to an identifier, reaches the imported value unchanged,
   measured through the real importer entry point.
 - **The format number is compared after the whole receipt has been deserialised, so it cannot
-  do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:108`)
+  do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:108`) <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn read_receipt -->
   parses the entire receipt at line 109, entries, outcomes, causes and all, and only then
   compares `receipt.format` at line 110. So a receipt written by a later build whose body shape
   moved, by a renamed field, a changed tag key, a new required field or a new variant of any of
@@ -2357,7 +2386,7 @@ corrections are marked where they land.
   this one is about when it is looked at, and a minimum checked after the body has already
   failed to parse would be just as useless. Found on 2026-12-06 while classifying this list.
 - **A receipt from a later build is rewritten poorer when one application is removed.**
-  `mark_removed` (`crates/winforge-engine/src/receipts.rs:303`) reads the whole receipt with
+  `mark_removed` (`crates/winforge-engine/src/receipts.rs:303`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
   `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
   `write_receipt` (`:319`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
@@ -2368,23 +2397,23 @@ corrections are marked where they land.
   destroyed by a successful, ordinary operation. `#[serde(other)]` must sit on a unit variant,
   so for an internally tagged enum the payload the fallback swallowed is discarded entirely.
   No test covers this write-back: `mark_removed` appears in tests only at
-  `crates/winforge-engine/tests/receipts.rs:355` and `:371`, and neither uses the later-build
+  `crates/winforge-engine/tests/receipts.rs:355` and `:371`, and neither uses the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
   fixture. It is on this list and not among the gaps because it changes what the fallback
   repairs of the two fallback items above actually mean, and every fallback added widens it.
   The choice is between refusing to write back a receipt that holds something unknown, and
   accepting the loss and writing that down, and that choice has to be made in the same breath
   as the fallbacks. Measured by reading the code on 2026-12-06. The hazard is live for
   receipts and latent for the catalog, because the workspace has no TOML read-modify-write:
-  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:330`) has exactly one
-  caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:741`), which
+  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:330`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
+  caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:741`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
 - **An unreadable resume state is reported as nothing to resume.** `scan_resumes`
-  (`crates/winforge-engine/src/receipts.rs:168`) is careful: a resume file it cannot read goes
+  (`crates/winforge-engine/src/receipts.rs:168`) is careful: a resume file it cannot read goes <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
   into `ResumeScan.unreadable` instead of failing the scan. `latest_resume` (`:207`) is
   `Ok(scan_resumes(directory)?.pending.pop())`, which discards the `unreadable` list entirely,
-  and `latest_resume` is what the window uses (`crates/winforge-gui/src/app.rs:903`) and what
-  the command line install path uses (`crates/winforge-cli/src/install.rs:781`). Only
-  `winforge resume` reports the unreadable list (`crates/winforge-cli/src/resume.rs:50`). So a
+  and `latest_resume` is what the window uses (`crates/winforge-gui/src/app.rs:903`) and what <!-- cite: crates/winforge-gui/src/app.rs = match latest_resume(&self.paths.receipts) -->
+  the command line install path uses (`crates/winforge-cli/src/install.rs:781`). Only <!-- cite: crates/winforge-cli/src/install.rs = let latest = match latest_resume -->
+  `winforge resume` reports the unreadable list (`crates/winforge-cli/src/resume.rs:50`). So a <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   resume state whose shape moved, or that is corrupt, makes two of the three entry points say
   there is nothing to pick up, and the interrupted run is silently forgotten. This is the
   measured consequence of the resume state carrying no version field, the item above, and it
