@@ -35,7 +35,7 @@ use winforge_core::ids::AppId;
 use crate::error::{CliError, chain};
 use crate::exit::Exit;
 use crate::render::gaps_report;
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// A way the catalog contradicts itself. Not a gap: nothing about the computer is involved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -124,7 +124,7 @@ impl<I: Inventory> Session<'_, I> {
                 },
                 "problems": problems,
             });
-            self.json(&value)?;
+            self.json(JsonShape::Validation, &value)?;
             return Ok(if problems.is_empty() {
                 Exit::Success
             } else {
@@ -206,7 +206,7 @@ impl<I: Inventory> Session<'_, I> {
                 "profiles": report.profiles_written,
                 "written_to": written_to,
             });
-            return self.json(&value).map(|()| Exit::Success);
+            return self.json(JsonShape::Import, &value).map(|()| Exit::Success);
         }
 
         self.term.data(&report.to_markdown())?;
