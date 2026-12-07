@@ -568,6 +568,9 @@ pub struct InstalledPackage {
     /// The Windows Installer product code, when it is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub msi_product_code: Option<String>,
+    /// The folder the registration publishes as `InstallLocation`, when it publishes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_location: Option<String>,
     /// Whether it was registered for the computer or for one user.
     pub scope: InstallScope,
     /// Which registry view it was found through.
@@ -632,10 +635,12 @@ impl UninstallMethod {
     /// Whether the engine may run this without anybody watching.
     #[must_use]
     pub const fn is_unattended(&self) -> bool {
-        matches!(
-            self,
-            Self::WindowsInstaller { .. } | Self::QuietCommand { .. } | Self::PackageManager { .. }
-        )
+        match self {
+            Self::WindowsInstaller { .. }
+            | Self::QuietCommand { .. }
+            | Self::PackageManager { .. } => true,
+            Self::Manual { .. } | Self::None => false,
+        }
     }
 }
 
@@ -668,6 +673,9 @@ pub enum RemovalBlocker {
         /// The manager, as recorded in the receipt.
         manager: String,
     },
+    /// The way found needs an elevated process and this one is not elevated.
+    #[error("it needs an elevated process and this one is not elevated")]
+    NeedsElevation,
 }
 
 impl RemovalBlocker {
@@ -677,7 +685,7 @@ impl RemovalBlocker {
     /// [`Self::ManagerNotSupported`] holds a `String`, which a constant array cannot build.
     /// The manager name here is a sample: the exhaustiveness is over the variants.
     #[must_use]
-    pub fn all() -> [Self; 5] {
+    pub fn all() -> [Self; 6] {
         [
             Self::NotInstalledByThisRun,
             Self::MethodNotRecorded,
@@ -686,6 +694,7 @@ impl RemovalBlocker {
             Self::ManagerNotSupported {
                 manager: "sample".to_owned(),
             },
+            Self::NeedsElevation,
         ]
     }
 }
@@ -854,6 +863,7 @@ mod tests {
             uninstall_string: plain.map(str::to_owned),
             quiet_uninstall_string: quiet.map(str::to_owned),
             msi_product_code: product_code.map(str::to_owned),
+            install_location: None,
             scope: InstallScope::Machine,
             view: RegistryView::Bits64,
         }
@@ -1330,7 +1340,8 @@ mod tests {
                 | RemovalBlocker::MethodNotRecorded
                 | RemovalBlocker::PublishesNoQuietCommand
                 | RemovalBlocker::PublishesNoMethod
-                | RemovalBlocker::ManagerNotSupported { .. } => {}
+                | RemovalBlocker::ManagerNotSupported { .. }
+                | RemovalBlocker::NeedsElevation => {}
             }
         }
     }

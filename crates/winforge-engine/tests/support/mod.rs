@@ -236,6 +236,7 @@ pub fn registered(key: &str, name: &str, product_code: Option<&str>) -> Installe
         uninstall_string: Some("unins000.exe".to_owned()),
         quiet_uninstall_string: None,
         msi_product_code: product_code.map(str::to_owned),
+        install_location: None,
         scope: InstallScope::Machine,
         view: RegistryView::Bits64,
     }

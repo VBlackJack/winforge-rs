@@ -669,6 +669,8 @@ fn manual_receipt() -> Receipt {
                 },
                 registered_as: Some("7-Zip 24.8".to_owned()),
                 uninstall_string: Some(MANUAL_COMMAND.to_owned()),
+                scope: None,
+                install_location: None,
             }),
             log: None,
             artifact_sha256: None,
@@ -1369,6 +1371,8 @@ fn registered_receipt() -> Receipt {
         },
         registered_as: Some("7-Zip 24.8 (x64 edition)".to_owned()),
         uninstall_string: None,
+        scope: None,
+        install_location: None,
     });
     receipt
 }
@@ -2619,6 +2623,8 @@ fn winget_receipt_of(applications: &[(&str, &str)]) -> Receipt {
             },
             registered_as: None,
             uninstall_string: None,
+            scope: None,
+            install_location: None,
         });
     }
     receipt

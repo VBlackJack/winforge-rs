@@ -30,7 +30,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::detection::UninstallMethod;
+use crate::detection::{InstallScope, UninstallMethod};
 use crate::ids::AppId;
 use crate::plan::{OperationKind, OperationOutcome, PlanId};
 use crate::source::SourceKind;
@@ -205,6 +205,17 @@ pub struct UninstallRecord {
     /// version cannot run can still be shown to the user, or run by a later version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uninstall_string: Option<String>,
+    /// Whether the registration was made for the computer or for one user, read off the
+    /// registration and never inferred. Absent when no registration was found to read it
+    /// from: a package manager removes by its own identifier, and when the registry holds
+    /// nothing that could be matched with certainty there is no scope to report, so none is
+    /// invented. Every record built from a registration carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<InstallScope>,
+    /// The folder the registration publishes as `InstallLocation`, as published and trimmed,
+    /// when it publishes one. Many registrations leave it empty, and then it is absent here too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_location: Option<String>,
 }
 
 #[cfg(test)]
@@ -238,6 +249,8 @@ mod tests {
                 method,
                 registered_as: Some(id.to_owned()),
                 uninstall_string: None,
+                scope: None,
+                install_location: None,
             }),
             log: None,
             artifact_sha256: None,

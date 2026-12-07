@@ -1681,7 +1681,7 @@ not lift the payload half: no variant of such an enum can ever carry a payload, 
 promise binds in three places. `SourceKind`, `ExitClass` and `UnattendedObstacle` still have
 no fallback, so the sentence is not wrong about them, only about the rule.
 `DetectionObstacle` was listed here as a fourth and should not have been: it is internally
-tagged at `winforge-core/src/detection.rs:305` and carries a fallback at `:325`, so it is in
+tagged at `winforge-core/src/detection.rs:341` and carries a fallback at `:363`, so it is in
 the other group. Corrected on 2026-12-05 by listing every `#[serde(tag = ...)]` in the
 workspace instead of trusting this sentence. The internally tagged ones (`DetectionFailure`, `DetectionBlocker`,
 `SkipReason`) are the ones where a fallback is worth adding. Also measured: the fallback
@@ -1847,7 +1847,7 @@ compared with `!=`, "so it can never be raised". That premise is wrong on its ow
 three things in this repository say so.
 
 **The number has already been raised.** Commit `bb7b5b5`, 2026-12-03, took `RECEIPT_FORMAT`
-from 1 to 2, and `winforge-engine/src/receipts.rs:96-97` records why: the reasons a plan skips
+from 1 to 2, and `winforge-engine/src/receipts.rs:98-99` records why: the reasons a plan skips
 an application "stopped being English sentences and became named causes". That is exactly the
 class of change the entry above declares impossible, made two days before the entry was
 written.
@@ -2007,7 +2007,7 @@ Written on 2026-12-05, correcting this repository and one commit message of the 
 Three documents here said that a French Fluent key absent from a translation falls back to
 English in silence, so that the per-family sweeps were the only thing standing between a
 forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
-assert it over the whole file: `winforge-cli/tests/cli.rs:4419` and `winforge-gui/tests/i18n.rs:40`
+assert it over the whole file: `winforge-cli/tests/cli.rs:4425` and `winforge-gui/tests/i18n.rs:40`
 each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
 `plan-skipped-` keys fails the suite, and the failure names all six.
 
@@ -2034,7 +2034,7 @@ three.
 
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
-(`winforge-cli/src/render.rs:3078`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`winforge-cli/src/render.rs:3168`) and `every_skip_reason_has_a_sentence_in_both_languages`
 (`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
@@ -2462,7 +2462,7 @@ other and of me.
 | entries whose wildcard is a winget publisher hash, `docs/roadmap.md` | 17 | 15 |
 | entries with a vendor URL this program will not run, `docs/roadmap.md` | eight | twelve of 21, or eight of the 15 resolvable |
 | clauses that typing `RemovalOutcome::Failed.message` would close | three, under a heading already corrected to six reachable | four |
-| the fourth free-text instance in `receipts.rs` | around line 660, carrying winget's own message | lines 797-801, and the comment says the opposite |
+| the fourth free-text instance in `receipts.rs` | around line 660, carrying winget's own message | lines 857-861, and the comment says the opposite |
 
 **One finding was refused.** A challenger argued that "all eleven `Inventory` implementations
 have to change" overstates the cost, because only ten compile in any one build, the two

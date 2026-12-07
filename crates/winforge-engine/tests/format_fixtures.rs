@@ -37,7 +37,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use winforge_core::detection::{
-    DetectionBlocker, DetectionFailure, DetectionObstacle, UninstallMethod,
+    DetectionBlocker, DetectionFailure, DetectionObstacle, InstallScope, UninstallMethod,
 };
 use winforge_core::ids::AppId;
 use winforge_core::install::{ExitClass, UnattendedObstacle};
@@ -147,6 +147,8 @@ fn rich_receipt() -> Receipt {
         },
         registered_as: Some("Alpha".to_owned()),
         uninstall_string: Some("unins000.exe".to_owned()),
+        scope: Some(InstallScope::Machine),
+        install_location: Some("C:\\Program Files\\Alpha".to_owned()),
     });
     installed.log = Some(format!("logs/{PLAN}/alpha.log"));
     installed.artifact_sha256 = Some("ab".repeat(32));

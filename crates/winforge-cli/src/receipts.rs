@@ -298,7 +298,12 @@ impl<I: Inventory> Session<'_, I> {
                 name = entry.app_name.clone()
             );
             let _ = self.term.say(&text);
-            let outcome = remove_entry(entry, &self.services.drivers, DEFAULT_INSTALL_TIMEOUT);
+            let outcome = remove_entry(
+                entry,
+                &self.services.drivers,
+                DEFAULT_INSTALL_TIMEOUT,
+                self.services.elevated,
+            );
             if matches!(outcome, RemovalOutcome::Removed { .. }) {
                 // Recorded on the receipt so that a second `uninstall` does not try again.
                 // The removal happened, so failing to write it down is a warning.
@@ -457,17 +462,15 @@ fn listed_removal(entry: &ReceiptEntry) -> ListedRemoval<'_> {
     let Some(record) = entry.uninstall.as_ref() else {
         return ListedRemoval::ByHandNoCommand;
     };
-    if matches!(record.method, UninstallMethod::None) {
-        return ListedRemoval::ByHandNoCommand;
-    }
-    if !record.method.is_unattended() {
-        return ListedRemoval::ByHand;
-    }
+    // No wildcard: a new method must be classified here, or this does not compile.
     match (&record.method, record.registered_as.as_deref()) {
+        (UninstallMethod::None, _) => ListedRemoval::ByHandNoCommand,
+        (UninstallMethod::Manual { .. }, _) => ListedRemoval::ByHand,
         (
             UninstallMethod::WindowsInstaller { .. } | UninstallMethod::QuietCommand { .. },
             Some(registered),
         ) => ListedRemoval::Registered(registered),
-        _ => ListedRemoval::Unattended,
+        (UninstallMethod::WindowsInstaller { .. } | UninstallMethod::QuietCommand { .. }, None)
+        | (UninstallMethod::PackageManager { .. }, _) => ListedRemoval::Unattended,
     }
 }

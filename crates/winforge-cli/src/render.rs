@@ -289,6 +289,7 @@ pub fn removal_blocker_text(loader: &FluentLanguageLoader, blocker: &RemovalBloc
             "removal-blocker-manager-not-supported",
             manager = manager.clone()
         ),
+        RemovalBlocker::NeedsElevation => fl!(loader, "removal-blocker-needs-elevation"),
     }
 }
 
@@ -1313,7 +1314,12 @@ pub fn manual_removal_command(entry: &ReceiptEntry) -> Option<String> {
     let record = entry.uninstall.as_ref()?;
     match &record.method {
         UninstallMethod::Manual { command } => Some(command.clone()),
-        _ => record.uninstall_string.clone(),
+        // Whatever the registration published is shown, so that a method which cannot be run
+        // is still listed with its command. A new method must be decided here.
+        UninstallMethod::WindowsInstaller { .. }
+        | UninstallMethod::QuietCommand { .. }
+        | UninstallMethod::PackageManager { .. }
+        | UninstallMethod::None => record.uninstall_string.clone(),
     }
 }
 
@@ -3206,7 +3212,7 @@ mod tests {
         // Exact text, because the English-word sweep cannot see a missing French key for
         // clauses that share no phrase with it, and a dropped argument would render the
         // literal placeholder.
-        let expected: [(RemovalBlocker, &str); 5] = [
+        let expected: [(RemovalBlocker, &str); 6] = [
             (
                 RemovalBlocker::NotInstalledByThisRun,
                 "elle n'a pas été installée par cette exécution",
@@ -3229,6 +3235,10 @@ mod tests {
                 },
                 "le gestionnaire de paquets sample n'est pas un de ceux que cette \
                  version sait piloter",
+            ),
+            (
+                RemovalBlocker::NeedsElevation,
+                "elle demande un processus élevé et celui-ci ne l'est pas",
             ),
         ];
         for (blocker, text) in &expected {

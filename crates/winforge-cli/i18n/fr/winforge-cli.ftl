@@ -464,6 +464,7 @@ removal-blocker-method-not-recorded = aucun moyen de la retirer n'a été enregi
 removal-blocker-publishes-no-quiet-command = elle ne publie aucune commande qui la retire sans fenêtre
 removal-blocker-publishes-no-method = l'application ne publie aucun moyen de la retirer
 removal-blocker-manager-not-supported = le gestionnaire de paquets { $manager } n'est pas un de ceux que cette version sait piloter
+removal-blocker-needs-elevation = elle demande un processus élevé et celui-ci ne l'est pas
 
 ## Catalogue
 

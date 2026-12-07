@@ -38,6 +38,8 @@ pub struct RawEntry {
     pub uninstall_string: Option<String>,
     /// `QuietUninstallString`.
     pub quiet_uninstall_string: Option<String>,
+    /// `InstallLocation`.
+    pub install_location: Option<String>,
     /// `SystemComponent`.
     pub system_component: Option<u64>,
     /// `WindowsInstaller`.
@@ -87,6 +89,7 @@ pub fn build_package(
         uninstall_string: entry.uninstall_string,
         quiet_uninstall_string: entry.quiet_uninstall_string,
         msi_product_code,
+        install_location: entry.install_location,
         scope,
         view,
     })
@@ -159,9 +162,14 @@ mod tests {
             publisher: Some("Acme".to_owned()),
             uninstall_string: Some("unins.exe".to_owned()),
             quiet_uninstall_string: Some("unins.exe /S".to_owned()),
+            install_location: Some(r"C:\Program Files\App".to_owned()),
             ..entry("App")
         };
         let package = build("App_is1", raw).unwrap();
+        assert_eq!(
+            package.install_location.as_deref(),
+            Some(r"C:\Program Files\App")
+        );
         assert_eq!(package.display_version, Some(Version::parse("1.2.3")));
         assert_eq!(package.publisher.as_deref(), Some("Acme"));
         assert!(matches!(

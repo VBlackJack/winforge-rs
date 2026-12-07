@@ -114,6 +114,7 @@ pub fn read_entry(key: &Key) -> RawEntry {
         publisher: read_text(key, "Publisher"),
         uninstall_string: read_text(key, "UninstallString"),
         quiet_uninstall_string: read_text(key, "QuietUninstallString"),
+        install_location: read_text(key, "InstallLocation"),
         system_component: key.get_u64("SystemComponent").ok(),
         windows_installer: key.get_u64("WindowsInstaller").ok(),
     }

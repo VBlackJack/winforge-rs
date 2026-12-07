@@ -34,7 +34,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{InstalledPackage, Inventory, RemovalBlocker, UninstallMethod};
+use winforge_core::detection::{
+    InstallScope, InstalledPackage, Inventory, RemovalBlocker, UninstallMethod,
+};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
 use winforge_core::plan::{OperationKind, Plan, PlanId, ResumeState};
@@ -410,6 +412,11 @@ pub fn snapshot<I: Inventory>(inventory: &I) -> Vec<InstalledPackage> {
 /// registration in place rather than creating one, so the diff would fall back to picking
 /// a name out of every registration on the machine.
 ///
+/// For a package manager with no registration to read, `scope` and `install_location` are
+/// absent: the manager removes by its own identifier, and a scope guessed from the source
+/// would be an invention. When a registration was matched they are copied from it as
+/// published.
+///
 /// `detected` is the version that detection read after the installation, when it read one.
 /// It only ever vetoes a loosely named registration whose version belongs to a different
 /// release line; see [`versions_disagree`].
@@ -451,6 +458,8 @@ pub fn capture_uninstall(
             },
             registered_as: registration.map(|package| package.display_name.clone()),
             uninstall_string: registration.and_then(published_command),
+            scope: registration.map(|package| package.scope),
+            install_location: registration.and_then(|package| package.install_location.clone()),
         });
     }
     let package = registration?;
@@ -458,6 +467,8 @@ pub fn capture_uninstall(
         method: package.uninstall_method(),
         registered_as: Some(package.display_name.clone()),
         uninstall_string: published_command(package),
+        scope: Some(package.scope),
+        install_location: package.install_location.clone(),
     })
 }
 
@@ -643,11 +654,18 @@ pub enum RemovalOutcome {
 /// published quiet command is run as published, and a package manager is asked to remove
 /// what it installed. Everything else comes back as [`RemovalOutcome::ShowToUser`]. An entry
 /// the receipt already records as removed is refused with [`RemovalOutcome::AlreadyRemoved`].
+///
+/// `elevated` is whether this process is elevated, as the caller already captured it. It is
+/// a parameter and not read here, so that the refusal below can be reached from a test. A
+/// removal that needs elevation (see [`needs_elevation`]) while `elevated` is false comes
+/// back as [`RemovalOutcome::ShowToUser`] with [`RemovalBlocker::NeedsElevation`], and
+/// nothing is run.
 #[must_use]
 pub fn remove_entry(
     entry: &ReceiptEntry,
     drivers: &DriverSet,
     timeout: Duration,
+    elevated: bool,
 ) -> RemovalOutcome {
     if let Some(removed_at) = entry.removed_at {
         return RemovalOutcome::AlreadyRemoved { removed_at };
@@ -665,6 +683,12 @@ pub fn remove_entry(
             blocker: RemovalBlocker::MethodNotRecorded,
         };
     };
+    if !elevated && needs_elevation(record) {
+        return RemovalOutcome::ShowToUser {
+            command: record.uninstall_string.clone(),
+            blocker: RemovalBlocker::NeedsElevation,
+        };
+    }
     match &record.method {
         UninstallMethod::WindowsInstaller { product_code } => {
             remove_with_msiexec(product_code, timeout)
@@ -682,6 +706,42 @@ pub fn remove_entry(
             command: None,
             blocker: RemovalBlocker::PublishesNoMethod,
         },
+    }
+}
+
+/// Whether running this removal needs an elevated process.
+///
+/// Decided from what the registration published. The scope is the fact this rule uses: an
+/// installation registered for the computer lives under `HKEY_LOCAL_MACHINE` and in folders
+/// only an administrator can write, so taking it off needs the same rights it was put on
+/// with, whichever program does it. One registered for one user touches only that user's own
+/// keys and folders and needs none.
+///
+/// The install location is deliberately not consulted. The case this rule misses is an
+/// installer that writes a per-user registration for something it put in a machine-wide
+/// folder such as `C:\Program Files`: that removal is not refused here and fails on its own.
+///
+/// - A Windows Installer product code and a published quiet command follow the scope:
+///   elevated for the computer, not for one user. A record with no scope is not refused,
+///   because the absent case is a package-manager removal matched to no registration, where
+///   there is nothing to predict from. (A record written before the field existed would look
+///   the same, but `registered_as.is_some() && scope.is_none()` would tell them apart, since
+///   `capture_uninstall` sets both from the same `Option`; no such record exists, so the
+///   ambiguity is not real.) The removal runs and reports its own failure.
+/// - A package manager follows the scope when the registration it left was read, for the
+///   same reason. With no registration there is no scope, and the manager is left to refuse
+///   by itself rather than this program guessing.
+/// - A method that is only shown to the user is never run, so it needs nothing from this
+///   process.
+///
+/// The match has no wildcard: a new method must be decided here.
+#[must_use]
+fn needs_elevation(record: &UninstallRecord) -> bool {
+    match &record.method {
+        UninstallMethod::WindowsInstaller { .. }
+        | UninstallMethod::QuietCommand { .. }
+        | UninstallMethod::PackageManager { .. } => record.scope == Some(InstallScope::Machine),
+        UninstallMethod::Manual { .. } | UninstallMethod::None => false,
     }
 }
 
@@ -839,6 +899,7 @@ mod tests {
             uninstall_string: None,
             quiet_uninstall_string: None,
             msi_product_code: None,
+            install_location: None,
             scope: InstallScope::Machine,
             view: RegistryView::Bits64,
         }
@@ -1217,6 +1278,45 @@ mod tests {
             record.uninstall_string.as_deref(),
             Some("unrelated.exe /quiet")
         );
+    }
+
+    #[test]
+    fn the_scope_and_location_are_read_off_the_registration() {
+        let (before, mut after) = one_stranger_appears();
+        let stranger = after.last_mut().unwrap();
+        stranger.scope = InstallScope::User;
+        stranger.install_location = Some("D:/Tools/Unrelated".to_owned());
+        let record = capture_uninstall(
+            OperationKind::Install,
+            &sandbox_application(),
+            None,
+            SourceKind::Direct,
+            "",
+            &before,
+            &after,
+        )
+        .unwrap();
+        assert_eq!(record.scope, Some(InstallScope::User));
+        assert_eq!(
+            record.install_location.as_deref(),
+            Some("D:/Tools/Unrelated")
+        );
+    }
+
+    #[test]
+    fn a_package_manager_with_no_registration_records_no_scope() {
+        let record = capture_uninstall(
+            OperationKind::Install,
+            &sandbox_application(),
+            None,
+            SourceKind::Winget,
+            "Example.Example",
+            &[],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(record.scope, None);
+        assert_eq!(record.install_location, None);
     }
 
     fn plan_id() -> PlanId {

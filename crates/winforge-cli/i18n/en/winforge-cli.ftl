@@ -421,6 +421,7 @@ removal-blocker-method-not-recorded = no way of removing it was recorded
 removal-blocker-publishes-no-quiet-command = it publishes no command that removes it without a window
 removal-blocker-publishes-no-method = the application publishes no way of removing it
 removal-blocker-manager-not-supported = the package manager { $manager } is not one this version can drive
+removal-blocker-needs-elevation = it needs an elevated process and this one is not elevated
 
 ## Catalog
 
