@@ -73,6 +73,7 @@ pub struct FakeMachine {
     computer: Arc<Mutex<Computer>>,
     failing: Mutex<HashSet<AppId>>,
     restart_on: Mutex<Option<AppId>>,
+    user_only: Mutex<HashSet<AppId>>,
     pub opened: Mutex<Vec<PathBuf>>,
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     pub open_error: Mutex<Option<String>>,
@@ -85,6 +86,7 @@ impl FakeMachine {
             computer: Arc::new(Mutex::new(Computer::default())),
             failing: Mutex::new(HashSet::new()),
             restart_on: Mutex::new(None),
+            user_only: Mutex::new(HashSet::new()),
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
             open_error: Mutex::new(None),
@@ -107,6 +109,12 @@ impl FakeMachine {
     /// Makes the installer of `id` start a restart.
     pub fn restart_on(&self, id: &str) {
         *self.restart_on.lock().unwrap() = Some(app_id(id));
+    }
+
+    /// Makes the plan built for `id` say that its operation does not need elevation, as an
+    /// update of an application that lives under the user profile does.
+    pub fn user_only(&self, id: &str) {
+        self.user_only.lock().unwrap().insert(app_id(id));
     }
 
     fn inventory(&self) -> FakeInventory {
@@ -152,7 +160,15 @@ impl Machine for FakeMachine {
     }
 
     fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause> {
-        plan_with(catalog, selection, &self.inventory(), self.environment())
+        let mut plan = plan_with(catalog, selection, &self.inventory(), self.environment())?;
+        let user_only = self.user_only.lock().unwrap();
+        for operation in &mut plan.operations {
+            if user_only.contains(&operation.app_id) {
+                operation.requires_elevation = false;
+            }
+        }
+        drop(user_only);
+        Ok(plan)
     }
 
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {

@@ -99,7 +99,7 @@ const MARKER_END: &str = " -->";
 /// moved from one document to the other fails both. Raise a number on purpose when a new
 /// figure is marked.
 const EXPECTED_ROADMAP_MARKERS: usize = 36;
-const EXPECTED_DECISIONS_MARKERS: usize = 41;
+const EXPECTED_DECISIONS_MARKERS: usize = 42;
 
 /// The text a winget publisher-hash wildcard has in a file candidate. The detection rules
 /// that look inside the winget package folder end it with `_Microsoft.Winget.Source_` and a
@@ -334,6 +334,7 @@ fn add_structure_measurements(
         "per-user-false-with-user-profile-detection",
         count(&|a| !a.install.per_user && looks_user_profile_only(&a.detection)),
     );
+    put("per-user-entries", count(&|a| a.install.per_user));
     put(
         "sandbox-restricted-entries",
         count(&|a| restricted_in_sandbox(a, true)),

@@ -92,6 +92,18 @@ plan-word-install = Installer
 plan-word-skip = Ignorée
 plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Ajoutée parce que { $by } en a besoin : { $reason }
+plan-left-for-unelevated =
+    { $count ->
+        [one] Laissée pour une exécution sans élévation : cette copie a l'autorisation administrateur, et celle-ci n'en a pas besoin.
+       *[other] Laissées pour une exécution sans élévation : cette copie a l'autorisation administrateur, et ces { $count } applications n'en ont pas besoin.
+    }
+plan-will-leave-for-unelevated =
+    { $count ->
+        [one] Sera laissée pour une exécution sans élévation : la copie administrateur ne l'exécutera pas, car elle n'a pas besoin de l'autorisation administrateur.
+       *[other] Seront laissées pour une exécution sans élévation : la copie administrateur n'exécutera pas ces { $count } applications, qui n'ont pas besoin de l'autorisation administrateur.
+    }
+plan-op-left-out = Laissée pour une exécution sans élévation.
+plan-op-will-be-left-out = Sera laissée pour une exécution sans élévation.
 plan-op-per-user = Installée pour votre compte seulement, sans autorisation administrateur.
 plan-op-needs-admin = Demande l'autorisation administrateur.
 
@@ -225,6 +237,12 @@ after-aborted =
        *[other] { $count } applications n'ont pas été installées.
     }
 after-warning = Avertissement : { $detail }
+after-left-for-unelevated =
+    { $count ->
+        [one] Laissée pour une exécution sans élévation :
+       *[other] Laissées pour une exécution sans élévation ({ $count }) :
+    }
+after-left-for-unelevated-reason = Non exécutée ici : elle n'a pas besoin de l'autorisation administrateur, et cette copie l'a.
 after-not-attempted = Non tentée : l'exécution s'est arrêtée avant.
 after-group-failed = En échec ({ $count })
 after-group-installed = Installées ({ $count })
