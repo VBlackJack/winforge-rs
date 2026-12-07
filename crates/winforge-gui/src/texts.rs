@@ -37,7 +37,9 @@ use winforge_core::plan::{
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
-use winforge_engine::{EngineCause, InstallerRefusal, IoAction, RequiredTool, UrlRefusal};
+use winforge_engine::{
+    EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UrlRefusal,
+};
 
 use crate::app::{LogLine, RowState};
 use crate::i18n::{LOADER, fl};
@@ -923,14 +925,50 @@ fn attended_only_cause(app_id: &str, obstacle: UnattendedObstacle) -> String {
     )
 }
 
-fn host_cause(host: &str, url: &str, redirected_from: Option<&str>) -> String {
-    match redirected_from {
+fn host_cause(host: &str, url: &str, redirect: Option<&RedirectOrigin>) -> String {
+    match redirect {
         None => fl!("cause-engine-host-not-allowed", host = host, url = url),
-        Some(original) => fl!(
+        Some(RedirectOrigin {
+            declared,
+            via: None,
+        }) => fl!(
             "cause-engine-host-not-allowed-redirect",
             host = host,
             url = url,
-            original = original
+            original = declared.as_str()
+        ),
+        Some(RedirectOrigin {
+            declared,
+            via: Some(via),
+        }) => fl!(
+            "cause-engine-host-not-allowed-redirect-chain",
+            host = host,
+            url = url,
+            original = declared.as_str(),
+            via = via.as_str()
+        ),
+    }
+}
+
+fn insecure_cause(url: &str, redirect: Option<&RedirectOrigin>) -> String {
+    match redirect {
+        None => fl!("cause-engine-insecure-url", url = url),
+        Some(RedirectOrigin {
+            declared,
+            via: None,
+        }) => fl!(
+            "cause-engine-insecure-url-redirect",
+            url = url,
+            original = declared.as_str()
+        ),
+        Some(RedirectOrigin {
+            declared,
+            via: Some(via),
+        }) => fl!(
+            "cause-engine-insecure-url-redirect-chain",
+            url = url,
+            original = declared.as_str(),
+            via = via.as_str()
         ),
     }
 }
@@ -968,11 +1006,9 @@ fn engine_cause_text(cause: &EngineCause) -> String {
         EngineCause::HostNotAllowed {
             host,
             url,
-            redirected_from,
-        } => host_cause(host, url, redirected_from.as_deref()),
-        EngineCause::InsecureUrl { url } => {
-            fl!("cause-engine-insecure-url", url = url.as_str())
-        }
+            redirect,
+        } => host_cause(host, url, redirect.as_ref()),
+        EngineCause::InsecureUrl { url, redirect } => insecure_cause(url, redirect.as_ref()),
         EngineCause::TooManyRedirects { url, limit } => fl!(
             "cause-engine-too-many-redirects",
             url = url.as_str(),

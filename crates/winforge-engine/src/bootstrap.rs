@@ -547,7 +547,7 @@ mod tests {
         let refused = EngineError::HostNotAllowed {
             host: "evil.net".to_owned(),
             url: "https://evil.net/x".to_owned(),
-            redirected_from: None,
+            redirect: None,
         };
         assert_eq!(
             BootstrapCause::from(refused),
@@ -574,6 +574,7 @@ mod tests {
         );
         let insecure = EngineError::InsecureUrl {
             url: "http://x".to_owned(),
+            redirect: None,
         };
         assert_eq!(BootstrapCause::from(insecure), BootstrapCause::NotHttps);
         let large = EngineError::TooLarge {

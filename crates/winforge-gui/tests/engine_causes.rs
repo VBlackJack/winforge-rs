@@ -30,7 +30,9 @@ use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_engine::verify::ContentKind;
-use winforge_engine::{EngineCause, InstallerRefusal, IoAction, RequiredTool, UrlRefusal};
+use winforge_engine::{
+    EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UrlRefusal,
+};
 use winforge_gui::i18n::use_language;
 use winforge_gui::launch::ElevationFailure;
 use winforge_gui::machine::ShellFailure;
@@ -96,6 +98,14 @@ fn engine_index(cause: &EngineCause) -> usize {
     }
 }
 
+/// A refusal of a declared address that no redirect led to.
+fn direct_insecure_url() -> EngineCause {
+    EngineCause::InsecureUrl {
+        url: url(),
+        redirect: None,
+    }
+}
+
 fn every_engine_cause() -> Vec<EngineCause> {
     const VARIANTS: usize = 23;
     let causes = vec![
@@ -121,9 +131,9 @@ fn every_engine_cause() -> Vec<EngineCause> {
         EngineCause::HostNotAllowed {
             host: "evil.example".to_owned(),
             url: url(),
-            redirected_from: None,
+            redirect: None,
         },
-        EngineCause::InsecureUrl { url: url() },
+        direct_insecure_url(),
         EngineCause::TooManyRedirects {
             url: url(),
             limit: 5,
@@ -818,6 +828,27 @@ fn file_branches() -> Vec<EngineCause> {
 /// Every branch of the engine's nested enums, once, each with a foreign message that holds a
 /// parenthesis. The count is explicit: a variant added to a nested enum changes it and the
 /// tests that count fail until the new value is listed here and given a sentence.
+/// The refusals of an address a redirect led to, each with and without an intermediate hop.
+fn redirected_refusals() -> Vec<EngineCause> {
+    let mut causes = Vec::new();
+    for via in [None, Some("https://middle.example/hop".to_owned())] {
+        let redirect = Some(RedirectOrigin {
+            declared: url(),
+            via,
+        });
+        causes.push(EngineCause::HostNotAllowed {
+            host: "evil.example".to_owned(),
+            url: "https://evil.example/x".to_owned(),
+            redirect: redirect.clone(),
+        });
+        causes.push(EngineCause::InsecureUrl {
+            url: "http://evil.example/x".to_owned(),
+            redirect,
+        });
+    }
+    causes
+}
+
 fn engine_branches() -> Vec<EngineCause> {
     const REFUSALS: [UrlRefusal; 6] = [
         UrlRefusal::NoScheme,
@@ -901,6 +932,7 @@ fn engine_branches() -> Vec<EngineCause> {
     for limit in [0, 1, 5] {
         causes.push(EngineCause::TooManyRedirects { url: url(), limit });
     }
+    causes.extend(redirected_refusals());
     assert_eq!(
         causes.len(),
         ENGINE_BRANCHES,
@@ -911,8 +943,9 @@ fn engine_branches() -> Vec<EngineCause> {
 
 /// The number of values [`engine_branches`] lists: 8 actions by 3 kinds, 3 spawn kinds, 2 JSON
 /// shapes, the network and the inventory, 6 URL refusals, 3 tools, 4 obstacles, 2 by 2 by 5
-/// wrong kinds, 4 declared types and 3 redirect limits.
-const ENGINE_BRANCHES: usize = 24 + 3 + 2 + 2 + 6 + 3 + 4 + 20 + 4 + 3;
+/// wrong kinds, 4 declared types, 3 redirect limits and 4 redirected refusals (a host and an insecure
+/// address, each with and without an intermediate hop).
+const ENGINE_BRANCHES: usize = 24 + 3 + 2 + 2 + 6 + 3 + 4 + 20 + 4 + 3 + 4;
 
 fn core_branches() -> Vec<CoreCause> {
     const KINDS_NAMED: [IdentifierKind; 3] = [
@@ -1324,7 +1357,10 @@ fn a_refused_redirect_names_both_addresses_and_leaves_no_english_in_french() {
     let cause = EngineCause::HostNotAllowed {
         host: "evil.example".to_owned(),
         url: "https://evil.example".to_owned(),
-        redirected_from: Some("https://example.com/setup.exe".to_owned()),
+        redirect: Some(RedirectOrigin {
+            declared: "https://example.com/setup.exe".to_owned(),
+            via: None,
+        }),
     };
     use_language("en");
     assert_eq!(
@@ -1345,6 +1381,80 @@ fn a_refused_redirect_names_both_addresses_and_leaves_no_english_in_french() {
         )
     );
     assert!(!french.contains("through a redirect"));
+    use_language("en");
+}
+
+#[test]
+fn a_refusal_after_two_redirects_names_the_hop_that_redirected_in_both_languages() {
+    let _turn = turn();
+    let origin = Some(RedirectOrigin {
+        declared: "https://a.example/x".to_owned(),
+        via: Some("https://b.example/y".to_owned()),
+    });
+    let host = EngineCause::HostNotAllowed {
+        host: "c.example".to_owned(),
+        url: "https://c.example/z".to_owned(),
+        redirect: origin.clone(),
+    };
+    let insecure = EngineCause::InsecureUrl {
+        url: "http://c.example/z".to_owned(),
+        redirect: origin,
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&host),
+        concat!(
+            "Download refused: https://a.example/x was redirected, https://b.example/y ",
+            "redirected to https://c.example/z, and the host c.example is not on the list of ",
+            "allowed hosts."
+        )
+    );
+    assert_eq!(
+        engine_cause(&insecure),
+        concat!(
+            "Download refused: https://a.example/x was redirected, https://b.example/y ",
+            "redirected to http://c.example/z, which does not use HTTPS."
+        )
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&host),
+        concat!(
+            "Téléchargement refusé : https://a.example/x subit une redirection, https://b.example/y ",
+            "redirige vers https://c.example/z, et l'hôte c.example ne figure pas dans la ",
+            "liste des hôtes autorisés."
+        )
+    );
+    assert_eq!(
+        engine_cause(&insecure),
+        concat!(
+            "Téléchargement refusé : https://a.example/x subit une redirection, https://b.example/y ",
+            "redirige vers http://c.example/z, qui n'utilise pas HTTPS."
+        )
+    );
+    use_language("en");
+}
+
+#[test]
+fn an_insecure_refusal_after_one_redirect_does_not_say_the_catalog_declared_the_address() {
+    let _turn = turn();
+    let cause = EngineCause::InsecureUrl {
+        url: "http://b.example/y".to_owned(),
+        redirect: Some(RedirectOrigin {
+            declared: "https://a.example/x".to_owned(),
+            via: None,
+        }),
+    };
+    use_language("en");
+    assert_eq!(
+        engine_cause(&cause),
+        "Download refused: https://a.example/x redirected to http://b.example/y, which does not use HTTPS."
+    );
+    use_language("fr");
+    assert_eq!(
+        engine_cause(&cause),
+        "Téléchargement refusé : https://a.example/x redirige vers http://b.example/y, qui n'utilise pas HTTPS."
+    );
     use_language("en");
 }
 

@@ -571,7 +571,10 @@ engine-error-json-at = Impossible de traiter { $path }, à la ligne { $line }, c
 engine-error-invalid-url = L'adresse de téléchargement "{ $url }" a été refusée : { $reason }.
 engine-error-host-not-allowed = Téléchargement refusé : l'hôte { $host } ne figure pas dans la liste des hôtes autorisés (depuis { $url }).
 engine-error-host-not-allowed-redirect = Téléchargement refusé : l'hôte { $host } ne figure pas dans la liste des hôtes autorisés. { $original } redirige vers { $url }.
+engine-error-host-not-allowed-redirect-chain = Téléchargement refusé : l'hôte { $host } ne figure pas dans la liste des hôtes autorisés. { $original } subit une redirection, et { $via } redirige vers { $url }.
 engine-error-insecure-url = Téléchargement refusé : { $url } n'est pas une adresse HTTPS.
+engine-error-insecure-url-redirect = Téléchargement refusé : { $original } redirige vers { $url }, qui n'est pas une adresse HTTPS.
+engine-error-insecure-url-redirect-chain = Téléchargement refusé : { $original } subit une redirection, et { $via } redirige vers { $url }, qui n'est pas une adresse HTTPS.
 engine-error-too-many-redirects =
     { $limit ->
         [0] Téléchargement refusé : { $url } a redirigé, et aucune redirection n'est suivie.

@@ -327,15 +327,18 @@ drifted into the cited line rather than on the construct the sentence names, so 
   the 2 per-operation log lines in `executor.rs`, and 11 error construction sites in the download
   module across 7 distinct variants, being `Network` three times, `NotAnInstaller` and
   `HttpStatus` twice each, and `DigestMismatch`, `TooLarge`, `InsecureUrl` and `HostNotAllowed`
-  once. Those 7 variants are worded by 8 Fluent keys in each language, counted as the keys the 7
+  once. Those 7 variants were worded by 8 Fluent keys in each language, and are worded by 11 since
+  2026-12-07, when naming the hop that redirected gave each of the two refusals a redirect key
+  and a chain key. Counted as the keys the 7
   reach through `render.rs`, which excludes `engine-error-invalid-url` and
   `engine-error-too-many-redirects`: the first is fed raw text that is filtered separately, the
   second the URL the catalog declared. Repaired at the one place that produced all 13: the target
   keeps its query in a field of its own, hands it to the HTTP request alone, and never prints
   it. No serialised shape, no Fluent string and no existing
   assertion changed.
-- **Two error messages still print a query, and that is deliberate.** `TooManyRedirects` and the
-  `redirected_from` field of `HostNotAllowed` carry the URL the **catalog declared**, not one a
+- **Three error messages still print a query, and that is deliberate.** `TooManyRedirects`, and
+  the declared address inside the `RedirectOrigin` that `HostNotAllowed` and `InsecureUrl` both
+  carry since 2026-12-07, hold the URL the **catalog declared**, not one a
   server minted, and 3 catalog entries declare a query today (`aimp`, `battle-net`, `discord`).
   That text is this project's own, a reader needs it to recognise which entry failed, and no
   catalog entry declares a credential. So the invariant this repair delivers is the narrower one:
@@ -357,13 +360,6 @@ drifted into the cited line rather than on the construct the sentence names, so 
   and neither copy re-derived it. **Why no test caught it**: no test could. A claim about which
   code path a reader reaches is not a property of the code, so nothing in the gate was ever
   going to disagree with a sentence that was simply never checked against the catalog.
-- **A refused HTTPS downgrade reads as a catalog that declared an insecure address.**
-  `Target::check` tests the scheme before the host, and `EngineError::InsecureUrl` has no
-  `redirected_from` field, so a declared `https` URL that a server redirects to `http` is refused
-  with the `http` address alone. The reader concludes the catalog entry is wrong when the server
-  is. `HostNotAllowed` next to it already carries `redirected_from` for exactly this reason.
-  Pre-existing, found on 2026-12-07 while reviewing the query-string repair, which did not touch
-  it.
 - **Two figures in these documents are recomputable and nothing guards them.** The count of sites
   that report a resolved URL, and the count of Fluent keys that word them, are both derivable from
   the code and both now sit in prose only. `documented_figures.rs` is the guard for exactly this
@@ -372,13 +368,46 @@ drifted into the cited line rather than on the construct the sentence names, so 
   Fluent keys interpolating a URL. Written down on 2026-12-07 rather than done, because both
   measurements are more delicate than the figures they would lock: a construction-site count has
   to decide what counts as a site, which is the judgement the prose now states explicitly instead.
+- **Closed on 2026-12-07: a refused HTTPS downgrade read as a catalog that declared an insecure
+  address.** `Target::check` tests the scheme before the host, and `EngineError::InsecureUrl`
+  carried the refused address alone, so a declared `https` URL that a server redirected to `http`
+  was refused with the `http` address and nothing saying a server put it there. The reader
+  concluded the catalog entry was wrong when the server was. Both refusals now carry
+  `RedirectOrigin`, so the insecure refusal has its own redirect wording in both interfaces and
+  both languages, and the sibling refusal stopped claiming that the declared address was the one
+  that redirected. The address that redirected is stored as the reportable form of a target, which
+  holds no query and no user information, because unlike the declared address it is minted by a
+  server and could otherwise carry a credential. Neither `EngineError` nor `EngineCause` derives
+  `Serialize`, so these fields touched no serialised shape; after the v1.0 freeze the same change
+  would not be free.
 - **A log line names the host of the last hop only, so it cannot tell a chain from a hop.** A
   declared `github.com` that redirects straight to `release-assets.githubusercontent.com` and one
   that passes through another allowed host on the way produce the same record. `fetch` already
-  walks the whole chain and `EngineError::HostNotAllowed` already keeps `redirected_from` for
-  this reason, so carrying the distinct hosts in order would cost a vector and a push. Left open
-  on 2026-12-07 as a diagnostic improvement rather than a defect: nothing today reports a wrong
-  host, only an incomplete one.
+  walks the whole chain, and `RedirectOrigin` now names the one hop that redirected to a refused
+  address, so carrying every distinct host in order would cost a vector and a push. Left open on
+  2026-12-07 as a diagnostic improvement. The wrong-sentence defect that once belonged here is
+  repaired: a refusal after two or more redirects used to say the declared address redirected to
+  the refused one, and now names the hop that did. The value of the ordered vector depends on a
+  log that someone reads: the command line builds its logger with the level off unless
+  `WINFORGE_LOG` is set, and the window installs no logger at all.
+- **The bootstrap refusals discard where a refused address came from.**
+  `BootstrapCause::NotHttps` is a unit variant worded as a link that is not HTTPS and prints no
+  address, and `BootstrapCause::RefusedHost` keeps the host and drops the redirect origin the
+  engine variant now carries. A field on the engine variant cannot improve either wording.
+  Found on 2026-12-07 while naming the redirecting hop; left alone on purpose.
+- **The last redirect target is never checked at a budget of zero.** With `max_redirects` at 0
+  the loop in `fetch` runs once and the caller gets `TooManyRedirects`. The address a redirect
+  points to is tested at every budget of 1 or more, and
+  `a_redirect_that_leaves_the_allowlist_is_refused_and_names_the_host` proves it. What is never
+  tested, at any budget, is the target of a redirect taken on the last pass the budget allows:
+  the loop assigns it and then ends. The default is `DEFAULT_MAX_REDIRECTS`, which is 10. Noted
+  on 2026-12-07, not repaired. An earlier wording of this item said the target of a *first*
+  redirect is never tested, which is false from a budget of 1 upward; it was written while
+  repairing a false sentence elsewhere, which is the whole reason this document states its
+  counting rules.
+- **No refusal here is serialised, so the shape of an error can still change.** Neither
+  `EngineError` nor `EngineCause` derives `Serialize`, which made adding `RedirectOrigin` to two
+  refusals free on 2026-12-07 in a way it will not be after the v1.0 freeze.
 
 - **On a computer with no package manager, this program installs nothing at all.** Measured
   2026-12-04 on a Windows 11 virtual machine installed from the 25H2 image: winget is absent

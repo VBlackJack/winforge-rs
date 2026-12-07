@@ -83,24 +83,59 @@ fn io_cause(action: IoAction, path: &Path, source: &std::io::Error) -> EngineCau
     }
 }
 
+/// Where a refused address came from, when a redirect led to it.
+///
+/// A refusal that no redirect led to carries no origin at all, so its shape and its wording are
+/// those of a declared address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RedirectOrigin {
+    /// The address the catalog declared, as the catalog wrote it. It is this project's own text,
+    /// not a value a server minted, so its query is kept to let a reader recognise the entry.
+    pub declared: String,
+    /// The address that redirected to the refused one, when that is not the declared address
+    /// itself, that is after two or more redirects. Server-minted, so it never holds a query or
+    /// userinfo: it is the text of a `Target`, never a raw `Location` header.
+    pub via: Option<String>,
+}
+
 /// The cause for a host outside the allowlist.
-fn refused_host(host: &str, url: &str, redirected_from: Option<&str>) -> EngineCause {
+fn refused_host(host: &str, url: &str, redirect: Option<&RedirectOrigin>) -> EngineCause {
     EngineCause::HostNotAllowed {
         host: host.to_owned(),
         url: url.to_owned(),
-        redirected_from: redirected_from.map(ToOwned::to_owned),
+        redirect: redirect.cloned(),
     }
 }
 
-/// The URL of a refused host as the log has always written it: the starting address and the
-/// address a redirect led to, or the one address.
-struct RedirectedUrl<'a>(Option<&'a str>, &'a str);
+/// The URL of a refused address as the log has always written it: the address itself, or the
+/// declared address and what led from it to the refused one.
+struct RedirectedUrl<'a>(Option<&'a RedirectOrigin>, &'a str);
 
 impl fmt::Display for RedirectedUrl<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            Some(original) => write!(f, "{original}, through a redirect to {}", self.1),
+            Some(RedirectOrigin {
+                declared,
+                via: None,
+            }) => write!(f, "{declared}, through a redirect to {}", self.1),
+            Some(RedirectOrigin {
+                declared,
+                via: Some(via),
+            }) => write!(f, "{declared}, through a redirect from {via} to {}", self.1),
             None => f.write_str(self.1),
+        }
+    }
+}
+
+/// The origin of a refused address as a parenthetical after it: nothing for a direct address,
+/// otherwise the declared address and what led from it to the refused one.
+struct RedirectSuffix<'a>(Option<&'a RedirectOrigin>, &'a str);
+
+impl fmt::Display for RedirectSuffix<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(_) => write!(f, " (from {})", RedirectedUrl(self.0, self.1)),
+            None => Ok(()),
         }
     }
 }
@@ -201,23 +236,28 @@ pub enum EngineError {
     /// A URL names a host outside the allowlist, possibly through a redirect.
     #[error(
         "download refused: host {host} is not in the allowlist (from {})",
-        RedirectedUrl(.redirected_from.as_deref(), .url)
+        RedirectedUrl(.redirect.as_ref(), .url)
     )]
     HostNotAllowed {
         /// The host that was refused.
         host: String,
         /// The one URL that named it: the address the download was redirected to when
-        /// `redirected_from` is set.
+        /// `redirect` is set.
         url: String,
-        /// The URL the download started from, when a redirect led to `url`.
-        redirected_from: Option<String>,
+        /// Where `url` came from, when a redirect led to it.
+        redirect: Option<RedirectOrigin>,
     },
 
     /// A URL uses plain HTTP while the options require HTTPS.
-    #[error("download refused: {url} is not HTTPS")]
+    #[error(
+        "download refused: {url} is not HTTPS{}",
+        RedirectSuffix(.redirect.as_ref(), .url)
+    )]
     InsecureUrl {
         /// The URL that was refused.
         url: String,
+        /// Where `url` came from, when a redirect led to it.
+        redirect: Option<RedirectOrigin>,
     },
 
     /// The server redirected more often than the options allow.
@@ -402,9 +442,12 @@ impl EngineError {
             Self::HostNotAllowed {
                 host,
                 url,
-                redirected_from,
-            } => refused_host(host, url, redirected_from.as_deref()),
-            Self::InsecureUrl { url } => EngineCause::InsecureUrl { url: url.clone() },
+                redirect,
+            } => refused_host(host, url, redirect.as_ref()),
+            Self::InsecureUrl { url, redirect } => EngineCause::InsecureUrl {
+                url: url.clone(),
+                redirect: redirect.clone(),
+            },
             Self::TooManyRedirects { url, limit } => EngineCause::TooManyRedirects {
                 url: url.clone(),
                 limit: *limit,
@@ -529,15 +572,17 @@ pub enum EngineCause {
         /// The host that was refused.
         host: String,
         /// The one URL that named it: the address the download was redirected to when
-        /// `redirected_from` is set.
+        /// `redirect` is set.
         url: String,
-        /// The URL the download started from, when a redirect led to `url`.
-        redirected_from: Option<String>,
+        /// Where `url` came from, when a redirect led to it.
+        redirect: Option<RedirectOrigin>,
     },
     /// A URL uses plain HTTP while the options require HTTPS.
     InsecureUrl {
         /// The URL that was refused.
         url: String,
+        /// Where `url` came from, when a redirect led to it.
+        redirect: Option<RedirectOrigin>,
     },
     /// The server redirected more often than the options allow.
     TooManyRedirects {
@@ -662,7 +707,7 @@ mod tests {
     use winforge_core::install::UnattendedObstacle;
     use winforge_core::source::{Sha256Digest, SourceKind};
 
-    use super::{EngineCause, EngineError, IoAction, RequiredTool, UrlRefusal};
+    use super::{EngineCause, EngineError, IoAction, RedirectOrigin, RequiredTool, UrlRefusal};
     use crate::verify::{ContentKind, InstallerRefusal};
 
     fn app(text: &str) -> AppId {
@@ -738,7 +783,7 @@ mod tests {
         let direct = EngineError::HostNotAllowed {
             host: "evil.net".to_owned(),
             url: "https://evil.net/x".to_owned(),
-            redirected_from: None,
+            redirect: None,
         };
         assert_eq!(
             direct.to_string(),
@@ -747,7 +792,10 @@ mod tests {
         let redirected = EngineError::HostNotAllowed {
             host: "evil.net".to_owned(),
             url: "https://evil.net".to_owned(),
-            redirected_from: Some("https://good.example/setup.exe".to_owned()),
+            redirect: Some(RedirectOrigin {
+                declared: "https://good.example/setup.exe".to_owned(),
+                via: None,
+            }),
         };
         assert_eq!(
             redirected.to_string(),
@@ -758,8 +806,46 @@ mod tests {
             EngineCause::HostNotAllowed {
                 host: "evil.net".to_owned(),
                 url: "https://evil.net".to_owned(),
-                redirected_from: Some("https://good.example/setup.exe".to_owned()),
+                redirect: Some(RedirectOrigin {
+                    declared: "https://good.example/setup.exe".to_owned(),
+                    via: None,
+                }),
             }
+        );
+    }
+
+    #[test]
+    fn an_insecure_url_displays_the_literal_it_always_did_and_reads_as_a_sentence_after_a_redirect()
+    {
+        let direct = EngineError::InsecureUrl {
+            url: "http://b/y".to_owned(),
+            redirect: None,
+        };
+        assert_eq!(
+            direct.to_string(),
+            "download refused: http://b/y is not HTTPS"
+        );
+        let one_hop = EngineError::InsecureUrl {
+            url: "http://b/y".to_owned(),
+            redirect: Some(RedirectOrigin {
+                declared: "https://a/x".to_owned(),
+                via: None,
+            }),
+        };
+        assert_eq!(
+            one_hop.to_string(),
+            "download refused: http://b/y is not HTTPS (from https://a/x, through a redirect to http://b/y)"
+        );
+        let chain = EngineError::InsecureUrl {
+            url: "http://b/y".to_owned(),
+            redirect: Some(RedirectOrigin {
+                declared: "https://a/x".to_owned(),
+                via: Some("https://c/z".to_owned()),
+            }),
+        };
+        assert_eq!(
+            chain.to_string(),
+            "download refused: http://b/y is not HTTPS (from https://a/x, through a redirect from https://c/z to http://b/y)"
         );
     }
 
@@ -877,9 +963,12 @@ mod tests {
             EngineError::HostNotAllowed {
                 host: "evil.net".to_owned(),
                 url: url(),
-                redirected_from: None,
+                redirect: None,
             },
-            EngineError::InsecureUrl { url: url() },
+            EngineError::InsecureUrl {
+                url: url(),
+                redirect: None,
+            },
             EngineError::TooManyRedirects {
                 url: url(),
                 limit: 5,
@@ -970,9 +1059,12 @@ mod tests {
             EngineCause::HostNotAllowed {
                 host: "evil.net".to_owned(),
                 url: url(),
-                redirected_from: None,
+                redirect: None,
             },
-            EngineCause::InsecureUrl { url: url() },
+            EngineCause::InsecureUrl {
+                url: url(),
+                redirect: None,
+            },
             EngineCause::TooManyRedirects {
                 url: url(),
                 limit: 5,

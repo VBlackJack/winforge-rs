@@ -340,7 +340,10 @@ duration-seconds =
 cause-engine-invalid-url = The download address { $url } was refused: { $reason }.
 cause-engine-host-not-allowed = Download refused: the host { $host } (from { $url }) is not on the list of allowed hosts.
 cause-engine-host-not-allowed-redirect = Download refused: { $original } redirected to { $url }, and the host { $host } is not on the list of allowed hosts.
+cause-engine-host-not-allowed-redirect-chain = Download refused: { $original } was redirected, { $via } redirected to { $url }, and the host { $host } is not on the list of allowed hosts.
 cause-engine-insecure-url = Download refused: { $url } does not use HTTPS.
+cause-engine-insecure-url-redirect = Download refused: { $original } redirected to { $url }, which does not use HTTPS.
+cause-engine-insecure-url-redirect-chain = Download refused: { $original } was redirected, { $via } redirected to { $url }, which does not use HTTPS.
 cause-engine-too-many-redirects =
     { $limit ->
         [0] Download refused: { $url } redirects, and no redirect is followed.

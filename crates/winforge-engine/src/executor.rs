@@ -1287,12 +1287,15 @@ mod tests {
                 EngineError::HostNotAllowed {
                     host: "example.com".to_owned(),
                     url: url(),
-                    redirected_from: None,
+                    redirect: None,
                 },
                 AcquisitionRefusal::AddressRefused,
             ),
             (
-                EngineError::InsecureUrl { url: url() },
+                EngineError::InsecureUrl {
+                    url: url(),
+                    redirect: None,
+                },
                 AcquisitionRefusal::AddressRefused,
             ),
             (

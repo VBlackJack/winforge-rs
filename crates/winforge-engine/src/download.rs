@@ -46,7 +46,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec};
 
-use crate::error::{EngineCause, EngineError, IoAction, Result, UrlRefusal};
+use crate::error::{EngineCause, EngineError, IoAction, RedirectOrigin, Result, UrlRefusal};
 use crate::planner::plan_kind;
 use crate::verify::{
     ContentKind, InstallerRefusal, SNIFF_LENGTH, StreamHasher, refused_content_type, sniff,
@@ -580,9 +580,18 @@ fn fetch(
     options: &DownloadOptions,
 ) -> Result<(ureq::http::Response<ureq::Body>, String)> {
     let mut target = Target::parse(start)?;
+    // The reportable address of the hop that redirected to `target`, absent on the first pass.
+    let mut previous: Option<String> = None;
+    let mut hops = 0_u32;
     for _ in 0..=options.max_redirects {
-        target.check(start, options)?;
         let url = target.to_string();
+        let origin = previous.as_ref().map(|hop| RedirectOrigin {
+            declared: start.to_owned(),
+            // One hop led here from the declared address itself; only a longer chain has an
+            // intermediate address to name.
+            via: (hops > 1).then(|| hop.clone()),
+        });
+        target.check(&url, origin, options)?;
         let response =
             agent
                 .get(target.request_url())
@@ -604,6 +613,8 @@ fn fetch(
                         status,
                     })?;
                 target = target.join(location)?;
+                previous = Some(url);
+                hops += 1;
             }
             _ => return Err(EngineError::HttpStatus { url, status }),
         }
@@ -724,20 +735,25 @@ impl Target {
         Self::parse(&absolute)
     }
 
-    fn check(&self, original: &str, options: &DownloadOptions) -> Result<()> {
+    /// Refuses a scheme or a host the options do not allow. `url` is this target's reportable
+    /// address and `redirect` says where it came from, when a redirect led to it.
+    fn check(
+        &self,
+        url: &str,
+        redirect: Option<RedirectOrigin>,
+        options: &DownloadOptions,
+    ) -> Result<()> {
         if options.require_https && self.scheme != "https" {
             return Err(EngineError::InsecureUrl {
-                url: self.to_string(),
+                url: url.to_owned(),
+                redirect,
             });
         }
         if !options.host_allowed(&self.host) {
-            let current = self.to_string();
-            // `current` never holds a query, so the starting address is compared without one.
-            let unchanged = Self::parse(original).is_ok_and(|start| start.to_string() == current);
             return Err(EngineError::HostNotAllowed {
                 host: self.host.clone(),
-                redirected_from: (!unchanged).then(|| original.to_owned()),
-                url: current,
+                url: url.to_owned(),
+                redirect,
             });
         }
         Ok(())
@@ -853,6 +869,7 @@ mod tests {
     use super::{
         DownloadOptions, Target, installer_file_name, sanitize_file_name, saved_file_name,
     };
+    use crate::error::{EngineError, RedirectOrigin};
     use crate::verify::{ContentKind, InstallerRefusal};
 
     fn direct(file_name: Option<&str>) -> DirectSource {
@@ -863,6 +880,38 @@ mod tests {
             expected_publisher: None,
             file_name: file_name.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn an_insecure_address_reached_by_redirect_carries_where_it_came_from() {
+        let options = DownloadOptions {
+            allowed_hosts: vec!["good.example".to_owned()],
+            require_https: true,
+            ..DownloadOptions::default()
+        };
+        let target = Target::parse("http://good.example/setup.exe?sig=abc123").unwrap();
+        let url = target.to_string();
+        let origin = RedirectOrigin {
+            declared: "https://declared.example/dl".to_owned(),
+            via: Some("https://good.example/hop".to_owned()),
+        };
+
+        let error = target
+            .check(&url, Some(origin.clone()), &options)
+            .unwrap_err();
+
+        match &error {
+            EngineError::InsecureUrl { url, redirect } => {
+                assert_eq!(url, "http://good.example/setup.exe");
+                assert_eq!(redirect.as_ref(), Some(&origin));
+            }
+            other => panic!("unexpected error {other:?}"),
+        }
+        assert!(!error.to_string().contains("abc123"), "{error}");
+        assert!(matches!(
+            target.check(&url, None, &options).unwrap_err(),
+            EngineError::InsecureUrl { redirect: None, .. }
+        ));
     }
 
     #[test]

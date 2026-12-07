@@ -518,7 +518,10 @@ engine-error-json-at = Cannot process { $path }, at line { $line }, column { $co
 engine-error-invalid-url = The download address "{ $url }" was refused: { $reason }.
 engine-error-host-not-allowed = The download was refused: the host { $host } is not on the list of allowed hosts (from { $url }).
 engine-error-host-not-allowed-redirect = The download was refused: the host { $host } is not on the list of allowed hosts. { $original } redirected to { $url }.
+engine-error-host-not-allowed-redirect-chain = The download was refused: the host { $host } is not on the list of allowed hosts. { $original } was redirected, and { $via } redirected to { $url }.
 engine-error-insecure-url = The download was refused: { $url } is not an HTTPS address.
+engine-error-insecure-url-redirect = The download was refused: { $original } redirected to { $url }, which is not an HTTPS address.
+engine-error-insecure-url-redirect-chain = The download was refused: { $original } was redirected, and { $via } redirected to { $url }, which is not an HTTPS address.
 engine-error-too-many-redirects =
     { $limit ->
         [0] Download refused: { $url } redirected, and no redirect is followed.

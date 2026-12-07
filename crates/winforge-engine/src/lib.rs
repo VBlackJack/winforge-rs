@@ -67,7 +67,9 @@ pub use drivers::{
     UninstallRequest, WingetDriver,
 };
 pub use elevation::{current_account, is_elevated};
-pub use error::{EngineCause, EngineError, IoAction, RequiredTool, Result, UrlRefusal};
+pub use error::{
+    EngineCause, EngineError, IoAction, RedirectOrigin, RequiredTool, Result, UrlRefusal,
+};
 pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 pub use planner::{PlanOptions, build_plan, plan_kind};
 pub use receipts::{

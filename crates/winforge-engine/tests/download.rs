@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 use winforge_core::catalog::Catalog;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use winforge_engine::download::{DownloadEvent, DownloadOptions, download_artifact, download_plan};
-use winforge_engine::error::EngineError;
+use winforge_engine::error::{EngineError, RedirectOrigin};
 use winforge_engine::verify::ContentKind;
 
 use support::{app_id, application, operation, plan_of};
@@ -343,18 +343,119 @@ fn a_refused_redirect_keeps_the_starting_address_in_a_field_of_its_own() {
     .unwrap_err();
 
     match &error {
-        EngineError::HostNotAllowed {
-            url,
-            redirected_from,
-            ..
-        } => {
+        EngineError::HostNotAllowed { url, redirect, .. } => {
             assert!(url.starts_with("http://localhost"), "{url}");
             assert!(!url.contains("through a redirect"), "{url}");
-            assert_eq!(redirected_from.as_deref(), Some(start.as_str()));
+            assert_eq!(
+                redirect.as_ref(),
+                Some(&RedirectOrigin {
+                    declared: start.clone(),
+                    via: None,
+                })
+            );
         }
         other => panic!("unexpected error {other:?}"),
     }
     assert!(error.to_string().contains("through a redirect to"));
+}
+
+#[test]
+fn a_refusal_with_no_redirect_carries_no_origin_and_reads_as_it_always_did() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut closed = options(folder.path());
+    closed.allowed_hosts = vec!["good.example".to_owned()];
+
+    let error = download_artifact(
+        &source("http://127.0.0.1:9/setup.exe".to_owned(), None),
+        folder.path(),
+        &closed,
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "download refused: host 127.0.0.1 is not in the allowlist (from http://127.0.0.1:9/setup.exe)"
+    );
+    assert!(matches!(
+        error,
+        EngineError::HostNotAllowed { redirect: None, .. }
+    ));
+}
+
+#[test]
+fn a_refusal_after_two_redirects_names_the_hop_that_redirected_and_not_the_declared_address() {
+    let server = TestServer::start(|path, port| match path {
+        "/declared" => redirect("/middle"),
+        _ => redirect(&format!("http://localhost:{port}/evil.exe")),
+    });
+    let folder = tempfile::tempdir().unwrap();
+    let start = server.url("/declared");
+
+    let error = download_artifact(
+        &source(start.clone(), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    let middle = server.url("/middle");
+    match &error {
+        EngineError::HostNotAllowed { redirect, .. } => assert_eq!(
+            redirect.as_ref(),
+            Some(&RedirectOrigin {
+                declared: start.clone(),
+                via: Some(middle.clone()),
+            })
+        ),
+        other => panic!("unexpected error {other:?}"),
+    }
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "download refused: host localhost is not in the allowlist (from {start}, through a redirect from {middle} to {})",
+            error_url(&error)
+        )
+    );
+}
+
+#[test]
+fn a_hop_that_redirected_is_reported_without_its_query() {
+    let server = TestServer::start(|path, port| match path {
+        "/declared" => redirect("/middle?sig=abc123&exp=99"),
+        _ => redirect(&format!("http://localhost:{port}/evil.exe?sig=def456")),
+    });
+    let folder = tempfile::tempdir().unwrap();
+
+    let error = download_artifact(
+        &source(server.url("/declared"), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    match &error {
+        EngineError::HostNotAllowed {
+            redirect: Some(RedirectOrigin { via: Some(via), .. }),
+            ..
+        } => assert!(via.ends_with("/middle"), "{via}"),
+        other => panic!("unexpected error {other:?}"),
+    }
+    let text = error.to_string();
+    for forbidden in ["abc123", "def456", "sig=", "exp=", "?"] {
+        assert!(!text.contains(forbidden), "{forbidden}: {text}");
+    }
+    assert!(!format!("{error:?}").contains("abc123"), "{error:?}");
+    assert!(!format!("{:?}", error.cause()).contains("abc123"));
+}
+
+fn error_url(error: &EngineError) -> String {
+    match error {
+        EngineError::HostNotAllowed { url, .. } => url.clone(),
+        other => panic!("unexpected error {other:?}"),
+    }
 }
 
 #[test]

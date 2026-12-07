@@ -52,8 +52,8 @@ use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
-    DownloadEvent, EngineCause, InstallerRefusal, IoAction, ProgressEvent, RequiredTool, RunReport,
-    UpdateCheckError, UpdateOutcome, UrlRefusal,
+    DownloadEvent, EngineCause, InstallerRefusal, IoAction, ProgressEvent, RedirectOrigin,
+    RequiredTool, RunReport, UpdateCheckError, UpdateOutcome, UrlRefusal,
 };
 
 use crate::error::{CliError, chain};
@@ -1974,21 +1974,64 @@ fn host_not_allowed_text(
     loader: &FluentLanguageLoader,
     host: &str,
     url: &str,
-    redirected_from: Option<&str>,
+    redirect: Option<&RedirectOrigin>,
 ) -> String {
-    match redirected_from {
+    match redirect {
         None => fl!(
             loader,
             "engine-error-host-not-allowed",
             host = host.to_owned(),
             url = url.to_owned()
         ),
-        Some(original) => fl!(
+        Some(RedirectOrigin {
+            declared,
+            via: None,
+        }) => fl!(
             loader,
             "engine-error-host-not-allowed-redirect",
             host = host.to_owned(),
             url = url.to_owned(),
-            original = original.to_owned()
+            original = declared.to_owned()
+        ),
+        Some(RedirectOrigin {
+            declared,
+            via: Some(via),
+        }) => fl!(
+            loader,
+            "engine-error-host-not-allowed-redirect-chain",
+            host = host.to_owned(),
+            url = url.to_owned(),
+            original = declared.to_owned(),
+            via = via.to_owned()
+        ),
+    }
+}
+
+fn insecure_url_text(
+    loader: &FluentLanguageLoader,
+    url: &str,
+    redirect: Option<&RedirectOrigin>,
+) -> String {
+    match redirect {
+        None => fl!(loader, "engine-error-insecure-url", url = url.to_owned()),
+        Some(RedirectOrigin {
+            declared,
+            via: None,
+        }) => fl!(
+            loader,
+            "engine-error-insecure-url-redirect",
+            url = url.to_owned(),
+            original = declared.to_owned()
+        ),
+        Some(RedirectOrigin {
+            declared,
+            via: Some(via),
+        }) => fl!(
+            loader,
+            "engine-error-insecure-url-redirect-chain",
+            url = url.to_owned(),
+            original = declared.to_owned(),
+            via = via.to_owned()
         ),
     }
 }
@@ -2069,10 +2112,10 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
         EngineCause::HostNotAllowed {
             host,
             url,
-            redirected_from,
-        } => host_not_allowed_text(loader, host, url, redirected_from.as_deref()),
-        EngineCause::InsecureUrl { url } => {
-            fl!(loader, "engine-error-insecure-url", url = url.clone())
+            redirect,
+        } => host_not_allowed_text(loader, host, url, redirect.as_ref()),
+        EngineCause::InsecureUrl { url, redirect } => {
+            insecure_url_text(loader, url, redirect.as_ref())
         }
         EngineCause::TooManyRedirects { url, limit } => {
             too_many_redirects_text(loader, url, *limit)
@@ -3392,7 +3435,9 @@ mod cause_tests {
     use winforge_core::install::UnattendedObstacle;
     use winforge_core::source::{Sha256Digest, SourceKind};
     use winforge_engine::verify::ContentKind;
-    use winforge_engine::{EngineCause, InstallerRefusal, IoAction, RequiredTool, UrlRefusal};
+    use winforge_engine::{
+        EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UrlRefusal,
+    };
 
     use super::{core_cause_text, engine_cause_text};
     use crate::locale::{Language, build_loader};
@@ -3458,6 +3503,84 @@ mod cause_tests {
     }
 
     #[test]
+    fn a_refusal_after_two_redirects_names_the_hop_that_redirected_in_each_language() {
+        let (en, fr) = loaders();
+        let origin = Some(RedirectOrigin {
+            declared: "https://a.example/x".to_owned(),
+            via: Some("https://b.example/y".to_owned()),
+        });
+        let host = EngineCause::HostNotAllowed {
+            host: "c.example".to_owned(),
+            url: "https://c.example/z".to_owned(),
+            redirect: origin.clone(),
+        };
+        let insecure = EngineCause::InsecureUrl {
+            url: "http://c.example/z".to_owned(),
+            redirect: origin,
+        };
+        assert_eq!(
+            engine_cause_text(&en, &host),
+            concat!(
+                "The download was refused: the host c.example is not on the list of allowed ",
+                "hosts. https://a.example/x was redirected, and https://b.example/y redirected ",
+                "to https://c.example/z."
+            )
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &host),
+            concat!(
+                "Téléchargement refusé : l'hôte c.example ne figure pas dans la liste des hôtes ",
+                "autorisés. https://a.example/x subit une redirection, et https://b.example/y redirige ",
+                "vers https://c.example/z."
+            )
+        );
+        assert_eq!(
+            engine_cause_text(&en, &insecure),
+            concat!(
+                "The download was refused: https://a.example/x was redirected, and ",
+                "https://b.example/y redirected to http://c.example/z, which is not an HTTPS ",
+                "address."
+            )
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &insecure),
+            concat!(
+                "Téléchargement refusé : https://a.example/x subit une redirection, et ",
+                "https://b.example/y redirige vers http://c.example/z, qui n'est pas une adresse ",
+                "HTTPS."
+            )
+        );
+    }
+
+    #[test]
+    fn an_insecure_refusal_after_one_redirect_does_not_say_the_catalog_declared_the_address() {
+        let (en, fr) = loaders();
+        let cause = EngineCause::InsecureUrl {
+            url: "http://b.example/y".to_owned(),
+            redirect: Some(RedirectOrigin {
+                declared: "https://a.example/x".to_owned(),
+                via: None,
+            }),
+        };
+        assert_eq!(
+            engine_cause_text(&en, &cause),
+            "The download was refused: https://a.example/x redirected to http://b.example/y, which is not an HTTPS address."
+        );
+        assert_eq!(
+            engine_cause_text(&fr, &cause),
+            "Téléchargement refusé : https://a.example/x redirige vers http://b.example/y, qui n'est pas une adresse HTTPS."
+        );
+        let direct = EngineCause::InsecureUrl {
+            url: "http://b.example/y".to_owned(),
+            redirect: None,
+        };
+        assert_eq!(
+            engine_cause_text(&en, &direct),
+            "The download was refused: http://b.example/y is not an HTTPS address."
+        );
+    }
+
+    #[test]
     fn a_failed_download_is_worded_from_its_cause_in_each_language() {
         use std::collections::BTreeMap;
         use winforge_engine::DownloadEvent;
@@ -3469,7 +3592,10 @@ mod cause_tests {
             cause: EngineCause::HostNotAllowed {
                 host: "evil.example".to_owned(),
                 url: "https://evil.example".to_owned(),
-                redirected_from: Some(url()),
+                redirect: Some(RedirectOrigin {
+                    declared: url(),
+                    via: None,
+                }),
             },
         };
         let names = BTreeMap::new();
@@ -3606,9 +3732,12 @@ mod cause_tests {
             EngineCause::HostNotAllowed {
                 host: "evil.example".to_owned(),
                 url: url(),
-                redirected_from: None,
+                redirect: None,
             },
-            EngineCause::InsecureUrl { url: url() },
+            EngineCause::InsecureUrl {
+                url: url(),
+                redirect: None,
+            },
             EngineCause::TooManyRedirects {
                 url: url(),
                 limit: 5,
@@ -3735,11 +3864,21 @@ mod cause_tests {
                 detail: FOREIGN.to_owned(),
             });
         }
-        causes.push(EngineCause::HostNotAllowed {
-            host: "evil.example".to_owned(),
-            url: "https://evil.example/x".to_owned(),
-            redirected_from: Some(url()),
-        });
+        for via in [None, Some("https://middle.example/hop".to_owned())] {
+            let redirect = Some(RedirectOrigin {
+                declared: url(),
+                via,
+            });
+            causes.push(EngineCause::HostNotAllowed {
+                host: "evil.example".to_owned(),
+                url: "https://evil.example/x".to_owned(),
+                redirect: redirect.clone(),
+            });
+            causes.push(EngineCause::InsecureUrl {
+                url: "http://evil.example/x".to_owned(),
+                redirect,
+            });
+        }
         causes.push(EngineCause::Json {
             path: path(),
             line: 0,

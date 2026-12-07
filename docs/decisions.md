@@ -2923,11 +2923,12 @@ download's final URL carried the token to 13 places. Counted as the sites that f
 derived from a target through `Display`: the 2 per-operation log lines in `executor.rs`, and 11
 error construction sites in the download module across 7 distinct variants, being `Network` three
 times, `NotAnInstaller` and `HttpStatus` twice each, and `DigestMismatch`, `TooLarge`,
-`InsecureUrl` and `HostNotAllowed` once. Those 7 variants are worded by 8 Fluent keys in each
-language, counted as the keys the 7 reach through `render.rs`, which excludes
+`InsecureUrl` and `HostNotAllowed` once. Those 7 variants were worded by 8 Fluent keys in each
+language, and by 11 since 2026-12-07, counted as the keys the 7 reach through `render.rs`, which excludes
 `engine-error-invalid-url` and `engine-error-too-many-redirects`: the first is fed raw text that is
-filtered separately, the second the URL the catalog declared. They are also worded by the window. Two further error messages print a URL and are left
-alone on purpose: `TooManyRedirects` and the `redirected_from` field of `HostNotAllowed` carry the
+filtered separately, the second the URL the catalog declared. They are also worded by the window. Three further error messages print a URL and are left
+alone on purpose: `TooManyRedirects`, and the declared address inside the `RedirectOrigin` that
+`HostNotAllowed` and `InsecureUrl` have both carried since 2026-12-07, hold the
 URL the catalog declared, query included, which is this project's own text rather than a
 credential a server minted, and which a reader needs in order to recognise which entry failed. 3
 catalog entries declare a query today. So the invariant delivered is about the resolved URL
@@ -2938,9 +2939,12 @@ scheme or the authority, never the query, and the saved file name already stripp
 itself, which is why it never held the credential. One consequence had to be taken deliberately:
 the allowlist check decided whether to report a redirect by comparing the current address against
 the declared one as text, and a declared address carrying a query would have compared unequal to
-its own query-free rendering. It now compares both through `Display`, which also repairs a defect
-that was already there, since the old comparison reported a redirect that never happened whenever
-the declared URL differed from its parsed form at all. The common case is a declared URL with no
+its own query-free rendering. It was made to compare both through `Display`, which also repaired a
+defect that was already there, since the old comparison reported a redirect that never happened
+whenever the declared URL differed from its parsed form at all. That comparison no longer exists:
+on 2026-12-07 `fetch` began handing the check the hop that redirected, so the question is answered
+by a value rather than guessed from a string, and the paragraph below describes what the
+comparison used to get wrong. The common case is a declared URL with no
 path, which renders with a trailing slash it was not written with; the others are host case, a
 trailing dot, an upper-case scheme, surrounding whitespace, and any declared query or fragment,
 that last one being the case that also printed the query.
