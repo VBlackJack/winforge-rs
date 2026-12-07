@@ -1641,7 +1641,7 @@ fields they trust, and only one of them was wrong.
 
 ## 2026-12-05 - Whether widening a serialised enum is free depends on how it is tagged, and on who writes it
 
-A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:109`), so it
+A receipt's format number is compared with `!=` (`winforge-engine/src/receipts.rs:110`), so it
 can never be raised: raising it would make every receipt already on disk unreadable, and the
 reader would be told the file is corrupt rather than that it is newer than this program. That
 turns every serialised type into a thing that can be added to but not changed.
@@ -1846,7 +1846,7 @@ compared with `!=`, "so it can never be raised". That premise is wrong on its ow
 three things in this repository say so.
 
 **The number has already been raised.** Commit `bb7b5b5`, 2026-12-03, took `RECEIPT_FORMAT`
-from 1 to 2, and `winforge-engine/src/receipts.rs:93-94` records why: the reasons a plan skips
+from 1 to 2, and `winforge-engine/src/receipts.rs:94-95` records why: the reasons a plan skips
 an application "stopped being English sentences and became named causes". That is exactly the
 class of change the entry above declares impossible, made two days before the entry was
 written.
