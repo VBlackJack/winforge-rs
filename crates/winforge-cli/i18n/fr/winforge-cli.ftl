@@ -452,6 +452,13 @@ uninstall-by-hand = { $name } n'a pas été retirée : { $reason }
 uninstall-by-hand-command = Lancez vous-même cette commande pour la retirer :
 uninstall-by-hand-none = { $name } ne publie aucune commande à lancer : utilisez Paramètres Windows, Applications installées.
 uninstall-already-removed = { $name } a déjà été retirée ({ $moment } UTC) : rien à faire.
+uninstall-stop-requested = Arrêt demandé. Le retrait en cours va se terminer, puis l'exécution s'arrêtera. Appuyez de nouveau sur Ctrl+C pour arrêter tout de suite.
+uninstall-progress-started = [{ $index }/{ $total }] Retrait de { $name }...
+uninstall-stopped-left =
+    { $count ->
+        [one] Arrêt avant la fin de la liste. { $count } application n'a pas été tentée : { $apps }. Pour la retirer, lancez "winforge uninstall { $ids }".
+       *[other] Arrêt avant la fin de la liste. { $count } applications n'ont pas été tentées : { $apps }. Pour les retirer, lancez "winforge uninstall { $ids }".
+    }
 removal-blocker-not-installed-by-this-run = elle n'a pas été installée par cette exécution
 removal-blocker-method-not-recorded = aucun moyen de la retirer n'a été enregistré
 removal-blocker-publishes-no-quiet-command = elle ne publie aucune commande qui la retire sans fenêtre

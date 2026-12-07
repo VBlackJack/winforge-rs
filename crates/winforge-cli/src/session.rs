@@ -18,7 +18,8 @@
 //!
 //! Everything that touches the computer arrives through [`Services`]: the inventory that
 //! reads the registry, the drivers that run installers, whether the process is elevated,
-//! the folder the executable sits in and the per-user folders. The real values come from
+//! the folder the executable sits in, the per-user folders and the source of the signal that
+//! asks a removal to stop between two applications. The real values come from
 //! [`Services::system`]. A test supplies its own, which is how the commands are exercised
 //! without installing anything, without touching the registry and without a network.
 
@@ -38,6 +39,7 @@ use crate::cli::{CatalogAction, Command, ReceiptsAction};
 use crate::data::{LoadedCatalog, Locations, load_catalog};
 use crate::error::CliError;
 use crate::exit::Exit;
+use crate::interrupt::{ProcessInterrupt, StopSource};
 use crate::portable;
 use crate::render::error_text;
 use crate::terminal::Terminal;
@@ -63,6 +65,9 @@ pub struct Services<I: Inventory> {
     pub executable_dir: Option<PathBuf>,
     /// The per-user folders.
     pub locations: Locations,
+    /// Where a removal gets the signal that asks it to stop between two applications. A test
+    /// supplies a signal of its own.
+    pub stop: Box<dyn StopSource>,
 }
 
 impl Services<WindowsInventory> {
@@ -81,6 +86,7 @@ impl Services<WindowsInventory> {
             elevated: is_elevated(),
             executable_dir: executable_dir(),
             locations: Locations::system()?,
+            stop: Box::new(ProcessInterrupt),
         })
     }
 }

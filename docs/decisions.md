@@ -837,16 +837,18 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 77 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 77 -->
-interface carry "install" in their name, 63 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 63 --> <!-- figure: fluent-install-keys-gui = 14 -->
+**The update command gets its own words.** 80 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 80 -->
+interface carry "install" in their name, 66 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 66 --> <!-- figure: fluent-install-keys-gui = 14 -->
 2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
 was never measured and was low even when written, and then said 68, which was worse because it
 looked measured. The seventy-seventh key arrived on 2026-12-06 with the serde fallback
 variants: `install-stopped-unknown` carries the verb in its name, so the count moved from 76 to
-77 and from 62 to 63 the moment a run could stop for a reason it cannot read. 55 and 13 cannot
+77 and from 62 to 63 the moment a run could stop for a reason it cannot read. Three more
+arrived on 2026-12-07 with the removal command's stop seam, all `uninstall-*`, which moved
+the count from 77 to 80 and from 63 to 66. 55 and 13 cannot
 be produced by one rule: dropping the ids that only ever say
-"installer" gives 55 in the command line but 11 in the window, and dropping every id containing
-"uninstall" gives 13 in the window but 43 in the command line. Two incompatible narrowings were
+"installer" gives 59 in the command line but 11 in the window, and dropping every id containing
+"uninstall" gives 13 in the window but 44 in the command line. Two incompatible narrowings were
 counted separately and added, which is how a figure that carries its own breakdown can be wrong
 in both halves and still read as evidence. They exist in two languages, and not one of them
 would fail to compile if an update run printed it, which is the point. The skipped list reuses
@@ -2472,10 +2474,18 @@ finding is arbitrated, not applied.
 
 - **A figure that carries its own breakdown can be wrong in both halves.** 55 and 13 were
   counted under two incompatible narrowings and added. Dropping the ids that only ever say
-  "installer" gives 55 in the command line but 11 in the window; dropping every id containing
-  "uninstall" gives 13 in the window but 43 in the command line. No single rule gives both. The
+  "installer" gives 59 in the command line but 11 in the window; dropping every id containing
+  "uninstall" gives 13 in the window but 44 in the command line. No single rule gives both. The
   sum read as evidence because it was arithmetic, and a breakdown reads as a measurement
-  because it is harder to invent than a round number.
+  because it is harder to invent than a round number. Both command line halves were re-measured on
+  2026-12-07, each under the rule its own clause states, and both were wrong. The
+  "installer" narrowing read 55 and is 59: it counts the ids that contain "install" and not
+  "installer", so the three keys the removal stop seam added that day count, and it was
+  already 56 before them. The "uninstall" narrowing read 43 and is 44: it counts the ids that
+  contain "install" and not "uninstall", which those three keys do not move. So a paragraph
+  whose whole subject is a breakdown wrong in both halves was itself wrong in both halves,
+  for four days, because neither clause wrote down the rule it counted under. The window
+  halves, 11 and 13, were right throughout and are what let each rule be identified at all.
 - **A corrected heading does not correct its own paragraph.** Six reachable was written into
   the heading and five was left standing thirteen lines below, where the paragraph sized the
   typing job at three clauses instead of four. This correction had its own command, which the

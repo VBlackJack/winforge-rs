@@ -409,6 +409,13 @@ uninstall-by-hand = { $name } was not removed: { $reason }
 uninstall-by-hand-command = Run this command yourself to remove it:
 uninstall-by-hand-none = { $name } publishes no command to run: use Windows Settings, Installed apps.
 uninstall-already-removed = { $name } was already removed ({ $moment } UTC): nothing to do.
+uninstall-stop-requested = Stop requested. The removal in progress will finish, then the run will stop. Press Ctrl+C again to stop at once.
+uninstall-progress-started = [{ $index }/{ $total }] Removing { $name }...
+uninstall-stopped-left =
+    { $count ->
+        [one] Stopped before the end of the list. { $count } application was not attempted: { $apps }. To remove it, run "winforge uninstall { $ids }".
+       *[other] Stopped before the end of the list. { $count } applications were not attempted: { $apps }. To remove them, run "winforge uninstall { $ids }".
+    }
 removal-blocker-not-installed-by-this-run = it was not installed by this run
 removal-blocker-method-not-recorded = no way of removing it was recorded
 removal-blocker-publishes-no-quiet-command = it publishes no command that removes it without a window

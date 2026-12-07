@@ -336,10 +336,48 @@ drifted into the cited line rather than on the construct the sentence names, so 
   installation in progress through the `ctrlc` crate rather than an exception to the ban on
   `unsafe`. Everything else the window does has a command. The audit is worth repeating
   whenever the window gains a gesture, because the obligation is now permanent.
-- **A removal cannot be stopped.** `uninstall` runs one application at a time with no seam
-  to stop between them, so Ctrl+C there would be heard by a handler that nobody reads.
-  Found while building the stop seam for installations, 2026-12-03, and left rather than
-  half done.
+- **A removal could not be stopped. Closed 2026-12-07.** `uninstall` ran one application at a
+  time with no seam to stop between them, so Ctrl+C there was heard by a handler that nobody
+  read. Found while building the stop seam for installations, 2026-12-03, and left rather than
+  half done. It was worse than that wording said, measured before the repair: the handler was
+  armed only inside the shared function the install, resume and update verbs go through, which a
+  removal never reaches, so a removal process had no handler of ours at all and the first press
+  ended it in the middle of whatever the uninstaller was doing.
+
+  The removal now arms the handler after the confirmation question, reads the signal before every
+  application including the first, finishes the one in progress, and names the ones it did not
+  attempt together with the command that removes them. Re-running that command is safe because
+  the entries already done report themselves as already removed. A line now names each
+  application as its removal starts, without which the notice would promise that "the one in
+  progress" will finish while never having said which one that is, and the reader would wait with
+  no output for as long as the uninstaller takes.
+
+  The signal arrives as a trait object through the session's services, not by reaching for the
+  process-wide flag, so a test can ask for a stop after a chosen number of applications. That was
+  the correction a challenge made to the design before it was built: a check written against the
+  private static would have shipped with no test but a manual one.
+
+  What this deliberately did not settle: what a stopped run exits with. That is the open item
+  further down this file, both verbs end through one rule, and deciding it for the removal verb
+  alone would make the two disagree. A stopped removal therefore exits exactly as a complete one
+  does, and a second press still ends the process through the failure code even when nothing has
+  failed.
+
+  Two rough edges a review found and that were left, both knowingly. The new line is said before
+  the engine is consulted, which is the whole point of it, so an entry that turns out to need
+  nothing reads as "removing" and then immediately as "already removed, nothing to do": the two
+  lines contradict each other for the length of one call. And the removal verb reads nothing
+  about quietness anywhere, so this line is printed whatever the reader asked for, where the
+  install loop gates its own progress. Neither is a regression; both are now written down.
+- **A closed pipe during a removal loses the run's own report, where the same thing during an
+  installation is ignored on purpose.** Every narration call in the removal loop carries the
+  error up, so a reader who pipes `uninstall` into a program that exits early aborts the command
+  between two applications: the `--json` block and the exit computation are both skipped, and the
+  process ends as a failure with some applications already removed and the receipt stamps
+  written. The install loop writes its progress with the result deliberately discarded, under a
+  comment saying a closed pipe must not stop an installation. One of the two verbs is wrong and
+  it is not the install one. Measured 2026-12-07 by reading both loops; a removal is a rarer act
+  than a plan, which is why it had not been met.
 - **The window has never been opened.** Everything about it is covered by windowless tests
   and by reading its code. There is no Windows virtual machine on the development machine,
   so the first time a person sees this window will be the first time anybody does.
@@ -715,10 +753,14 @@ drifted into the cited line rather than on the construct the sentence names, so 
   private until it is returned, and clears isolation before anybody can see it. That is the
   writer half of the repair: keep the state private until it is published clean. The reader
   half has a precedent too, in `crates/winforge-cli/src/interrupt.rs`: its three statics
-  (`STOP_ASKED`, `NOTICE`, `INSTALL`) are private, their only mutator `arm()` has one caller,
-  and no test reaches `interrupt::` at all, because the logic worth testing was lifted out of
-  the static: `register_press(&AtomicBool)` takes the flag as a parameter, so its unit test
-  uses a local flag. `arm()` also stores `false` into `STOP_ASKED` instead of trusting the
+  (`STOP_ASKED`, `NOTICE`, `INSTALL`) are private, and their only mutator `arm()` has two
+  callers: the shared install function, and the process-wide source the removal command asks.
+  No test touches those statics, because the logic worth testing was lifted out of them:
+  `register_press(&AtomicBool)` takes the flag as a parameter, so its unit test uses a local
+  flag, and the removal verb reaches its signal through a trait the tests implement themselves.
+  This paragraph said no test reaches the module at all until 2026-12-07, which the removal's
+  own test file made false the same day by implementing that trait: what matters is that nothing
+  outside the module can reach the statics, not that nothing names the module. `arm()` also stores `false` into `STOP_ASKED` instead of trusting the
   initial value, so a second run in one process inherits no stale stop. Two precedents in one
   workspace make the process-wide GUI loader the exception to a convention. In the window the
   repair means one indirection: a `RwLock<Arc<FluentLanguageLoader>>`, and a switch that builds
@@ -1115,8 +1157,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:223` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and line 225 skips the prompt entirely when `--yes` was passed. So for exactly the
+  `crates/winforge-cli/src/receipts.rs:225` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and line 227 skips the prompt entirely when `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
@@ -1893,7 +1935,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:487` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:494` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2329,7 +2371,7 @@ corrections are marked where they land.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:247`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:954`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  and by `crates/winforge-cli/tests/cli.rs:1058`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:222` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:526` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to

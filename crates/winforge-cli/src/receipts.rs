@@ -29,14 +29,16 @@ use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
 use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
 use winforge_engine::receipts::{mark_removed, read_receipt, receipt_path};
-use winforge_engine::{RemovalOutcome, remove_entry};
+use winforge_engine::{RemovalOutcome, StopSignal, remove_entry};
 
 use crate::cli::UninstallArgs;
 use crate::data::read_receipts;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::query::parse_app_id;
-use crate::render::{engine_cause_text, receipt_report, receipt_row, removal_blocker_text, table};
+use crate::render::{
+    engine_cause_text, receipt_report, receipt_row, removal_blocker_text, table, update_command_ids,
+};
 use crate::session::Session;
 
 /// How a removal ended, as `--json` prints it.
@@ -236,8 +238,66 @@ impl<I: Inventory> Session<'_, I> {
             }
         }
 
+        // Armed only now: a press while the question was on screen ended the program, which is
+        // what whoever pressed meant.
+        let stop = self
+            .services
+            .stop
+            .arm(fl!(self.loader, "uninstall-stop-requested"));
+        let reports = self.remove_entries(&entries, stop.as_ref())?;
+        if let Some(left) = entries.get(reports.len()..).filter(|left| !left.is_empty()) {
+            let line = self.not_attempted_line(left);
+            self.term.say(&line)?;
+        }
+        if self.options.json {
+            self.json(&reports)?;
+        }
+        // A stopped run exits like one that finished: whether a stop is a failure, a manual step
+        // or neither is the open item on what a stopped run is, and the install verbs end
+        // through the same rule, so it is not decided for the removal alone.
+        let failed = reports
+            .iter()
+            .any(|report| report.status == RemovalStatus::Failed);
+        let by_hand = reports
+            .iter()
+            .any(|report| report.status == RemovalStatus::ByHand);
+        Ok(if failed {
+            Exit::Failure
+        } else if by_hand {
+            Exit::ManualStep
+        } else {
+            Exit::Success
+        })
+    }
+
+    /// Removes each entry in turn and returns what happened to those it reached.
+    ///
+    /// The signal is read before every entry, the first included, and never in the middle of
+    /// one: a removal that has started runs to its end, so the entries after the stop are the
+    /// ones never attempted. With a single entry that first read is the only one that can
+    /// decide, which is why it is not skipped.
+    fn remove_entries(
+        &mut self,
+        entries: &[(PlanId, ReceiptEntry)],
+        stop: &dyn StopSignal,
+    ) -> Result<Vec<RemovalReport>, CliError> {
         let mut reports = Vec::with_capacity(entries.len());
-        for (plan_id, entry) in &entries {
+        for (index, (plan_id, entry)) in entries.iter().enumerate() {
+            if stop.stop_requested() {
+                break;
+            }
+            // Said before the removal, because an uninstaller can run for a long time and
+            // whoever asks for a stop needs to know which application it is waiting for.
+            // Progress is best effort: a closed pipe must not stop a removal, so the result of
+            // this write is discarded. The result lines are not, because they are the answer.
+            let text = fl!(
+                self.loader,
+                "uninstall-progress-started",
+                index = (index + 1),
+                total = entries.len(),
+                name = entry.app_name.clone()
+            );
+            let _ = self.term.say(&text);
             let outcome = remove_entry(entry, &self.services.drivers, DEFAULT_INSTALL_TIMEOUT);
             if matches!(outcome, RemovalOutcome::Removed { .. }) {
                 // Recorded on the receipt so that a second `uninstall` does not try again.
@@ -256,22 +316,25 @@ impl<I: Inventory> Session<'_, I> {
             }
             reports.push(self.describe_removal(entry, outcome)?);
         }
-        if self.options.json {
-            self.json(&reports)?;
-        }
-        let failed = reports
+        Ok(reports)
+    }
+
+    /// Names the applications a stop left unattempted, with the command that finishes the
+    /// job. Running the same command again is safe: the ones already removed come back as
+    /// removed and cost nothing, so the names are the whole of the state to carry over.
+    fn not_attempted_line(&self, left: &[(PlanId, ReceiptEntry)]) -> String {
+        let ids: Vec<AppId> = left.iter().map(|(_, entry)| entry.app_id.clone()).collect();
+        let names: Vec<&str> = left
             .iter()
-            .any(|report| report.status == RemovalStatus::Failed);
-        let by_hand = reports
-            .iter()
-            .any(|report| report.status == RemovalStatus::ByHand);
-        Ok(if failed {
-            Exit::Failure
-        } else if by_hand {
-            Exit::ManualStep
-        } else {
-            Exit::Success
-        })
+            .map(|(_, entry)| entry.app_name.as_str())
+            .collect();
+        fl!(
+            self.loader,
+            "uninstall-stopped-left",
+            count = left.len(),
+            apps = names.join(", "),
+            ids = update_command_ids(&ids)
+        )
     }
 
     /// Says what a removal did. When the engine returns a command instead of running one,

@@ -26,7 +26,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use clap::ValueEnum;
@@ -36,6 +36,7 @@ use winforge_cli::data::Locations;
 use winforge_cli::error::CliError;
 use winforge_cli::exit::Exit;
 use winforge_cli::install::{FileProbe, ProfileSource, plan_for, resolve_profile_source, select};
+use winforge_cli::interrupt::StopSource;
 use winforge_cli::locale::{Language, build_loader};
 use winforge_cli::profiles::ProfileListEntry;
 use winforge_cli::query::StatusEntry;
@@ -65,8 +66,8 @@ use winforge_engine::receipts::{
 };
 use winforge_engine::{
     BootstrapArtifact, BootstrapCause, BootstrapFailure, BootstrapFiles, CheckCause, DeployCause,
-    DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, ToolProbe,
-    UpdateCheckError, UpdateOutcome, UpdateSource,
+    DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, RunsToTheEnd,
+    StopSignal, ToolProbe, UpdateCheckError, UpdateOutcome, UpdateSource,
 };
 use winforge_i18n::SUPPORTED_LANGUAGES;
 
@@ -263,6 +264,38 @@ impl InstallDriver for RecordingWinget {
     }
 }
 
+/// A winget that removes whatever it is asked to and succeeds, recording the identifiers, for
+/// the runs where a removal has to come back as removed.
+#[derive(Clone, Default)]
+struct RemovingWinget {
+    removals: Arc<Mutex<Vec<String>>>,
+}
+
+impl InstallDriver for RemovingWinget {
+    fn handles(&self, source: SourceKind) -> bool {
+        source == SourceKind::Winget
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        panic!(
+            "an install reached the driver: {}",
+            request.operation.app_id
+        );
+    }
+
+    fn uninstall(&self, request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        self.removals
+            .lock()
+            .unwrap()
+            .push(request.identifier.to_owned());
+        Ok(DriverReport::from_exit(
+            WhatRan::Winget,
+            0,
+            ExitClass::Reported,
+        ))
+    }
+}
+
 /// Where a fake bootstrap fails.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BootstrapFailsAt {
@@ -372,6 +405,62 @@ impl WingetBootstrap for FakeBootstrap {
     }
 }
 
+/// A stop source whose signal asks for a stop once it has been read `after` times, and which
+/// counts how often it was armed and how often it was read. The process-wide flag cannot do
+/// this: it is private, and arming it resets it.
+#[derive(Clone)]
+struct FakeStop {
+    after: Option<usize>,
+    armed: Arc<AtomicUsize>,
+    reads: Arc<AtomicUsize>,
+    /// The sentence each arming was given, which is what a first Ctrl+C prints.
+    notices: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeStop {
+    fn never() -> Self {
+        Self {
+            after: None,
+            armed: Arc::new(AtomicUsize::new(0)),
+            reads: Arc::new(AtomicUsize::new(0)),
+            notices: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn after_reads(reads: usize) -> Self {
+        Self {
+            after: Some(reads),
+            ..Self::never()
+        }
+    }
+}
+
+struct FakeSignal {
+    after: Option<usize>,
+    reads: Arc<AtomicUsize>,
+}
+
+impl StopSignal for FakeSignal {
+    fn stop_requested(&self) -> bool {
+        let before = self.reads.fetch_add(1, Ordering::SeqCst);
+        self.after.is_some_and(|after| before >= after)
+    }
+}
+
+impl StopSource for FakeStop {
+    fn arm(&self, notice: String) -> Box<dyn StopSignal> {
+        self.armed.fetch_add(1, Ordering::SeqCst);
+        self.notices.lock().unwrap().push(notice);
+        match self.after {
+            Some(_) => Box::new(FakeSignal {
+                after: self.after,
+                reads: Arc::clone(&self.reads),
+            }),
+            None => Box::new(RunsToTheEnd),
+        }
+    }
+}
+
 struct Harness {
     root: TempDir,
     executable_dir: Option<PathBuf>,
@@ -388,6 +477,10 @@ struct Harness {
     winget: Option<FakeWinget>,
     before: Option<&'static str>,
     after: AfterUpdate,
+    /// What a removal reads to know it was asked to stop.
+    stop: FakeStop,
+    /// A winget that succeeds at removing, when the run has to really remove.
+    remover: Option<RemovingWinget>,
 }
 
 impl Harness {
@@ -406,6 +499,8 @@ impl Harness {
             winget: None,
             before: Some("24.8"),
             after: AfterUpdate::Unchanged,
+            stop: FakeStop::never(),
+            remover: None,
         }
     }
 
@@ -462,6 +557,13 @@ impl Harness {
         if let Some(installer) = &self.installer {
             drivers.push(Box::new(installer.clone()));
         }
+        assert!(
+            self.remover.is_none() || (self.winget.is_none() && self.installer.is_none()),
+            "a harness takes the removing winget alone: the first driver for a source answers"
+        );
+        if let Some(remover) = &self.remover {
+            drivers.push(Box::new(remover.clone()));
+        }
         let services = Services {
             inventory: FakeInventory {
                 present: self.present.clone(),
@@ -479,6 +581,7 @@ impl Harness {
             elevated: self.elevated,
             executable_dir: self.executable_dir.clone(),
             locations: self.locations(),
+            stop: Box::new(self.stop.clone()),
         };
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -766,6 +869,7 @@ fn the_plan_speaks_french_when_asked() {
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
+        stop: Box::new(FakeStop::never()),
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -1041,6 +1145,7 @@ fn resume_in_french_speaks_french() {
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
+        stop: Box::new(FakeStop::never()),
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -2297,6 +2402,193 @@ fn uninstalling_what_needs_a_window_prints_the_command_and_runs_nothing() {
     assert!(outcome.out.contains(MANUAL_COMMAND), "{}", outcome.out);
 }
 
+/// A receipt of installs that can only be removed by hand, one entry per application, so that
+/// a removal reaches `remove_entry` for each without any driver running.
+fn manual_receipt_of(applications: &[(&str, &str)]) -> Receipt {
+    let mut receipt = manual_receipt();
+    let template = receipt.entries[0].clone();
+    receipt.entries = applications
+        .iter()
+        .map(|(app_id, app_name)| ReceiptEntry {
+            app_id: id(app_id),
+            app_name: (*app_name).to_owned(),
+            ..template.clone()
+        })
+        .collect();
+    receipt
+}
+
+const THREE_APPLICATIONS: [(&str, &str); 3] = [("7-zip", "7-Zip"), ("vlc", "VLC"), ("git", "Git")];
+
+#[test]
+fn a_removal_asked_to_stop_after_the_first_entry_attempts_one_and_names_the_rest() {
+    let mut harness = Harness::new();
+    harness.stop = FakeStop::after_reads(1);
+    write_receipt(
+        &harness.receipts_dir(),
+        &manual_receipt_of(&THREE_APPLICATIONS),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "vlc", "git", "--yes"], "");
+
+    // The narration goes to the error stream under `--json`.
+    assert!(
+        outcome.err.contains("[1/3] Removing 7-Zip..."),
+        "{}",
+        outcome.err
+    );
+    assert!(!outcome.err.contains("Removing VLC"), "{}", outcome.err);
+    assert!(!outcome.err.contains("Removing Git"), "{}", outcome.err);
+    assert!(
+        outcome
+            .err
+            .contains("2 applications were not attempted: VLC, Git."),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains(r#"run "winforge uninstall vlc git""#),
+        "{}",
+        outcome.err
+    );
+    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let reports = reports.as_array().unwrap();
+    assert_eq!(reports.len(), 1, "{}", outcome.out);
+    assert_eq!(reports[0]["app_id"], "7-zip");
+    // A stop is neither a failure nor a manual step of its own: the exit is still worked out
+    // from the reports, and the one report here is a removal left to the person.
+    assert_eq!(outcome.exit, Exit::ManualStep);
+    assert_eq!(harness.stop.reads.load(Ordering::SeqCst), 2);
+    // The sentence a first Ctrl+C prints is the removal's own, not the installation's.
+    let notices = harness.stop.notices.lock().unwrap();
+    assert_eq!(notices.len(), 1);
+    assert!(
+        notices[0].starts_with("Stop requested. The removal in progress will finish"),
+        "{}",
+        notices[0]
+    );
+}
+
+/// A receipt of installs removed through winget, one entry per application, so that a removal
+/// really succeeds through the removing driver and the receipt has to be stamped.
+fn winget_receipt_of(applications: &[(&str, &str)]) -> Receipt {
+    let mut receipt = manual_receipt_of(applications);
+    for entry in &mut receipt.entries {
+        entry.uninstall = Some(UninstallRecord {
+            method: UninstallMethod::PackageManager {
+                manager: "winget".to_owned(),
+                identifier: format!("Test.{}", entry.app_id),
+            },
+            registered_as: None,
+            uninstall_string: None,
+        });
+    }
+    receipt
+}
+
+#[test]
+fn a_stop_after_a_real_removal_leaves_that_entry_stamped_and_the_skipped_one_unstamped() {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget::default());
+    harness.stop = FakeStop::after_reads(1);
+    let plan_id = PlanId::from_text("20261203T101500Z");
+    write_receipt(
+        &harness.receipts_dir(),
+        &winget_receipt_of(&[("7-zip", "7-Zip"), ("vlc", "VLC")]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "vlc", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let removals = harness.remover.as_ref().unwrap().removals.lock().unwrap();
+    assert_eq!(removals.as_slice(), ["Test.7-zip"]);
+    // The stop was read before the first entry and again before the second, which it refused.
+    assert_eq!(harness.stop.reads.load(Ordering::SeqCst), 2);
+    let stored = read_receipt(&receipt_path(&harness.receipts_dir(), &plan_id)).unwrap();
+    assert!(
+        stored.entry(&id("7-zip")).unwrap().removed_at.is_some(),
+        "the removed application must be written down"
+    );
+    assert!(
+        stored.entry(&id("vlc")).unwrap().removed_at.is_none(),
+        "the skipped application must not be"
+    );
+}
+
+#[test]
+fn a_removal_whose_signal_never_asks_removes_every_entry() {
+    let harness = Harness::new();
+    write_receipt(
+        &harness.receipts_dir(),
+        &manual_receipt_of(&THREE_APPLICATIONS),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "vlc", "git", "--yes"], "");
+
+    for line in [
+        "[1/3] Removing 7-Zip...",
+        "[2/3] Removing VLC...",
+        "[3/3] Removing Git...",
+    ] {
+        assert!(outcome.err.contains(line), "{line}: {}", outcome.err);
+    }
+    assert!(!outcome.err.contains("not attempted"), "{}", outcome.err);
+    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(reports.as_array().unwrap().len(), 3, "{}", outcome.out);
+    assert_eq!(outcome.exit, Exit::ManualStep);
+}
+
+#[test]
+fn a_stop_already_asked_before_the_first_entry_attempts_none_and_names_them_all() {
+    let mut harness = Harness::new();
+    harness.stop = FakeStop::after_reads(0);
+    write_receipt(
+        &harness.receipts_dir(),
+        &manual_receipt_of(&THREE_APPLICATIONS),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "vlc", "git", "--yes"], "");
+
+    assert!(!outcome.err.contains("Removing"), "{}", outcome.err);
+    assert!(
+        outcome
+            .err
+            .contains("3 applications were not attempted: 7-Zip, VLC, Git."),
+        "{}",
+        outcome.err
+    );
+    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    assert!(reports.as_array().unwrap().is_empty(), "{}", outcome.out);
+    assert_eq!(outcome.exit, Exit::Success);
+}
+
+#[test]
+fn the_stop_signal_is_armed_after_the_question_so_a_declined_removal_never_arms_it() {
+    let mut harness = Harness::new();
+    harness.stop = FakeStop::after_reads(0);
+    write_receipt(
+        &harness.receipts_dir(),
+        &manual_receipt_of(&THREE_APPLICATIONS),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "vlc", "git"], "n\n");
+
+    assert_eq!(outcome.exit, Exit::Declined);
+    assert_eq!(harness.stop.armed.load(Ordering::SeqCst), 0);
+    assert_eq!(harness.stop.reads.load(Ordering::SeqCst), 0);
+}
+
 #[test]
 fn uninstalling_what_was_never_installed_here_is_refused_by_name() {
     let harness = Harness::new();
@@ -2382,6 +2674,7 @@ fn a_failed_lookup_in_status_is_typed_by_the_inventory_that_reported_it() {
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
+        stop: Box::new(FakeStop::never()),
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
