@@ -300,9 +300,21 @@ impl ExitClass {
     ///
     /// Only a started restart stops it. The two update classes are about one application
     /// and say nothing about the next one, so they let the plan go on.
+    ///
+    /// Exhaustive on purpose, with no catch-all: a new class has to be classified here.
     #[must_use]
     pub const fn plan_may_continue(self) -> bool {
-        !matches!(self, Self::RebootInitiated)
+        match self {
+            Self::RebootInitiated => false,
+            Self::Reported
+            | Self::RebootRequired
+            | Self::AlreadyRunning
+            | Self::UserCancelled
+            | Self::AnotherVersionPresent
+            | Self::NoApplicableUpgrade
+            | Self::NoInstalledPackage
+            | Self::Failed => true,
+        }
     }
 
     /// Whether running the same operation again could reasonably succeed.

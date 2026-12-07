@@ -98,7 +98,14 @@ impl UpdateCells {
             UpdateOutcome::InstalledVersionUnreadable { available } => {
                 (None, Some(available.to_string()))
             }
-            _ => (None, None),
+            // Exhaustive on purpose, with no catch-all arm: a new `UpdateOutcome` variant must
+            // decide here whether it carries versions instead of defaulting to none.
+            UpdateOutcome::NotListed
+            | UpdateOutcome::SeveralInstalls
+            | UpdateOutcome::RowUnreadable
+            | UpdateOutcome::StoreSource
+            | UpdateOutcome::NoWingetSource
+            | UpdateOutcome::PrefersAnotherSource(_) => (None, None),
         };
         Self {
             winget_installed: installed,

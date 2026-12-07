@@ -1066,17 +1066,65 @@ reach it.
   on weak evidence. That is a field on `UninstallRecord`, so it is a receipt-format decision and
   belongs in the pre-freeze list.
 
-- **`DetectionRule::is_supported()` lists its supported kinds instead of asking
-  `obstacle()`.** It is a `matches!` naming `Registry` and `File`, so a sixth rule kind
-  would make it answer "unsupported" while `obstacle()` answers `None`, breaking the
-  documented invariant that the two agree. Verified 2026-12-03: nothing outside its own
-  tests calls it, so nothing is wrong today. The fix, when a kind is next added, is to
-  define it as `self.obstacle().is_none()` so one place owns the invariant.
-- **The command line's test inventory labels every unimplemented rule "command".** Its
-  `evaluate` has a catch-all arm returning that obstacle for anything that is not a registry
-  or file rule, and the suite loads the real shipped catalog. A newly added rule kind would
-  silently become "cannot be checked by running a command" in every CLI test, and the
-  assertions that exist would not notice. Read on 2026-12-03, latent today.
+- **`DetectionRule::is_supported()` listed its supported kinds instead of matching them all.**
+  It was a `matches!` naming `Registry` and `File`, so a rule kind added later would have
+  answered "unsupported" while `obstacle()` answered `None`, breaking the documented invariant
+  that the two agree. Verified 2026-12-03: nothing outside test code calls it, so nothing was
+  wrong then. Repaired on 2026-12-07, with two corrections to this item. It said "a sixth rule
+  kind", and the enum already has six variants counting `Unknown`, so the kind at issue is a
+  seventh. And the fix this item proposed, defining the function as `self.obstacle().is_none()`,
+  was refused: a test in `detection.rs` asserts that those two expressions agree, and
+  delegating one to the other would have turned that assertion into a tautology that can never
+  fail. `is_supported` is now its own exhaustive match instead, so the two stay independently
+  derived, the assertion keeps its meaning, and a seventh kind fails to compile in both places.
+  One of its test callers lives outside the function's own module, in the core format fixtures,
+  which the earlier wording did not allow for. One consequence to keep in mind when that test
+  is next read: its own expected-support table is now written the same way as the function, so
+  the line comparing the two compares two copies of one list and proves little, and the line
+  asserting that `is_supported` and `obstacle` agree is the one carrying the invariant.
+- **The command line's test inventory labelled every unimplemented rule "command", and this
+  item described code that had already been repaired the day before.** Its `evaluate` had a
+  catch-all arm returning that obstacle
+  for anything that was not a registry or file rule, read on 2026-12-03. Repaired on 2026-12-06
+  by the commit that made three test doubles stop lying by omission: the double now lists the
+  remaining kinds one by one, with a comment saying a new rule kind must fail to compile there
+  until somebody decides what the double answers for it. That commit rewrote 54 lines of this
+  file and left this item untouched, which is the sweep-every-sentence rule of 2026-12-05
+  applied to items rather than to figures. Found on 2026-12-07 while looking for the catch-all
+  the item described. The shipped detector in `winforge-detect` was never affected: it is
+  exhaustive over all six rule kinds.
+- **Seven predicates answered a question about an enum by naming a few variants and letting a
+  catch-all absorb the rest. They are exhaustive now.** Measured on 2026-12-07 over the 86
+  files of `crates/*/src` and `xtask/src`, before the repair: 49 `_ =>` arms and 89 `matches!`
+  occurrences, of which the ones over this project's own enums were read against the enum's
+  definition, and ten would have
+  told a variant added later something wrong rather than something conservative. Seven were
+  repaired the same day, each preserving every answer that exists today, variant by variant:
+  `is_success`, `is_failure` and `restart_pending` over the twelve operation outcomes,
+  `plan_may_continue` over the nine exit classes, `is_supported` over the six rule kinds, the
+  installer extension over the five content kinds, and the version cells of the update table
+  over the eight update outcomes. The worst was `is_success`: the executor writes
+  `!is_success()` into the resume state, so a new success-shaped outcome would have been
+  re-queued and the install run a second time after the restart, which is what the comment
+  above it already warned against. Proved by mutation: a variant added to each of the five
+  enums makes the workspace refuse to compile at each repaired site, except one: the update
+  table lives in the command line and its enum in the engine, where `into_offer_or_gap` already
+  matches that enum exhaustively, so the engine fails first and cargo never reaches the command
+  line. That site is proved from the other side instead: dropping one variant from its new match
+  makes the compiler refuse the match as incomplete, in that file.
+  Three of the ten were left alone on purpose. The removal classifier in the engine absorbs the
+  remaining exit classes into a failure, and its comment argues that policy rather than
+  defaulting into it: a removal that did not succeed is a failure whatever the class. The
+  listing that decides whether to name the registration before an unattended removal needs a
+  decision about what a new unattended method should show, and `is_unattended` and that listing
+  default in opposite directions for the same new variant, so the two have to be answered
+  together. And `manual_removal_command` in the command line looked live and is not: its only
+  caller keeps exactly the entries `is_removable` rejects, which are the ones whose method
+  cannot run unattended, so a package-manager entry never reaches it, and the only method that
+  reaches its catch-all is
+  `None`, which `uninstall_method` chooses only when no uninstall string of any kind was found,
+  so the clone it returns is always empty. A receipt pairing that method with a non-empty
+  string would print it, and this program never writes one.
 - **Two values that hide a record from Installed apps are not read.** The sweep drops a
   record with `SystemComponent` set to 1, which is 327 of the 684 named records here, but
   reads neither `ParentKeyName` nor `ReleaseType`, which Windows also uses to hide updates

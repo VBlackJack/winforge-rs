@@ -763,9 +763,15 @@ fn source_file_name(source: &DirectSource, final_url: &str) -> String {
 /// the system run it.
 fn installer_file_name(source: &DirectSource, final_url: &str, kind: ContentKind) -> String {
     let name = source_file_name(source, final_url);
+    // Exhaustive on purpose, with no catch-all arm: a new `ContentKind` variant must decide
+    // here which extension it gets. `Html`, `Unrecognised` and `Archive` cannot arrive here
+    // on today's paths and keep the answer they had.
     let extension = match kind {
         ContentKind::WindowsInstallerPackage => ".msi",
-        _ => ".exe",
+        ContentKind::PortableExecutable
+        | ContentKind::Html
+        | ContentKind::Archive
+        | ContentKind::Unrecognised => ".exe",
     };
     if name.to_ascii_lowercase().ends_with(extension) {
         name

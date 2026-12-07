@@ -82,13 +82,21 @@ impl Receipt {
     /// Whether the computer has to restart for the run to be finished.
     #[must_use]
     pub fn restart_pending(&self) -> bool {
-        self.entries.iter().any(|entry| {
-            matches!(
-                entry.outcome,
-                OperationOutcome::InstalledPendingRestart { .. }
-                    // An update that needs a restart is a pending restart like any other.
-                    | OperationOutcome::UpdatedPendingRestart { .. }
-            )
+        // Exhaustive on purpose, with no catch-all: a new outcome has to be classified here.
+        self.entries.iter().any(|entry| match entry.outcome {
+            OperationOutcome::InstalledPendingRestart { .. }
+            // An update that needs a restart is a pending restart like any other.
+            | OperationOutcome::UpdatedPendingRestart { .. } => true,
+            OperationOutcome::Installed { .. }
+            | OperationOutcome::AlreadyPresent { .. }
+            | OperationOutcome::ReportedButNotDetected { .. }
+            | OperationOutcome::Failed { .. }
+            | OperationOutcome::Skipped { .. }
+            | OperationOutcome::Updated { .. }
+            | OperationOutcome::UpdateDidNotMove { .. }
+            | OperationOutcome::UpdateMovedBackwards { .. }
+            | OperationOutcome::UpdatedButNotDetected { .. }
+            | OperationOutcome::UpdateUnverified { .. } => false,
         })
     }
 

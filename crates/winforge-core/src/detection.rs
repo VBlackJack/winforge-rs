@@ -252,9 +252,18 @@ const fn default_true() -> bool {
 
 impl DetectionRule {
     /// Whether this crate's companion can evaluate this rule today.
+    ///
+    /// Exhaustive on purpose, and derived apart from [`DetectionRule::obstacle`]: a new rule
+    /// kind has to be classified in both, and a test checks that they agree.
     #[must_use]
     pub const fn is_supported(&self) -> bool {
-        matches!(self, Self::Registry { .. } | Self::File { .. })
+        match self {
+            Self::Registry { .. } | Self::File { .. } => true,
+            Self::Command { .. }
+            | Self::StoreApp { .. }
+            | Self::WindowsFeature { .. }
+            | Self::Unknown => false,
+        }
     }
 
     /// Why this rule cannot be evaluated today, when it cannot.

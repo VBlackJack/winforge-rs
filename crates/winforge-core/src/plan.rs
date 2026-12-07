@@ -728,35 +728,51 @@ pub enum OperationOutcome {
 
 impl OperationOutcome {
     /// Whether the user ended up with the application.
+    ///
+    /// Exhaustive on purpose, with no catch-all: a new outcome has to be classified here.
     #[must_use]
     pub const fn is_success(&self) -> bool {
-        matches!(
-            self,
+        match self {
             Self::Installed { .. }
-                | Self::AlreadyPresent { .. }
-                | Self::InstalledPendingRestart { .. }
-                // The user has the newer version they asked for.
-                | Self::Updated { .. }
-                // Must count: the executor re-queues anything not a success after a restart,
-                // so a miss here would re-run an upgrade that already worked.
-                | Self::UpdatedPendingRestart { .. }
-        )
+            | Self::AlreadyPresent { .. }
+            | Self::InstalledPendingRestart { .. }
+            // The user has the newer version they asked for.
+            | Self::Updated { .. }
+            // Must count: the executor re-queues anything not a success after a restart,
+            // so a miss here would re-run an upgrade that already worked.
+            | Self::UpdatedPendingRestart { .. } => true,
+            Self::ReportedButNotDetected { .. }
+            | Self::Failed { .. }
+            | Self::Skipped { .. }
+            | Self::UpdateDidNotMove { .. }
+            | Self::UpdateMovedBackwards { .. }
+            | Self::UpdatedButNotDetected { .. }
+            | Self::UpdateUnverified { .. } => false,
+        }
     }
 
     /// Whether this outcome is worth showing as a problem.
+    ///
+    /// Exhaustive on purpose, with no catch-all: a new outcome has to be classified here.
     #[must_use]
     pub const fn is_failure(&self) -> bool {
-        matches!(
-            self,
+        match self {
             Self::Failed { .. }
-                | Self::ReportedButNotDetected { .. }
-                // The user asked for a newer version and nothing changed.
-                | Self::UpdateDidNotMove { .. }
-                // The user asked for a newer version and got an older one.
-                | Self::UpdateMovedBackwards { .. }
-                // The user asked for a newer version and the application is gone.
-                | Self::UpdatedButNotDetected { .. }
-        )
+            | Self::ReportedButNotDetected { .. }
+            // The user asked for a newer version and nothing changed.
+            | Self::UpdateDidNotMove { .. }
+            // The user asked for a newer version and got an older one.
+            | Self::UpdateMovedBackwards { .. }
+            // The user asked for a newer version and the application is gone.
+            | Self::UpdatedButNotDetected { .. } => true,
+            Self::Installed { .. }
+            | Self::AlreadyPresent { .. }
+            | Self::InstalledPendingRestart { .. }
+            | Self::Skipped { .. }
+            | Self::Updated { .. }
+            | Self::UpdatedPendingRestart { .. }
+            | Self::UpdateUnverified { .. } => false,
+        }
     }
 }
 
