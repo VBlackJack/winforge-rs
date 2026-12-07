@@ -39,7 +39,7 @@ use crate::query::parse_app_id;
 use crate::render::{
     engine_cause_text, receipt_report, receipt_row, removal_blocker_text, table, update_command_ids,
 };
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// How a removal ended, as `--json` prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +102,7 @@ impl<I: Inventory> Session<'_, I> {
             }
         }
         if self.options.json {
-            self.json(&readable)?;
+            self.json(JsonShape::Receipts, &readable)?;
             return Ok(Exit::Success);
         }
         if readable.is_empty() {
@@ -140,7 +140,7 @@ impl<I: Inventory> Session<'_, I> {
         }
         let receipt = read_receipt(&path)?;
         if self.options.json {
-            self.json(&receipt)?;
+            self.json(JsonShape::Receipt, &receipt)?;
         } else {
             let report = receipt_report(&self.loader, &receipt);
             self.term.data(&report)?;
@@ -250,7 +250,7 @@ impl<I: Inventory> Session<'_, I> {
             self.term.say(&line)?;
         }
         if self.options.json {
-            self.json(&reports)?;
+            self.json(JsonShape::Removals, &reports)?;
         }
         // A stopped run exits like one that finished: whether a stop is a failure, a manual step
         // or neither is the open item on what a stopped run is, and the install verbs end

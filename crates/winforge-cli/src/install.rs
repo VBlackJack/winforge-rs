@@ -58,7 +58,7 @@ use crate::render::{
     download_text, elevation_names, engine_cause_text, not_verified, plan_report, progress_text,
     size_text, stop_lines, update_command_ids, update_summary,
 };
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// The start of the folder the bootstrap artifacts are kept in, followed by the plan
 /// identifier, so that it is unique to the plan, as the plan folders are.
@@ -428,7 +428,7 @@ impl<I: Inventory> Session<'_, I> {
         let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let plan = plan_for(&selection, &self.services.inventory)?;
         if self.options.json {
-            self.json(&plan)?;
+            self.json(JsonShape::Plan, &plan)?;
         } else {
             let report = plan_report(&self.loader, &plan, &selection.catalog);
             self.term.data(&report)?;
@@ -444,7 +444,7 @@ impl<I: Inventory> Session<'_, I> {
 
         if args.dry_run {
             if self.options.json {
-                self.json(&plan)?;
+                self.json(JsonShape::Plan, &plan)?;
             } else {
                 let report = plan_report(&self.loader, &plan, &selection.catalog);
                 self.term.data(&report)?;
@@ -948,7 +948,7 @@ impl<I: Inventory> Session<'_, I> {
             self.term.say(&line)?;
         }
         if self.options.json {
-            self.json(&report.receipt)?;
+            self.json(JsonShape::Receipt, &report.receipt)?;
         }
         Ok(run_exit(&report.receipt))
     }

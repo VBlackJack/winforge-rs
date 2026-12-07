@@ -42,7 +42,7 @@ use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, Started};
 use crate::render::{
     engine_cause_text, plan_report, resume_intro, resume_row, resume_update_refused, table,
 };
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn resume(&mut self, args: &ResumeArgs) -> Result<Exit, CliError> {
@@ -94,7 +94,7 @@ impl<I: Inventory> Session<'_, I> {
 
         if args.dry_run {
             if self.options.json {
-                self.json(&plan)?;
+                self.json(JsonShape::Plan, &plan)?;
             } else {
                 let report = plan_report(&self.loader, &plan, &loaded.catalog);
                 self.term.data(&report)?;
@@ -132,7 +132,7 @@ impl<I: Inventory> Session<'_, I> {
 
     fn resume_list(&mut self, pending: &[ResumeState]) -> Result<Exit, CliError> {
         if self.options.json {
-            self.json(&pending)?;
+            self.json(JsonShape::States, &pending)?;
             return Ok(Exit::Success);
         }
         if pending.is_empty() {

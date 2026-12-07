@@ -641,6 +641,24 @@ fn id(text: &str) -> AppId {
     AppId::new(text).unwrap()
 }
 
+/// Parses one `--json` output, checks that it is an object of exactly two keys, that it
+/// declares the format of its payload shape as a number, and returns the payload found under
+/// `key`.
+fn envelope_payload(out: &str, key: &str) -> serde_json::Value {
+    let envelope: serde_json::Value = serde_json::from_str(out).unwrap();
+    let object = envelope.as_object().unwrap();
+    assert_eq!(object.len(), 2, "{out}");
+    assert_eq!(
+        object.get("format").and_then(serde_json::Value::as_u64),
+        Some(1),
+        "{out}"
+    );
+    object
+        .get(key)
+        .unwrap_or_else(|| panic!("no `{key}` in {out}"))
+        .clone()
+}
+
 /// A receipt as an earlier run would have left it, for an application that can only be
 /// removed by running a command that opens a window.
 fn manual_receipt() -> Receipt {
@@ -679,6 +697,62 @@ fn manual_receipt() -> Receipt {
             removed_at: None,
         }],
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// The --json envelope
+// ---------------------------------------------------------------------------------------
+
+/// Ten of the eleven payload shapes, each through a command the harness reaches without a
+/// fixture of its own. The `import` shape of `catalog import` has no test here.
+#[test]
+fn ten_of_the_eleven_json_shapes_declare_their_format_first_and_name_their_payload() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T090000Z", "2026-12-03T09:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    let saved = harness.root.path().join("envelope.toml");
+    let saved = arg(&saved);
+    let cases: [(&[&str], &str); 10] = [
+        (&["plan", "openai-codex"], "plan"),
+        (&["catalog", "validate"], "validation"),
+        (&["profiles"], "profiles"),
+        (&["list"], "applications"),
+        (&["search", "zip"], "applications"),
+        (&["status", "7-zip"], "status"),
+        (&["receipts"], "receipts"),
+        (&["receipts", "show", "20261203T101500Z"], "receipt"),
+        (&["resume", "--list"], "states"),
+        (&["save-profile", saved, "--profile", "base"], "profile"),
+    ];
+    for (arguments, key) in cases {
+        let mut full = vec!["--json"];
+        full.extend_from_slice(arguments);
+        let outcome = harness.run(&full, "");
+        assert_eq!(outcome.exit, Exit::Success, "{full:?}: {}", outcome.err);
+        let first = outcome.out.trim_start().strip_prefix('{').unwrap_or("");
+        assert!(
+            first.trim_start().starts_with("\"format\""),
+            "{full:?}: {}",
+            outcome.out
+        );
+        envelope_payload(&outcome.out, key);
+    }
+    // The removal changes the receipts, so it runs last.
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "--yes"], "");
+    assert!(
+        outcome.out.trim_start().starts_with("{\n  \"format\": 1,"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        envelope_payload(&outcome.out, "removals").is_array(),
+        "{}",
+        outcome.out
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -829,7 +903,7 @@ fn the_json_plan_parses_back_into_the_plan_type() {
     );
 
     assert_eq!(outcome.exit, Exit::Success);
-    let plan: Plan = serde_json::from_str(&outcome.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&outcome.out, "plan")).unwrap();
     assert!(
         plan.operations
             .iter()
@@ -935,7 +1009,7 @@ fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "plan", "openai-codex"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let value = envelope_payload(&outcome.out, "plan");
     let skipped = value["skipped"].as_array().unwrap();
     let entry = skipped
         .iter()
@@ -2497,7 +2571,7 @@ fn a_receipt_shows_the_command_for_what_cannot_be_removed_silently_and_never_run
     assert!(show.out.contains(MANUAL_COMMAND), "{}", show.out);
 
     let json = harness.run(&["--json", "receipts", "show", "20261203T101500Z"], "");
-    let receipt: Receipt = serde_json::from_str(&json.out).unwrap();
+    let receipt: Receipt = serde_json::from_value(envelope_payload(&json.out, "receipt")).unwrap();
     assert_eq!(receipt, manual_receipt_with_times(&receipt));
 }
 
@@ -2595,7 +2669,7 @@ fn a_removal_asked_to_stop_after_the_first_entry_attempts_one_and_names_the_rest
         "{}",
         outcome.err
     );
-    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let reports = envelope_payload(&outcome.out, "removals");
     let reports = reports.as_array().unwrap();
     assert_eq!(reports.len(), 1, "{}", outcome.out);
     assert_eq!(reports[0]["app_id"], "7-zip");
@@ -2687,7 +2761,7 @@ fn a_removal_whose_signal_never_asks_removes_every_entry() {
         assert!(outcome.err.contains(line), "{line}: {}", outcome.err);
     }
     assert!(!outcome.err.contains("not attempted"), "{}", outcome.err);
-    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let reports = envelope_payload(&outcome.out, "removals");
     assert_eq!(reports.as_array().unwrap().len(), 3, "{}", outcome.out);
     assert_eq!(outcome.exit, Exit::ManualStep);
 }
@@ -2712,7 +2786,7 @@ fn a_stop_already_asked_before_the_first_entry_attempts_none_and_names_them_all(
         "{}",
         outcome.err
     );
-    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let reports = envelope_payload(&outcome.out, "removals");
     assert!(reports.as_array().unwrap().is_empty(), "{}", outcome.out);
     assert_eq!(outcome.exit, Exit::Success);
 }
@@ -2767,7 +2841,8 @@ fn status_in_json_parses_back_and_names_an_unknown_application() {
     harness.present.insert("7-Zip");
     let outcome = harness.run(&["--json", "status", "7-zip", "vlc", "nothing-like-it"], "");
     assert_eq!(outcome.exit, Exit::Success);
-    let entries: Vec<StatusEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "status")).unwrap();
     assert_eq!(entries.len(), 3);
     assert!(
         entries[0]
@@ -2828,7 +2903,8 @@ fn a_failed_lookup_in_status_is_typed_by_the_inventory_that_reported_it() {
     let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut input);
 
     assert_eq!(exit, Exit::Success, "{}", String::from_utf8_lossy(&err));
-    let entries: Vec<StatusEntry> = serde_json::from_slice(&out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&String::from_utf8_lossy(&out), "status")).unwrap();
     let [entry] = entries.as_slice() else {
         panic!("expected one entry");
     };
@@ -2875,7 +2951,8 @@ fn status_updates_in_json_carries_winget_versions_and_the_outcome() {
     let harness = harness_offering_7zip();
     let outcome = harness.run(&["--json", "status", "--updates", "7-zip", "vlc"], "");
     assert_eq!(outcome.exit, Exit::Success);
-    let entries: Vec<StatusEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "status")).unwrap();
     assert_eq!(entries[0].winget_installed.as_deref(), Some("26.01"));
     assert_eq!(entries[0].winget_available.as_deref(), Some("26.06"));
     assert!(matches!(
@@ -2884,7 +2961,7 @@ fn status_updates_in_json_carries_winget_versions_and_the_outcome() {
     ));
     assert_eq!(entries[1].update, Some(UpdateOutcome::NotListed));
     assert_eq!(entries[1].winget_installed, None);
-    // The narration goes to the error stream in this mode, so the array stands alone.
+    // The narration goes to the error stream in this mode, so the object stands alone.
     assert!(outcome.err.contains("twenty seconds"), "{}", outcome.err);
 }
 
@@ -2976,7 +3053,8 @@ fn a_check_that_cannot_run_is_explained_once_and_every_row_says_not_checked() {
         outcome.out
     );
     let json = harness.run(&["--json", "status", "--updates", "7-zip"], "");
-    let entries: Vec<StatusEntry> = serde_json::from_str(&json.out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&json.out, "status")).unwrap();
     assert_eq!(entries[0].update_check_failed, Some(true));
     assert_eq!(entries[0].update, None);
 }
@@ -3068,7 +3146,7 @@ fn update_with_a_failed_check_fails_and_says_it_is_not_an_answer() {
 
     let json = harness.run(&["--json", "update", "7-zip"], "");
     assert_eq!(json.exit, Exit::Failure);
-    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&json.out, "plan")).unwrap();
     assert!(plan.operations.is_empty());
     assert_eq!(plan.skipped.len(), 1);
     assert_eq!(
@@ -3094,7 +3172,7 @@ fn update_never_turns_an_absent_application_into_an_install() {
         outcome.out
     );
     let json = harness.run(&["--json", "update", "7-zip"], "");
-    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&json.out, "plan")).unwrap();
     assert!(plan.operations.is_empty(), "{}", json.out);
     assert_eq!(plan.skipped[0].reason, SkipReason::NotInstalled);
 }
@@ -3127,7 +3205,7 @@ fn update_reports_a_disagreement_about_presence_instead_of_settling_it() {
     assert!(!outcome.out.contains("no newer version"), "{}", outcome.out);
     assert!(!harness.receipts_dir().exists());
     let json = harness.run(&["--json", "update", "7-zip"], "");
-    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&json.out, "plan")).unwrap();
     assert!(plan.operations.is_empty(), "{}", json.out);
     assert_eq!(
         plan.skipped[0].reason,
@@ -3216,7 +3294,7 @@ fn update_in_json_is_the_plan_with_its_kind_and_winget_pair() {
         "{}",
         outcome.out
     );
-    let plan: Plan = serde_json::from_str(&outcome.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&outcome.out, "plan")).unwrap();
     let [operation] = plan.operations.as_slice() else {
         panic!("expected one operation: {}", outcome.out);
     };
@@ -3610,7 +3688,8 @@ fn a_real_update_in_json_is_the_receipt() {
     let outcome = harness.run(&["--json", "update", "--yes", "7-zip"], "");
 
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let receipt: Receipt = serde_json::from_str(&outcome.out).unwrap();
+    let receipt: Receipt =
+        serde_json::from_value(envelope_payload(&outcome.out, "receipt")).unwrap();
     let [entry] = receipt.entries.as_slice() else {
         panic!("expected one entry: {}", outcome.out);
     };
@@ -3848,7 +3927,7 @@ fn validate_in_json_carries_the_same_numbers() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "catalog", "validate"], "");
     assert_eq!(outcome.exit, Exit::Success);
-    let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let value = envelope_payload(&outcome.out, "validation");
     assert_eq!(value["applications"], 210);
     assert_eq!(value["gaps"]["affected_applications"], 28);
     assert_eq!(
@@ -4083,7 +4162,8 @@ fn profiles_in_json_parses_back_and_counts_what_each_profile_ticks() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "profiles"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let entries: Vec<ProfileListEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let entries: Vec<ProfileListEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "profiles")).unwrap();
     let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     assert_eq!(names, SHIPPED_PROFILES);
     for entry in &entries {
@@ -4427,7 +4507,8 @@ fn save_profile_in_json_names_the_file_the_profile_and_the_count() {
         "",
     );
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let saved: SavedProfile = serde_json::from_str(&outcome.out).unwrap();
+    let saved: SavedProfile =
+        serde_json::from_value(envelope_payload(&outcome.out, "profile")).unwrap();
     assert_eq!(saved.path, file);
     assert_eq!(saved.name.as_str(), "base");
     assert_eq!(saved.applications, ticked_by("base").len());
