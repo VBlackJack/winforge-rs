@@ -328,8 +328,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   module across 7 distinct variants, being `Network` three times, `NotAnInstaller` and
   `HttpStatus` twice each, and `DigestMismatch`, `TooLarge`, `InsecureUrl` and `HostNotAllowed`
   once. Those 7 variants were worded by 8 Fluent keys in each language, and are worded by 11 since
-  2026-12-07, when naming the hop that redirected gave each of the two refusals a redirect key
-  and a chain key. Counted as the keys the 7
+  2026-12-07, when naming the hop that redirected added three keys per interface: a chain key for
+  the host refusal, which already had a redirect key, and both a redirect key and a chain key for
+  the insecure refusal. An earlier wording of this sentence said each refusal gained two keys,
+  which is wrong by one and was written without re-deriving it from the commit. Counted as the
+  keys the 7
   reach through `render.rs`, which excludes `engine-error-invalid-url` and
   `engine-error-too-many-redirects`: the first is fed raw text that is filtered separately, the
   second the URL the catalog declared. Repaired at the one place that produced all 13: the target
