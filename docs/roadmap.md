@@ -2588,7 +2588,7 @@ they land.
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
   file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:80`, used from
-  `crates/winforge-engine/src/executor.rs:440`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
+  `crates/winforge-engine/src/executor.rs:442`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
   part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:32` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->

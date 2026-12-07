@@ -231,7 +231,9 @@ pub fn execute<I: Inventory>(
         }
     }
 
-    receipt.finished_at = Some(jiff::Timestamp::now());
+    if matches!(kind, EndKind::Completed) {
+        receipt.finished_at = Some(jiff::Timestamp::now());
+    }
     save(&job.receipts_dir, &receipt, &mut warnings);
     RunEnd {
         kind,

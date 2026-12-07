@@ -381,7 +381,9 @@ impl<'a, I: Inventory> Executor<'a, I> {
             }
         }
 
-        receipt.finished_at = Some(jiff::Timestamp::now());
+        if resume.is_none() {
+            receipt.finished_at = Some(jiff::Timestamp::now());
+        }
         let receipt_path = crate::receipts::receipt_path(&self.receipts_dir, &plan.id);
         match write_receipt(&self.receipts_dir, &receipt) {
             Ok(_) => {}
