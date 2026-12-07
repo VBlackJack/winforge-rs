@@ -535,9 +535,45 @@ mod tests {
 
     #[test]
     fn the_collector_sees_as_many_names_as_the_subkey_count_on_every_production_root() {
+        // A fresh account, such as a CI runner, has no per-user Uninstall key, and production
+        // treats a missing root as readable and empty. A root with no count must therefore be
+        // shown absent by an independent open, and the collector must agree.
+        let mut compared = 0_u32;
         for (hive, bitness, scope, view) in UNINSTALL_ROOTS {
             let listing = collect_subkey_names(hive, UNINSTALL_KEY, bitness);
-            let expected = subkey_count(hive, UNINSTALL_KEY, bitness).unwrap();
+            let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness) else {
+                let root = match hive {
+                    Hive::LocalMachine => HKEY::LOCAL_MACHINE,
+                    Hive::CurrentUser => HKEY::CURRENT_USER,
+                    Hive::ClassesRoot => HKEY::CLASSES_ROOT,
+                };
+                let view_flag = match bitness {
+                    Bitness::Bits64 => co::KEY::WOW64_64KEY,
+                    Bitness::Bits32 => co::KEY::WOW64_32KEY,
+                };
+                let opened = root.RegOpenKeyEx(
+                    Some(UNINSTALL_KEY),
+                    co::REG_OPTION::NoValue,
+                    co::KEY::QUERY_VALUE | co::KEY::ENUMERATE_SUB_KEYS | view_flag,
+                );
+                assert_eq!(
+                    opened.err(),
+                    Some(co::ERROR::FILE_NOT_FOUND),
+                    "({scope:?}, {view:?}) has no count but is not absent"
+                );
+                assert!(
+                    listing.names.is_empty(),
+                    "({scope:?}, {view:?}) is absent but listed names"
+                );
+                assert_eq!(
+                    listing.error,
+                    Some(co::ERROR::FILE_NOT_FOUND),
+                    "({scope:?}, {view:?}) is absent but the collector disagrees"
+                );
+                eprintln!("({scope:?}, {view:?}): absent");
+                continue;
+            };
+            compared += 1;
             assert!(
                 listing.error.is_none(),
                 "({scope:?}, {view:?}) ended in {:?}",
@@ -550,6 +586,22 @@ mod tests {
             );
             eprintln!("({scope:?}, {view:?}): {} names", listing.names.len());
         }
+        // HKLM 64-bit always exists, so the test cannot pass by finding every root absent.
+        assert!(compared > 0, "no production root was compared by count");
+    }
+
+    #[test]
+    fn the_collector_on_a_deleted_key_reports_file_not_found() {
+        let test = TestKey::new("collectnotfound");
+        let path = test.path.clone();
+        drop(test);
+        let listing = collect_subkey_names(Hive::CurrentUser, &path, Bitness::Bits64);
+        assert!(listing.names.is_empty());
+        assert_eq!(listing.error, Some(co::ERROR::FILE_NOT_FOUND));
+        assert_eq!(
+            subkey_count(Hive::CurrentUser, &path, Bitness::Bits64),
+            None
+        );
     }
 
     fn named(names: &[&str]) -> Vec<String> {
