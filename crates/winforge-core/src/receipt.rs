@@ -39,11 +39,18 @@ use crate::version::Version;
 /// The format version written into every receipt, so a later reader knows what it has.
 pub const RECEIPT_FORMAT: u32 = 2;
 
+/// The oldest receipt format this build still reads.
+///
+/// It is 2 and not 1 because no receipt in format 1 exists anywhere: measured on 2026-12-07,
+/// the receipts folder had never been created on the development machine and the repository
+/// had no remote, no tag and no release. A format number lower than this, or higher than
+/// [`RECEIPT_FORMAT`], is refused.
+pub const MIN_RECEIPT_FORMAT: u32 = 2;
+
 /// Everything one run did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Receipt {
-    /// The format of this file.
-    #[serde(default = "default_format")]
+    /// The format of this file. A file without it is refused at read time.
     pub format: u32,
     /// The plan this receipt belongs to.
     pub plan_id: PlanId,
@@ -54,10 +61,6 @@ pub struct Receipt {
     pub finished_at: Option<Timestamp>,
     /// One entry per operation, in the order they were carried out.
     pub entries: Vec<ReceiptEntry>,
-}
-
-const fn default_format() -> u32 {
-    RECEIPT_FORMAT
 }
 
 impl Receipt {
@@ -126,9 +129,8 @@ impl Receipt {
 /// What happened to one application.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReceiptEntry {
-    /// Which verb this entry records. A receipt written before updates existed has no such
-    /// field, and every entry in it was an install.
-    #[serde(default)]
+    /// Which verb this entry records. The field is required: an entry without it is refused,
+    /// because no receipt written without it exists.
     pub kind: OperationKind,
     /// The application.
     pub app_id: AppId,
@@ -165,9 +167,8 @@ pub struct ReceiptEntry {
     pub artifact_sha256: Option<String>,
     /// Whether the catalog pinned a digest and the download matched it. `false` with an
     /// `artifact_sha256` present means the digest was computed but there was nothing to
-    /// check it against, so the installer is unverified. An older receipt reads as
-    /// `false`.
-    #[serde(default)]
+    /// check it against, so the installer is unverified. The field is required: an entry
+    /// without it is refused.
     pub digest_verified: bool,
     /// When this program removed the application, or nothing while it is still there.
     /// A removal that is recorded here is not tried again.
@@ -400,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_written_without_a_kind_reads_as_an_install() {
+    fn an_entry_written_without_a_kind_is_refused_naming_the_field() {
         let mut value = serde_json::to_value(entry(
             "firefox",
             OperationOutcome::Installed { version: None },
@@ -409,8 +410,12 @@ mod tests {
         .unwrap();
         assert_eq!(value["kind"], "install");
         value.as_object_mut().unwrap().remove("kind");
-        let read: ReceiptEntry = serde_json::from_value(value).unwrap();
-        assert_eq!(read.kind, OperationKind::Install);
+        let error = serde_json::from_value::<ReceiptEntry>(value)
+            .expect_err("an entry without a kind must be refused");
+        assert!(
+            error.to_string().contains("kind"),
+            "the refusal must name the missing field: {error}"
+        );
     }
 
     #[test]

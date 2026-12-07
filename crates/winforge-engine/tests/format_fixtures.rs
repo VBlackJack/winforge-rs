@@ -283,6 +283,106 @@ fn a_receipt_from_a_higher_format_is_refused_naming_both_numbers() {
     );
 }
 
+/// Writes `value` as a receipt file in a temporary directory and returns the directory with
+/// the path, so the directory outlives the read.
+fn written_receipt(value: &serde_json::Value) -> (tempfile::TempDir, PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(format!("{PLAN}.json"));
+    fs::write(&path, serde_json::to_string_pretty(value).unwrap()).unwrap();
+    (directory, path)
+}
+
+#[test]
+fn a_receipt_without_a_format_number_is_refused_naming_the_field() {
+    let mut value = committed_json("receipt-golden.json");
+    value.as_object_mut().unwrap().remove("format").unwrap();
+    let (_directory, path) = written_receipt(&value);
+    let error = read_receipt(&path).expect_err("a receipt with no format must be refused");
+    assert!(
+        error.to_string().contains("format"),
+        "the refusal must name the missing field: {error}"
+    );
+    assert!(
+        error.to_string().contains("missing field"),
+        "the refusal must say the field is missing: {error}"
+    );
+}
+
+#[test]
+fn a_receipt_entry_without_a_kind_is_refused_naming_the_field() {
+    let mut value = committed_json("receipt-golden.json");
+    value["entries"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("kind")
+        .unwrap();
+    let (_directory, path) = written_receipt(&value);
+    let error = read_receipt(&path).expect_err("an entry with no kind must be refused");
+    assert!(
+        error.to_string().contains("kind"),
+        "the refusal must name the missing field: {error}"
+    );
+}
+
+#[test]
+fn a_receipt_file_with_an_entry_lacking_digest_verified_is_refused_naming_the_field() {
+    let mut value = committed_json("receipt-golden.json");
+    value["entries"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("digest_verified")
+        .unwrap();
+    let (_directory, path) = written_receipt(&value);
+    let error = read_receipt(&path).expect_err("an entry with no digest_verified must be refused");
+    assert!(
+        error.to_string().contains("digest_verified"),
+        "the refusal must name the missing field: {error}"
+    );
+}
+
+#[test]
+fn a_later_build_receipt_whose_body_does_not_parse_is_refused_as_a_format_refusal() {
+    // The body is deliberately unreadable under this build's types: `entries` is a string.
+    // The number must be read and refused first, so the person is told the file is newer
+    // rather than that it is corrupt.
+    let later = RECEIPT_FORMAT + 1;
+    let value = serde_json::json!({
+        "format": later,
+        "plan_id": PLAN,
+        "started_at": "2026-12-03T10:00:00Z",
+        "entries": "a shape this build has never seen",
+    });
+    let (_directory, path) = written_receipt(&value);
+    let error = read_receipt(&path).expect_err("a later format must be refused");
+    match &error {
+        EngineError::ReceiptFormat {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, later);
+            assert_eq!(*expected, RECEIPT_FORMAT);
+        }
+        other => panic!("expected a ReceiptFormat refusal, got {other:?}"),
+    }
+    let sentence = error.to_string();
+    assert!(sentence.contains(&later.to_string()), "{sentence}");
+    assert!(sentence.contains(&RECEIPT_FORMAT.to_string()), "{sentence}");
+}
+
+#[test]
+fn a_receipt_saved_with_a_byte_order_mark_reads() {
+    // The fixture is a `.txt` because the typography guard refuses a byte order mark in a
+    // `.json` file; the reader takes a path, so the extension does not matter to it.
+    let path = fixture_path("receipt-with-byte-order-mark.txt");
+    let bytes = fs::read(&path).unwrap();
+    assert!(
+        bytes.starts_with(&[0xEF, 0xBB, 0xBF]),
+        "the fixture must start with a byte order mark"
+    );
+    let read = read_receipt(&path).expect("a byte order mark must be accepted and stripped");
+    let golden = read_receipt(&fixture_path("receipt-golden.json")).unwrap();
+    assert_eq!(read, golden);
+}
+
 #[test]
 fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside() {
     // Hand-written like receipt-future-format.json: never regenerate it from this build. It

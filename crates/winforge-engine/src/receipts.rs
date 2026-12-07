@@ -30,15 +30,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{InstalledPackage, Inventory, RemovalBlocker, UninstallMethod};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
 use winforge_core::plan::{OperationKind, Plan, PlanId, ResumeState};
-use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::receipt::{
+    MIN_RECEIPT_FORMAT, RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord,
+};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 
@@ -106,15 +108,34 @@ pub fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<PathBuf> {
 /// Returns an error when the file cannot be read, is not a receipt, or was written in a
 /// format this build does not read.
 pub fn read_receipt(path: &Path) -> Result<Receipt> {
-    let receipt: Receipt = read_json(path)?;
-    if receipt.format != RECEIPT_FORMAT {
+    let text = read_text(path)?;
+    // The number is read on its own and checked before the body is parsed, so that a file
+    // from a later build whose body this build's types cannot read is still refused as a
+    // format refusal naming both numbers, not as a parse error. A file with no `format`
+    // field fails here, and the error names the field.
+    let probe: FormatProbe = parse_json(path, &text)?;
+    if !(MIN_RECEIPT_FORMAT..=RECEIPT_FORMAT).contains(&probe.format) {
         return Err(EngineError::ReceiptFormat {
             path: path.to_path_buf(),
-            found: receipt.format,
+            found: probe.format,
             expected: RECEIPT_FORMAT,
         });
     }
-    Ok(receipt)
+    parse_json(path, &text)
+}
+
+/// The one field of a receipt that is read before the rest.
+///
+/// The rename keeps the name of this private helper out of the message a person reads: for
+/// JSON that is not an object, serde names the struct it expected, and with the rename that
+/// name is `Receipt`, as it was before the number was read on its own. Measured on 2026-12-07
+/// with a scratch crate: a number or a string gives "expected struct Receipt", while for a JSON
+/// array the element count is now the probe's one field, where it used to be the receipt's
+/// five. Do not remove the attribute as noise.
+#[derive(Deserialize)]
+#[serde(rename = "Receipt")]
+struct FormatProbe {
+    format: u32,
 }
 
 /// Writes the state a stopped run is picked up from.
@@ -338,10 +359,27 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     fs::rename(&temporary, path).map_err(|error| EngineError::io(IoAction::Save, path, error))
 }
 
+/// Reads a JSON file the program wrote, or that a person edited. The resume state is read
+/// through this; the receipt reads the text and parses it in two steps instead.
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    let text = read_text(path)?;
+    parse_json(path, &text)
+}
+
+/// Reads a file as text, accepting and stripping a leading UTF-8 byte order mark, for the
+/// receipt and the resume state alike: this build is strict about its own fields, but a mark
+/// is about the editor, and Windows Notepad adds one without saying so.
+fn read_text(path: &Path) -> Result<String> {
     let text =
         fs::read_to_string(path).map_err(|error| EngineError::io(IoAction::Read, path, error))?;
-    serde_json::from_str(&text).map_err(|source| EngineError::Json {
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    })
+}
+
+fn parse_json<T: DeserializeOwned>(path: &Path, text: &str) -> Result<T> {
+    serde_json::from_str(text).map_err(|source| EngineError::Json {
         path: path.to_path_buf(),
         source,
     })

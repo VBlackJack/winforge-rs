@@ -307,17 +307,32 @@ fn a_product_code_that_is_not_one_is_refused_before_msiexec_is_started() {
 }
 
 #[test]
-fn a_receipt_written_before_the_digest_fields_still_reads() {
+fn a_receipt_entry_without_an_artifact_digest_reads_as_having_none() {
     let receipt = receipt_of(vec![entry("firefox", installed(), None)]);
     let mut json = serde_json::to_value(&receipt).unwrap();
     let object = json["entries"][0].as_object_mut().unwrap();
     object.remove("artifact_sha256");
-    object.remove("digest_verified");
 
     let read: Receipt = serde_json::from_value(json).unwrap();
 
     assert_eq!(read.entries[0].artifact_sha256, None);
-    assert!(!read.entries[0].digest_verified);
+}
+
+#[test]
+fn a_receipt_entry_without_digest_verified_is_refused_naming_the_field() {
+    let receipt = receipt_of(vec![entry("firefox", installed(), None)]);
+    let mut json = serde_json::to_value(&receipt).unwrap();
+    let object = json["entries"][0].as_object_mut().unwrap();
+    assert!(object.contains_key("digest_verified"));
+    object.remove("digest_verified");
+
+    let error = serde_json::from_value::<Receipt>(json)
+        .expect_err("an entry without digest_verified must be refused");
+
+    assert!(
+        error.to_string().contains("digest_verified"),
+        "the refusal must name the missing field: {error}"
+    );
 }
 
 #[test]
@@ -380,6 +395,8 @@ fn recording_a_removal_marks_the_entry_on_disk() {
 
 #[test]
 fn a_receipt_from_another_format_is_named_rather_than_called_corrupt() {
+    // Format 1 is below `MIN_RECEIPT_FORMAT`, so it is the lower bound of the accepted range
+    // that refuses this file, not an equality with `RECEIPT_FORMAT`.
     // The format number exists for this and nothing else. Before it was checked, a
     // receipt written by a build whose types had moved on read as "not a receipt", which
     // tells somebody their history is broken when it is only older.
