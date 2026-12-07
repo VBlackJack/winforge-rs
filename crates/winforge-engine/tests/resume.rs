@@ -23,7 +23,7 @@ use std::fs;
 
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
-use winforge_core::plan::{PlanId, ResumeReason, ResumeState, SkipReason};
+use winforge_core::plan::{PlanId, RESUME_FORMAT, ResumeReason, ResumeState, SkipReason};
 use winforge_engine::planner::PlanOptions;
 use winforge_engine::receipts::{
     find_resume, mark_resume_taken_up, resume_path, resume_plan, scan_resumes, write_resume,
@@ -37,6 +37,7 @@ fn ts(text: &str) -> jiff::Timestamp {
 
 fn state(plan: &str, stopped: &str, restarted: &str, remaining: &[&str]) -> ResumeState {
     ResumeState {
+        format: RESUME_FORMAT,
         kind: winforge_core::plan::OperationKind::Install,
         plan_id: PlanId::from_text(plan),
         stopped_at: ts(stopped),

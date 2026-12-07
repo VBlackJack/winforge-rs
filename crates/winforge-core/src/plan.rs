@@ -776,9 +776,22 @@ impl OperationOutcome {
     }
 }
 
+/// The format version written into every resume state, so a later reader knows what it has.
+pub const RESUME_FORMAT: u32 = 1;
+
+/// The oldest resume state format this build still reads.
+///
+/// It is 1, the same as [`RESUME_FORMAT`], because the resume state has no history: its number
+/// has never been raised, so the current number is also the first one. Nothing older exists to
+/// be kept readable. A format number lower than this, or higher than [`RESUME_FORMAT`], is
+/// refused, and so is a state that carries no number at all.
+pub const MIN_RESUME_FORMAT: u32 = 1;
+
 /// What a run saved so that it can be picked up after a restart.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResumeState {
+    /// The format of this file. A file without it is refused at read time.
+    pub format: u32,
     /// The plan being carried out.
     pub plan_id: PlanId,
     /// When it stopped.
@@ -790,8 +803,9 @@ pub struct ResumeState {
     /// What is left, in order.
     pub remaining: Vec<AppId>,
     /// Which verb the plan was made of, so the plan is rebuilt with the right planner.
-    /// A state written before this field existed reads as an install.
-    #[serde(default)]
+    /// A state without it is refused at read time, naming the field: guessing a verb would
+    /// rebuild the plan with the wrong planner and run a different operation than the one
+    /// that was stopped.
     pub kind: OperationKind,
 }
 
@@ -823,8 +837,8 @@ pub enum ResumeReason {
 mod tests {
     use super::{
         AcquisitionRefusal, FailureCause, IoFailureKind, OfferedUpdate, Operation, OperationKind,
-        OperationOutcome, OperationReason, Plan, PlanId, PostRunDetection, ResumeReason,
-        ResumeState, SkipReason, SkippedOperation, StartRefusal, UpdateGap, WhatRan,
+        OperationOutcome, OperationReason, Plan, PlanId, PostRunDetection, RESUME_FORMAT,
+        ResumeReason, ResumeState, SkipReason, SkippedOperation, StartRefusal, UpdateGap, WhatRan,
     };
     use crate::app::Environment;
     use crate::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
@@ -1071,8 +1085,9 @@ mod tests {
     }
 
     #[test]
-    fn a_resume_state_written_without_a_kind_reads_as_an_install() {
+    fn a_resume_state_written_without_a_kind_is_refused_naming_the_field() {
         let state = ResumeState {
+            format: RESUME_FORMAT,
             plan_id: PlanId::from_text("20261202T210000Z"),
             stopped_at: ts("2026-12-02T21:05:00Z"),
             reason: ResumeReason::Interrupted,
@@ -1083,8 +1098,12 @@ mod tests {
         let mut value = serde_json::to_value(&state).unwrap();
         assert_eq!(value["kind"], "update");
         value.as_object_mut().unwrap().remove("kind");
-        let read: ResumeState = serde_json::from_value(value).unwrap();
-        assert_eq!(read.kind, OperationKind::Install);
+        let error = serde_json::from_value::<ResumeState>(value)
+            .expect_err("a state with no kind must be refused, not read as an install");
+        assert!(
+            error.to_string().contains("kind"),
+            "the refusal must name the missing field: {error}"
+        );
     }
 
     #[test]
@@ -1190,6 +1209,7 @@ mod tests {
     #[test]
     fn a_started_restart_leaves_resumable_work() {
         let state = ResumeState {
+            format: RESUME_FORMAT,
             plan_id: PlanId::from_text("20261202T210000Z"),
             stopped_at: ts("2026-12-02T21:05:00Z"),
             reason: ResumeReason::RestartStarted {

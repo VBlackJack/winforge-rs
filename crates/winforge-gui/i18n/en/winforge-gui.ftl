@@ -358,6 +358,7 @@ cause-engine-digest-mismatch = The download from { $url } does not have the SHA-
 cause-engine-timeout = { $program } did not finish within { $duration } and was stopped.
 cause-engine-cannot-run-unattended = { $app_id } cannot be installed without a window: { $obstacle }
 cause-engine-receipt-format = { $path } was written in receipt format { $found }, and this version reads format { $expected }.
+cause-engine-resume-format = { $path } was written in saved state format { $found }, and this version reads format { $expected }.
 cause-engine-no-driver = No installer driver handles this source: { $source }.
 cause-engine-missing-artifact = No downloaded installer is available for { $app_id }.
 cause-engine-upgrade-not-supported = An update is not possible from this source: { $source }.

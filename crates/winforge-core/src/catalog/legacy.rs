@@ -34,7 +34,10 @@ use std::path::{Path, PathBuf};
 use jiff::civil::Date;
 use serde_json::{Map, Value};
 
-use crate::app::{Application, Dependency, DependencyKind, Environment, EnvironmentRestriction};
+use crate::app::{
+    APPLICATION_FORMAT, Application, Dependency, DependencyKind, Environment,
+    EnvironmentRestriction,
+};
 use crate::catalog::Catalog;
 use crate::catalog::toml_io::{CatalogWriteError, write_application, write_profile};
 use crate::detection::{
@@ -43,7 +46,7 @@ use crate::detection::{
 use crate::error::CoreError;
 use crate::ids::{AppId, Category, Priority, ProfileName};
 use crate::install::{InstallSpec, InstallerFamily};
-use crate::profile::{Profile, ProfileEntry};
+use crate::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use crate::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use crate::version::Version;
 
@@ -1186,6 +1189,7 @@ impl Converter<'_> {
         }
 
         Ok(Application {
+            format: Some(APPLICATION_FORMAT),
             id: id.clone(),
             name: required(key, object, "Name")?.to_owned(),
             category: Category::new(category_for(required(key, object, "Category")?))?,
@@ -1706,6 +1710,7 @@ fn system_informer(dropped: Option<&Map<String, Value>>) -> Result<Application, 
             .collect()
     });
     Ok(Application {
+        format: Some(APPLICATION_FORMAT),
         id: AppId::new(REPLACEMENT_ID)?,
         name: "System Informer".to_owned(),
         category: Category::new("system")?,
@@ -1794,6 +1799,7 @@ fn convert_profile(value: &Value, report: &mut ImportReport) -> Result<Profile, 
         .map(|parent| ProfileName::new(kebab_case(parent)))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Profile {
+        format: Some(PROFILE_FORMAT),
         name,
         description: text(object, "Description").unwrap_or_default().to_owned(),
         inherits,

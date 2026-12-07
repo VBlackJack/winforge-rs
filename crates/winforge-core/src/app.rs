@@ -25,9 +25,21 @@ use crate::install::InstallSpec;
 use crate::source::{SourceKind, SourceSpec};
 use crate::version::Version;
 
+/// The format of an application file that this build reads and writes.
+///
+/// A file that carries no number is format 1, so the number is optional when a person writes a
+/// file and stamped when the program does. A number above this one is refused when the file is
+/// read, by `catalog::toml_io::parse_application`.
+pub const APPLICATION_FORMAT: u32 = 1;
+
 /// An application the catalog can install.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Application {
+    /// The format of the file this was read from, or [`APPLICATION_FORMAT`] when the program
+    /// writes one. Absent means format 1. It is the first key of a written file, so that a
+    /// person opening it finds it without scrolling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<u32>,
     /// The identifier a profile, a command line and a receipt name it by.
     pub id: AppId,
     /// The name shown to the user.
@@ -207,6 +219,7 @@ mod tests {
 
     fn application(sources: Vec<SourceSpec>) -> Application {
         Application {
+            format: None,
             id: AppId::new("example").unwrap(),
             name: "Example".to_owned(),
             category: Category::new("utility").unwrap(),

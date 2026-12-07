@@ -98,7 +98,7 @@ const MARKER_END: &str = " -->";
 /// document's number and fails the guard, so a figure cannot silently leave it, and a marker
 /// moved from one document to the other fails both. Raise a number on purpose when a new
 /// figure is marked.
-const EXPECTED_ROADMAP_MARKERS: usize = 34;
+const EXPECTED_ROADMAP_MARKERS: usize = 36;
 const EXPECTED_DECISIONS_MARKERS: usize = 41;
 
 /// The text a winget publisher-hash wildcard has in a file candidate. The detection rules

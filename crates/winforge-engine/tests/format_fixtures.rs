@@ -42,8 +42,9 @@ use winforge_core::detection::{
 use winforge_core::ids::AppId;
 use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{
-    AcquisitionRefusal, FailureCause, IoFailureKind, OperationKind, OperationOutcome, PlanId,
-    PostRunDetection, ResumeReason, ResumeState, SkipReason, StartRefusal, WhatRan,
+    AcquisitionRefusal, FailureCause, IoFailureKind, MIN_RESUME_FORMAT, OperationKind,
+    OperationOutcome, PlanId, PostRunDetection, RESUME_FORMAT, ResumeReason, ResumeState,
+    SkipReason, StartRefusal, WhatRan,
 };
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
@@ -220,6 +221,7 @@ fn rich_receipt() -> Receipt {
 
 fn resume_state() -> ResumeState {
     ResumeState {
+        format: RESUME_FORMAT,
         plan_id: PlanId::from_text(PLAN),
         stopped_at: ts("2026-12-03T10:05:00Z"),
         reason: ResumeReason::RestartStarted {
@@ -249,7 +251,7 @@ fn a_resume_state_is_written_exactly_as_the_golden_file_says() {
     assert_file_matches_golden(
         &path,
         "resume-golden.json",
-        "check that a resume state left by an older build still reads (it has no format number to move).",
+        "decide whether RESUME_FORMAT must move.",
     );
 }
 
@@ -498,8 +500,9 @@ fn a_resume_state_is_read_back_from_the_golden_file() {
 }
 
 // Hand-written like receipt-future-format.json and receipt-from-a-later-build.json: never
-// regenerate it from this build. A resume state has no format number, so nothing on disk pins
-// its future shape apart from this file. Three things are exercised on purpose: a `reason.kind`
+// regenerate it from this build. It stands for a file written by a later build that has only
+// added things, so it declares the format this build reads; nothing else on disk pins a
+// resume state's future shape apart from this file. Three things are exercised on purpose: a `reason.kind`
 // this build does not know, carrying payload fields it has no field for; an unknown field at
 // the top level (`written_by`); and a `kind` verb this build does know (`update`), so the test
 // shows what survives next to what is set aside. The other direction, an unknown `kind` verb
@@ -543,6 +546,134 @@ fn a_resume_state_a_later_build_could_have_written_reads_with_its_reason_set_asi
     let scan = scan_resumes(directory.path()).unwrap();
     assert_eq!(scan.pending, vec![read]);
     assert!(scan.unreadable.is_empty());
+}
+
+#[test]
+fn a_resume_state_from_a_higher_format_is_refused_naming_both_numbers() {
+    // Hand-written like receipt-future-format.json and never regenerated from this build: a
+    // file produced today would carry whatever RESUME_FORMAT is, and would become readable
+    // after a bump. It declares a number far above any the program is likely to reach.
+    let error = read_resume(&fixture_path("resume-future-format.json"))
+        .expect_err("a higher format must be refused");
+    match &error {
+        EngineError::ResumeFormat {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, 99);
+            assert_eq!(*expected, RESUME_FORMAT);
+        }
+        other => panic!("expected a ResumeFormat refusal, got {other:?}"),
+    }
+    let sentence = error.to_string();
+    assert!(
+        sentence.contains("99"),
+        "the refusal must name the number found: {sentence}"
+    );
+    assert!(
+        sentence.contains(&RESUME_FORMAT.to_string()),
+        "the refusal must name the number expected: {sentence}"
+    );
+}
+
+#[test]
+fn a_resume_state_below_the_minimum_format_is_refused_naming_both_numbers() {
+    let mut value = committed_json("resume-golden.json");
+    value["format"] = serde_json::json!(MIN_RESUME_FORMAT - 1);
+    let (_directory, path) = written_resume(&value);
+    let error = read_resume(&path).expect_err("a format below the minimum must be refused");
+    match &error {
+        EngineError::ResumeFormat {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, MIN_RESUME_FORMAT - 1);
+            assert_eq!(*expected, RESUME_FORMAT);
+        }
+        other => panic!("expected a ResumeFormat refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_later_build_resume_state_whose_body_does_not_parse_is_refused_as_a_format_refusal() {
+    // The body is deliberately unreadable under this build's types: `remaining` is a string.
+    // The number must be read and refused first, so the person is told the file is newer
+    // rather than that it is corrupt.
+    let later = RESUME_FORMAT + 1;
+    let value = serde_json::json!({
+        "format": later,
+        "plan_id": PLAN,
+        "remaining": "a shape this build has never seen",
+    });
+    let (_directory, path) = written_resume(&value);
+    let error = read_resume(&path).expect_err("a later format must be refused");
+    match &error {
+        EngineError::ResumeFormat {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, later);
+            assert_eq!(*expected, RESUME_FORMAT);
+        }
+        other => panic!("expected a ResumeFormat refusal, got {other:?}"),
+    }
+    let sentence = error.to_string();
+    assert!(sentence.contains(&later.to_string()), "{sentence}");
+    assert!(sentence.contains(&RESUME_FORMAT.to_string()), "{sentence}");
+}
+
+/// Writes `value` as a resume state file in a temporary directory and returns the directory
+/// with the path, so the directory outlives the read.
+fn written_resume(value: &serde_json::Value) -> (tempfile::TempDir, PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = resume_path(directory.path(), &PlanId::from_text(PLAN));
+    fs::write(&path, serde_json::to_string_pretty(value).unwrap()).unwrap();
+    (directory, path)
+}
+
+#[test]
+fn a_resume_state_without_a_format_number_is_refused_naming_the_field() {
+    // The fixture is the golden state with its `format` line removed and nothing else changed,
+    // so the refusal can only come from the missing number.
+    let committed = committed_json("resume-without-format.json");
+    assert!(
+        committed.get("format").is_none(),
+        "resume-without-format.json must not carry a format number"
+    );
+    let error = read_resume(&fixture_path("resume-without-format.json"))
+        .expect_err("a resume state with no format must be refused");
+    assert!(
+        error.to_string().contains("format"),
+        "the refusal must name the missing field: {error}"
+    );
+    assert!(
+        error.to_string().contains("missing field"),
+        "the refusal must say the field is missing: {error}"
+    );
+}
+
+#[test]
+fn a_resume_state_without_a_format_number_is_reported_unreadable_by_the_scan() {
+    // A refused state must surface in `unreadable`, not vanish and not land in `pending`.
+    let directory = tempfile::tempdir().unwrap();
+    let copied = resume_path(directory.path(), &PlanId::from_text(PLAN));
+    fs::write(
+        &copied,
+        fs::read(fixture_path("resume-without-format.json")).unwrap(),
+    )
+    .unwrap();
+    let scan = scan_resumes(directory.path()).unwrap();
+    assert!(scan.pending.is_empty());
+    assert_eq!(scan.unreadable.len(), 1);
+}
+
+#[test]
+fn a_resume_state_without_a_kind_is_refused_naming_the_field_when_read_from_a_file() {
+    let mut value = committed_json("resume-golden.json");
+    value.as_object_mut().unwrap().remove("kind").unwrap();
+    let (_directory, path) = written_resume(&value);
+    let error = read_resume(&path).expect_err("a resume state with no kind must be refused");
+    assert!(
+        error.to_string().contains("kind"),
+        "the refusal must name the missing field: {error}"
+    );
 }
 
 #[test]

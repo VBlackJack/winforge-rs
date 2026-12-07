@@ -83,6 +83,25 @@ fn io_cause(action: IoAction, path: &Path, source: &std::io::Error) -> EngineCau
     }
 }
 
+/// The cause for a JSON file that could not be parsed.
+fn json_cause(path: &Path, source: &serde_json::Error) -> EngineCause {
+    EngineCause::Json {
+        path: path.to_path_buf(),
+        line: source.line(),
+        column: source.column(),
+        detail: source.to_string(),
+    }
+}
+
+/// The cause for a program that could not be started.
+fn spawn_cause(program: &str, source: &std::io::Error) -> EngineCause {
+    EngineCause::Spawn {
+        program: program.to_owned(),
+        kind: source.kind(),
+        detail: source.to_string(),
+    }
+}
+
 /// Where a refused address came from, when a redirect led to it.
 ///
 /// A refusal that no redirect led to carries no origin at all, so its shape and its wording are
@@ -362,6 +381,17 @@ pub enum EngineError {
         expected: u32,
     },
 
+    /// A resume state was written in a format this build does not read.
+    #[error("{path} was written in resume state format {found}, and this build reads {expected}")]
+    ResumeFormat {
+        /// The file that was read.
+        path: PathBuf,
+        /// The format the file declares.
+        found: u32,
+        /// The format this build writes and reads.
+        expected: u32,
+    },
+
     /// No driver is registered for the source the plan chose.
     #[error("no installer driver handles the {source_kind} source")]
     NoDriver {
@@ -429,12 +459,7 @@ impl EngineError {
                 path,
                 source,
             } => io_cause(*action, path, source),
-            Self::Json { path, source } => EngineCause::Json {
-                path: path.clone(),
-                line: source.line(),
-                column: source.column(),
-                detail: source.to_string(),
-            },
+            Self::Json { path, source } => json_cause(path, source),
             Self::InvalidUrl { url, reason } => EngineCause::InvalidUrl {
                 url: url.clone(),
                 reason: *reason,
@@ -478,11 +503,7 @@ impl EngineError {
                 actual: *actual,
             },
             Self::ToolMissing { tool } => EngineCause::ToolMissing { tool: *tool },
-            Self::Spawn { program, source } => EngineCause::Spawn {
-                program: program.clone(),
-                kind: source.kind(),
-                detail: source.to_string(),
-            },
+            Self::Spawn { program, source } => spawn_cause(program, source),
             Self::Timeout { program, seconds } => EngineCause::Timeout {
                 program: program.clone(),
                 seconds: *seconds,
@@ -496,6 +517,15 @@ impl EngineError {
                 found,
                 expected,
             } => EngineCause::ReceiptFormat {
+                path: path.clone(),
+                found: *found,
+                expected: *expected,
+            },
+            Self::ResumeFormat {
+                path,
+                found,
+                expected,
+            } => EngineCause::ResumeFormat {
                 path: path.clone(),
                 found: *found,
                 expected: *expected,
@@ -658,6 +688,15 @@ pub enum EngineCause {
     },
     /// A receipt was written in a format this build does not read.
     ReceiptFormat {
+        /// The file that was read.
+        path: PathBuf,
+        /// The format the file declares.
+        found: u32,
+        /// The format this build writes and reads.
+        expected: u32,
+    },
+    /// A resume state was written in a format this build does not read.
+    ResumeFormat {
         /// The file that was read.
         path: PathBuf,
         /// The format the file declares.
@@ -912,7 +951,7 @@ mod tests {
     }
 
     /// How many variants `EngineError` has.
-    const VARIANTS: usize = 23;
+    const VARIANTS: usize = 24;
 
     fn index(error: &EngineError) -> usize {
         match error {
@@ -939,6 +978,7 @@ mod tests {
             EngineError::MixedOperationKinds { .. } => 20,
             EngineError::UpdateSourceNotWinget { .. } => 21,
             EngineError::Inventory(_) => 22,
+            EngineError::ResumeFormat { .. } => 23,
         }
     }
 
@@ -1026,6 +1066,11 @@ mod tests {
             EngineError::MixedOperationKinds { app_id: app("a") },
             EngineError::UpdateSourceNotWinget { app_id: app("b") },
             EngineError::Inventory("registry unreadable".to_owned()),
+            EngineError::ResumeFormat {
+                path: PathBuf::from("s.resume.json"),
+                found: 2,
+                expected: 1,
+            },
         ];
         let covered: BTreeSet<usize> = errors.iter().map(index).collect();
         assert_eq!(covered.len(), VARIANTS);
@@ -1124,6 +1169,11 @@ mod tests {
             EngineCause::UpdateSourceNotWinget { app_id: app("b") },
             EngineCause::Inventory {
                 detail: "registry unreadable".to_owned(),
+            },
+            EngineCause::ResumeFormat {
+                path: PathBuf::from("s.resume.json"),
+                found: 2,
+                expected: 1,
             },
         ];
         let causes: Vec<EngineCause> = every_error().iter().map(EngineError::cause).collect();

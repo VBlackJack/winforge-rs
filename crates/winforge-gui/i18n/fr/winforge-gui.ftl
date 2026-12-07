@@ -360,6 +360,7 @@ cause-engine-digest-mismatch = Le téléchargement depuis { $url } n'a pas l'emp
 cause-engine-timeout = { $program } ne s'est pas terminé en { $duration } et a été arrêté.
 cause-engine-cannot-run-unattended = { $app_id } ne peut pas être installée sans fenêtre : { $obstacle }
 cause-engine-receipt-format = { $path } a été écrit au format de reçu { $found }, et cette version lit le format { $expected }.
+cause-engine-resume-format = { $path } a été écrit au format d'état enregistré { $found }, et cette version lit le format { $expected }.
 cause-engine-no-driver = Aucun pilote d'installation ne gère cette source : { $source }.
 cause-engine-missing-artifact = Aucun installateur téléchargé n'est disponible pour { $app_id }.
 cause-engine-upgrade-not-supported = Une mise à jour n'est pas possible depuis cette source : { $source }.

@@ -27,11 +27,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::app::Application;
+use crate::app::{APPLICATION_FORMAT, Application};
 use crate::catalog::Catalog;
 use crate::error::CoreError;
 use crate::ids::AppId;
-use crate::profile::Profile;
+use crate::profile::{PROFILE_FORMAT, Profile};
 
 /// The sub-directory of a catalog directory that holds the applications.
 pub const APPLICATIONS_DIR: &str = "apps";
@@ -49,6 +49,60 @@ const FILE_HEADER: &str = "# Copyright 2026 Julien Bombled\n\
 struct NameMismatch {
     file_name: String,
     declared: String,
+}
+
+/// A file that declares a format number this build does not read.
+#[derive(Debug, thiserror::Error)]
+#[error("the file is in {what} format {found}, and this build reads format {expected}")]
+struct FormatRefused {
+    what: &'static str,
+    found: u32,
+    expected: u32,
+}
+
+/// Refuses a declared format number outside `1..=expected`. An absent number is format 1 and
+/// is accepted: the file may have been written by a person.
+fn check_format(
+    path: &Path,
+    what: &'static str,
+    declared: Option<u32>,
+    expected: u32,
+) -> Result<(), CoreError> {
+    match declared {
+        Some(found) if !(1..=expected).contains(&found) => Err(parse_error(
+            path,
+            FormatRefused {
+                what,
+                found,
+                expected,
+            },
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The one key of an application file that is read before the rest.
+///
+/// The rename mirrors the receipt's `FormatProbe`, where it keeps the private name out of the
+/// message a person reads. In TOML, unlike JSON, it has no observable effect: the root of a TOML
+/// document is always a table, so text that is not one fails inside the parser before serde is
+/// asked for a type, and no error we can produce names the struct. Measured on 2026-12-07 with
+/// `toml` 1.2.3: a bare number, string or boolean gives "key with no value, expected `=`", an
+/// array gives "unclosed table, expected `]`", and `format = "x"` names the key, not the struct.
+#[derive(serde::Deserialize)]
+#[serde(rename = "Application")]
+struct ApplicationFormatProbe {
+    #[serde(default)]
+    format: Option<u32>,
+}
+
+/// The one key of a profile file that is read before the rest, renamed for the same reason as
+/// [`ApplicationFormatProbe`], and with the same lack of effect in TOML, as measured there.
+#[derive(serde::Deserialize)]
+#[serde(rename = "Profile")]
+struct ProfileFormatProbe {
+    #[serde(default)]
+    format: Option<u32>,
 }
 
 /// Why a catalog file could not be written.
@@ -131,9 +185,18 @@ fn check_name(path: &Path, declared: &str) -> Result<(), CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Parse`] when the text is not a valid application, or when the file
+/// Returns [`CoreError::Parse`] when the text is not a valid application, declares a format
+/// number this build does not read (a file with no number is read as format 1), or when the file
 /// name and the declared identifier differ.
+///
+/// The checks run in this order: the format number, then the body, then the name. The number is
+/// read on its own and refused before the body is parsed, so that a file from a later build
+/// whose body this build's types cannot read is still refused as newer, naming both numbers,
+/// not as invalid TOML. The name is checked last because it needs a parsed value.
 pub fn parse_application(text: &str, path: &Path) -> Result<Application, CoreError> {
+    let probe = toml::from_str::<ApplicationFormatProbe>(text)
+        .map_err(|source| parse_error(path, source))?;
+    check_format(path, "application", probe.format, APPLICATION_FORMAT)?;
     let application: Application =
         toml::from_str(text).map_err(|source| parse_error(path, source))?;
     check_name(path, application.id.as_str())?;
@@ -150,9 +213,16 @@ pub fn parse_application(text: &str, path: &Path) -> Result<Application, CoreErr
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Parse`] when the text is not a valid profile.
+/// Returns [`CoreError::Parse`] when the text is not a valid profile or declares a format number
+/// this build does not read. A file with no number is read as format 1.
+///
+/// The format number is read on its own and refused before the body is parsed, for the reason
+/// given on [`parse_application`].
 pub fn parse_profile(text: &str, path: &Path) -> Result<Profile, CoreError> {
-    toml::from_str(text).map_err(|source| parse_error(path, source))
+    let probe =
+        toml::from_str::<ProfileFormatProbe>(text).map_err(|source| parse_error(path, source))?;
+    check_format(path, "profile", probe.format, PROFILE_FORMAT)?;
+    toml::from_str::<Profile>(text).map_err(|source| parse_error(path, source))
 }
 
 /// Parses a profile that belongs to a catalog, where the file name must be the profile
@@ -371,6 +441,7 @@ mod tests {
 
     fn full_application() -> Application {
         Application {
+            format: None,
             id: AppId::new("everything").unwrap(),
             name: "Everything".to_owned(),
             category: Category::new("utility").unwrap(),
@@ -509,6 +580,7 @@ mod tests {
     fn a_profile_survives_a_round_trip() {
         let directory = tempfile::tempdir().unwrap();
         let original = Profile {
+            format: None,
             name: ProfileName::new("office").unwrap(),
             description: "Everyday work".to_owned(),
             inherits: vec![ProfileName::new("base").unwrap()],
@@ -565,6 +637,7 @@ mod tests {
         write_profile(
             directory.path(),
             &Profile {
+                format: None,
                 name: ProfileName::new("base").unwrap(),
                 description: String::new(),
                 inherits: Vec::new(),

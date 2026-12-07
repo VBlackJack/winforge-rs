@@ -53,9 +53,10 @@ use winforge_core::detection::{
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{
-    OfferedUpdate, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
-    SkipReason, UpdateGap, WhatRan,
+    OfferedUpdate, OperationKind, OperationOutcome, Plan, PlanId, RESUME_FORMAT, ResumeReason,
+    ResumeState, SkipReason, UpdateGap, WhatRan,
 };
+use winforge_core::profile::PROFILE_FORMAT;
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
@@ -952,6 +953,7 @@ fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
 /// A resume state as a run stopped by the restart of 7-Zip's installer leaves it.
 fn resume_state(plan: &str, stopped: &str, remaining: &[&str]) -> ResumeState {
     ResumeState {
+        format: RESUME_FORMAT,
         kind: winforge_core::plan::OperationKind::Install,
         plan_id: PlanId::from_text(plan),
         stopped_at: stopped.parse().unwrap(),
@@ -4098,6 +4100,22 @@ fn profiles_in_json_parses_back_and_counts_what_each_profile_ticks() {
 /// The text of a path, for passing it on the command line.
 fn arg(path: &Path) -> &str {
     path.to_str().unwrap()
+}
+
+#[test]
+fn a_saved_profile_carries_its_format_number_as_its_first_line() {
+    let harness = Harness::new();
+    let file = harness.root.path().join("out").join("office.toml");
+    let outcome = harness.run(&["save-profile", arg(&file), "--profile", "office"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        text.lines().next(),
+        Some(format!("format = {PROFILE_FORMAT}").as_str()),
+        "{text}"
+    );
+    assert_eq!(read_profile(&file).unwrap().format, Some(PROFILE_FORMAT));
 }
 
 #[test]

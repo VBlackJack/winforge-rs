@@ -78,7 +78,8 @@ use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
 use winforge_core::app::{
-    Application, Dependency, DependencyKind, Environment, EnvironmentRestriction,
+    APPLICATION_FORMAT, Application, Dependency, DependencyKind, Environment,
+    EnvironmentRestriction,
 };
 use winforge_core::catalog::legacy::{Imported, run_import};
 use winforge_core::catalog::toml_io::{
@@ -93,7 +94,7 @@ use winforge_core::detection::{
 use winforge_core::error::CoreError;
 use winforge_core::ids::{AppId, Category, Priority, ProfileName};
 use winforge_core::install::{InstallSpec, InstallerFamily, UnattendedObstacle};
-use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use winforge_core::version::Version;
 
@@ -188,6 +189,7 @@ fn profile_name(text: &str) -> ProfileName {
 
 fn minimal_application(id: &str, detection: DetectionRule) -> Application {
     Application {
+        format: None,
         id: app_id(id),
         name: format!("Name of {id}"),
         category: Category::new("utility").expect("a valid category"),
@@ -215,6 +217,7 @@ fn minimal_application(id: &str, detection: DetectionRule) -> Application {
 /// dependency kind and every environment.
 fn registry_application() -> Application {
     Application {
+        format: None,
         id: app_id("example-registry"),
         name: "Example Registry".to_owned(),
         category: Category::new("utility").expect("a valid category"),
@@ -376,6 +379,7 @@ fn feature_application() -> Application {
 
 fn catalog_profile() -> Profile {
     Profile {
+        format: None,
         name: profile_name("office"),
         description: "Everyday work".to_owned(),
         inherits: vec![profile_name("base"), profile_name("extras")],
@@ -398,6 +402,7 @@ fn catalog_profile() -> Profile {
 /// file is called `profile.toml`.
 fn portable_profile() -> Profile {
     Profile {
+        format: None,
         name: profile_name("my-selection"),
         description: "Carried on a stick".to_owned(),
         inherits: Vec::new(),
@@ -746,6 +751,7 @@ fn an_unknown_field_in_a_catalog_profile_file_is_ignored() {
     let parsed = parse_catalog_profile(&text, Path::new("profiles/office.toml"))
         .expect("unknown keys do not refuse the file");
     let expected = Profile {
+        format: None,
         name: profile_name("office"),
         description: "Everyday work".to_owned(),
         inherits: Vec::new(),
@@ -764,6 +770,7 @@ fn an_unknown_field_in_a_portable_profile_is_ignored() {
     let parsed = parse_profile(&text, Path::new("profile.toml"))
         .expect("unknown keys do not refuse the file");
     let expected = Profile {
+        format: None,
         name: profile_name("my-selection"),
         description: String::new(),
         inherits: Vec::new(),
@@ -1046,4 +1053,230 @@ fn a_legacy_import_written_out_and_read_back_is_the_same_catalog() {
     assert_eq!(contents.profiles, imported.profiles);
     let catalog = read_catalog(directory.path(), "fixture").expect("the written catalog loads");
     assert_eq!(catalog.len(), imported.applications.len());
+}
+
+// ---------------------------------------------------------------------------------------
+// The format number of an application file and of a profile file
+// ---------------------------------------------------------------------------------------
+//
+// The rule is strict about what the program writes and forgiving about what a person types:
+// a file with no number is format 1 and is accepted, a number above the one this build reads
+// is refused, and the program stamps the number as the first key of what it writes. The seven
+// goldens above carry no number and must stay that way: they stand for files a person wrote.
+
+/// The text of a committed golden with a `format` line put in front of everything else, which
+/// is a valid place for a key whatever the file holds: at the very top, a bare key lands in the
+/// document's root table, before any `[section]` header opens another one.
+fn with_format_line(golden: &str, number: u32) -> String {
+    format!("format = {number}\n{}", fixture(golden))
+}
+
+fn refusal_text(error: &CoreError) -> String {
+    match error {
+        CoreError::Parse { source, .. } => source.to_string(),
+        other => panic!("expected a parse error, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_application_file_with_no_format_number_is_accepted_as_format_one() {
+    let text = fixture("application-command.toml");
+    assert!(
+        !text.contains("format"),
+        "application-command.toml must carry no format number for this test to mean anything"
+    );
+    let path = PathBuf::from("apps").join("example-command.toml");
+    let parsed = parse_application(&text, &path).expect("a file with no number is format 1");
+    assert_eq!(parsed.format, None);
+}
+
+#[test]
+fn an_application_file_from_a_higher_format_is_refused_naming_both_numbers() {
+    let later = APPLICATION_FORMAT + 1;
+    let text = with_format_line("application-command.toml", later);
+    let path = PathBuf::from("apps").join("example-command.toml");
+    let error = parse_application(&text, &path).expect_err("a higher format must be refused");
+    let sentence = refusal_text(&error);
+    assert!(sentence.contains(&later.to_string()), "{sentence}");
+    assert!(
+        sentence.contains(&APPLICATION_FORMAT.to_string()),
+        "{sentence}"
+    );
+}
+
+#[test]
+fn an_application_file_declaring_the_current_format_is_accepted() {
+    let text = with_format_line("application-command.toml", APPLICATION_FORMAT);
+    let path = PathBuf::from("apps").join("example-command.toml");
+    let parsed = parse_application(&text, &path).expect("the current format is read");
+    assert_eq!(parsed.format, Some(APPLICATION_FORMAT));
+}
+
+#[test]
+fn an_application_file_declaring_format_zero_is_refused() {
+    let text = with_format_line("application-command.toml", 0);
+    let path = PathBuf::from("apps").join("example-command.toml");
+    assert!(parse_application(&text, &path).is_err());
+}
+
+#[test]
+fn a_profile_file_with_no_format_number_is_accepted_as_format_one() {
+    let text = fixture("profile-portable.toml");
+    assert!(
+        !text.contains("format"),
+        "profile-portable.toml must carry no format number for this test to mean anything"
+    );
+    let parsed =
+        parse_profile(&text, Path::new("profile.toml")).expect("a file with no number is format 1");
+    assert_eq!(parsed.format, None);
+}
+
+#[test]
+fn a_profile_file_from_a_higher_format_is_refused_naming_both_numbers() {
+    let later = PROFILE_FORMAT + 1;
+    let text = with_format_line("profile-portable.toml", later);
+    let error = parse_profile(&text, Path::new("profile.toml"))
+        .expect_err("a higher format must be refused");
+    let sentence = refusal_text(&error);
+    assert!(sentence.contains(&later.to_string()), "{sentence}");
+    assert!(sentence.contains(&PROFILE_FORMAT.to_string()), "{sentence}");
+    // The catalog reader goes through the same check.
+    let catalog_text = with_format_line("profile-catalog.toml", later);
+    assert!(parse_catalog_profile(&catalog_text, Path::new("profiles/office.toml")).is_err());
+}
+
+#[test]
+fn a_profile_file_declaring_format_zero_is_refused() {
+    let text = with_format_line("profile-portable.toml", 0);
+    assert!(parse_profile(&text, Path::new("profile.toml")).is_err());
+}
+
+#[test]
+fn a_stamped_profile_is_written_with_its_format_as_the_first_line() {
+    let mut profile = portable_profile();
+    profile.format = Some(PROFILE_FORMAT);
+    let written = profile_to_toml(&profile).expect("the profile serialises");
+    assert_eq!(
+        written.lines().next(),
+        Some(format!("format = {PROFILE_FORMAT}").as_str()),
+        "{written}"
+    );
+    let parsed = parse_profile(&written, Path::new("profile.toml")).expect("it reads back");
+    assert_eq!(parsed, profile);
+}
+
+#[test]
+fn a_stamped_application_is_written_with_its_format_as_the_first_line() {
+    let mut application = registry_application();
+    application.format = Some(APPLICATION_FORMAT);
+    let written = application_to_toml(&application).expect("the application serialises");
+    assert_eq!(
+        written.lines().next(),
+        Some(format!("format = {APPLICATION_FORMAT}").as_str()),
+        "{written}"
+    );
+    let path = PathBuf::from("apps").join(format!("{}.toml", application.id));
+    let parsed = parse_application(&written, &path).expect("it reads back");
+    assert_eq!(parsed, application);
+}
+
+#[test]
+fn an_unstamped_value_is_written_without_a_format_line() {
+    let written = profile_to_toml(&portable_profile()).expect("the profile serialises");
+    assert!(!written.contains("format"), "{written}");
+    let written = application_to_toml(&registry_application()).expect("it serialises");
+    assert!(!written.contains("format"), "{written}");
+}
+
+#[test]
+fn a_legacy_import_stamps_every_file_it_writes_with_the_current_format() {
+    let imported = import_fixture();
+    assert!(!imported.applications.is_empty() && !imported.profiles.is_empty());
+    assert!(
+        imported
+            .applications
+            .iter()
+            .all(|application| application.format == Some(APPLICATION_FORMAT))
+    );
+    assert!(
+        imported
+            .profiles
+            .iter()
+            .all(|profile| profile.format == Some(PROFILE_FORMAT))
+    );
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    imported
+        .write_to(directory.path())
+        .expect("the import is written");
+    let first = fs::read_dir(directory.path().join("apps"))
+        .expect("the apps folder exists")
+        .next()
+        .expect("one application was written")
+        .expect("the entry is readable")
+        .path();
+    let text = fs::read_to_string(first).expect("the file reads");
+    let first_body_line = text
+        .lines()
+        .find(|line| !line.starts_with('#') && !line.is_empty());
+    assert_eq!(
+        first_body_line,
+        Some(format!("format = {APPLICATION_FORMAT}").as_str())
+    );
+}
+
+#[test]
+fn a_later_build_application_file_whose_body_does_not_parse_is_refused_as_a_format_refusal() {
+    // Built by hand: `with_format_line` prepends a number to a body that still parses, which
+    // cannot tell whether the number is read before the body. Here `sources` is a string, which
+    // this build's types cannot read, so only a number read first can refuse the file as newer.
+    let later = APPLICATION_FORMAT + 1;
+    let text = format!(
+        "format = {later}
+id = \"example-command\"
+sources = \"a shape this build has never seen\"
+"
+    );
+    let path = PathBuf::from("apps").join("example-command.toml");
+    let error = parse_application(&text, &path).expect_err("a later format must be refused");
+    let sentence = refusal_text(&error);
+    assert!(sentence.contains("format"), "{sentence}");
+    assert!(sentence.contains(&later.to_string()), "{sentence}");
+    assert!(
+        sentence.contains(&APPLICATION_FORMAT.to_string()),
+        "{sentence}"
+    );
+    assert!(sentence.contains("application"), "{sentence}");
+}
+
+#[test]
+fn a_later_build_profile_file_whose_body_does_not_parse_is_refused_as_a_format_refusal() {
+    let later = PROFILE_FORMAT + 1;
+    let text = format!(
+        "format = {later}
+name = \"later\"
+applications = \"a shape this build has never seen\"
+"
+    );
+    let error = parse_profile(&text, Path::new("profile.toml"))
+        .expect_err("a later format must be refused");
+    let sentence = refusal_text(&error);
+    assert!(sentence.contains("profile"), "{sentence}");
+    assert!(sentence.contains(&later.to_string()), "{sentence}");
+    assert!(sentence.contains(&PROFILE_FORMAT.to_string()), "{sentence}");
+}
+
+#[test]
+fn a_file_with_no_format_number_and_an_unparseable_body_is_a_parse_error() {
+    // With no number there is no format to refuse: the body's own error is what is reported.
+    let application = "id = \"example-command\"
+sources = \"not a list\"
+";
+    let path = PathBuf::from("apps").join("example-command.toml");
+    let sentence = refusal_text(&parse_application(application, &path).unwrap_err());
+    assert!(!sentence.contains("this build reads format"), "{sentence}");
+    let profile = "name = \"x\"
+applications = \"not a list\"
+";
+    let sentence = refusal_text(&parse_profile(profile, Path::new("profile.toml")).unwrap_err());
+    assert!(!sentence.contains("this build reads format"), "{sentence}");
 }

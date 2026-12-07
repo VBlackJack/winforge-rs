@@ -256,6 +256,7 @@ impl From<EngineError> for BootstrapCause {
             | EngineError::Timeout { .. }
             | EngineError::CannotRunUnattended { .. }
             | EngineError::ReceiptFormat { .. }
+            | EngineError::ResumeFormat { .. }
             | EngineError::NoDriver { .. }
             | EngineError::MissingArtifact(_)
             | EngineError::UpgradeNotSupported { .. }

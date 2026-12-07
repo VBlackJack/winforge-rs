@@ -95,6 +95,7 @@ fn engine_index(cause: &EngineCause) -> usize {
         EngineCause::MixedOperationKinds { .. } => 20,
         EngineCause::UpdateSourceNotWinget { .. } => 21,
         EngineCause::Inventory { .. } => 22,
+        EngineCause::ResumeFormat { .. } => 23,
     }
 }
 
@@ -106,8 +107,24 @@ fn direct_insecure_url() -> EngineCause {
     }
 }
 
+/// The causes of a file written in a format this version does not read, one per kind of file.
+fn format_causes() -> Vec<EngineCause> {
+    vec![
+        EngineCause::ReceiptFormat {
+            path: PathBuf::from(r"C:\data\receipt.json"),
+            found: 7,
+            expected: 3,
+        },
+        EngineCause::ResumeFormat {
+            path: PathBuf::from(r"C:\data\state.resume.json"),
+            found: 7,
+            expected: 1,
+        },
+    ]
+}
+
 fn every_engine_cause() -> Vec<EngineCause> {
-    const VARIANTS: usize = 23;
+    const VARIANTS: usize = 24;
     let causes = vec![
         EngineCause::Core {
             cause: CoreCause::PriorityOutOfRange { value: 9000 },
@@ -177,11 +194,6 @@ fn every_engine_cause() -> Vec<EngineCause> {
             app_id: app("app-one"),
             obstacle: UnattendedObstacle::NeedsWindow,
         },
-        EngineCause::ReceiptFormat {
-            path: PathBuf::from(r"C:\data\receipt.json"),
-            found: 7,
-            expected: 3,
-        },
         EngineCause::NoDriver {
             source_kind: SourceKind::Store,
         },
@@ -201,6 +213,8 @@ fn every_engine_cause() -> Vec<EngineCause> {
             detail: DETAIL.to_owned(),
         },
     ];
+    let mut causes = causes;
+    causes.extend(format_causes());
     let covered: BTreeSet<usize> = causes.iter().map(engine_index).collect();
     assert_eq!(covered.len(), VARIANTS);
     assert_eq!(causes.len(), VARIANTS);

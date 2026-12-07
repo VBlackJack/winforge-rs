@@ -145,6 +145,7 @@ pub fn app_id(id: &str) -> AppId {
 /// An application with one winget source, detected by one file.
 pub fn application(id: &str, priority: u16) -> Application {
     Application {
+        format: None,
         id: app_id(id),
         name: id.to_owned(),
         category: Category::new("utility").unwrap(),

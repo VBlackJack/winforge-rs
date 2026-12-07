@@ -376,6 +376,7 @@ fn winget(id: &str) -> SourceSpec {
 
 fn application(sources: &[SourceSpec], preferred: Option<SourceKind>) -> Application {
     Application {
+        format: None,
         id: AppId::new("example").unwrap(),
         name: "Example".to_owned(),
         category: Category::new("utility").unwrap(),

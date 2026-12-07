@@ -50,7 +50,7 @@ use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{
     AcquisitionRefusal, FailureCause, IoFailureKind, Operation, OperationKind, OperationOutcome,
-    Plan, PlanId, PostRunDetection, ResumeReason, ResumeState, StartRefusal,
+    Plan, PlanId, PostRunDetection, RESUME_FORMAT, ResumeReason, ResumeState, StartRefusal,
 };
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
 use winforge_core::source::SourceKind;
@@ -1120,6 +1120,7 @@ fn acquisition_refusal(error: &EngineError) -> AcquisitionRefusal {
         | EngineError::Timeout { .. }
         | EngineError::CannotRunUnattended { .. }
         | EngineError::ReceiptFormat { .. }
+        | EngineError::ResumeFormat { .. }
         | EngineError::NoDriver { .. }
         | EngineError::UpgradeNotSupported { .. }
         | EngineError::MixedOperationKinds { .. }
@@ -1163,6 +1164,7 @@ fn start_refusal(error: &EngineError) -> StartRefusal {
         | EngineError::TooLarge { .. }
         | EngineError::DigestMismatch { .. }
         | EngineError::ReceiptFormat { .. }
+        | EngineError::ResumeFormat { .. }
         | EngineError::NoDriver { .. }
         | EngineError::MixedOperationKinds { .. }
         | EngineError::UpdateSourceNotWinget { .. }
@@ -1237,6 +1239,7 @@ fn resume_state(
         .operations
         .split_at(finished_through.min(plan.operations.len()));
     ResumeState {
+        format: RESUME_FORMAT,
         plan_id: plan.id.clone(),
         stopped_at: jiff::Timestamp::now(),
         reason,

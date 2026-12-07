@@ -2088,6 +2088,31 @@ fn receipt_format_text(
     )
 }
 
+/// The sentence for a tool the engine needs and cannot find.
+fn tool_missing_text(loader: &FluentLanguageLoader, tool: RequiredTool) -> String {
+    match tool {
+        RequiredTool::Winget => fl!(loader, "engine-error-tool-missing-winget"),
+        RequiredTool::Choco => fl!(loader, "engine-error-tool-missing-choco"),
+        RequiredTool::Uninstaller => fl!(loader, "engine-error-tool-missing-uninstaller"),
+    }
+}
+
+/// A saved state written in a format this build does not read.
+fn resume_format_text(
+    loader: &FluentLanguageLoader,
+    path: &Path,
+    found: u32,
+    expected: u32,
+) -> String {
+    fl!(
+        loader,
+        "engine-error-resume-format",
+        path = path.display().to_string(),
+        found = u64::from(found),
+        expected = u64::from(expected)
+    )
+}
+
 /// What went wrong in the engine, as a sentence that stands on its own.
 ///
 /// The frames `error-profile`, `receipts-unreadable` and `resume-unreadable` no longer name
@@ -2145,11 +2170,7 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
             expected,
             actual,
         } => digest_mismatch_text(loader, url, expected, actual),
-        EngineCause::ToolMissing { tool } => match tool {
-            RequiredTool::Winget => fl!(loader, "engine-error-tool-missing-winget"),
-            RequiredTool::Choco => fl!(loader, "engine-error-tool-missing-choco"),
-            RequiredTool::Uninstaller => fl!(loader, "engine-error-tool-missing-uninstaller"),
-        },
+        EngineCause::ToolMissing { tool } => tool_missing_text(loader, *tool),
         EngineCause::Spawn {
             program,
             kind,
@@ -2167,6 +2188,11 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
             found,
             expected,
         } => receipt_format_text(loader, path, *found, *expected),
+        EngineCause::ResumeFormat {
+            path,
+            found,
+            expected,
+        } => resume_format_text(loader, path, *found, *expected),
         EngineCause::NoDriver { source_kind } => fl!(
             loader,
             "engine-error-no-driver",
@@ -2309,7 +2335,7 @@ mod tests {
         remaining: &[&str],
     ) -> winforge_engine::RunReport {
         use winforge_core::ids::AppId;
-        use winforge_core::plan::{PlanId, ResumeState};
+        use winforge_core::plan::{PlanId, RESUME_FORMAT, ResumeState};
         use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 
         let plan_id = PlanId::from_text("20261203T101500Z");
@@ -2324,6 +2350,7 @@ mod tests {
             },
             receipt_path: std::path::PathBuf::from("receipt.json"),
             resume: Some(ResumeState {
+                format: RESUME_FORMAT,
                 kind: winforge_core::plan::OperationKind::Install,
                 plan_id,
                 stopped_at: moment,
@@ -3646,7 +3673,7 @@ mod cause_tests {
     /// silently never exercised. The count is a hand-written literal, so keeping the guard whole
     /// takes two steps and the compiler holds only the first.
     fn every_engine_cause() -> Vec<EngineCause> {
-        const VARIANTS: usize = 23;
+        const VARIANTS: usize = 24;
         fn index(cause: &EngineCause) -> usize {
             match cause {
                 EngineCause::Core { .. } => 0,
@@ -3672,6 +3699,7 @@ mod cause_tests {
                 EngineCause::MixedOperationKinds { .. } => 20,
                 EngineCause::UpdateSourceNotWinget { .. } => 21,
                 EngineCause::Inventory { .. } => 22,
+                EngineCause::ResumeFormat { .. } => 23,
             }
         }
         let causes = vec![
@@ -3722,6 +3750,11 @@ mod cause_tests {
             EngineCause::UpdateSourceNotWinget { app_id: app("x") },
             EngineCause::Inventory {
                 detail: FOREIGN.to_owned(),
+            },
+            EngineCause::ResumeFormat {
+                path: path(),
+                found: 9,
+                expected: 1,
             },
         ];
         let mut causes = causes;

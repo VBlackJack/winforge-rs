@@ -261,6 +261,7 @@ pub fn app_id(id: &str) -> AppId {
 /// An application with one winget source, detected by one file.
 pub fn application(id: &str, name: &str, category: &str, priority: u16) -> Application {
     Application {
+        format: None,
         id: app_id(id),
         name: name.to_owned(),
         category: Category::new(category).unwrap(),

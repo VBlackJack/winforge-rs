@@ -327,6 +327,7 @@ mod tests {
 
     fn application(id: &str, priority: u16, requires: &[&str]) -> Application {
         Application {
+            format: None,
             id: AppId::new(id).unwrap(),
             name: id.to_owned(),
             category: Category::new("utility").unwrap(),
@@ -463,6 +464,7 @@ mod tests {
     fn a_profile_resolves_through_the_catalog() {
         let mut catalog = catalog(vec![application("vlc", 10, &[])]);
         catalog.insert_profile(Profile {
+            format: None,
             name: crate::ids::ProfileName::new("base").unwrap(),
             description: "Everyday".to_owned(),
             inherits: Vec::new(),

@@ -1,0 +1,13 @@
+{
+  "format": 99,
+  "plan_id": "20261203T100000Z",
+  "stopped_at": "2026-12-03T10:05:00Z",
+  "reason": {
+    "kind": "interrupted"
+  },
+  "completed": [],
+  "remaining": [
+    "beta"
+  ],
+  "kind": "install"
+}

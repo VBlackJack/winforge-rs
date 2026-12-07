@@ -901,6 +901,22 @@ fn receipt_format_cause(path: &str, formats: (u32, u32)) -> String {
     )
 }
 
+/// The sentence for a program that could not be started.
+fn spawn_cause(program: &str, kind: std::io::ErrorKind, detail: &str) -> String {
+    file_failure(fl!("cause-spawn-head", program = program), kind, detail)
+}
+
+/// The sentence for a saved state written in a format this version does not read. `formats` is
+/// the one found and the one expected.
+fn resume_format_cause(path: &str, formats: (u32, u32)) -> String {
+    fl!(
+        "cause-engine-resume-format",
+        path = path,
+        found = (formats.0),
+        expected = (formats.1)
+    )
+}
+
 fn invalid_url_cause(url: &str, reason: UrlRefusal) -> String {
     fl!(
         "cause-engine-invalid-url",
@@ -1040,11 +1056,7 @@ fn engine_cause_text(cause: &EngineCause) -> String {
             program,
             kind,
             detail,
-        } => file_failure(
-            fl!("cause-spawn-head", program = program.as_str()),
-            *kind,
-            detail,
-        ),
+        } => spawn_cause(program, *kind, detail),
         EngineCause::Timeout { program, seconds } => fl!(
             "cause-engine-timeout",
             program = program.as_str(),
@@ -1058,6 +1070,11 @@ fn engine_cause_text(cause: &EngineCause) -> String {
             found,
             expected,
         } => receipt_format_cause(&path.display().to_string(), (*found, *expected)),
+        EngineCause::ResumeFormat {
+            path,
+            found,
+            expected,
+        } => resume_format_cause(&path.display().to_string(), (*found, *expected)),
         EngineCause::NoDriver { source_kind } => fl!(
             "cause-engine-no-driver",
             source = source_label(*source_kind)

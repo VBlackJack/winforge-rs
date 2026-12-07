@@ -148,6 +148,7 @@ mod tests {
 
     fn application(family: InstallerFamily, arguments: &[&str]) -> Application {
         Application {
+            format: None,
             id: AppId::new("tool").unwrap(),
             name: "Tool".to_owned(),
             category: Category::new("utility").unwrap(),

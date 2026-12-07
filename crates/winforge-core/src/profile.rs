@@ -33,9 +33,21 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::ids::{AppId, Priority, ProfileName};
 
+/// The format of a profile file that this build reads and writes.
+///
+/// A file that carries no number is format 1, so the number is optional when a person writes a
+/// file and stamped when the program does. A number above this one is refused when the file is
+/// read, by `catalog::toml_io::parse_profile`.
+pub const PROFILE_FORMAT: u32 = 1;
+
 /// A selection of applications, possibly built on other profiles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
+    /// The format of the file this was read from, or [`PROFILE_FORMAT`] when the program
+    /// writes one. Absent means format 1. It is the first key of a written file, so that a
+    /// person opening it finds it without scrolling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<u32>,
     /// The name this profile is referred to by.
     pub name: ProfileName,
     /// One line on who it is for, shown in the interface.
@@ -207,6 +219,7 @@ mod tests {
 
     fn profile(name: &str, inherits: &[&str], apps: &[(&str, bool)]) -> Profile {
         Profile {
+            format: None,
             name: ProfileName::new(name).unwrap(),
             description: String::new(),
             inherits: inherits

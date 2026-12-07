@@ -1536,7 +1536,7 @@ nobody had to notice it. The refusal now carries what was found and what was exp
 sentence can be true.
 
 `EngineError::Inventory` has no construction site in production at all. Two tests build it and
-three match arms read it (`bootstrap.rs:264`, `error.rs:475` and `:855`); this line said one. It is left in place and recorded here rather than removed, because the right
+three match arms read it (`bootstrap.rs:265`, `error.rs:548` and `:980`); this line said one. It is left in place and recorded here rather than removed, because the right
 answer depends on whether the detector is ever meant to fail that way, which is a question about
 `winforge-detect` and not about error text.
 
@@ -1847,7 +1847,7 @@ compared with `!=`, "so it can never be raised". That premise is wrong on its ow
 three things in this repository say so.
 
 **The number has already been raised.** Commit `bb7b5b5`, 2026-12-03, took `RECEIPT_FORMAT`
-from 1 to 2, and `winforge-engine/src/receipts.rs:98-99` records why: the reasons a plan skips
+from 1 to 2, and `winforge-engine/src/receipts.rs:100-101` records why: the reasons a plan skips
 an application "stopped being English sentences and became named causes". That is exactly the
 class of change the entry above declares impossible, made two days before the entry was
 written.
@@ -2034,7 +2034,7 @@ three.
 
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
-(`winforge-cli/src/render.rs:3168`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`winforge-cli/src/render.rs:3195`) and `every_skip_reason_has_a_sentence_in_both_languages`
 (`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
@@ -2462,7 +2462,7 @@ other and of me.
 | entries whose wildcard is a winget publisher hash, `docs/roadmap.md` | 17 | 15 |
 | entries with a vendor URL this program will not run, `docs/roadmap.md` | eight | twelve of 21, or eight of the 15 resolvable |
 | clauses that typing `RemovalOutcome::Failed.message` would close | three, under a heading already corrected to six reachable | four |
-| the fourth free-text instance in `receipts.rs` | around line 660, carrying winget's own message | lines 857-861, and the comment says the opposite |
+| the fourth free-text instance in `receipts.rs` | around line 660, carrying winget's own message | lines 880-884, and the comment says the opposite |
 
 **One finding was refused.** A challenger argued that "all eleven `Inventory` implementations
 have to change" overstates the cost, because only ten compile in any one build, the two

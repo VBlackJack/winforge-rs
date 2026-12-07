@@ -29,7 +29,9 @@ use tempfile::TempDir;
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{OperationOutcome, PlanId, ResumeReason, ResumeState, SkipReason};
+use winforge_core::plan::{
+    OperationOutcome, PlanId, RESUME_FORMAT, ResumeReason, ResumeState, SkipReason,
+};
 use winforge_core::profile::{Profile, ProfileEntry};
 use winforge_engine::download::DownloadEvent;
 use winforge_engine::executor::ProgressEvent;
@@ -65,6 +67,7 @@ fn small_catalog() -> winforge_core::catalog::Catalog {
         epsilon,
     ]);
     catalog.insert_profile(Profile {
+        format: None,
         name: ProfileName::new("everything").unwrap(),
         description: "A profile that ticks all of it".to_owned(),
         inherits: Vec::new(),
@@ -603,6 +606,7 @@ fn a_profile_named_on_the_command_line_takes_the_same_road() {
 /// Saves the state an interrupted run leaves, in the folder the window reads.
 fn save_resume(state_dir: &TempDir, remaining: &[&str]) -> ResumeState {
     let state = ResumeState {
+        format: RESUME_FORMAT,
         kind: winforge_core::plan::OperationKind::Install,
         plan_id: PlanId::from_text("20261203T100000Z"),
         stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
@@ -668,6 +672,7 @@ fn an_interrupted_run_is_offered_above_the_applications_with_one_button_for_its_
 /// Saves the state an interrupted update run leaves, in the folder the window reads.
 fn save_update_resume(state_dir: &TempDir, remaining: &[&str]) {
     let state = ResumeState {
+        format: RESUME_FORMAT,
         kind: winforge_core::plan::OperationKind::Update,
         plan_id: PlanId::from_text("20261203T100000Z"),
         stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),

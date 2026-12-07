@@ -43,7 +43,7 @@ use iced::futures::channel::mpsc;
 use iced::futures::{Stream, StreamExt};
 use winforge_core::detection::Inventory;
 use winforge_core::ids::AppId;
-use winforge_core::plan::{Operation, Plan, ResumeReason, ResumeState};
+use winforge_core::plan::{Operation, Plan, RESUME_FORMAT, ResumeReason, ResumeState};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_engine::EngineCause;
 use winforge_engine::download::{DownloadEvent, DownloadSet, download_plan};
@@ -217,17 +217,7 @@ pub fn execute<I: Inventory>(
             let (done, left) = plan
                 .operations
                 .split_at(finished_through.min(plan.operations.len()));
-            let state = ResumeState {
-                plan_id: plan.id.clone(),
-                stopped_at: jiff::Timestamp::now(),
-                reason: ResumeReason::RestartStarted {
-                    app_id: operation.app_id.clone(),
-                },
-                completed: ids_from(done),
-                remaining: ids_from(left),
-                // Derived from the plan so that it cannot disagree with it.
-                kind: winforge_engine::plan_kind(plan).unwrap_or_default(),
-            };
+            let state = restart_state(plan, operation, done, left);
             if let Err(error) = write_resume(&job.receipts_dir, &state) {
                 warnings.push(RunWarning::ResumeStateNotSaved {
                     cause: error.cause(),
@@ -249,6 +239,28 @@ pub fn execute<I: Inventory>(
         receipt_path: receipt_path(&job.receipts_dir, &plan.id),
         remaining,
         warnings,
+    }
+}
+
+/// What to pick up after the installer of `restarted` started a restart: `done` is what
+/// reached an outcome and `left` is what is still to run.
+fn restart_state(
+    plan: &Plan,
+    restarted: &Operation,
+    done: &[Operation],
+    left: &[Operation],
+) -> ResumeState {
+    ResumeState {
+        format: RESUME_FORMAT,
+        plan_id: plan.id.clone(),
+        stopped_at: jiff::Timestamp::now(),
+        reason: ResumeReason::RestartStarted {
+            app_id: restarted.app_id.clone(),
+        },
+        completed: ids_from(done),
+        remaining: ids_from(left),
+        // Derived from the plan so that it cannot disagree with it.
+        kind: winforge_engine::plan_kind(plan).unwrap_or_default(),
     }
 }
 

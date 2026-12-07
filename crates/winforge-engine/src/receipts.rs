@@ -39,7 +39,9 @@ use winforge_core::detection::{
 };
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
-use winforge_core::plan::{OperationKind, Plan, PlanId, ResumeState};
+use winforge_core::plan::{
+    MIN_RESUME_FORMAT, OperationKind, Plan, PlanId, RESUME_FORMAT, ResumeState,
+};
 use winforge_core::receipt::{
     MIN_RECEIPT_FORMAT, RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord,
 };
@@ -153,11 +155,39 @@ pub fn write_resume(directory: &Path, state: &ResumeState) -> Result<PathBuf> {
 
 /// Reads a resume state back.
 ///
+/// The format number is read on its own and checked before the body is parsed, as
+/// [`read_receipt`] does, so that a state from a later build whose body this build cannot
+/// parse is refused as a format refusal naming both numbers, not as a parse error. This is
+/// written out a second time rather than shared: the two differ in the range, the constants
+/// and the error variant, and a generic helper over all three would be longer than the ten
+/// lines it replaces while touching the receipt's reader, which this change leaves alone.
+///
 /// # Errors
 ///
-/// Returns an error when the file cannot be read or is not a resume state.
+/// Returns an error when the file cannot be read, is not a resume state, carries no format
+/// number, or was written in a format this build does not read.
 pub fn read_resume(path: &Path) -> Result<ResumeState> {
-    read_json(path)
+    let text = read_text(path)?;
+    // A file with no `format` field fails here, and the error names the field.
+    let probe: ResumeFormatProbe = parse_json(path, &text)?;
+    if !(MIN_RESUME_FORMAT..=RESUME_FORMAT).contains(&probe.format) {
+        return Err(EngineError::ResumeFormat {
+            path: path.to_path_buf(),
+            found: probe.format,
+            expected: RESUME_FORMAT,
+        });
+    }
+    parse_json(path, &text)
+}
+
+/// The one field of a resume state that is read before the rest.
+///
+/// The rename keeps the name of this private helper out of the message a person reads, for
+/// the reason given on [`FormatProbe`]: serde names the struct it expected.
+#[derive(Deserialize)]
+#[serde(rename = "ResumeState")]
+struct ResumeFormatProbe {
+    format: u32,
 }
 
 /// A resume state file that could not be read.
@@ -359,13 +389,6 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     fs::write(&temporary, text)
         .map_err(|error| EngineError::io(IoAction::Write, &temporary, error))?;
     fs::rename(&temporary, path).map_err(|error| EngineError::io(IoAction::Save, path, error))
-}
-
-/// Reads a JSON file the program wrote, or that a person edited. The resume state is read
-/// through this; the receipt reads the text and parses it in two steps instead.
-fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let text = read_text(path)?;
-    parse_json(path, &text)
 }
 
 /// Reads a file as text, accepting and stripping a leading UTF-8 byte order mark, for the
@@ -1198,6 +1221,7 @@ mod tests {
 
     fn sandbox_application() -> Application {
         Application {
+            format: None,
             id: AppId::new("windows-sandbox").unwrap(),
             name: "Windows Sandbox".to_owned(),
             category: Category::new("utility").unwrap(),
@@ -1325,7 +1349,7 @@ mod tests {
 
     fn resume_json(reason: &str, kind: &str) -> String {
         format!(
-            r#"{{"plan_id":"20261202T210000Z","stopped_at":"2026-12-02T21:00:00Z","reason":{reason},"completed":[],"remaining":["vlc"],"kind":"{kind}"}}"#
+            r#"{{"format":1,"plan_id":"20261202T210000Z","stopped_at":"2026-12-02T21:00:00Z","reason":{reason},"completed":[],"remaining":["vlc"],"kind":"{kind}"}}"#
         )
     }
 

@@ -244,6 +244,7 @@ mod tests {
     fn a_profile_naming_an_unknown_application_is_a_problem() {
         let mut catalog = shipped_catalog().unwrap();
         catalog.insert_profile(Profile {
+            format: None,
             name: ProfileName::new("broken").unwrap(),
             description: String::new(),
             inherits: Vec::new(),
@@ -265,6 +266,7 @@ mod tests {
     fn a_profile_that_inherits_a_missing_one_is_a_problem() {
         let mut catalog = shipped_catalog().unwrap();
         catalog.insert_profile(Profile {
+            format: None,
             name: ProfileName::new("orphan").unwrap(),
             description: String::new(),
             inherits: vec![ProfileName::new("no-such-profile").unwrap()],

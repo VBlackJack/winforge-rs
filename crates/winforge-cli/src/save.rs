@@ -29,7 +29,7 @@ use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::profile_to_toml;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::ProfileName;
-use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 
 use crate::cli::SaveProfileArgs;
 use crate::error::CliError;
@@ -139,6 +139,7 @@ fn flat_profile(
         })
         .collect();
     Profile {
+        format: Some(PROFILE_FORMAT),
         name,
         description,
         inherits: Vec::new(),

@@ -32,7 +32,7 @@ use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::ids::{AppId, Category, ProfileName};
 use winforge_core::plan::{OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
-use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
@@ -1151,6 +1151,7 @@ impl App {
             })
         })?;
         let profile = Profile {
+            format: Some(PROFILE_FORMAT),
             name: name.clone(),
             description: crate::i18n::fl!("profile-saved-description"),
             inherits: Vec::new(),
