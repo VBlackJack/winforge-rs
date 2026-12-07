@@ -91,8 +91,8 @@ l'exécution d'elle-même** quand ce plan est celui qui a été approuvé : la p
 qu'une fois. "Celui qui a été approuvé" se vérifie par une empreinte du plan, passée sur la
 ligne de commande, qu'un processus sans élévation ne peut plus modifier après la demande. Quand
 le plan reconstruit diffère, la copie reste sur le plan, ne lance rien et le dit, pour qu'on le
-relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais l'invite
-deux fois.
+relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais
+l'invite d'elle-même.
 
 ## Accessibilité
 

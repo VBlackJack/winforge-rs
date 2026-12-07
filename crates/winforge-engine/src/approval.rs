@@ -33,6 +33,9 @@ use winforge_core::plan::Plan;
 /// identifier that source knows it by. The plan's own identifier, its creation time, its
 /// environment and what it skips are left out: two builds of the same selection on the same
 /// computer differ in the first two only, and the run is made of the operations.
+/// `requires_elevation`, `per_user` and `offered` are left out on purpose too: the first two
+/// come from the catalog compiled into this same executable, and `offered` is a version winget
+/// may move between the two copies while the person approved the update of the application.
 ///
 /// Every field is written as its length in bytes (a `u64`, little-endian) followed by its
 /// bytes, and the operations are preceded by their count, so no two different plans can

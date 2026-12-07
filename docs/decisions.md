@@ -3058,7 +3058,10 @@ opened on the plan and waited for a second press.
 
 **What the digest covers.** Each operation's application, kind, source and source identifier,
 in order, length-prefixed. The plan identifier and creation time are left out because two builds
-of the same selection differ in them alone.
+of the same selection differ in them alone. `requires_elevation`, `per_user` and `offered` are
+left out on purpose: the first two come from the catalog compiled into this same executable, and
+`offered` is a version winget may move between the two copies while the person approved the update
+of the application.
 
 **Guards.** The option is acted on only with a profile argument and an elevated process, so a
 relaunch that did not obtain elevation cannot loop through the prompt. The approval is spent by

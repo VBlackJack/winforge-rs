@@ -57,12 +57,17 @@ const WINDOW_SIZE: Size = Size::new(1100.0, 760.0);
 const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
 
 /// The profile named by `--profile <file>` on the command line, if there is one.
+///
+/// A `--profile` that is the value of `--start` is a digest, not the option.
 #[must_use]
 pub fn profile_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         if argument == PROFILE_OPTION {
             return arguments.next().map(PathBuf::from);
+        } else if argument == START_OPTION {
+            // Whatever follows is the digest, even when it reads like an option.
+            arguments.next();
         }
     }
     None

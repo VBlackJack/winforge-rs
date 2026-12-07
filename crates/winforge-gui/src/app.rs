@@ -730,10 +730,10 @@ impl App {
                 match result {
                     Ok(plan) => {
                         let mut start = false;
-                        if let Some(digest) = approved
-                            && !plan.operations.is_empty()
-                        {
-                            if plan_digest(&plan) == digest {
+                        // An approval always comes from a non-empty plan, so an empty one
+                        // is a plan that changed.
+                        if let Some(digest) = approved {
+                            if !plan.operations.is_empty() && plan_digest(&plan) == digest {
                                 start = true;
                             } else {
                                 self.notice = Some(Banner::PlanChangedSinceApproval);

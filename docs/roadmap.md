@@ -1391,6 +1391,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `ask_for_elevation` writes only the selection, so the elevated copy builds in catalog order,
   never marks the resume taken up, and the next unelevated launch offers it again. Existed
   before the elevated copy started the run by itself; found while building that, 2026-12-07.
+  The visible consequence now: the resumed plan is built in saved order but the elevated copy
+  rebuilds in catalog order, so when the two differ the digest differs and the elevated copy
+  shows "the plan changed" although nobody changed anything.
 - **The elevated copy starts the run while its own detection pass may still be running.** The
   Applications page can then show presence read before the installs. Found while building the
   automatic start, 2026-12-07.
@@ -1899,7 +1902,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
   `winforge-engine/src/executor.rs:1068`, `winforge-engine/src/planner.rs:313` and `:399`,
-  `winforge-gui/src/machine.rs:197`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
+  `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
   the number to watch as zero, is the current state; this one contradicted it in the same file.

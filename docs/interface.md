@@ -87,7 +87,7 @@ run by itself** when that plan is the one that was approved: the person presses 
 once. "The one that was approved" is checked by a digest of the plan, passed on the command
 line, which a process without elevation cannot alter after the prompt. When the rebuilt plan
 differs, the copy stays on the plan, starts nothing and says so, so that it can be read again.
-A copy that was not given elevation ignores the digest and never asks for the prompt twice.
+A copy that was not given elevation ignores the digest and never asks again by itself.
 
 ## Accessibility
 
