@@ -25,7 +25,7 @@ use winforge_core::ids::ProfileName;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::render::table;
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// One profile in the listing, as `--json` prints it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,7 +56,7 @@ impl<I: Inventory> Session<'_, I> {
             .collect::<Result<Vec<_>, CliError>>()?;
 
         if self.options.json {
-            self.json(&entries)?;
+            self.json(JsonShape::Profiles, &entries)?;
             return Ok(Exit::Success);
         }
         if entries.is_empty() {

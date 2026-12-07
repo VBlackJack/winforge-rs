@@ -407,6 +407,7 @@ receipts-unreadable = Ce reçu n'a pas pu être lu : { $detail }
 receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, commencé le { $started }
 receipt-finished = Terminé le { $finished }
+receipt-unfinished = Pas terminé
 receipt-entry = { $name } ({ $id }) : { $outcome }
 receipt-entry-source = source { $source } { $identifier }, { $whole },{ $fraction } s
 receipt-entry-source-millis = source { $source } { $identifier }, { $millis } ms

@@ -1339,6 +1339,8 @@ pub fn receipt_report(loader: &FluentLanguageLoader, receipt: &Receipt) -> Strin
             "receipt-finished",
             finished = moment_text(loader, finished)
         ));
+    } else {
+        lines.push(fl!(loader, "receipt-unfinished"));
     }
     lines.push(String::new());
 

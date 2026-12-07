@@ -1178,7 +1178,7 @@ impl App {
                 format: RECEIPT_FORMAT,
                 plan_id: run.plan.id.clone(),
                 started_at: jiff::Timestamp::now(),
-                finished_at: Some(jiff::Timestamp::now()),
+                finished_at: None,
                 entries: Vec::new(),
             },
             receipt_path: winforge_engine::receipts::receipt_path(
