@@ -457,7 +457,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:294`, `resume.rs:79` and `update.rs:76`, and the window answers the same
-  from `crates/winforge-gui/src/machine.rs:149`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
+  from `crates/winforge-gui/src/machine.rs:150`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
   what a reader accepts, not what a writer emits. Citations read on 2026-12-06.
@@ -1387,6 +1387,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
   different administrator account, per-user records belong to that account and a per-user
   install reads as absent. Reasoned from the code on 2026-12-03 and not measured; which
   elevation path the command line actually takes was not established.
+- **A run resumed after a restart loses its resume identity across the elevation handoff.**
+  `ask_for_elevation` writes only the selection, so the elevated copy builds in catalog order,
+  never marks the resume taken up, and the next unelevated launch offers it again. Existed
+  before the elevated copy started the run by itself; found while building that, 2026-12-07.
+- **The elevated copy starts the run while its own detection pass may still be running.** The
+  Applications page can then show presence read before the installs. Found while building the
+  automatic start, 2026-12-07.
 
 - **Three rules are blind to a per-user install, and the hive is the wrong tool for them.**
   `mozilla-firefox`, `thunderbird` and `vlc` name a vendor path, which the same vendors also
@@ -2128,7 +2135,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1156`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1199`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2534,7 +2541,7 @@ they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1146` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1189` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2578,7 +2585,7 @@ they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from two call sites (`crates/winforge-cli/src/save.rs:199` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1169`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1212`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:341`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2916,7 +2923,7 @@ they land.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:781`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:904`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:939`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the

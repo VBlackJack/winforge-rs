@@ -3043,3 +3043,26 @@ the variant's own name in the `Debug` form in the window. So naming the variant 
 pays, which was done; the sentence is kept because it costs nothing and becomes right the day a
 caller renders it. Repairing the embedded translations, and making that `Display` reachable, are
 each a lot of their own.
+
+---
+
+## 2026-12-07 - The administrator copy starts the run it was asked for, checked by a digest of the plan
+
+**Decided.** When the window needs elevation, it relaunches itself with the selection and the
+SHA256 of the plan on screen (`--start <digest>`). The elevated copy builds its own plan and
+starts the run when, and only when, that plan has the same digest. Otherwise it stays on the
+plan with a banner saying the plan changed and that nothing was installed.
+
+**Why.** The double-click gesture is one press. The relaunch made it two: the elevated copy
+opened on the plan and waited for a second press.
+
+**What the digest covers.** Each operation's application, kind, source and source identifier,
+in order, length-prefixed. The plan identifier and creation time are left out because two builds
+of the same selection differ in them alone.
+
+**Guards.** The option is acted on only with a profile argument and an elevated process, so a
+relaunch that did not obtain elevation cannot loop through the prompt. The approval is spent by
+the first plan built: any other rebuild path clears it.
+
+**Cost, not measured.** The digest proves the plan matches, not that the person read it in this
+copy; an attacker able to start an elevated process with arguments already holds elevation.

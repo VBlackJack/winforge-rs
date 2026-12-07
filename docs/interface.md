@@ -81,6 +81,14 @@ An installer the catalog marks as per-user runs **unelevated on purpose**, even 
 elevated run, or it lands in the administrator profile and the person using the computer
 gets nothing.
 
+When the window is not elevated and the plan needs it, pressing the button hands the
+selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the
+run by itself** when that plan is the one that was approved: the person presses the button
+once. "The one that was approved" is checked by a digest of the plan, passed on the command
+line, which a process without elevation cannot alter after the prompt. When the rebuilt plan
+differs, the copy stays on the plan, starts nothing and says so, so that it can be read again.
+A copy that was not given elevation ignores the digest and never asks for the prompt twice.
+
 ## Accessibility
 
 The product being replaced was tested with screen readers and the result was published.

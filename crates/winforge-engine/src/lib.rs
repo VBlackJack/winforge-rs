@@ -35,6 +35,7 @@
 //! application the catalog names stay without it. Downloads are `std::thread` workers over
 //! a blocking HTTP client, and installers are started with [`std::process::Command`].
 
+pub mod approval;
 pub mod bootstrap;
 pub mod deploy;
 pub mod download;
@@ -50,6 +51,7 @@ pub mod tools;
 pub mod updates;
 pub mod verify;
 
+pub use approval::plan_digest;
 pub use bootstrap::{
     ArtifactFetcher, BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapCause, BootstrapFailure,
     BootstrapFiles, HttpFetcher, bootstrap_options, download_bootstrap,
