@@ -381,6 +381,139 @@ fn a_redirect_inside_the_allowlist_is_followed() {
 }
 
 #[test]
+fn a_signed_redirect_is_requested_with_its_query_and_reported_without_it() {
+    let body = installer_bytes(1_000);
+    let payload = body.clone();
+    let server = TestServer::start(move |path, _| match path {
+        "/latest" => redirect("/assets/setup-1.2.exe?sig=abc123&exp=99"),
+        "/assets/setup-1.2.exe?sig=abc123&exp=99" => ok("application/octet-stream", &payload),
+        _ => response("403 Forbidden", &[], b"signature required"),
+    });
+    let folder = tempfile::tempdir().unwrap();
+
+    let artifact = download_artifact(
+        &source(server.url("/latest"), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap();
+
+    assert_eq!(
+        server.paths(),
+        ["/latest", "/assets/setup-1.2.exe?sig=abc123&exp=99"]
+    );
+    assert!(artifact.final_url.ends_with("/assets/setup-1.2.exe"));
+    assert!(!artifact.final_url.contains('?'), "{}", artifact.final_url);
+    assert!(
+        !artifact.final_url.contains("abc123"),
+        "{}",
+        artifact.final_url
+    );
+}
+
+#[test]
+fn a_refusal_after_a_signed_redirect_names_no_query() {
+    let server = TestServer::start(|path, _| match path {
+        "/latest" => redirect("/assets/page?sig=abc123"),
+        _ => ok("text/html; charset=utf-8", b"<!DOCTYPE html><html></html>"),
+    });
+    let folder = tempfile::tempdir().unwrap();
+
+    let error = download_artifact(
+        &source(server.url("/latest"), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    match &error {
+        EngineError::NotAnInstaller { url, .. } => {
+            assert!(url.ends_with("/assets/page"), "{url}");
+            assert!(!url.contains('?'), "{url}");
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    assert!(!error.to_string().contains("abc123"), "{error}");
+}
+
+#[test]
+fn a_refused_signed_redirect_target_names_no_query() {
+    let server = TestServer::start(|_, _| redirect("ftp://cdn.example.net/setup.exe?sig=abc123"));
+    let folder = tempfile::tempdir().unwrap();
+
+    let error = download_artifact(
+        &source(server.url("/latest"), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    match &error {
+        EngineError::InvalidUrl { url, .. } => {
+            assert_eq!(url, "ftp://cdn.example.net/setup.exe");
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    assert!(!error.to_string().contains("abc123"), "{error}");
+}
+
+#[test]
+fn a_refused_redirect_target_with_userinfo_names_neither_account_nor_secret() {
+    let server = TestServer::start(|_, _| {
+        redirect("https://svcacct:s3cret@cdn.example/setup.exe?sig=abc123")
+    });
+    let folder = tempfile::tempdir().unwrap();
+
+    let error = download_artifact(
+        &source(server.url("/latest"), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    match &error {
+        EngineError::InvalidUrl { url, .. } => {
+            assert_eq!(url, "https://cdn.example/setup.exe");
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    let text = error.to_string();
+    for forbidden in ["svcacct", "s3cret", "@", "abc123", "?"] {
+        assert!(!text.contains(forbidden), "{forbidden}: {text}");
+    }
+}
+
+#[test]
+fn an_archive_refused_by_its_bytes_after_a_signed_redirect_names_no_query() {
+    let server = TestServer::start(|path, _| match path {
+        "/latest" => redirect("/assets/tool.zip?sig=abc123"),
+        _ => ok("application/octet-stream", b"PK files"),
+    });
+    let folder = tempfile::tempdir().unwrap();
+
+    let error = download_artifact(
+        &source(server.url("/latest"), None),
+        folder.path(),
+        &options(folder.path()),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+
+    match &error {
+        EngineError::NotAnInstaller { url, .. } => {
+            assert!(url.ends_with("/assets/tool.zip"), "{url}");
+            assert!(!url.contains('?'), "{url}");
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    assert!(!error.to_string().contains("abc123"), "{error}");
+}
+
+#[test]
 fn a_redirect_loop_stops_at_the_limit() {
     let server = TestServer::start(|_, _| redirect("/again"));
     let folder = tempfile::tempdir().unwrap();

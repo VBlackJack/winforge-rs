@@ -583,13 +583,14 @@ fn fetch(
     for _ in 0..=options.max_redirects {
         target.check(start, options)?;
         let url = target.to_string();
-        let response = agent
-            .get(&url)
-            .call()
-            .map_err(|error| EngineError::Network {
-                url: url.clone(),
-                message: error.to_string(),
-            })?;
+        let response =
+            agent
+                .get(target.request_url())
+                .call()
+                .map_err(|error| EngineError::Network {
+                    url: url.clone(),
+                    message: error.to_string(),
+                })?;
         let status = response.status().as_u16();
         match status {
             200..=299 => return Ok((response, url)),
@@ -620,12 +621,24 @@ struct Target {
     host: String,
     port: Option<u16>,
     path: String,
+    /// The query without its `?`, kept apart from `path` so that no report can print it.
+    ///
+    /// A redirect to a signed download carries its signature and token here, and the text of
+    /// a target ends up in the log and in error messages. Only [`Target::request_url`] reads
+    /// it back.
+    query: Option<String>,
 }
 
 impl Target {
     fn parse(text: &str) -> Result<Self> {
+        // A refusal reports the address without its query and without any userinfo. A
+        // redirect to a signed URL puts a signature and a token in the query, and a server can
+        // put a password in the userinfo of the very address this function refuses, so
+        // neither may reach a message. The scheme, host, port and path stay, which is enough
+        // to recognise the address.
+        let reported = reportable(text);
         let invalid = |reason| EngineError::InvalidUrl {
-            url: text.to_owned(),
+            url: reported.clone(),
             reason,
         };
         let (scheme, rest) = text
@@ -658,17 +671,34 @@ impl Target {
             return Err(invalid(UrlRefusal::NoHost));
         }
         let remainder = remainder.split('#').next().unwrap_or_default();
-        let path = if remainder.starts_with('/') {
-            remainder.to_owned()
+        let (path, query) = match remainder.split_once('?') {
+            Some((path, query)) => (path, Some(query.to_owned())),
+            None => (remainder, None),
+        };
+        let path = if path.starts_with('/') {
+            path.to_owned()
         } else {
-            format!("/{remainder}")
+            format!("/{path}")
         };
         Ok(Self {
             scheme,
             host,
             port,
             path,
+            query,
         })
+    }
+
+    /// The URL to request, query included.
+    ///
+    /// This is the only form that carries the query, because a signed download is refused
+    /// without it. Every report uses `Display`, which leaves the query out so that a
+    /// signature or token never reaches a log or an error message.
+    fn request_url(&self) -> String {
+        match &self.query {
+            Some(query) => format!("{self}?{query}"),
+            None => self.to_string(),
+        }
     }
 
     /// Resolves a `Location` header against this URL.
@@ -702,14 +732,31 @@ impl Target {
         }
         if !options.host_allowed(&self.host) {
             let current = self.to_string();
+            // `current` never holds a query, so the starting address is compared without one.
+            let unchanged = Self::parse(original).is_ok_and(|start| start.to_string() == current);
             return Err(EngineError::HostNotAllowed {
                 host: self.host.clone(),
-                redirected_from: (current != original).then(|| original.to_owned()),
+                redirected_from: (!unchanged).then(|| original.to_owned()),
                 url: current,
             });
         }
         Ok(())
     }
+}
+
+/// The text of an address that is safe to put in a message: no fragment, no query and no
+/// userinfo, see [`Target::parse`].
+fn reportable(text: &str) -> String {
+    let without_query = text.split(['?', '#']).next().unwrap_or_default();
+    let Some((scheme, rest)) = without_query.split_once("://") else {
+        return without_query.to_owned();
+    };
+    let end = rest.find('/').unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    format!("{scheme}://{host}{path}")
 }
 
 impl fmt::Display for Target {
@@ -856,6 +903,41 @@ mod tests {
             base.join("http://other.net/f").unwrap().to_string(),
             "http://other.net/f"
         );
+    }
+
+    #[test]
+    fn a_relative_location_ignores_a_slash_inside_the_query_of_the_current_url() {
+        let base = Target::parse("https://h/a/b.exe?redirect=/x/y").unwrap();
+        assert_eq!(base.join("d.exe").unwrap().to_string(), "https://h/a/d.exe");
+    }
+
+    #[test]
+    fn a_refused_address_is_reported_without_userinfo_query_or_fragment() {
+        for text in [
+            "https://u:s3cret@cdn.example/x?sig=1#top",
+            "ftp://u:s3cret@cdn.example/x?sig=1",
+        ] {
+            match Target::parse(text).unwrap_err() {
+                crate::error::EngineError::InvalidUrl { url, .. } => {
+                    assert!(url.ends_with("cdn.example/x"), "{url}");
+                    assert!(!url.contains(['@', '?', '#']), "{url}");
+                    assert!(!url.contains("s3cret"), "{url}");
+                }
+                other => panic!("unexpected error {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_relative_location_does_not_inherit_the_query_of_the_current_url() {
+        let base = Target::parse("https://example.com/a/b.exe?sig=secret#frag").unwrap();
+        for location in ["/c.exe", "d.exe", "//cdn.net/e.exe"] {
+            assert_eq!(base.join(location).unwrap().query, None, "{location}");
+        }
+        let signed = base.join("/c.exe?sig=next").unwrap();
+        assert_eq!(signed.request_url(), "https://example.com/c.exe?sig=next");
+        assert_eq!(signed.to_string(), "https://example.com/c.exe");
+        assert_eq!(base.request_url(), "https://example.com/a/b.exe?sig=secret");
     }
 
     #[test]

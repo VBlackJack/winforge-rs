@@ -2908,3 +2908,70 @@ it deleted the number from three dated records, which destroys the provenance th
 keep, and it moved two measuring-run dates forward to today, which contradicted the dated prose
 around them. Removing a marker is not the same edit as removing a number, and re-dating a run is
 not a sweep.
+
+## 2026-12-07 - No resolved download URL reaches a report, and the item that asked for it named the wrong site
+
+**Decided.** The query string of a download address is kept apart from the address, handed to
+the HTTP request alone, and never printed. One field on the internal target type and one method
+for the request; `Display` writes scheme, host, port and path, and nothing else.
+
+**Measured** on 2026-12-04 and re-measured on 2026-12-07: `github.com` redirects a release asset
+to `release-assets.githubusercontent.com` through a URL carrying a signature and a token in its
+query string, valid for about an hour. `Target::parse` stripped the fragment and kept the query
+inside its path field, and `Display` reproduced the path, so the string `fetch` returns as a
+download's final URL carried the token to 13 places. Counted as the sites that format a URL
+derived from a target through `Display`: the 2 per-operation log lines in `executor.rs`, and 11
+error construction sites in the download module across 7 distinct variants, being `Network` three
+times, `NotAnInstaller` and `HttpStatus` twice each, and `DigestMismatch`, `TooLarge`,
+`InsecureUrl` and `HostNotAllowed` once. Those 7 variants are worded by 8 Fluent keys in each
+language, counted as the keys the 7 reach through `render.rs`, which excludes
+`engine-error-invalid-url` and `engine-error-too-many-redirects`: the first is fed raw text that is
+filtered separately, the second the URL the catalog declared. They are also worded by the window. Two further error messages print a URL and are left
+alone on purpose: `TooManyRedirects` and the `redirected_from` field of `HostNotAllowed` carry the
+URL the catalog declared, query included, which is this project's own text rather than a
+credential a server minted, and which a reader needs in order to recognise which entry failed. 3
+catalog entries declare a query today. So the invariant delivered is about the resolved URL
+alone.
+
+**What it costs.** Nothing a reader needed. Every refusal reason the parser can give concerns the
+scheme or the authority, never the query, and the saved file name already stripped `?` and `#`
+itself, which is why it never held the credential. One consequence had to be taken deliberately:
+the allowlist check decided whether to report a redirect by comparing the current address against
+the declared one as text, and a declared address carrying a query would have compared unequal to
+its own query-free rendering. It now compares both through `Display`, which also repairs a defect
+that was already there, since the old comparison reported a redirect that never happened whenever
+the declared URL differed from its parsed form at all. The common case is a declared URL with no
+path, which renders with a trailing slash it was not written with; the others are host case, a
+trailing dot, an upper-case scheme, surrounding whitespace, and any declared query or fragment,
+that last one being the case that also printed the query.
+
+**The alternatives, and why they were refused.** Replacing the artifact's resolved-URL field with
+the declared URL plus the host of the last hop, which is what the gap item asked for, repairs the
+2 log lines of the 13 sites, forces the only assertion in the repository that proves redirects are
+followed to be rewritten weaker, and costs 16 Fluent strings and the window. Filtering the query at each of
+the eight error construction sites leaves the credential inside the value, where the next site
+added reintroduces it by forgetting. Both were refused for the same reason the repair was chosen:
+a credential that is not in the value cannot be printed by a site nobody has written yet.
+
+**The logs already on disk are left alone, on purpose.** Rewriting them would be the first code
+in this program that modifies or deletes anything in a user's receipts folder, written to redact
+a value that expires within the hour, with a half-rewritten log as a new failure mode. Warning at
+the next run would be noise about a non-threat shown to people who cannot act on it. Recording it
+here is the whole remedy: builds before this change wrote the resolved URL into
+`logs/{plan_id}/{app_id}.log` on both download branches and into eight error messages, and any
+token in such a file is long dead.
+
+**Why no test caught this, which is the part worth recording.** No test could have, because the
+claim that failed was not about the code. The gap item said the exposure was the log file for the
+7 GitHub catalog entries. The log line is written only after a download succeeds, 6 of those 7
+declare a winget source first and never reach their direct URL, and the 7th is a `.zip` refused
+as content before any log line exists. The one site named was the only one that could not fire;
+the eight not named were the ones that could. The source document states both halves four lines
+apart, its first finding ending that none of those entries reaches its direct source today and
+its second then claiming the log holds their tokens. The entry of 2026-12-04 above, the one about
+the allowed GitHub host having moved, had already recorded the reachability correctly in its own
+"why no test caught this" paragraph, amended on 2026-12-05 to correct the same count. The false half was copied into the gap item and then
+into the first design of this repair without being re-derived either time. A sentence about which
+path a reader reaches is not a property the gate can disagree with, so the only defence is to
+re-derive the reachability of a defect from the code before designing its fix, even when the
+report that found it states it.

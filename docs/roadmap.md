@@ -274,15 +274,67 @@ drifted into the cited line rather than on the construct the sentence names, so 
   one command whose job is to say what would happen is the one command that cannot mention the
   largest thing a run might do.
 
-- **A download log records the resolved URL, which for a GitHub release is a short-lived
-  credential.** The per-operation log writes the final URL a download arrived at, after every
-  redirect, on both the verified and the unverified branch. Measured 2026-12-04: `github.com`
-  now redirects a release asset to a signed URL carrying a signature and a token in its query
-  string, valid for about an hour. So the log file holds that token until the file is deleted.
-  The exposure is small, the token grants a download of a public asset and expires, but it is a
-  credential written to disk by a program that otherwise writes none. The log should name the
-  URL the catalog declares and the host of the last hop, which is what a reader needs, rather
-  than the resolved URL.
+- **A resolved download URL was reported to a reader, and for a GitHub release that URL is a
+  short-lived credential. Closed 2026-12-07.** Measured 2026-12-04: `github.com` redirects a
+  release asset to a signed URL carrying a signature and a token in its query string, valid for
+  about an hour. `Target::parse` kept the query inside its path field and `Display for Target`
+  reproduced it, so the string `fetch` returned as the final URL carried the token to 13 places.
+  Counted on 2026-12-07 as the sites that format a URL derived from a target through `Display`:
+  the 2 per-operation log lines in `executor.rs`, and 11 error construction sites in the download
+  module across 7 distinct variants, being `Network` three times, `NotAnInstaller` and
+  `HttpStatus` twice each, and `DigestMismatch`, `TooLarge`, `InsecureUrl` and `HostNotAllowed`
+  once. Those 7 variants are worded by 8 Fluent keys in each language, counted as the keys the 7
+  reach through `render.rs`, which excludes `engine-error-invalid-url` and
+  `engine-error-too-many-redirects`: the first is fed raw text that is filtered separately, the
+  second the URL the catalog declared. Repaired at the one place that produced all 13: the target
+  keeps its query in a field of its own, hands it to the HTTP request alone, and never prints
+  it. No serialised shape, no Fluent string and no existing
+  assertion changed.
+- **Two error messages still print a query, and that is deliberate.** `TooManyRedirects` and the
+  `redirected_from` field of `HostNotAllowed` carry the URL the **catalog declared**, not one a
+  server minted, and 3 catalog entries declare a query today (`aimp`, `battle-net`, `discord`).
+  That text is this project's own, a reader needs it to recognise which entry failed, and no
+  catalog entry declares a credential. So the invariant this repair delivers is the narrower one:
+  no **resolved** URL reaches a report. A declared URL does, whole.
+- **This item was wrong about which site was exposed, and the document it came from said so
+  itself.** What follows is kept because the error is more useful than the defect. The sentence
+  above used to claim the log file held the token "for the 7 GitHub entries". It could not. The
+  log line is written only after a download succeeds; 6 of those 7 entries declare a winget
+  source first and never reach their direct URL, and the 7th, `fluent-cleaner`, is a `.zip`,
+  which is refused as content before any log line exists. So the two sites this item named were
+  the only ones that could not fire, and the eleven error sites it did not name were the ones that
+  could: the reachable leak was a refusal message, not a log file.
+  `local/bootstrap-arbitration-2026-12-04.md` states both halves four lines apart, its first
+  finding ending "none of these 7 entries reaches its direct source today" and its second then
+  claiming the log holds their tokens. The entry of 2026-12-04 in `docs/decisions.md`, the one
+  about the allowed GitHub host having moved, had already recorded the reachability correctly, in
+  a paragraph amended on 2026-12-05 to correct the same count. The claim
+  was inherited twice by copying, into this item and then into the first design of the repair,
+  and neither copy re-derived it. **Why no test caught it**: no test could. A claim about which
+  code path a reader reaches is not a property of the code, so nothing in the gate was ever
+  going to disagree with a sentence that was simply never checked against the catalog.
+- **A refused HTTPS downgrade reads as a catalog that declared an insecure address.**
+  `Target::check` tests the scheme before the host, and `EngineError::InsecureUrl` has no
+  `redirected_from` field, so a declared `https` URL that a server redirects to `http` is refused
+  with the `http` address alone. The reader concludes the catalog entry is wrong when the server
+  is. `HostNotAllowed` next to it already carries `redirected_from` for exactly this reason.
+  Pre-existing, found on 2026-12-07 while reviewing the query-string repair, which did not touch
+  it.
+- **Two figures in these documents are recomputable and nothing guards them.** The count of sites
+  that report a resolved URL, and the count of Fluent keys that word them, are both derivable from
+  the code and both now sit in prose only. `documented_figures.rs` is the guard for exactly this
+  species of claim, but it has no measurement for either, so marking them means extending its
+  `measurements()` function with one that counts error construction sites and one that counts
+  Fluent keys interpolating a URL. Written down on 2026-12-07 rather than done, because both
+  measurements are more delicate than the figures they would lock: a construction-site count has
+  to decide what counts as a site, which is the judgement the prose now states explicitly instead.
+- **A log line names the host of the last hop only, so it cannot tell a chain from a hop.** A
+  declared `github.com` that redirects straight to `release-assets.githubusercontent.com` and one
+  that passes through another allowed host on the way produce the same record. `fetch` already
+  walks the whole chain and `EngineError::HostNotAllowed` already keeps `redirected_from` for
+  this reason, so carrying the distinct hosts in order would cost a vector and a push. Left open
+  on 2026-12-07 as a diagnostic improvement rather than a defect: nothing today reports a wrong
+  host, only an incomplete one.
 
 - **On a computer with no package manager, this program installs nothing at all.** Measured
   2026-12-04 on a Windows 11 virtual machine installed from the 25H2 image: winget is absent
