@@ -70,7 +70,8 @@ impl<I: Inventory> Session<'_, I> {
         if state.kind == OperationKind::Update {
             let text = resume_update_refused(&self.loader, &state, &loaded.catalog);
             self.term.say(&text)?;
-            return Ok(Exit::ManualStep);
+            // The same stopped update run ends as unfinished when `update` stops it.
+            return Ok(Exit::Unfinished);
         }
         let plan = resume_plan(
             &loaded.catalog,

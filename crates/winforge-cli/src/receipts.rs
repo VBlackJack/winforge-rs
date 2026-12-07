@@ -55,6 +55,15 @@ pub enum RemovalStatus {
     AlreadyRemoved,
 }
 
+/// What `--json` prints for a removal: what happened to each application reached, and the
+/// ones a stop left untouched. The absence of `not_attempted` means nothing was left.
+#[derive(Debug, Serialize)]
+struct RemovalsPayload<'a> {
+    reports: &'a [RemovalReport],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_attempted: Vec<&'a AppId>,
+}
+
 /// One application's removal, as `--json` prints it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemovalReport {
@@ -245,16 +254,20 @@ impl<I: Inventory> Session<'_, I> {
             .stop
             .arm(fl!(self.loader, "uninstall-stop-requested"));
         let reports = self.remove_entries(&entries, stop.as_ref())?;
-        if let Some(left) = entries.get(reports.len()..).filter(|left| !left.is_empty()) {
+        let left = entries.get(reports.len()..).unwrap_or_default();
+        if !left.is_empty() {
             let line = self.not_attempted_line(left);
             self.term.say(&line)?;
         }
         if self.options.json {
-            self.json(JsonShape::Removals, &reports)?;
+            let payload = RemovalsPayload {
+                reports: &reports,
+                not_attempted: left.iter().map(|(_, entry)| &entry.app_id).collect(),
+            };
+            self.json(JsonShape::Removals, &payload)?;
         }
-        // A stopped run exits like one that finished: whether a stop is a failure, a manual step
-        // or neither is the open item on what a stopped run is, and the install verbs end
-        // through the same rule, so it is not decided for the removal alone.
+        // A failure is never masked. A stop leaves entries unattempted, and that says more than
+        // a manual step, because removing what is left presents the manual step again.
         let failed = reports
             .iter()
             .any(|report| report.status == RemovalStatus::Failed);
@@ -263,6 +276,8 @@ impl<I: Inventory> Session<'_, I> {
             .any(|report| report.status == RemovalStatus::ByHand);
         Ok(if failed {
             Exit::Failure
+        } else if !left.is_empty() {
+            Exit::Unfinished
         } else if by_hand {
             Exit::ManualStep
         } else {

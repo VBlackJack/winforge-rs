@@ -30,6 +30,7 @@ use std::sync::Mutex;
 
 use i18n_embed::fluent::FluentLanguageLoader;
 use i18n_embed_fl::fl;
+use serde::Serialize;
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::read_profile;
@@ -40,8 +41,8 @@ use winforge_core::receipt::Receipt;
 use winforge_core::source::SourceKind;
 use winforge_engine::{
     BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapFailure, BootstrapFiles, DownloadEvent,
-    DownloadOptions, Executor, ExecutorOptions, PlanOptions, build_plan, download_plan, plan_kind,
-    scan_resumes, tool_name,
+    DownloadOptions, Executor, ExecutorOptions, PlanOptions, RunReport, build_plan, download_plan,
+    plan_kind, scan_resumes, tool_name,
 };
 
 use crate::bootstrap::{
@@ -51,7 +52,6 @@ use crate::bootstrap::{
 use crate::cli::{InstallArgs, PlanArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
-use crate::interrupt;
 use crate::progress::{ProgressTracker, Report};
 use crate::query::parse_app_id;
 use crate::render::{
@@ -98,17 +98,35 @@ pub(crate) enum BootstrapOffer {
     Requested,
 }
 
-/// How a run ends, from what its receipt holds.
+/// What `--json` prints for a run: its receipt and, when the run stopped early, the state that
+/// names the work left. An install run is picked up with `winforge resume`; an update run is
+/// not, and is carried on with `winforge update`, which `winforge resume` says when it is asked.
+/// The absence of `resume` means nothing was left. The path of the state is not part of it, so
+/// that no file name is promised to a script.
+#[derive(Debug, Serialize)]
+struct RunPayload<'a> {
+    receipt: &'a Receipt,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resume: Option<&'a ResumeState>,
+}
+
+/// How a run ends, from what its report holds.
 ///
-/// A failure ends it as [`Exit::Failure`]. Otherwise an outcome that is neither a success nor
-/// a failure leaves something for the person to settle by hand, which is [`Exit::ManualStep`]:
-/// an update that ran and could not be verified is exactly that. Only a receipt whose every
-/// entry is a success ends as [`Exit::Success`]. The rule is one for installations and
-/// updates alike; an installation cannot produce an outcome in the middle today, so for it the
-/// rule changes nothing, and it stays right if one ever does.
-pub(crate) fn run_exit(receipt: &Receipt) -> Exit {
+/// A failure ends it as [`Exit::Failure`], and is never masked. A run that left work behind,
+/// which is a resume state with something remaining, ends as [`Exit::Unfinished`], which says
+/// more than a manual step: carrying on presents that manual step again. A state with nothing
+/// remaining is a run whose last operation started a restart, and every operation ran. Otherwise
+/// an outcome that is neither a success nor a failure leaves something for the person to settle
+/// by hand, which is [`Exit::ManualStep`]: an update that ran and could not be verified is
+/// exactly that. Only a receipt whose every entry is a success ends as [`Exit::Success`]. The
+/// rule is one for installations and updates alike. It changes what an installation exits with
+/// when its installer starts a restart in the middle of the plan: that run is unfinished.
+pub(crate) fn run_exit(report: &RunReport) -> Exit {
+    let receipt = &report.receipt;
     if receipt.failed() > 0 {
         Exit::Failure
+    } else if report.resume.as_ref().is_some_and(ResumeState::has_work) {
+        Exit::Unfinished
     } else if not_verified(receipt) > 0 {
         Exit::ManualStep
     } else {
@@ -890,14 +908,14 @@ impl<I: Inventory> Session<'_, I> {
         );
         // Armed as late as possible, so that a Ctrl+C during the plan or the downloads
         // keeps its usual meaning of ending the program.
-        let stop = interrupt::arm(if kind == OperationKind::Update {
+        let stop = self.services.stop.arm(if kind == OperationKind::Update {
             fl!(self.loader, "update-stop-requested")
         } else {
             fl!(self.loader, "install-stop-requested")
         });
         let loader = &self.loader;
         let term = &mut self.term;
-        let report = executor.run(plan, downloads, stop, &mut |event| {
+        let report = executor.run(plan, downloads, stop.as_ref(), &mut |event| {
             if let Some(text) = progress_text(loader, kind, event, &names) {
                 let important = matches!(event, winforge_engine::ProgressEvent::Stopped { .. })
                     || matches!(
@@ -948,9 +966,13 @@ impl<I: Inventory> Session<'_, I> {
             self.term.say(&line)?;
         }
         if self.options.json {
-            self.json(JsonShape::Receipt, &report.receipt)?;
+            let payload = RunPayload {
+                receipt: &report.receipt,
+                resume: report.resume.as_ref(),
+            };
+            self.json(JsonShape::Run, &payload)?;
         }
-        Ok(run_exit(&report.receipt))
+        Ok(run_exit(&report))
     }
 }
 

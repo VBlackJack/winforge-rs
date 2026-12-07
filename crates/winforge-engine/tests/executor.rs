@@ -371,6 +371,40 @@ fn a_run_stopped_by_a_started_restart_leaves_finished_at_absent() {
 }
 
 #[test]
+fn a_restart_started_by_the_last_operation_is_a_run_that_finished() {
+    let a = application("a-first", 10);
+    let b = application("b-restarts", 20);
+    let catalog = catalog_of(vec![a.clone(), b.clone()]);
+    let plan = plan_of(vec![
+        operation(&a, SourceKind::Winget),
+        operation(&b, SourceKind::Winget),
+    ]);
+    let inventory = FakeInventory::new();
+    inventory.script("a-first", vec![DetectionOutcome::Absent, present("1.0")]);
+    inventory.script("b-restarts", vec![DetectionOutcome::Absent, present("2.0")]);
+    let (driver, _log) = winget_driver();
+    driver.reply(
+        "b-restarts",
+        vec![Ok(report(1641, ExitClass::RebootInitiated))],
+    );
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    let state = run.report.resume.as_ref().unwrap();
+    assert!(state.remaining.is_empty());
+    assert!(run.report.receipt.finished_at.is_some());
+    let on_disk = read_receipt(&run.report.receipt_path).unwrap();
+    assert!(on_disk.finished_at.is_some());
+}
+
+#[test]
 fn an_unconfirmed_restarting_installer_goes_back_to_what_is_left() {
     let a = application("a-restarts", 10);
     let b = application("b-after", 20);

@@ -231,7 +231,10 @@ pub fn execute<I: Inventory>(
         }
     }
 
-    if matches!(kind, EndKind::Completed) {
+    // A restart started by the last operation leaves nothing to pick up: the plan got through.
+    let got_through =
+        matches!(kind, EndKind::Completed | EndKind::RestartStarted { .. }) && remaining.is_empty();
+    if got_through {
         receipt.finished_at = Some(jiff::Timestamp::now());
     }
     save(&job.receipts_dir, &receipt, &mut warnings);

@@ -381,7 +381,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
             }
         }
 
-        if resume.is_none() {
+        if !resume.as_ref().is_some_and(ResumeState::has_work) {
             receipt.finished_at = Some(jiff::Timestamp::now());
         }
         let receipt_path = crate::receipts::receipt_path(&self.receipts_dir, &plan.id);

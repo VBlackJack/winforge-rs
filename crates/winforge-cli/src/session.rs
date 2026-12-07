@@ -250,8 +250,10 @@ impl<'a, I: Inventory> Session<'a, I> {
 pub(crate) enum JsonShape {
     /// A plan of installs, updates or a resumed run.
     Plan,
-    /// One receipt.
+    /// One stored receipt.
     Receipt,
+    /// The outcome of a run: its receipt and, when it stopped early, what is left to pick up.
+    Run,
     /// A list of receipts.
     Receipts,
     /// The outcome of validating a catalog.
@@ -278,6 +280,7 @@ impl JsonShape {
         match self {
             Self::Plan => "plan",
             Self::Receipt => "receipt",
+            Self::Run => "run",
             Self::Receipts => "receipts",
             Self::Validation => "validation",
             Self::Import => "import",
@@ -295,15 +298,18 @@ impl JsonShape {
         match self {
             Self::Plan
             | Self::Receipt
+            | Self::Run
             | Self::Receipts
             | Self::Validation
             | Self::Import
             | Self::Profiles
             | Self::Applications
             | Self::Status
-            | Self::Removals
             | Self::States
             | Self::Profile => 1,
+            // Raised to 2 when its payload went from a list to an object while keeping its
+            // key: a reader that checks the number must not read the old shape as the new one.
+            Self::Removals => 2,
         }
     }
 }
