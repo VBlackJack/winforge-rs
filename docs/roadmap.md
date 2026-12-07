@@ -186,6 +186,27 @@ Each of these is real and written down rather than discovered. Most are reachabl
 item that is only a hazard of the test harness says so in its own text, and the product cannot
 reach it.
 
+Swept against the code on 2026-12-07, every item, in three passes that each read a third of the
+list and reported only a factual mismatch with the code as it stands. Of the 91 items read, 67
+still described the code exactly; 3 described code that had been repaired days earlier and whose
+headline was simply false; 18 were still real but carried one false sentence, usually a figure
+that had moved or a mechanism that had since changed; 3 rest on measurements that need a Windows
+machine or a virtual one and cannot be rechecked from the repository. Four items were left out
+because they had been written the same day. Every repair in that pass is dated inside the item it
+touches, so this paragraph is the only place that counts them.
+
+Two things worth knowing about how the rot happened, because they will happen again. The repairs
+of 2026-12-05 and 2026-12-06 were real work that landed with the item describing its own
+pre-repair state left standing, which is the sweep-every-sentence rule of 2026-12-05 applied to
+items rather than figures: a commit that repairs something has to go looking for the paragraphs
+that claim it is broken. And two of those commits inserted lines into the middle of two files, so
+every line citation below the insertion point in those files was low by exactly that amount; 24
+such citations were corrected in this pass, counted as the line numbers this file's own diff
+changed. The citation guard committed the same morning could
+not see any of it, for two reasons now written into its own item: a citation without a full path
+is outside its scope by design, and two of its markers had been anchored on the text that had
+drifted into the cited line rather than on the construct the sentence names, so it certified them.
+
 - **The per-user overlay catalog is read by the command line only.** `apply_overlay` has
   exactly one caller in production, in the command line crate; the window loads the shipped
   catalog and stops. So a user who puts an application in their own folder sees it with one
@@ -209,7 +230,10 @@ reach it.
   2026-12-04. So "downloaded 4.1 MiB" came out as "downloaded {NUMBER()} MiB", in both
   languages, on every download line of every run. Nothing caught it because no test asserted
   a rendered size. The four keys now take a whole part and a fraction part, no `.ftl` in this
-  workspace contains a Fluent function reference, and the loader refuses one. The entry of
+  workspace contains a Fluent function reference, and a guard in the i18n check crate refuses
+  one, by parsing rather than by searching for a string. Corrected on 2026-12-07: this sentence
+  said the loader refuses one. It does not. The loader renders the call literally, which is the
+  whole reason the defect shipped; the refusal lives in the test suite. The entry of
   2026-12-04 in `docs/decisions.md` records the repair. This line was left in the present
   tense for a day after the repair landed, which is the drift this file is meant to prevent.
 
@@ -271,9 +295,20 @@ reach it.
   package manager, and the measured cost of doing so is now written there as an open decision.
   Since the second measurement of 2026-12-04 the chain itself is no longer the obstacle: it was
   carried out in one process, winget answered in that same process, and the run could have
-  carried on. What is still open is the mechanism that deploys a package, because this workspace
-  states that it runs no PowerShell and the measured alternative, machine provisioning, serves
-  only profiles created afterwards.
+  carried on.
+
+  Repaired on 2026-12-04, and this item went on claiming otherwise until 2026-12-07. The headline
+  is no longer true: with `--install-winget` the command line deploys the package manager and
+  then carries out the plan in the same run. The mechanism this item called open was decided and
+  shipped the same day: one named exception now allows this program to run `powershell.exe` with
+  no profile, no interactivity and a single command, for the one act of registering the package.
+  The "runs no PowerShell" premise the item reasoned from was withdrawn in `docs/decisions.md`
+  on 2026-12-04, in the entry that grants exactly that permission and no more.
+
+  What the item still measures correctly is the shape of the fallback if the deployment is
+  declined or fails: 15 entries carry a resolvable vendor URL and 7 of those can install without
+  a window, so a catalog-only path remains a small fraction of the whole. Both figures were
+  re-measured on 2026-12-07.
 
 - **The environment is always assumed to be ordinary hardware.** Nothing detects a virtual
   machine or Windows Sandbox yet, so the 28 environment restrictions in the catalog never <!-- figure: environment-restrictions = 28 -->
@@ -311,9 +346,14 @@ reach it.
 - **French output can still carry English in a few details.** The causes the core reports
   are typed (`DetectionObstacle`, `DetectionFailure`, `UnattendedObstacle`) and each has a
   message in English and French, in the command line and in the window. What remains is
-  free text by design: the `detail` of a failed operation, which carries what an installer
-  or a package manager said and is open-ended, the detail of `DetectionFailure::Other`,
-  and the operating system messages inside the other detection failures. Catalog content
+  the detail of `DetectionFailure::Other` and the operating system messages inside the other
+  detection failures. Narrowed on 2026-12-07: this item used to name the `detail` of a failed
+  operation first, and called it free text by design. Both halves are now wrong. A failed
+  operation has carried a typed cause since 2026-12-06, worded in both languages by both
+  interfaces, and its free-text detail is no longer shown to anybody: it goes to the logs. The
+  claim that the detail carries what an installer or a package manager said was itself retracted
+  in the code, which never reads a child process's output, and typing the rest is open work
+  rather than something the design refuses. Catalog content
   (descriptions, dependency reasons) is authored English and is a separate decision.
 - **`>` is not an update test, and nothing enforces that but a doc comment.** `Version`
   orders two versions whose numbers are equal by their raw text, so `3.0.20.0 > 3.0.20`
@@ -375,12 +415,18 @@ reach it.
   only the exit code is not. Found 2026-12-03 while weighing what turning a wrong "absent"
   into a failure costs. Giving a skipped-because-undecided plan its own exit code is a
   decision about the command line's contract and is not taken here.
-- **A registry rule can name only one hive, so it cannot say "per-machine or per-user".**
-  `DetectionRule::Registry` carries one path where `File` carries a list of candidates. Per
-  user installs of the same product write to `current_user`, so a rule written for
-  `local_machine` reports absent for them. Chrome, the catalog's `priority = 1` entry, is why
-  this was found: it was moved to a file rule with one candidate per scope, which the model
-  does allow. The asymmetry stands for every entry that has to be a registry rule.
+- **A registry rule could name only one hive, so it could not say "per-machine or per-user".
+  Repaired on 2026-12-03, and this item went on claiming otherwise until 2026-12-07.** A rule
+  can now ask for both scopes: the local machine first, then the current user, with the first
+  hive that holds the key answering, so a product installed in both scopes at different versions
+  reports the machine one. Nine shipped entries already use it. Chrome, the catalog's
+  `priority = 1` entry, is why the gap was found, and it is still a file rule with one candidate
+  per scope, which the model also allows.
+
+  What remains of the original asymmetry is only the shape of the rule, not what it can express:
+  a registry rule still carries one path where a file rule carries a list of candidates, so a
+  product whose key is named differently in the two scopes needs a file rule or a second entry.
+  No shipped entry needs that today.
 - **Three corrected entries have a second install shape that was not measured.** `mpc-hc`
   still ships a 32-bit build whose executable is named differently, `windirstat` 2.x offers a
   per-user install, and `google-antigravity-ide` has no measurable path at all while the
@@ -416,16 +462,20 @@ reach it.
   already visible in a passing test, `2.43.0.windows.1` giving `[2, 43, 0, 1]`. The type has
   no notion of a pre-release and cannot acquire one without a third answer, since
   `is_newer_than` returns a `bool` and has no way to say "cannot tell". Found 2026-12-03 by
-  review, not by a failure. It is harmless while the update check attributes its verdict to
-  winget rather than computing it, and it becomes a wrong answer the moment anything compares
-  a version of ours against a version of ours. `windows-terminal-preview` is the entry in the
+  review, not by a failure. It was harmless while the update check only repeated winget's
+  verdict, and it became a wrong answer on 2026-12-04, when carrying out an update began to
+  compare two of this program's own readings to decide whether the version moved. Corrected on
+  2026-12-07: this item still described that moment as being in the future. `windows-terminal-preview` is the entry in the
   shipped catalog that would meet it first.
 - **A dependency's `min_version` is read and never enforced.** The catalog can declare the
   lowest version of a dependency that satisfies it, the legacy importer fills it from
   `MinVersion`, and no code in the workspace ever looks at it afterwards. No shipped entry
-  declares one today, so nothing is wrong yet; the first one to declare one would be
-  silently ignored, and plan building would treat the dependency as satisfied by any
-  installed version. Found 2026-12-03 while separating the two comparisons. It needs the
+  declares one today, and since 2026-12-06 a test sweeps the shipped catalog and fails the build
+  if one does, so the shipped half can no longer go silent. A user's own overlay entry still can:
+  the sweep reads only what is shipped, and plan building would treat the dependency as satisfied
+  by any installed version. Found 2026-12-03 while separating the two comparisons, and narrowed
+  here on 2026-12-07, since the item still said the first declaration of all would be silently
+  ignored. It needs the
   numeric comparison `is_newer_than` is built on, never `>=`.
 - **A version read from a file is the version of a file, not of a product.** Two of the
   three sources inside one resource routinely disagree: `explorer.exe` carries the fixed
@@ -513,7 +563,7 @@ reach it.
   Which backend wgpu chose was measured too, not inferred: forcing `WGPU_BACKEND=vulkan`
   loads the same module set as the default, `nvoglv64.dll` and the Overwolf layer included,
   so the default path is Vulkan; forcing `WGPU_BACKEND=dx12` loads 55 modules and neither of
-  those, and all 35 tests still pass. So dx12 is a third option if these tests are ever
+  those, and all 36 tests still pass. So dx12 is a third option if these tests are ever
   wanted on real hardware again: it keeps a GPU and drops the injected Vulkan layer. It was
   not chosen because it is slower than tiny-skia and still trusts a vendor driver, and
   nothing in these tests looks at a pixel.
@@ -572,7 +622,7 @@ reach it.
   because it never calls `select`. Deleting the clear in the `LOADER` initializer
   (`src/i18n.rs:40`) leaves the sweep passing in a whole-binary run, because an earlier test's
   `select` clears the flag before the sweep runs; but the whole interface binary then fails
-  deterministically on every run, because all 35 of its tests reach `use_language` only with
+  deterministically on every run, because all 36 of its tests reach `use_language` only with
   `"en"` (every one reaches `app_with` either directly or through two local helpers that chain
   to it, `small_app` at `tests/interface.rs:83` and `half_way` at `:848`, measured 2026-12-05;
   only 12 of the 35 call `app_with` directly, and two of the tests named below as having failed
@@ -675,9 +725,10 @@ reach it.
   a fresh loader, selects into it and clears isolation while it is still private, then takes
   the write lock only to move the pointer. It is feasible despite the `fl!` macro, because
   `i18n-embed-fl` parses the loader argument as an expression and emits a method call, so a
-  guard-returning wrapper autoderefs. It would touch 278 lookup sites (280 occurrences of
+  guard-returning wrapper autoderefs. It would touch 318 lookup sites (320 occurrences of
   `fl!(` under `crates/winforge-gui/src/`, minus the 2 in `i18n.rs` that are the macro's own
-  arms expanding `i18n_embed_fl::fl!(`, recounted on 2026-12-05) with an uncontended read lock,
+  arms expanding `i18n_embed_fl::fl!(`, recounted on 2026-12-07; it was 278 on 2026-12-05 and
+  grew with the wording of the typed failure cause) with an uncontended read lock,
   and rewrite the 3 external `LOADER` call sites, in two files: `tests/i18n.rs:136`,
   `tests/i18n.rs:167` and `tests/engine_causes.rs:1130`. It is owed the day a language control
   ships in the window, and not before, because the product cannot reach either race today: the
@@ -696,22 +747,26 @@ reach it.
   The receipt takes two sweeps, before and after an installation, and `find_registration`
   treats anything present in the second and absent from the first as created by that
   installation. A root that failed to open during the first sweep therefore makes every
-  record it held look new, so `diffed` becomes true. `diffed` is exactly what disarms the
-  guard against ambiguity: the code then returns the first of several equally good matches,
-  under a comment saying that a scan narrowed by the installation makes the first as good as
-  any. The scan was not narrowed. The guard this project wrote for that case, and tested with
-  two equally good candidates, switches itself off precisely when the data is least
-  trustworthy.
+  record it held look new, so `diffed` becomes true. `diffed` is what widens the pool the match
+  is chosen from, to every record the failed root held. Corrected on 2026-12-07: this paragraph
+  used to say that `diffed` also disarms the guard against ambiguity, so that the code returned
+  the first of several equally good matches under a comment calling the first as good as any.
+  That ceased to be true on 2026-12-05, when the matcher began refusing to choose at all as soon
+  as a second candidate shares the best tier, narrowed scan or not. What remains is the widened
+  pool, which is still wrong for the same reason: the scan was not narrowed.
 
   What decides the harm is the registration's uninstall method; its published command is only
   displayed, never run. So the failure is not that the receipt records nothing. It is that a
   user who asks to remove one application can have a different one removed, silently, because
   removal runs an unattended method without asking again: a Windows Installer product code
   goes straight to `msiexec /x <code> /qn /norestart`. Two conditions narrow it and neither is
-  rare enough to be comfortable. It needs two registrations at the same match tier, since a
-  single best match is returned with or without narrowing. And it needs a source of `Direct`
-  or `WindowsFeature`, because a package-manager source builds its method from the source
-  identifier and has only its two display fields poisoned. No total failure is needed: one
+  rare enough to be comfortable. It needs exactly one record in the widened pool to reach the
+  best tier, since two at the same tier now yield no match at all. And it needs a source of
+  `Direct`, because a package-manager source builds its method from the source identifier and
+  has only its two display fields poisoned, and a feature source is refused a method outright
+  since 2026-12-05. Both conditions were written wider here until 2026-12-07: the first said a
+  single best match is returned with or without narrowing, which the refusal of 2026-12-05 undid,
+  and the second named `WindowsFeature` as a second qualifying source. No total failure is needed: one
   unreadable root out of three is enough and the sweep still answers `Ok`. Counted here on
   2026-12-05 and then corrected the same night, because the first count used the wrong
   population. What reaches this comparison is what `build_package` returns, and it drops every
@@ -938,11 +993,11 @@ reach it.
   all. It would be strong enough to guard the single-new-registration fallback, which a
   day-granular date is not. It is **not** strong enough to guard an exact name, and the earlier
   claim here that it was is wrong. When nothing looks created the pool is the whole of `after`
-  (`receipts.rs:500`) and only an exact name survives there; a registration chosen from an
+  (`receipts.rs:501`) and only an exact name survives there; a registration chosen from an
   unnarrowed pool is pre-existing by construction, so its key always predates the before sweep
   and a recency test would refuse every one of those matches. That would delete the behaviour
   asserted by `an_exact_name_match_is_still_accepted_when_nothing_looks_created`
-  (`receipts.rs:892`). Any recency rule has to be scoped to candidates from a narrowed pool.
+  (`receipts.rs:897`). Any recency rule has to be scoped to candidates from a narrowed pool.
 
   Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
   identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
@@ -974,20 +1029,23 @@ reach it.
   match because of it. One cost to carry honestly: child values still come from
   `windows_registry::Key`, so each root is opened three times inside the loop over
   `UNINSTALL_ROOTS`, through two libraries (measured 2026-12-06). `registry::open`
-  (`crates/winforge-detect/src/windows.rs:123`, the `windows_registry` crate) serves the <!-- cite: crates/winforge-detect/src/windows.rs = failures = Vec::new -->
-  children's values; `collect_subkey_names` (`windows.rs:178`, opening at `:232`, winsafe) is the
-  name walk; and `subkey_count` (`windows.rs:137`, opening at `:308`, winsafe) is the count
-  cross-check deliberately kept on 2026-12-05, as the comment at `windows.rs:130-136` records.
+  (`crates/winforge-detect/src/windows.rs:126`, the `windows_registry` crate) serves the <!-- cite: crates/winforge-detect/src/windows.rs = match registry::open(hive, UNINSTALL_KEY, bitness) -->
+  children's values; `collect_subkey_names` (`windows.rs:181`, opening at `:235`, winsafe) is the
+  name walk; and `subkey_count` (`windows.rs:140`, opening at `:311`, winsafe) is the count
+  cross-check deliberately kept on 2026-12-05, as the comment at `windows.rs:135-139` records.
+  Every line number in this paragraph was three too low until 2026-12-07, and the marker beside
+  the first was anchored on the text that had drifted into the cited line rather than on the call
+  the sentence names, so the citation guard certified it. The anchor now names the call.
   The third is the one extra key open per root priced elsewhere in this file, so the two
   statements no longer disagree.
 
   Corrected on 2026-12-06: the previous wording of this paragraph said that forcing an error in
   a test is as hard as forcing a short walk, so the retry branch stays uncovered, and reasoned
   from an uncovered branch. That claimed a hole that was not there. `retry_listing` takes its
-  walk as a closure (`windows.rs:255`), and two tests drive it with a predicted error:
-  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:577`) and
+  walk as a closure (`windows.rs:258`), and two tests drive it with a predicted error:
+  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:580`) and
   `a_walk_that_always_fails_is_attempted_exactly_the_configured_number_of_times`
-  (`windows.rs:599`). The item directly above this one already recorded the separation into
+  (`windows.rs:602`). The item directly above this one already recorded the separation into
   functions taking an iterator and a producer, which is what made that coverage possible.
 
   Why the recency veto dies. On the containment tiers its reach is exactly the sub-root loss,
@@ -1000,19 +1058,19 @@ reach it.
   opened by a free function with no seam, and it does not even cover the worst case: the fallback
   below sits after the tier block, so removing tiers leaves it reachable. One smaller thing it
   got right, worth knowing if the guard above is ever kept: the count is taken after the walk
-  (`crates/winforge-detect/src/windows.rs:132`), which maximises the concurrent-writer window; <!-- cite: crates/winforge-detect/src/windows.rs = (scope, view), -->
+  (`crates/winforge-detect/src/windows.rs:140`), which maximises the concurrent-writer window; <!-- cite: crates/winforge-detect/src/windows.rs = if let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness) -->
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
   failure needs no sweep loss at all.** `receipts.rs:562` accepts a lone created registration on
   zero name evidence, deliberately outside the version veto and deliberately still reachable when
-  a root was missed. Nothing requires that registration to be the application's. Two paths reach
-  it with a genuinely new stranger: a `WindowsFeature` source, where `capture_uninstall` maps the
-  manager to `None` and takes the method from the registration while enabling a Windows feature
-  creates no uninstall key of its own, so any one unrelated registration appearing in that window
-  is accepted; and a direct install whose installer registers nothing while a background updater
-  registers something. In both the stranger's key is freshly created, so no recency rule can see
-  it. Since the fresh case needs no sweep loss and the stale case needs an invisible truncation,
+  a root was missed. Nothing requires that registration to be the application's. One path reaches
+  it with a genuinely new stranger: a direct install whose installer registers nothing while a
+  background updater registers something. The stranger's key is freshly created, so no recency
+  rule can see it. Corrected on 2026-12-07: this item said two paths and named a `WindowsFeature`
+  source as the first. That path closed on 2026-12-05, when `capture_uninstall` began returning
+  no method at all for a feature source before any registration is looked for, so the feature
+  case cannot reach the fallback. Since the fresh case needs no sweep loss and the stale case needs an invisible truncation,
   the fallback's expected failure is the one no timestamp touches. The cheap fix is to stop
   accepting zero name evidence, by requiring a shared normalised token or publisher, or by
   restricting the fallback to sources known to create a registration. Unmeasured and worth
@@ -1331,8 +1389,11 @@ reach it.
   how it survived. Which installer winget picks is not something this project knows. The entry is
   the flagship of the catalog, and nothing caught this because every test stubs the detector. The
   entry is fixed; the other 209 are in the same position, unmeasured. 18 of them detect by <!-- figure: detection-registry-rules = 18 -->
-  registry, and that is where the same class hides: the rest detect by a file path, which is
-  wrong in a more visible way when it is wrong. What is needed is a sweep that installs an entry
+  registry, and that is where the same class hides. Of the rest, 177 detect by a file path, which
+  is wrong in a more visible way when it is wrong, and 15 name a kind this program cannot
+  evaluate at all, so they are never checked against anything. Corrected on 2026-12-07: the
+  sentence used to divide the catalog in two and call every non-registry rule a file rule, which
+  was never true at any catalog size. What is needed is a sweep that installs an entry
   on a clean machine and asks the shipped detector, one entry at a time. That is the only check
   that would have caught this one.
 - **A machine whose winget is registered but unusable is never offered the bootstrap.** The probe
@@ -1413,8 +1474,9 @@ reach it.
   one a reader meets most: it is shown on every failed installation, in both interfaces, and it
   is the only one of these fields that a receipt keeps, so a French label is followed by an
   English sentence for as long as the receipt exists. Counted by construction site, since
-  nobody has counted real occurrences and no receipts exist here to count: ten call sites
-  carrying thirteen textual shapes for this field, eight for `RemovalOutcome::Failed.message`,
+  nobody has counted real occurrences and no receipts exist here to count: eleven call sites
+  carrying thirteen textual shapes for this field (ten when first counted; a commit of
+  2026-12-06 split one site in two without adding a shape), eight for `RemovalOutcome::Failed.message`,
   three sites carrying two sentences for
   `RunReport.warnings`, two sites carrying three shapes for `ProgressEvent::Notice.message`,
   and nothing for `DownloadEvent::Failed`, which this line counted once and which carries a
@@ -1467,12 +1529,15 @@ reach it.
   Firefox, Notepad++, WinRAR, Wireshark, Opera, PowerShell 7. A date veto would be blind exactly
   where it is needed, and nothing in this program reads `InstallDate` today, so it would also
   cost a new field on a serialised struct. A `DisplayVersion` is present on 36 of the 37, 97
-  percent, which is the only channel with the coverage to matter. It is not free either: the
-  version would have to reach `capture_uninstall`, which is passed neither a detection outcome
-  nor a version today, and this repository has already measured that version strings disagree
-  between sources, so the rule has to refuse on a confident mismatch and never on mere
-  difference. Which of the three to take is a trade between safety and how much this program
-  can remove, so it is an arbitration and not an implementation.
+  percent, which is the only channel with the coverage to matter. That channel was then built, on
+  2026-12-05, and this item went on pricing it as unbuilt until 2026-12-07: `capture_uninstall`
+  takes the detected version, passes it down to the matcher, and vetoes a loosely named
+  registration whose version belongs to a different release line, comparing only the first
+  version part so that it refuses on a confident mismatch and never on mere difference. So the
+  arbitration below is narrower than it was written: what is still open is whether to add a date
+  veto on top, which would be blind exactly where it is needed and would cost a new field on a
+  serialised struct, and how far to let the name heuristic reach now that the version veto backs
+  it.
 
   Two shapes from the data are worth keeping for whoever writes it. `Windows Firewall Control`
   matches `Malwarebytes Windows Firewall Control`, which is the same application under a vendor
@@ -1510,19 +1575,23 @@ reach it.
   with the typing, rather than half-answered by a drive-by commit: no test asserts any of
   these strings, so nothing would stop it being done wrong.
 
-- **`DetectionFailure::Other` is documented as carrying the words of whoever reported the
-  failure, and one of the two things that reach it is this program's own sentence.**
-  `DetectError::UnsupportedPlatform` is "this inventory reads the Windows registry and only
-  works on Windows", with no payload at all, so nothing about it is foreign and typing it costs
-  one variant and one key per interface. The other, `NoUninstallRegistry`, is not the single
-  frame around a system detail it looks like: `winforge-detect/src/windows.rs:118-158` joins, at line 156, one
+- **`DetectionFailure::Other` was documented as carrying the words of whoever reported the
+  failure, and one of the two things that reached it was this program's own sentence. Both halves
+  were repaired on 2026-12-05, and this item went on claiming otherwise until 2026-12-07.** The
+  doc comments no longer claim a third party's words: they say the variant carries the `Display`
+  of an error this workspace produced, which is this program's own English. And
+  `DetectError::UnsupportedPlatform` is now a typed variant with a key in both interfaces and
+  both languages, exactly the one variant and one key per interface this item priced, so one
+  thing reaches `Other` today rather than two. What remains open is the second half of the
+  pricing, which is the harder one. `NoUninstallRegistry` is not the single
+  frame around a system detail it looks like: `winforge-detect/src/windows.rs:121-164` joins, at line 160, one
   entry per registry root with "; ", and each entry is already the `Display` of a
   `DetectError::Registry`, so there are two layers of this program's English around each system
   message, and a list rather than one detail. Typing it honestly means carrying the roots and
   their system messages apart, which reaches `DetectError` too, so it is a separate job from the
   variant above and not the same size. A fourth instance sits in `winforge-engine/src/receipts.rs`
   at lines 750-754, where a comment says a removal that did not succeed is a failure whatever
-  the class: the value assigned at line 757 is `DriverReport::exit_sentence()`, built from a
+  the class: the value assigned at line 764 is `DriverReport::exit_sentence()`, built from a
   typed record of which program ran and that program's exit code, so it is this program's
   English. This citation read "around line 660" until 2026-12-05, which is
   `run_published_command` and has nothing to do with winget or with any comment, and it
@@ -1641,7 +1710,7 @@ reach it.
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:2929`, 27 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:2965`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
   blind. The window's list (`winforge-gui/tests/engine_causes.rs:273`, 33 entries) is matched as
@@ -1667,7 +1736,7 @@ reach it.
   files, because a word can be English vocabulary and French vocabulary at once.
 
 - **The window says less about a skipped application than the command line, and two of those
-  losses matter.** `skip_reason` (`winforge-gui/src/texts.rs:352`) discards the payload of five
+  losses matter.** `skip_reason` (`winforge-gui/src/texts.rs:355`) discards the payload of five
   variants, matching them as `{ .. }`. For `CannotRunUnattended`, `DetectionUnsupported` and
   `NoUpdateOffered` that is a defensible simplification: the window states the kind of obstacle
   and leaves the detail out. Two are not. `PresenceDisputed` exists to report a disagreement the
@@ -1677,14 +1746,17 @@ reach it.
   2026-12-05 while reading the renderer for another reason, and left alone, because how much a
   window should say is a product choice and not a defect to fix in passing.
 
-- **Two sentences state a conclusion this program did not reach.** `UpdateCheckError::Run`
+- **One sentence states a conclusion this program did not reach.** `UpdateCheckError::Run`
   renders as "winget could not be run, so no update was checked", and three of its four
   construction sites never start winget: they fail reading the log file, creating a temporary
-  file, or finding a free file name. And `EngineError::HostNotAllowed` writes "through a
-  redirect to" into a field documented as holding one URL, so a refused redirect reads as a
-  French sentence with an English clause inside it. That second one is an incomplete
-  improvement rather than a regression: before the causes were typed, the whole sentence was
-  English.
+  file, or finding a free file name.
+
+  This item named a second sentence until 2026-12-07, and that one was repaired on 2026-12-05.
+  It said `EngineError::HostNotAllowed` writes "through a redirect to" into a field documented as
+  holding one URL, so that a refused redirect read as a French sentence with an English clause
+  inside it. The refusal now carries the address it was redirected from as its own typed field,
+  and the redirect case has its own key in both interfaces and both languages. The English clause
+  survives only inside the error's own `Display`, which goes to the logs and reaches no reader.
 
 - **The run log a receipt points at stays English on purpose, and not for the reason it looks
   like.** It is not an engineering log: it is written per run on the reader's machine, and the
@@ -1764,11 +1836,11 @@ reach it.
   them, and that pasting the English value of one of those into the French file would pass.
   That last consequence is false and is retracted here. `assert_rendered` in the test module
   of `crates/winforge-cli/src/render.rs` ends with `assert_ne!(english, french, "{variant} is
-  not translated")` at `render.rs:2435`, and all twelve blockers reach it through three
-  tests: the obstacles at `render.rs:2695` (which walks `DetectionObstacle::ALL` and then
-  checks `DetectionObstacle::Unknown` on its own at `:2706`), the failures at `:2725` (every
+  not translated")` at `render.rs:2471`, and all twelve blockers reach it through three
+  tests: the obstacles at `render.rs:2731` (which walks `DetectionObstacle::ALL` and then
+  checks `DetectionObstacle::Unknown` on its own at `:2742`), the failures at `:2761` (every
   typed failure but `Other`, whose untranslated detail gets its own equality assertion), and
-  `DetectionBlocker::Unknown` at `:2768`. An English value pasted into the French file makes
+  `DetectionBlocker::Unknown` at `:2804`. An English value pasted into the French file makes
   the two sides equal, so those tests go red.
   What the word list is for is a narrower case, and the comment above
   `every_skip_reason_reads_in_french` says so: four keys interpolate a clause that is itself
@@ -1798,10 +1870,10 @@ reach it.
   `detection-failure-too-many-wildcards`, and the guard asserts on rendered values, where the
   French term is a different one.
   One sweep was widened by one case. `DetectionObstacle::Unknown` is deliberately absent from
-  `ALL` (`crates/winforge-core/src/detection.rs:322-332`), so
+  `ALL` (`crates/winforge-core/src/detection.rs:358-365`), so
   `DetectionBlocker::Unsupported { obstacle: DetectionObstacle::Unknown }` is a reachable
   rendering that the blocker sweep never walked, although the differential test at
-  `render.rs:2695` did check it. It is now in the sweep. A fragility is also halved: the
+  `render.rs:2731` did check it. It is now in the sweep. A fragility is also halved: the
   three obstacle messages at `en/winforge-cli.ftl:179-181` all read "is not implemented
   yet", so all three rested on the single phrase `not implemented`; `is not` now matches
   them too, so rewording one English sentence no longer silently empties a quarter of that
@@ -1809,13 +1881,15 @@ reach it.
   A next lot, measured and recorded here without a decision attached. The instrument that
   would reach what neither the word list nor the per-case differential reaches is a
   comparison of each key's French value against its English twin across the whole file.
-  Measured on 2026-12-06: `winforge-cli` has 472 keys on each side with nothing missing or
+  Measured on 2026-12-06 and re-measured on 2026-12-07: `winforge-cli` has 474 keys on each side with nothing missing or
   extra, and 24 values are byte-identical across the two languages (`cli-heading-options`,
   `cli-heading-arguments`, `cli-value-destination`, the four `table-header-*`, `list-count`,
   `detection-failure-other`, `environment-windows-sandbox`, `plan-title`, `plan-operation`,
   `receipt-moment`, `validate-entry`, `source-kind-winget`, `source-kind-chocolatey`, the
   three `receipt-source-*`, `resume-row-left`, `io-failure-other` and the three `what-ran-*`);
-  `winforge-gui` has 331 on each side with 26 identical. So such a test needs an allowlist of
+  `winforge-gui` has 332 on each side with 26 identical. The two key counts were 472 and 331
+  when first measured; a commit of 2026-12-06 added two keys to the command line and one to the
+  window, and the identical-value counts did not move. So such a test needs an allowlist of
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
