@@ -1138,7 +1138,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   large; no gesture in the window opens the folder (item 28d of `local/open-decisions.md`);
   installer logs and receipts have no retention (item 28a of the same file); and an
   elevated copy run under another account writes into that account's profile, which is not
-  measured. The `env_logger` dependency is kept pending the owner.
+  measured. The `env_logger` dependency was removed on 2026-12-08; the command line's error stream is our own sink.
 - **`InstallDate` was proposed as a per-candidate corroboration on 2026-12-05 and refused.**
   Recorded so it is not proposed again. The argument that settles it is not about cost: a
   containment match is only ever attempted over the created set, and when both sweeps are

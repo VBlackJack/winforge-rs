@@ -243,24 +243,113 @@ pub fn install(
     }
 }
 
+/// The parsed value of `WINFORGE_LOG`: a comma-separated list of directives, each a level or
+/// `target=level`. An entry that does not parse is skipped.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Directives {
+    /// The `target=level` directives, in the order written.
+    targets: Vec<(String, LevelFilter)>,
+    /// The bare level, when one is named; the last one written wins.
+    bare: Option<LevelFilter>,
+}
+
+impl Directives {
+    /// Parses `variable_value`; `None` or nothing that parses gives no directive at all.
+    #[must_use]
+    pub fn parse(variable_value: Option<&str>) -> Self {
+        let mut directives = Self::default();
+        for directive in variable_value
+            .unwrap_or_default()
+            .split(DIRECTIVE_SEPARATOR)
+        {
+            match directive.rsplit_once(DIRECTIVE_ASSIGNMENT) {
+                Some((target, level)) => {
+                    if let Ok(level) = level.trim().parse::<LevelFilter>() {
+                        directives.targets.push((target.trim().to_owned(), level));
+                    }
+                }
+                None => {
+                    if let Ok(level) = directive.trim().parse::<LevelFilter>() {
+                        directives.bare = Some(level);
+                    }
+                }
+            }
+        }
+        directives
+    }
+
+    /// The most verbose level named anywhere, or `None` when no directive parsed.
+    #[must_use]
+    pub fn most_verbose(&self) -> Option<LevelFilter> {
+        self.targets
+            .iter()
+            .map(|(_, level)| *level)
+            .chain(self.bare)
+            .max()
+    }
+
+    /// The level that applies to `target`: the directive with the longest target that
+    /// `target` starts with, else the bare level, else off.
+    #[must_use]
+    pub fn level_for(&self, target: &str) -> LevelFilter {
+        self.targets
+            .iter()
+            .filter(|(prefix, _)| target.starts_with(prefix.as_str()))
+            .max_by_key(|(prefix, _)| prefix.len())
+            .map(|(_, level)| *level)
+            .or(self.bare)
+            .unwrap_or(LevelFilter::Off)
+    }
+}
+
 /// The level a diagnostics file records. `variable_value` is a comma-separated list of
 /// directives, each a level or `target=level`; the file takes the most verbose level named
 /// anywhere in it, since the file's own target filter is fixed. Nothing that parses gives the
 /// default.
 #[must_use]
 pub fn file_level(variable_value: Option<&str>) -> LevelFilter {
-    variable_value
-        .and_then(|text| {
-            text.split(DIRECTIVE_SEPARATOR)
-                .filter_map(|directive| {
-                    let name = directive
-                        .rsplit_once(DIRECTIVE_ASSIGNMENT)
-                        .map_or(directive, |(_, level)| level);
-                    name.trim().parse::<LevelFilter>().ok()
-                })
-                .max()
-        })
+    Directives::parse(variable_value)
+        .most_verbose()
         .unwrap_or(DEFAULT_FILE_LEVEL)
+}
+
+/// A logger that writes every record its directives let through to the error stream, in the
+/// same one-line format as the file. It is off unless a directive names a level.
+pub struct StderrSink {
+    directives: Directives,
+}
+
+impl StderrSink {
+    /// A sink filtered by the directives in `variable_value`; with none, it writes nothing.
+    #[must_use]
+    pub fn new(variable_value: Option<&str>) -> Self {
+        Self {
+            directives: Directives::parse(variable_value),
+        }
+    }
+
+    /// The most verbose level this sink can let through.
+    #[must_use]
+    pub fn max_level(&self) -> LevelFilter {
+        self.directives.most_verbose().unwrap_or(LevelFilter::Off)
+    }
+}
+
+impl Log for StderrSink {
+    fn enabled(&self, metadata: &Metadata) -> bool {
+        metadata.level() <= self.directives.level_for(metadata.target())
+    }
+
+    fn log(&self, record: &Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let line = format_record(record);
+        // One call on a locked stream, so a record is never split by another thread's.
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
+    }
+
+    fn flush(&self) {}
 }
 
 /// One record as one line, newline included.
@@ -498,6 +587,46 @@ mod tests {
         assert_eq!(file_level(Some("iced=info")), LevelFilter::Info);
         assert_eq!(file_level(Some("junk,x=nonsense")), DEFAULT_FILE_LEVEL);
         assert_eq!(file_level(Some("junk,x=error")), LevelFilter::Error);
+    }
+
+    #[test]
+    fn directives_pick_the_longest_matching_target_then_the_bare_level() {
+        let directives = Directives::parse(Some(
+            "winforge_engine=debug, winforge_engine::runner=error,warn",
+        ));
+        assert_eq!(
+            directives.level_for("winforge_engine::catalog"),
+            LevelFilter::Debug
+        );
+        assert_eq!(
+            directives.level_for("winforge_engine::runner::x"),
+            LevelFilter::Error
+        );
+        assert_eq!(directives.level_for("iced"), LevelFilter::Warn);
+        assert_eq!(directives.most_verbose(), Some(LevelFilter::Debug));
+        let targets_only = Directives::parse(Some("winforge_engine=info"));
+        assert_eq!(targets_only.level_for("iced"), LevelFilter::Off);
+        assert_eq!(
+            Directives::parse(None).level_for("winforge"),
+            LevelFilter::Off
+        );
+        assert_eq!(
+            Directives::parse(Some("junk,x=nonsense")).most_verbose(),
+            None
+        );
+    }
+
+    #[test]
+    fn stderr_sink_is_off_unless_directives_name_a_level() {
+        let off = StderrSink::new(None);
+        assert_eq!(off.max_level(), LevelFilter::Off);
+        assert!(!enabled(&off, OWN_TARGET, Level::Error));
+        let sink = StderrSink::new(Some("winforge_engine=debug,warn"));
+        assert_eq!(sink.max_level(), LevelFilter::Debug);
+        assert!(enabled(&sink, OWN_TARGET, Level::Debug));
+        assert!(!enabled(&sink, OWN_TARGET, Level::Trace));
+        assert!(enabled(&sink, FOREIGN_TARGET, Level::Warn));
+        assert!(!enabled(&sink, FOREIGN_TARGET, Level::Info));
     }
 
     #[test]

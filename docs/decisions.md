@@ -3057,7 +3057,8 @@ toolkit do not push out useful files. At most 20 files of a front end remain onc
 exists, and a deletion touches only names matching that pattern. A
 record is one line, formatted whole and handed to one `write_all`. Any I/O error is swallowed
 and the sink falls back to writing nothing. The command line keeps its error stream exactly as
-it was, only when `WINFORGE_LOG` is set, and `env_logger` stays pending the owner.
+it was, only when `WINFORGE_LOG` is set. `env_logger` was still pending the owner when this was
+written; it was removed the next day (entry of 2026-12-08).
 
 **What this settles.** The entry of 2026-12-05 about the truncation guard called a file sink
 "a product decision and not a missing call". It is decided. The reason it had been held back
@@ -3175,3 +3176,22 @@ receipt on its own must be able to say *why* a run stopped. Today its absent `fi
 that one did not finish and the resume state beside it says why, which costs a reader a second
 file. Nothing in these documents has ever claimed a receipt must stand alone, which is why the
 claim is not being invented here to settle it.
+
+## 2026-12-08 - env_logger is removed: the diagnostics go through our own sinks
+
+**Decided.** The owner approved it on 2026-12-08, after an Opus arbitration: `env_logger` leaves
+the workspace, with no new crate. The command line's error stream is now `StderrSink` in
+`crates/winforge-engine/src/diagnostics.rs`, beside the file sink. It writes one line per record
+in the same format as the file, with one `write_all` on a locked error stream, and swallows any
+error.
+
+**What it does.** It stays off unless `WINFORGE_LOG` is set. The value is parsed by the same
+`Directives` parser the file level uses: comma-separated entries, each a level or
+`target=level`. A record passes when its target starts with a directive's target (the longest
+match wins), else the bare level, else it is off. The file keeps its fixed target filter and the
+most verbose level named anywhere.
+
+**What this settles.** Item 2 of the arbitration offered a fallback, "a small writer of our own".
+That fallback is what was built. The dependency had been added on 2026-12-02 pending the owner and
+is gone with its own dependencies (`humantime` no longer appears in the graph); `jiff` stays, as
+a direct dependency of the core, engine, command line and window crates.

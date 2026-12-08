@@ -76,12 +76,10 @@ const LOG_FRONT: &str = "winforge";
 /// Starts the diagnostics log: a file under the user's data folder at `warn` or the most
 /// verbose level `WINFORGE_LOG` names, and the error stream only when `WINFORGE_LOG` is set.
 pub fn init_logging() {
-    let stderr = env_logger::Builder::new()
-        .filter_level(log::LevelFilter::Off)
-        .parse_env(LOG_VARIABLE)
-        .build();
-    let stderr_max = stderr.filter();
-    let level = diagnostics::file_level(std::env::var(LOG_VARIABLE).ok().as_deref());
+    let variable = std::env::var(LOG_VARIABLE).ok();
+    let stderr = diagnostics::StderrSink::new(variable.as_deref());
+    let stderr_max = stderr.max_level();
+    let level = diagnostics::file_level(variable.as_deref());
     let project = directories::ProjectDirs::from("", "", diagnostics::APPLICATION_DIRECTORY);
     let folder = diagnostics::log_folder(
         project
@@ -173,7 +171,7 @@ pub fn run_system(args: &[OsString]) -> Exit {
 #[cfg(test)]
 mod tests {
     use log::{Level, LevelFilter, Log, Metadata};
-    use winforge_engine::diagnostics::{CompositeLogger, FileSink};
+    use winforge_engine::diagnostics::{CompositeLogger, FileSink, StderrSink};
 
     use super::diagnostics;
 
@@ -183,11 +181,8 @@ mod tests {
 
     #[test]
     fn the_error_stream_keeps_its_own_filter_through_the_composite() {
-        let stderr = env_logger::Builder::new()
-            .filter_level(LevelFilter::Off)
-            .parse_filters("winforge_engine=debug,warn")
-            .build();
-        assert_eq!(stderr.filter(), LevelFilter::Debug);
+        let stderr = StderrSink::new(Some("winforge_engine=debug,warn"));
+        assert_eq!(stderr.max_level(), LevelFilter::Debug);
         let directory = tempfile::tempdir().unwrap();
         // The file sink is off, so only the error stream's own directives can enable a record.
         let composite = CompositeLogger::new(
