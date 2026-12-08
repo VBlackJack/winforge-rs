@@ -32,6 +32,7 @@ apps-selected-count =
 apps-review-plan = Voir le plan
 profile-origin-user = { $name } (enregistré par vous)
 profile-origin-portable = { $name } (de ce dossier)
+profile-origin-handoff = { $name } (la sélection que vous avez approuvée)
 profile-saved-description = Une sélection enregistrée par WinForge.
 
 status-installed = Déjà installée.
@@ -76,6 +77,7 @@ source-feature = fonctionnalité Windows
 # Plan.
 plan-heading = Plan
 plan-building = Vérification de ce qui est installé et construction du plan...
+plan-building-elevated = WinForge, lancé en administrateur, reconstruit le plan que vous avez approuvé. L'installation démarrera d'elle-même.
 plan-checking-tools = Vérification des outils dont ce plan a besoin sur cet ordinateur...
 plan-failed = Le plan n'a pas pu être construit : { $detail }
 plan-summary =
@@ -506,6 +508,7 @@ update-check-failed-winget-missing = winget n'est pas installé ou ne peut pas �
 update-check-failed-exit = winget s'est terminé avec le code { $code }.
 update-check-failed-run = winget n'a pas pu être interrogé.
 plan-building-update = Demande à winget ce qui a une version plus récente et construction du plan...
+plan-building-elevated-update = WinForge, lancé en administrateur, reconstruit le plan que vous avez approuvé. Les mises à jour démarreront d'elles-mêmes.
 plan-summary-update =
     { $skip ->
         [one] { $update } à mettre à jour, { $skip } laissée de côté

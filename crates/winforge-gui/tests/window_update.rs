@@ -730,3 +730,169 @@ fn an_update_run_after_taking_up_a_saved_install_state_leaves_that_state_pending
     assert_eq!(pending.plan_id, PlanId::from_text("20261203T100000Z"));
     assert_eq!(pending.remaining, [app_id("gamma")], "and untouched");
 }
+
+#[test]
+fn escape_on_the_plan_goes_back_to_where_the_plan_came_from() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let machine = computer();
+    let mut app = window(&machine, &dir);
+    check_for_updates(&mut app);
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.plan_kind(), OperationKind::Update);
+    feed(&mut app, [Message::Escape]);
+    assert_eq!(
+        app.place(),
+        Place::Updates,
+        "an update plan goes back to updates"
+    );
+
+    feed(
+        &mut app,
+        [
+            Message::Navigate(Place::Applications),
+            Message::Toggled(app_id("gamma"), true),
+            Message::ReviewPlan,
+        ],
+    );
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.plan_kind(), OperationKind::Install);
+    feed(&mut app, [Message::Escape]);
+    assert_eq!(app.place(), Place::Applications);
+}
+
+#[test]
+fn the_elevated_copy_says_it_is_rebuilding_the_approved_plan() {
+    let _turn = turn();
+    let machine = computer();
+    for (update, language, expected, forbidden) in [
+        (
+            false,
+            "en",
+            "WinForge, started as administrator, is rebuilding the plan you approved. The installation will start by itself.",
+            false,
+        ),
+        (
+            true,
+            "en",
+            "WinForge, started as administrator, is rebuilding the plan you approved. The updates will start by themselves.",
+            true,
+        ),
+        (
+            false,
+            "fr",
+            "WinForge, lancé en administrateur, reconstruit le plan que vous avez approuvé. L'installation démarrera d'elle-même.",
+            false,
+        ),
+        (
+            true,
+            "fr",
+            "WinForge, lancé en administrateur, reconstruit le plan que vous avez approuvé. Les mises à jour démarreront d'elles-mêmes.",
+            false,
+        ),
+    ] {
+        let state = TempDir::new().unwrap();
+        let mut config = config(
+            Arc::clone(&machine),
+            catalog(),
+            state.path(),
+            None,
+            Work::Background,
+        );
+        config.profile_argument = Some(handed_profile(&state, &["alpha"]));
+        config.approved_digest = Some("approved".to_owned());
+        config.update = update;
+        let app = app_with(config);
+        // Building the window sets the language, so the choice is made after it.
+        use_language(language);
+        assert!(app.is_elevated_copy());
+        assert!(matches!(app.plan(), PlanState::Building), "{language}");
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, expected), "{language} update={update}");
+        if forbidden {
+            assert_eq!(text_containing_any(&mut ui, &UPDATE_PAGE_FORBIDDEN), None);
+        }
+    }
+    use_language("en");
+    let dir = TempDir::new().unwrap();
+    assert!(!window(&machine, &dir).is_elevated_copy());
+}
+
+/// The window of a copy handed `alpha`, with a plan that is never delivered.
+fn background_copy(machine: &Arc<FakeMachine>, state: &TempDir, digest: Option<&str>) -> App {
+    let mut config = config(
+        Arc::clone(machine),
+        catalog(),
+        state.path(),
+        None,
+        Work::Background,
+    );
+    config.profile_argument = Some(handed_profile(state, &["alpha"]));
+    config.approved_digest = digest.map(str::to_owned);
+    app_with(config)
+}
+
+#[test]
+fn a_later_plan_in_the_elevated_copy_is_not_called_the_approved_one() {
+    let _turn = turn();
+    use_language("en");
+    let state = TempDir::new().unwrap();
+    let machine = computer();
+    let mut app = background_copy(&machine, &state, Some("approved"));
+    assert!(app.is_elevated_copy());
+    assert!(app.rebuilds_approved_plan());
+
+    feed(
+        &mut app,
+        [Message::Navigate(Place::Applications), Message::ReviewPlan],
+    );
+    assert!(matches!(app.plan(), PlanState::Building));
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "Checking what is installed and building the plan..."
+    ));
+    assert_eq!(
+        text_containing_any(&mut ui, &["rebuilding the plan you approved"]),
+        None
+    );
+}
+
+#[test]
+fn the_handed_profile_is_labelled_as_the_approved_selection_only_in_the_elevated_copy() {
+    let _turn = turn();
+    let machine = computer();
+    for (language, handoff, folder) in [
+        (
+            "en",
+            "> selection-test (the selection you approved)",
+            "> selection-test (from this folder)",
+        ),
+        (
+            "fr",
+            "> selection-test (la sélection que vous avez approuvée)",
+            "> selection-test (de ce dossier)",
+        ),
+    ] {
+        let state = TempDir::new().unwrap();
+        let mut copy = background_copy(&machine, &state, Some("approved"));
+        feed(&mut copy, [Message::Navigate(Place::Applications)]);
+        use_language(language);
+        let mut ui = draw(&copy, WINDOW);
+        assert!(shows(&mut ui, handoff), "{language}");
+        assert!(!shows(&mut ui, folder), "{language}");
+        drop(ui);
+
+        let other = TempDir::new().unwrap();
+        let mut plain = background_copy(&machine, &other, None);
+        feed(&mut plain, [Message::Navigate(Place::Applications)]);
+        use_language(language);
+        let mut ui = draw(&plain, WINDOW);
+        assert!(
+            shows(&mut ui, folder),
+            "{language}: without a digest the profile is a folder given"
+        );
+        assert!(!shows(&mut ui, handoff), "{language}");
+    }
+    use_language("en");
+}

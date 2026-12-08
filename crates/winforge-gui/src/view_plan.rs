@@ -56,9 +56,11 @@ pub fn page(app: &App) -> Element<'_, Message> {
     let back = back_button(kind);
     match app.plan() {
         PlanState::None | PlanState::Building => {
-            let building = match kind {
-                OperationKind::Install => fl!("plan-building"),
-                OperationKind::Update => fl!("plan-building-update"),
+            let building = match (kind, app.rebuilds_approved_plan()) {
+                (OperationKind::Install, false) => fl!("plan-building"),
+                (OperationKind::Update, false) => fl!("plan-building-update"),
+                (OperationKind::Install, true) => fl!("plan-building-elevated"),
+                (OperationKind::Update, true) => fl!("plan-building-elevated-update"),
             };
             column![heading(fl!("plan-heading")), text(building), back]
                 .spacing(SPACING)

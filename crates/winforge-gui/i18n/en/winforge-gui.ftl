@@ -31,6 +31,7 @@ apps-selected-count =
 apps-review-plan = Review the plan
 profile-origin-user = { $name } (saved by you)
 profile-origin-portable = { $name } (from this folder)
+profile-origin-handoff = { $name } (the selection you approved)
 profile-saved-description = A selection saved by WinForge.
 
 status-installed = Already installed.
@@ -75,6 +76,7 @@ source-feature = Windows feature
 # Plan.
 plan-heading = Plan
 plan-building = Checking what is installed and building the plan...
+plan-building-elevated = WinForge, started as administrator, is rebuilding the plan you approved. The installation will start by itself.
 plan-checking-tools = Checking that this computer has the tools this plan needs...
 plan-failed = The plan could not be built: { $detail }
 plan-summary = { $install } to install, { $skip } skipped
@@ -474,6 +476,7 @@ update-check-failed-winget-missing = winget is not installed or cannot be starte
 update-check-failed-exit = winget ended with exit code { $code }.
 update-check-failed-run = winget could not be asked.
 plan-building-update = Asking winget what has a newer version and building the plan...
+plan-building-elevated-update = WinForge, started as administrator, is rebuilding the plan you approved. The updates will start by themselves.
 plan-summary-update = { $update } to update, { $skip } left out
 plan-nothing-update = Nothing to update: winget lists no newer version for what this program found on this computer. That is what winget says, not proof that each application is current.
 plan-update-not-asked = Not checked: none of the applications in the catalog has a winget source, so winget was not asked. Nothing is known about what has a newer version.
