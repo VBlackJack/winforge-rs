@@ -38,12 +38,13 @@ use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{read_receipt, write_resume};
 use winforge_gui::app::{Message, Place, PlanState, RowState, Work};
 use winforge_gui::launch::Banner;
+use winforge_gui::machine::Machine;
 use winforge_gui::model::{Availability, ProfileProblem};
 use winforge_gui::worker::{EndKind, RunEvent};
 
 use support::{
     FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, requires,
-    shows,
+    shows, text_containing_any,
 };
 
 fn ids(values: &[&str]) -> BTreeSet<AppId> {
@@ -440,10 +441,15 @@ fn the_plan_says_whether_the_run_will_ask_for_administrator_permission() {
     feed(&mut app, [Message::StartRun]);
     let handed = machine.relaunched.lock().unwrap().clone();
     assert_eq!(handed.len(), 1);
-    let profile = read_profile(&handed[0]).unwrap();
+    let profile = read_profile(&handed[0].0).unwrap();
     assert_eq!(profile.applications.len(), 1);
     assert_eq!(profile.applications[0].app_id.as_str(), "beta");
     assert!(app.run().is_none(), "nothing ran before the prompt");
+    // The digest handed over is the one of the plan the person was looking at.
+    let PlanState::Ready(shown) = app.plan() else {
+        panic!("the plan stayed on screen");
+    };
+    assert_eq!(handed[0].1, winforge_engine::plan_digest(shown));
 }
 
 #[test]
@@ -599,6 +605,396 @@ fn a_profile_named_on_the_command_line_takes_the_same_road() {
         winforge_gui::profile_argument(["other"].iter().map(std::ffi::OsString::from)),
         None
     );
+}
+
+#[test]
+fn start_argument_reads_the_digest_after_the_option() {
+    let read = |arguments: &[&str]| {
+        winforge_gui::start_argument(arguments.iter().map(std::ffi::OsString::from))
+    };
+    assert_eq!(read(&["--start", "abc"]), Some("abc".to_owned()));
+    assert_eq!(
+        read(&["--profile", "a.toml", "--start", "abc"]),
+        Some("abc".to_owned())
+    );
+    assert_eq!(read(&["--start"]), None);
+    assert_eq!(read(&["other"]), None);
+    assert_eq!(read(&[]), None);
+    // The option given as the file name of the profile is that name, not the option.
+    assert_eq!(read(&["--profile", "--start"]), None);
+    assert_eq!(read(&["--profile", "--start", "abc"]), None);
+}
+
+#[test]
+fn profile_argument_skips_the_value_of_the_start_option() {
+    let read = |arguments: &[&str]| {
+        winforge_gui::profile_argument(arguments.iter().map(std::ffi::OsString::from))
+    };
+    assert_eq!(read(&["--start", "--profile", "x"]), None);
+    assert_eq!(
+        read(&["--start", "abc", "--profile", "x"]),
+        Some(std::path::PathBuf::from("x"))
+    );
+    assert_eq!(
+        read(&["--profile", "x", "--start", "abc"]),
+        Some(std::path::PathBuf::from("x"))
+    );
+}
+
+// ---- The administrator copy starts what was approved ------------------------------------
+
+/// The digest of the plan the portable profile builds on `machine`.
+fn digest_of_portable_plan(machine: &FakeMachine) -> String {
+    let catalog = shipped_catalog().unwrap();
+    let selection = [app_id("mozilla-firefox"), app_id("vlc")];
+    let plan = machine.build_plan(&catalog, &selection).unwrap();
+    assert!(!plan.operations.is_empty());
+    winforge_engine::plan_digest(&plan)
+}
+
+/// The window an administrator copy opens: the portable profile handed over on the command
+/// line, with `digest` as what was approved.
+fn administrator_copy(
+    machine: &Arc<FakeMachine>,
+    state: &TempDir,
+    profile: bool,
+    digest: &str,
+) -> winforge_gui::app::App {
+    let beside = state.path().join("handed");
+    std::fs::create_dir_all(&beside).unwrap();
+    let file = beside.join("selection.toml");
+    std::fs::write(&file, PORTABLE_PROFILE).unwrap();
+    let mut config = config(
+        Arc::clone(machine),
+        shipped_catalog().unwrap(),
+        state.path(),
+        None,
+        Work::Inline,
+    );
+    config.profile_argument = profile.then_some(file);
+    config.approved_digest = Some(digest.to_owned());
+    app_with(config)
+}
+
+fn installed_count(app: &winforge_gui::app::App) -> usize {
+    app.run().map_or(0, |run| {
+        run.rows
+            .iter()
+            .filter(|row| {
+                matches!(
+                    row.state,
+                    RowState::Finished(winforge_core::plan::OperationOutcome::Installed { .. })
+                )
+            })
+            .count()
+    })
+}
+
+#[test]
+fn the_administrator_copy_starts_the_plan_that_was_approved() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    let app = administrator_copy(&machine, &state, true, &digest);
+    // The fake runs inline, so the run has already ended by the time the window is built.
+    assert_eq!(app.place(), Place::Afterwards);
+    assert_eq!(installed_count(&app), 2, "the run happened");
+    assert!(machine.relaunched.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_relaunched_copy_leaves_out_what_does_not_need_elevation_and_says_so() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    // The digest is that of the whole plan the person approved, user-only operation included.
+    let digest = digest_of_portable_plan(&machine);
+    let app = administrator_copy(&machine, &state, true, &digest);
+    assert_eq!(app.place(), Place::Afterwards);
+    let run = app.run().expect("the run started by itself");
+    assert_eq!(run.rows.len(), 1, "only what needs elevation was run");
+    assert_eq!(installed_count(&app), 1);
+    assert_eq!(run.plan.operations[0].app_id, app_id("mozilla-firefox"));
+    assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["Left for an unelevated run:"]).is_some());
+    assert!(
+        shows(&mut ui, "VLC Media Player"),
+        "the name is on its own line"
+    );
+    assert!(text_containing_any(&mut ui, &["does not need administrator permission"]).is_some());
+}
+
+#[test]
+fn the_relaunched_copy_names_what_it_will_leave_out_on_the_plan_page() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    // A digest that does not match keeps the copy on the plan, where the sentence is read.
+    let app = administrator_copy(&machine, &state, true, &"0".repeat(64));
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.left_for_unelevated(), ["VLC Media Player"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        text_containing_any(&mut ui, &["Left for an unelevated run: this copy"]).is_some(),
+        "the sentence"
+    );
+    assert!(
+        text_containing_any(&mut ui, &["Left for an unelevated run."]).is_some(),
+        "the row of the operation says it is left out"
+    );
+}
+
+#[test]
+fn the_window_that_asks_for_elevation_warns_before_relaunching() {
+    let state = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    machine.user_only("vlc");
+    let machine = Arc::new(machine);
+    let app = administrator_copy(&machine, &state, true, &"0".repeat(64));
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.left_for_unelevated(), ["VLC Media Player"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["Will be left for an unelevated run:"]).is_some());
+    assert!(text_containing_any(&mut ui, &["Will be left for an unelevated run."]).is_some());
+    drop(ui);
+    // Nothing is left out where nothing asks for elevation.
+    let mut quiet = FakeMachine::new();
+    quiet.elevated = false;
+    quiet.user_only("vlc");
+    quiet.user_only("mozilla-firefox");
+    let quiet = Arc::new(quiet);
+    let app = administrator_copy(&quiet, &state, true, &"0".repeat(64));
+    assert!(app.left_for_unelevated().is_empty());
+}
+
+#[test]
+fn an_elevated_window_the_person_started_runs_everything() {
+    let beside = TempDir::new().unwrap();
+    std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    assert!(machine.is_elevated());
+    let config = config(
+        Arc::clone(&machine),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    );
+    let mut app = app_with(config);
+    assert!(app.left_for_unelevated().is_empty());
+    feed(&mut app, [Message::StartRun]);
+    assert_eq!(installed_count(&app), 2, "nothing was left out");
+    assert!(app.left_by_last_run().is_empty());
+}
+
+#[test]
+fn the_digest_still_matches_and_the_run_still_starts_with_an_unelevated_operation() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    machine.user_only("vlc");
+    // The elevation flag is not part of the digest: the same approval holds.
+    assert_eq!(digest, digest_of_portable_plan(&machine));
+    let app = administrator_copy(&machine, &state, true, &digest);
+    assert!(app.notice().is_none(), "the plan was not seen as changed");
+    assert!(app.run().is_some(), "the run started by itself");
+    assert_eq!(
+        app.left_by_last_run(),
+        ["VLC Media Player"],
+        "the left-out operation was filtered after the digest check"
+    );
+}
+
+#[test]
+fn a_second_start_after_the_run_is_consistent() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    let digest = digest_of_portable_plan(&machine);
+    let mut app = administrator_copy(&machine, &state, true, &digest);
+    assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
+    feed(&mut app, [Message::StartRun]);
+    assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
+    assert_eq!(app.run().expect("a run").rows.len(), 1);
+}
+
+#[test]
+fn the_administrator_copy_stays_on_the_plan_when_it_is_not_the_one_approved() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let app = administrator_copy(&machine, &state, true, &"0".repeat(64));
+    assert_eq!(app.place(), Place::Plan);
+    assert!(matches!(app.plan(), PlanState::Ready(_)));
+    assert_eq!(app.notice(), Some(&Banner::PlanChangedSinceApproval));
+    assert!(app.run().is_none(), "nothing was installed");
+}
+
+#[test]
+fn a_copy_without_administrator_permission_ignores_the_digest() {
+    let state = TempDir::new().unwrap();
+    let digest = digest_of_portable_plan(&FakeMachine::new());
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    let machine = Arc::new(machine);
+    let app = administrator_copy(&machine, &state, true, &digest);
+    assert_eq!(app.place(), Place::Plan);
+    assert!(app.run().is_none());
+    assert!(app.notice().is_none());
+    assert!(
+        machine.relaunched.lock().unwrap().is_empty(),
+        "no prompt is asked for again"
+    );
+}
+
+#[test]
+fn a_digest_without_a_profile_argument_starts_nothing() {
+    // The launch is Portable from a profile beside the executable, not from the command line:
+    // the approval is acted on only when a profile argument was given.
+    let beside = TempDir::new().unwrap();
+    std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    assert!(machine.is_elevated());
+    let digest = digest_of_portable_plan(&machine);
+    let mut config = config(
+        Arc::clone(&machine),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    );
+    config.approved_digest = Some(digest);
+    let app = app_with(config);
+    assert_eq!(app.place(), Place::Plan);
+    assert!(matches!(app.plan(), PlanState::Ready(_)));
+    assert!(app.run().is_none(), "nothing was installed");
+}
+
+/// An administrator copy whose plans are delivered by hand: the background work is only
+/// prepared and never polled, so nothing answers until the test does, and the first plan is
+/// generation 1.
+fn administrator_copy_by_hand(
+    machine: &Arc<FakeMachine>,
+    state: &TempDir,
+    digest: &str,
+) -> winforge_gui::app::App {
+    let beside = state.path().join("handed");
+    std::fs::create_dir_all(&beside).unwrap();
+    let file = beside.join("selection.toml");
+    std::fs::write(&file, PORTABLE_PROFILE).unwrap();
+    let mut config = config(
+        Arc::clone(machine),
+        shipped_catalog().unwrap(),
+        state.path(),
+        None,
+        Work::Background,
+    );
+    config.profile_argument = Some(file);
+    config.approved_digest = Some(digest.to_owned());
+    app_with(config)
+}
+
+fn plan_of_portable_selection(machine: &FakeMachine) -> winforge_core::plan::Plan {
+    let catalog = shipped_catalog().unwrap();
+    let selection = [app_id("mozilla-firefox"), app_id("vlc")];
+    machine.build_plan(&catalog, &selection).unwrap()
+}
+
+#[test]
+fn a_matching_plan_delivered_by_hand_starts_the_run() {
+    // The control of the two tests below: the same delivery starts the run when the approval
+    // is still there.
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    let mut app = administrator_copy_by_hand(&machine, &state, &digest);
+    assert!(app.run().is_none());
+    feed(
+        &mut app,
+        [Message::PlanBuilt {
+            generation: 1,
+            result: Ok(plan_of_portable_selection(&machine)),
+        }],
+    );
+    assert!(app.run().is_some(), "the run was started");
+}
+
+#[test]
+fn a_failed_plan_spends_the_approval() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    let mut app = administrator_copy_by_hand(&machine, &state, &digest);
+    feed(
+        &mut app,
+        [
+            Message::PlanBuilt {
+                generation: 1,
+                result: Err(winforge_engine::error::EngineCause::Io {
+                    action: winforge_engine::error::IoAction::Read,
+                    path: std::path::PathBuf::from("catalog"),
+                    kind: std::io::ErrorKind::NotFound,
+                    detail: "gone".to_owned(),
+                }),
+            },
+            Message::PlanBuilt {
+                generation: 1,
+                result: Ok(plan_of_portable_selection(&machine)),
+            },
+        ],
+    );
+    assert!(matches!(app.plan(), PlanState::Ready(_)));
+    assert!(app.run().is_none(), "the approval was spent by the failure");
+    assert_eq!(app.place(), Place::Plan);
+}
+
+#[test]
+fn a_rebuild_before_the_first_plan_clears_the_approval() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    let mut app = administrator_copy_by_hand(&machine, &state, &digest);
+    // Leaving the plan and coming back asks for a new plan: generation 2.
+    feed(
+        &mut app,
+        [Message::Navigate(Place::Applications), Message::ReviewPlan],
+    );
+    assert_eq!(app.place(), Place::Plan);
+    feed(
+        &mut app,
+        [Message::PlanBuilt {
+            generation: 2,
+            result: Ok(plan_of_portable_selection(&machine)),
+        }],
+    );
+    assert!(matches!(app.plan(), PlanState::Ready(_)));
+    assert!(
+        app.run().is_none(),
+        "the approval did not survive the rebuild"
+    );
+}
+
+#[test]
+fn an_empty_plan_after_an_approval_says_the_plan_changed() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    let mut app = administrator_copy_by_hand(&machine, &state, &digest);
+    let mut empty = plan_of_portable_selection(&machine);
+    empty.operations.clear();
+    feed(
+        &mut app,
+        [Message::PlanBuilt {
+            generation: 1,
+            result: Ok(empty),
+        }],
+    );
+    assert_eq!(app.notice(), Some(&Banner::PlanChangedSinceApproval));
+    assert!(app.run().is_none());
 }
 
 // ---- Picking up what a restart interrupted ---------------------------------------------

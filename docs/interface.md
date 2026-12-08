@@ -77,9 +77,26 @@ One prompt, at the start of the run, when the plan needs it. Never one per appli
 The executable itself runs as the invoking user, so the read-only screens work for
 somebody with no administrator rights at all.
 
-An installer the catalog marks as per-user runs **unelevated on purpose**, even during an
-elevated run, or it lands in the administrator profile and the person using the computer
-gets nothing.
+An operation that does not need elevation is **not run by the elevated copy**: an elevated
+`winget upgrade` of an application that lives under the user profile can install a second,
+machine-wide copy, and an installer that starts the application afterwards leaves it running
+elevated. The elevated copy started by the relaunch (the one given a profile and an approved
+digest) leaves those operations out, says which ones on the plan page and again afterwards
+("Left for an unelevated run"), and runs the others. The window that asks for elevation warns
+first, on its own plan page ("Will be left for an unelevated run"), before it relaunches. The key is the operation's
+`requires_elevation`, which the plan already sets to false for an update of an application
+detected only under the user profile. The digest is checked on the whole plan the person
+approved, before anything is left out. A window the person started elevated themselves was not
+given those arguments and runs everything, as before. There is no gesture yet to run what was
+left out; start the program again without administrator permission and select it.
+
+When the window is not elevated and the plan needs it, pressing the button hands the
+selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the
+run by itself** when that plan is the one that was approved: the person presses the button
+once. "The one that was approved" is checked by a digest of the plan, passed on the command
+line, which a process without elevation cannot alter after the prompt. When the rebuilt plan
+differs, the copy stays on the plan, starts nothing and says so, so that it can be read again.
+A copy that was not given elevation ignores the digest and never asks again by itself.
 
 ## Accessibility
 
