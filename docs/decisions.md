@@ -147,7 +147,7 @@ organisation with a documented alias list, not one string.
 
 **Decided.** The manifest asks for `asInvoker`. Each operation says whether it needs
 elevation; the engine checks once and relaunches itself elevated when the plan needs it.
-An installer the catalog marks as per-user runs unelevated on purpose.
+An installer the catalog marks as per-user runs unelevated on purpose. Amended on 2026-12-08: see the entry of that date.
 
 **Why.** A manifest asking for administrator means a prompt to run `--help`, makes the
 read-only commands unusable for a standard account with no administrator credentials, and
@@ -3374,3 +3374,37 @@ HTTP 200, with an "Install WinGet" section that points to App Installer.
 - Signing the binary is deferred: a certificate costs money, and that is Julien's decision to
   take later.
 - The window test on a computer with no graphics driver stays with Julien, on a real PC.
+
+---
+
+## 2026-12-08 - Software is installed for every user of the computer
+
+**Decided** by the owner. His reason, paraphrased: a technician usually installs a base
+profile, and the person who owns the computer then logs several users on as they prefer. An
+installation that reached only the account running the installer would leave every other
+user without the software, and only the technician's profile would have it. Machine scope is
+therefore the default, and a profile is finalized last, after this rule.
+
+**What the code already does.** No catalog entry declares `per_user = true`: 0 of the entries.
+<!-- figure: per-user-entries = 0 --> So every winget installation passes `--scope machine` and
+is elevated. A direct MSI runs `/qn /norestart`, an Inno or NSIS installer takes its family's
+switches, a Chocolatey package script chooses for itself, and a Store application is
+per-account by nature.
+
+**How this amends the 2026-12-02 entry, without superseding it.** `per_user = true` remains
+only for an installer that is offered at user scope alone. It is never a default. Such an
+entry is shown as reaching only the account running WinForge, and a shipped profile does not
+tick it. The entry of 2026-12-07 about updates left out of the elevated copy still stands: an
+update whose detection looks only in the user profile is still not run by the elevated copy,
+and it is meant to be run from the account that owns that installation.
+
+**Known costs, written down rather than hidden.**
+
+- Store applications and Squirrel or Electron installers (Discord, Signal) stay per-account by
+  nature. Machine scope cannot change that.
+- Discord, Signal, Proton Drive and Sysinternals declare `per_user = false` and their
+  detection looks only under the user profile. Whether that detection holds once they are
+  installed for the machine has to be measured before any change. It is a measurement item
+  in the roadmap, not a change made here.
+- A direct MSI is not given `ALLUSERS=1` today. That is a known gap, stated here, not a
+  change.

@@ -89,7 +89,11 @@ machine-wide copy, and an installer that starts the application afterwards leave
 elevated. The elevated copy started by the relaunch (the one given a profile and an approved
 digest) leaves those operations out, says which ones on the plan page and again afterwards
 ("Left for an unelevated run"), and runs the others. The window that asks for elevation warns
-first, on its own plan page ("Will be left for an unelevated run"), before it relaunches. The key is the operation's
+first, on its own plan page ("Will be left for an unelevated run"), before it relaunches. These
+are updates of applications installed for one account only, to run from that account:
+installation itself is for every user of the computer (decision of 2026-12-08), and a plan row
+for an installer offered at user scope alone says it reaches only the account running
+WinForge. The key is the operation's
 `requires_elevation`, which the plan already sets to false for an update of an application
 detected only under the user profile. The digest is checked on the whole plan the person
 approved, before anything is left out. A window the person started elevated themselves was not

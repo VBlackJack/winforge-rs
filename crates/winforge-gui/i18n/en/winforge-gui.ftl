@@ -93,17 +93,17 @@ plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Added because { $by } needs it: { $reason }
 plan-left-for-unelevated =
     { $count ->
-        [one] Left for an unelevated run: this copy has administrator permission, and this one does not need it.
-       *[other] Left for an unelevated run: this copy has administrator permission, and these { $count } do not need it.
+        [one] Left for an unelevated run: this copy has administrator permission, and this one does not need it. It is an update of an application installed for one account only, to run from that account.
+       *[other] Left for an unelevated run: this copy has administrator permission, and these { $count } do not need it. They are updates of applications installed for one account only, to run from that account.
     }
 plan-will-leave-for-unelevated =
     { $count ->
-        [one] Will be left for an unelevated run: the administrator copy will not run this one, which does not need administrator permission.
-       *[other] Will be left for an unelevated run: the administrator copy will not run these { $count }, which do not need administrator permission.
+        [one] Will be left for an unelevated run: the administrator copy will not run this one, which does not need administrator permission. It is an update of an application installed for one account only, to run from that account.
+       *[other] Will be left for an unelevated run: the administrator copy will not run these { $count }, which do not need administrator permission. They are updates of applications installed for one account only, to run from that account.
     }
 plan-op-left-out = Left for an unelevated run.
 plan-op-will-be-left-out = Will be left for an unelevated run.
-plan-op-per-user = Installed for your account only, without administrator permission.
+plan-op-per-user = Installed only for the account running WinForge: other users of this computer will not have it.
 plan-op-needs-admin = Needs administrator permission.
 
 # Why an application is left out of a plan.
@@ -241,7 +241,7 @@ after-left-for-unelevated =
         [one] Left for an unelevated run:
        *[other] Left for an unelevated run ({ $count }):
     }
-after-left-for-unelevated-reason = Not run here: it does not need administrator permission, and this copy has it.
+after-left-for-unelevated-reason = Not run here: it does not need administrator permission, and this copy has it. It updates an application installed for one account only: run it from that account.
 after-not-attempted = Not attempted: the run stopped first.
 after-group-failed = Failed ({ $count })
 after-group-installed = Installed ({ $count })
