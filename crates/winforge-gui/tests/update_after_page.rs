@@ -406,7 +406,7 @@ fn the_after_page_of_an_update_run_never_says_installation_in_either_language() 
         (
             "fr",
             &INSTALL_WORDS_FR[..],
-            "2 mises à jour, 1 non vérifiées, 2 en échec",
+            "2 mises à jour, 1 non vérifiée, 2 en échec",
             "Laissées de côté par l'exécution (2)",
             "certaines mises à jour l'exigent",
         ),

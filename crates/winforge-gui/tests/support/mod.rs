@@ -78,6 +78,7 @@ pub struct FakeMachine {
     computer: Arc<Mutex<Computer>>,
     failing: Mutex<HashSet<AppId>>,
     restart_on: Mutex<Option<AppId>>,
+    restart_needed_on: Mutex<Option<AppId>>,
     user_only: Mutex<HashSet<AppId>>,
     pub opened: Mutex<Vec<PathBuf>>,
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
@@ -95,6 +96,8 @@ pub struct FakeMachine {
     /// How many times winget was asked what has a newer version.
     pub update_asks: Mutex<usize>,
     pub open_error: Mutex<Option<String>>,
+    /// Why the elevation prompt is refused, when it is.
+    pub relaunch_error: Mutex<Option<String>>,
     /// The web addresses the window asked to open, in order.
     pub opened_urls: Mutex<Vec<String>>,
     absent_tools: Mutex<HashSet<&'static str>>,
@@ -118,6 +121,7 @@ impl FakeMachine {
             computer: Arc::new(Mutex::new(Computer::default())),
             failing: Mutex::new(HashSet::new()),
             restart_on: Mutex::new(None),
+            restart_needed_on: Mutex::new(None),
             user_only: Mutex::new(HashSet::new()),
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
@@ -128,6 +132,7 @@ impl FakeMachine {
             stuck: Mutex::new(HashSet::new()),
             update_asks: Mutex::new(0),
             open_error: Mutex::new(None),
+            relaunch_error: Mutex::new(None),
             opened_urls: Mutex::new(Vec::new()),
             absent_tools: Mutex::new(HashSet::new()),
             tool_asks: Mutex::new(0),
@@ -161,6 +166,11 @@ impl FakeMachine {
         *self.check_failure.lock().unwrap() = Some(UpdateCheckError::WingetMissing);
     }
 
+    /// Makes the check for updates fail because winget ended with `exit_code`.
+    pub fn fail_check_with_exit(&self, exit_code: i32) {
+        *self.check_failure.lock().unwrap() = Some(UpdateCheckError::SourceFailed { exit_code });
+    }
+
     /// Makes the update of `id` run and leave the version where it was.
     pub fn stuck(&self, id: &str) {
         self.stuck.lock().unwrap().insert(app_id(id));
@@ -182,6 +192,11 @@ impl FakeMachine {
         *self.restart_on.lock().unwrap() = Some(app_id(id));
     }
 
+    /// Makes the installer of `id` report that a restart is pending, without starting one.
+    pub fn restart_needed_on(&self, id: &str) {
+        *self.restart_needed_on.lock().unwrap() = Some(app_id(id));
+    }
+
     /// Makes the plan built for `id` say that its operation does not need elevation, as an
     /// update of an application that lives under the user profile does.
     pub fn user_only(&self, id: &str) {
@@ -200,6 +215,7 @@ impl FakeMachine {
             computer: Arc::clone(&self.computer),
             failing: self.failing.lock().unwrap().clone(),
             restart_on: self.restart_on.lock().unwrap().clone(),
+            restart_needed_on: self.restart_needed_on.lock().unwrap().clone(),
             upgrades: self.upgrades.lock().unwrap().clone(),
             stuck: self.stuck.lock().unwrap().clone(),
         }));
@@ -305,6 +321,9 @@ impl Machine for FakeMachine {
         digest: &str,
         kind: OperationKind,
     ) -> Result<(), ShellFailure> {
+        if let Some(error) = self.relaunch_error.lock().unwrap().clone() {
+            return Err(ShellFailure::Refused { detail: error });
+        }
         self.relaunched
             .lock()
             .unwrap()
@@ -373,6 +392,7 @@ pub struct FakeDriver {
     computer: Arc<Mutex<Computer>>,
     failing: HashSet<AppId>,
     restart_on: Option<AppId>,
+    restart_needed_on: Option<AppId>,
     upgrades: HashMap<String, Version>,
     stuck: HashSet<AppId>,
 }
@@ -399,6 +419,13 @@ impl InstallDriver for FakeDriver {
             return Ok(DriverReport {
                 exit_code: 1641,
                 class: ExitClass::RebootInitiated,
+                what_ran: WhatRan::DownloadedInstaller,
+            });
+        }
+        if self.restart_needed_on.as_ref() == Some(id) {
+            return Ok(DriverReport {
+                exit_code: 3010,
+                class: ExitClass::RebootRequired,
                 what_ran: WhatRan::DownloadedInstaller,
             });
         }
@@ -609,7 +636,7 @@ pub const INSTALL_WORDS_FR: [&str; 8] = [
     "Non installées (",
     "Installées (",
     "Déjà présentes (",
-    "déjà présentes,",
+    "déjà présente",
     "certaines installations",
     "Installation de",
     "à installer",

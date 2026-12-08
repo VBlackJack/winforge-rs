@@ -50,9 +50,21 @@ struct Groups {
 fn groups(app: &App, run: &RunState, end: &RunEnd) -> Groups {
     let mut groups = Groups::default();
     for entry in &end.receipt.entries {
+        let mut detail = outcome_detail(&entry.outcome);
+        if matches!(
+            entry.outcome,
+            OperationOutcome::InstalledPendingRestart { .. }
+        ) {
+            // Name the restart on the application's own line, not only in the banner above.
+            let restart = fl!("after-entry-restart-needed");
+            detail = Some(match detail {
+                Some(text) => format!("{text} {restart}"),
+                None => restart,
+            });
+        }
         let item = Entry {
             name: entry.app_name.clone(),
-            detail: outcome_detail(&entry.outcome),
+            detail,
         };
         match &entry.outcome {
             OperationOutcome::Installed { .. }
@@ -95,7 +107,10 @@ fn groups(app: &App, run: &RunState, end: &RunEnd) -> Groups {
     for name in app.left_by_last_run() {
         groups.left_out.push(Entry {
             name: name.clone(),
-            detail: Some(fl!("after-left-for-unelevated-reason")),
+            detail: Some(match run.kind() {
+                OperationKind::Install => fl!("after-left-for-unelevated-reason"),
+                OperationKind::Update => fl!("after-left-for-unelevated-reason-update"),
+            }),
         });
     }
     for id in &end.remaining {
