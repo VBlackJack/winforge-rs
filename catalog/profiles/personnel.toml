@@ -107,4 +107,4 @@ selected = true
 
 [[applications]]
 app_id = "tvrename"
-selected = true
+selected = false

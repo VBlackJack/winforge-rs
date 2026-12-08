@@ -172,6 +172,44 @@ mod tests {
         }
     }
 
+    /// Guard for the MVP profiles, which are meant for a fresh Windows PC: every ticked entry
+    /// must have a source that can install there. The criterion is a `winget` source, or a
+    /// `direct` source whose resolver is supported. A Store source does not count (its
+    /// detection is unsupported, so the entry is skipped), nor does Chocolatey (absent on a
+    /// fresh PC, and the engine treats it as always present so nothing warns), nor a
+    /// `windows_feature` (unavailable on Home), nor a `direct` source with an unsupported
+    /// resolver. An entry that fails is unticked in the profile, not removed.
+    #[test]
+    fn every_ticked_entry_of_the_shipped_profiles_can_install_on_a_fresh_pc() {
+        use crate::source::SourceSpec;
+
+        let catalog = shipped_catalog().unwrap();
+        let mut dead = Vec::new();
+        for name in ["base", "office", "gaming", "personnel"] {
+            let resolved = catalog
+                .resolve_profile(&ProfileName::new(name).unwrap())
+                .unwrap();
+            for entry in resolved.selected() {
+                let application = catalog.application(&entry.app_id).unwrap();
+                let installs_on_a_fresh_pc =
+                    application.sources.iter().any(|source| match source {
+                        SourceSpec::Winget { .. } => true,
+                        SourceSpec::Direct(direct) => direct.resolver.is_supported(),
+                        SourceSpec::Chocolatey { .. }
+                        | SourceSpec::Store { .. }
+                        | SourceSpec::WindowsFeature { .. } => false,
+                    });
+                if !installs_on_a_fresh_pc {
+                    dead.push(format!("{name}: {}", entry.app_id));
+                }
+            }
+        }
+        assert!(
+            dead.is_empty(),
+            "ticked entries with no source that installs on a fresh PC (set `selected = false`): {dead:?}"
+        );
+    }
+
     #[test]
     fn the_replacement_for_the_dropped_process_viewer_is_in_the_base_profile() {
         let catalog = shipped_catalog().unwrap();
