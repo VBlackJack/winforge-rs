@@ -14,9 +14,10 @@ The foundation. No interface yet, but everything the interface will call.
 - Catalog of one TOML file per application, compiled in, with a user overlay read from
   disk. The 195 entries and 5 profiles of the product being replaced, imported, with every
   gap named in a report.
-- Detection: registry keys in both views, files under the known folders. Detection by
-  command, by Store package and by Windows feature parse and report themselves as
-  unsupported rather than answering "absent".
+- Detection: registry keys in both views, files under the known folders, and Store packages
+  through the package API (since 2026-12-08). Detection by command and by Windows feature
+  parse and report themselves as unsupported rather than answering "absent", and so does a
+  Store package whose lists could not both be read.
 - Plan building: dependency order, priority, and every skip with its reason.
 - Download: concurrent, SHA256 when the catalog pins one, host allowlist, and a refusal
   when the server answered with a web page instead of an installer.
@@ -604,7 +605,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 25 entries that use a wildcard, not by all 178 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 178 -->
+  install. It was reached by the 25 entries that use a wildcard, not by all 175 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 175 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -616,7 +617,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   not installed and 15 that cannot tell, which was every one of the 195
   entries the catalog then held.** The 15 are invisible to
   both halves of `list`, together with any absent entry nothing can install. The count was 32
-  unsupported on 2026-12-03 and is 15 now, so the hole narrowed by the conversion without the <!-- figure: detection-unimplemented-entries = 15 -->
+  unsupported on 2026-12-03, 15 on 2026-12-04 and 1 since 2026-12-08, so the hole narrowed without the <!-- figure: detection-unimplemented-entries = 1 -->
   defect in `list` itself changing at all. This predates the work of that day and is not a
   consequence of it, but it is the failure mode this project's own detection doctrine singles out
   as the worst, applied to its own output: a silent omission rather than a stated limitation.
@@ -652,7 +653,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 178 of the 210 entries <!-- figure: detection-file-rules = 178 --> <!-- figure: catalog-applications = 210 -->
+  unknown to winget, or known but unmatched to any installed entry. 175 of the 210 entries <!-- figure: detection-file-rules = 175 --> <!-- figure: catalog-applications = 210 -->
   are detected by file, and all but the fifteen added on 2026-12-06 register nothing for
   winget to match, so for most of the catalog "no row" is not evidence of anything. The
   command therefore reports "winget offers X", "not listed by winget" and the named reasons,
@@ -733,7 +734,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 178 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 178 -->
+  resources wins would touch all 175 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 175 -->
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashed in this machine's graphics driver, and the tests now
   draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
@@ -1251,10 +1252,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   match because of it. One cost to carry honestly: child values still come from
   `windows_registry::Key`, so each root is opened three times inside the loop over
   `UNINSTALL_ROOTS`, through two libraries (measured 2026-12-06). `registry::open`
-  (`crates/winforge-detect/src/windows.rs:126`, the `windows_registry` crate) serves the <!-- cite: crates/winforge-detect/src/windows.rs = match registry::open(hive, UNINSTALL_KEY, bitness) -->
-  children's values; `collect_subkey_names` (`windows.rs:181`, opening at `:235`, winsafe) is the
-  name walk; and `subkey_count` (`windows.rs:140`, opening at `:311`, winsafe) is the count
-  cross-check deliberately kept on 2026-12-05, as the comment at `windows.rs:135-139` records.
+  (`crates/winforge-detect/src/windows.rs:137`, the `windows_registry` crate) serves the <!-- cite: crates/winforge-detect/src/windows.rs = match registry::open(hive, UNINSTALL_KEY, bitness) -->
+  children's values; `collect_subkey_names` (`windows.rs:236`, opening at `:246`, winsafe) is the
+  name walk; and `subkey_count` (`windows.rs:151`, opening at `:322`, winsafe) is the count
+  cross-check deliberately kept on 2026-12-05, as the comment at `windows.rs:146-150` records.
   Every line number in this paragraph was three too low until 2026-12-07, and the marker beside
   the first was anchored on the text that had drifted into the cited line rather than on the call
   the sentence names, so the citation guard certified it. The anchor now names the call.
@@ -1264,10 +1265,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   Corrected on 2026-12-06: the previous wording of this paragraph said that forcing an error in
   a test is as hard as forcing a short walk, so the retry branch stays uncovered, and reasoned
   from an uncovered branch. That claimed a hole that was not there. `retry_listing` takes its
-  walk as a closure (`windows.rs:258`), and two tests drive it with a predicted error:
-  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:580`) and
+  walk as a closure (`windows.rs:269`), and two tests drive it with a predicted error:
+  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:643`) and
   `a_walk_that_always_fails_is_attempted_exactly_the_configured_number_of_times`
-  (`windows.rs:602`). The item directly above this one already recorded the separation into
+  (`windows.rs:665`). The item directly above this one already recorded the separation into
   functions taking an iterator and a producer, which is what made that coverage possible.
 
   Why the recency veto dies. On the containment tiers its reach is exactly the sub-root loss,
@@ -1280,7 +1281,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   opened by a free function with no seam, and it does not even cover the worst case: the fallback
   below sits after the tier block, so removing tiers leaves it reachable. One smaller thing it
   got right, worth knowing if the guard above is ever kept: the count is taken after the walk
-  (`crates/winforge-detect/src/windows.rs:140`), which maximises the concurrent-writer window; <!-- cite: crates/winforge-detect/src/windows.rs = if let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness) -->
+  (`crates/winforge-detect/src/windows.rs:151`), which maximises the concurrent-writer window; <!-- cite: crates/winforge-detect/src/windows.rs = if let Some(expected) = subkey_count(hive, UNINSTALL_KEY, bitness) -->
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
@@ -1304,9 +1305,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   today. The shipped near miss is `catalog/apps/windows-app-sdk21.toml`: a direct source with a
   `static` resolver, so supported and selected since the entry has no winget source, installing a
   runtime that creates no uninstall registration ever. It is spared only by its detection kind,
-  `store_app`, which the inventory answers `Unsupported`
-  (`crates/winforge-detect/src/windows.rs:109`), so the application is not seen as present <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported -->
-  afterwards and the capture is skipped. Change that entry's detection to a file rule and the
+  `store_app`. Until 2026-12-08 the inventory answered that kind `Unsupported`, so the
+  application was never seen as present afterwards and the capture was skipped. It is now read
+  from the package API (`crates/winforge-detect/src/windows.rs:122`), so that protection no longer comes from the kind: what spares the entry <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { family_name } => self.packages.evaluate(family_name) -->
+  today is that its declared name matches no installed package (see the decision of 2026-12-04),
+  which is a property of the value and not of the design. Change that entry's detection to a file rule and the
   fallback would adopt whatever single registration happened to appear. A test added on
   2026-12-05, `a_direct_source_adopts_a_lone_new_registration_whatever_its_name`, pins that
   behaviour so it is visible rather than assumed, and its name says it is not an endorsement.
@@ -1316,8 +1319,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking <!-- cite: crates/winforge-core/src/source.rs = DEFAULT_SOURCE_ORDER: [SourceKind; 5] -->
   it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 210 application files, 21 declare a direct <!-- figure: catalog-applications = 210 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
-  detects by `store_app`, which the inventory answers `Unsupported`
-  (`crates/winforge-detect/src/windows.rs:109`), so the capture never runs at all, and <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported -->
+  detects by `store_app`, which the inventory answered `Unsupported` until 2026-12-08 and now
+  reads from the package API (`crates/winforge-detect/src/windows.rs:122`), so the capture does not run only because the declared name <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { family_name } => self.packages.evaluate(family_name) -->
+  matches no installed package, and
   `fluent-cleaner` points its direct source at a `.zip`, which is refused as an installer
   (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That <!-- cite: crates/winforge-engine/src/verify.rs = ContentKind::Archive => f.write_str( -->
   leaves `battle-net` alone. For the other 209 a wrong match costs a wrong name in a listing and
@@ -1473,28 +1477,39 @@ drifted into the cited line rather than on the construct the sentence names, so 
   entry underneath it. `sysinternals` detects Process Explorer while its winget source is the
   whole Suite, so any other tool in the Suite moving leaves the read version identical and the run
   reports that nothing moved. `office365` is updated by a background service, so an update through
-  winget is not how it moves. `directx` is effectively frozen. And 11 of the 15 entries whose <!-- figure: detection-unimplemented-entries = 15 -->
-  detection kind is unimplemented carry a winget source and never answer `Present` at all, so they
-  are refused at the plan rather than mis-verdicted, which is the right failure but still a hole
-  in the catalog. That was 27 of 32 before 2026-12-04, when 15 command rules became file and
-  registry rules and then the 2 Windows feature rules did too; what remains is 14 Store
-  package rules and one command rule. Each of these needs its own entry-level answer, not a
+  winget is not how it moves. `directx` is effectively frozen. And the 1 entry whose <!-- figure: detection-unimplemented-entries = 1 -->
+  detection kind is unimplemented, `openai-codex` (a command rule), carries a winget source and
+  never answers `Present` at all, so it is refused at the plan rather than mis-verdicted, which
+  is the right failure but still a hole in the catalog. That was 11 of 15 until 2026-12-08, when
+  Store packages began to be read from the package API: the 17 Store entries are no longer
+  unimplemented, though an unelevated run can still answer "cannot tell" for one whose package is
+  not registered for the user, which is the same refusal decided per run instead of per entry.
+  Before that it was 27 of 32 before 2026-12-04, when 15 command rules became file and
+  registry rules and then the 2 Windows feature rules did too. Each of these needs its own
+  entry-level answer, not a
   change to the verdict.
-- **The Store package entries are blocked by a dependency, and nothing else is.** Measured
-  2026-12-04. For a Store package the question is whether it is registered for this user, and
-  every route that needs no new dependency was measured wrong: the readable package repository in
-  the registry holds 322 keys of which 172 match no package installed for this user, and checking
-  that the folder still exists on disk filters none of them, 171 of the 172 having theirs. For
-  once the file is not the better evidence. The remaining per-user registry sources are short by
-  132 packages, absent, or unrelated. So the only authority is the package API, which this
-  workspace cannot call without either unsafe code, which it forbids, or a dependency. For the 2
-  Windows optional features there turned out to be no obstacle at all. The claim first written
-  here, that the feature's own state cannot be read without elevation, was wrong: it was drawn
-  from one API failing rather than from the platform, and the CIM class that answers the same
-  question needs no elevation. The machine already held the negative case too, in two features
-  that are disabled on it. Both entries now detect by file, and the reasoning is in the decision
-  record. What that leaves is one real question, which is whether to spend a dependency to read
-  a feature's state directly instead of through a file that tracks it.
+- **The Store package entries were blocked by a dependency, and the dependency is now taken.**
+  Measured 2026-12-04, resolved 2026-12-08 (decision record of that date). The only authority
+  is the package API, which this workspace cannot call without either unsafe code, which it
+  forbids, or a dependency. The dependency is `windows` 0.58.0, the version `wgpu-hal` already
+  compiles for the GUI, so the lock gains no package. Its real cost: built alone, the CLI
+  compiles 8 crates of that family it did not before, and the release `winforge.exe` grew from
+  7,273,984 to 7,306,240 bytes (+32,256, measured against the build of the previous main, not
+  of the current one). Store detection answers present, absent or "cannot tell" from the user
+  and provisioned package lists, read afresh on every evaluation. What it leaves open: the
+  provisioned list needs elevation (measured unelevated: access denied, not an empty list; the
+  elevated case is not yet measured, to measure on the VM), so an unelevated run answers
+  "cannot tell" for a package that is not registered for the user, and the detection of
+  `bitwarden`, `notion` and `slack` is not yet measured on the probe machine. The registry
+  routes measured wrong on 2026-12-04 (322 keys, 172 matching no installed package) are still
+  wrong and are recorded in the decision of that date so they are not tried again.
+  For the 2 Windows optional features there turned out to be no obstacle at all. The claim first
+  written here, that the feature's own state cannot be read without elevation, was wrong: it was
+  drawn from one API failing rather than from the platform, and the CIM class that answers the
+  same question needs no elevation. The machine already held the negative case too, in two
+  features that are disabled on it. Both entries now detect by file, and the reasoning is in the
+  decision record. What that leaves is one real question, which is whether to spend a dependency
+  to read a feature's state directly instead of through a file that tracks it.
 - **Measuring those entries found four declared values that could never have matched, and they
   are corrected.** The field holding a Store rule's target is named for a package family name but
   must hold a package name, a point the legacy importer already records and the field's own

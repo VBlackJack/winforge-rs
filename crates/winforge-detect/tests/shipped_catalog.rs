@@ -32,6 +32,17 @@ use std::collections::BTreeMap;
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::detection::{DetectionOutcome, Inventory};
 use winforge_detect::WindowsInventory;
+use winsafe::{HACCESSTOKEN, TokenInfo, co};
+
+/// Whether this process holds an elevated token, read the way `winforge-engine` reads it.
+/// Duplicated here because the engine depends on this crate.
+fn elevated() -> bool {
+    matches!(
+        HACCESSTOKEN::GetCurrentProcessToken()
+            .GetTokenInformation(co::TOKEN_INFORMATION_CLASS::Elevation),
+        Ok(TokenInfo::Elevation(elevation)) if elevation.TokenIsElevated()
+    )
+}
 
 #[test]
 fn every_shipped_rule_is_conclusive_or_says_why_not() {
@@ -60,7 +71,8 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
             }
             Ok(DetectionOutcome::Absent) => absent += 1,
             Ok(DetectionOutcome::Unsupported { reason }) => {
-                // Grouped by reason: the three unimplemented rule kinds, nothing else.
+                // Grouped by reason: the unimplemented rule kinds, and the Store packages
+                // that could not tell.
                 *unsupported.entry(format!("{reason:?}")).or_default() += 1;
             }
             Ok(DetectionOutcome::Failed { reason }) => {
@@ -93,10 +105,10 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
         failed.join("; ")
     );
 
-    // 1 detection by command and 14 by Store package, which are declared unimplemented
-    // rather than answered. No catalog file declares a windows_feature detection rule today
-    // (one declares windows_feature as a source, which is not a detection). If this number
-    // moves, either the catalog changed or one of them was implemented; both deserve a look.
+    // 1 detection by command, declared unimplemented rather than answered. No catalog file
+    // declares a windows_feature detection rule today (one declares windows_feature as a
+    // source, which is not a detection). If this number moves, either the catalog changed or
+    // one of them was implemented; both deserve a look.
     //
     // 32 rather than 31 since 2026-12-03: microsoft-teams moved to a Store package rule.
     // Its file rule named classic Teams, a retired product, so it answered "absent" for an
@@ -112,11 +124,44 @@ fn every_shipped_rule_is_conclusive_or_says_why_not() {
     //
     // 15 rather than 17 since 2026-12-04: wsl2 and windows-sandbox moved from the
     // unimplemented windows_feature rule to file rules (read from `catalog validate`).
-    let unsupported_total: usize = unsupported.values().sum();
-    assert_eq!(
-        unsupported_total, 15,
-        "expected 15 rules to be unimplemented, found {unsupported_total}"
+    //
+    // 1 rather than 15 since 2026-12-08, for the rule kinds that stay unimplemented: Store
+    // package rules are read from the package API now. They can still answer "cannot tell",
+    // and how many do depends on this run, not on the catalog: a name missing from the user
+    // list is only absent when the provisioned list, which needs administrator rights, could
+    // be read too. So the Store count is bounded by the catalog and not pinned, except
+    // that it is pinned to 0 when the process is elevated, and every
+    // other reason must still be exactly the one command rule.
+    let store_rules = catalog
+        .applications()
+        .filter(|application| {
+            matches!(
+                application.detection,
+                winforge_core::detection::DetectionRule::StoreApp { .. }
+            )
+        })
+        .count();
+    let unsupported_store = unsupported.get("StoreApp").copied().unwrap_or(0);
+    assert!(
+        unsupported_store <= store_rules,
+        "{unsupported_store} Store package rules cannot tell, but the catalog holds {store_rules}"
     );
+    if elevated() {
+        assert_eq!(
+            unsupported_store, 0,
+            "elevated, both package lists are readable, so no Store rule may be unable to tell"
+        );
+    }
+    let unsupported_other: usize = unsupported
+        .iter()
+        .filter(|(reason, _)| reason.as_str() != "StoreApp")
+        .map(|(_, count)| count)
+        .sum();
+    assert_eq!(
+        unsupported_other, 1,
+        "expected 1 rule to be unimplemented besides the Store packages, found {unsupported_other}"
+    );
+    let unsupported_total = unsupported_store + unsupported_other;
 
     assert_eq!(
         present.len() + absent + unsupported_total,

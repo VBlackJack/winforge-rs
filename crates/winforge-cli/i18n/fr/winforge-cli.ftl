@@ -177,7 +177,7 @@ update-gap-prefers-another-source = elle demande à être mise à jour depuis { 
 ## Pourquoi la détection ne peut pas décider, et pourquoi un installeur ne peut pas s'exécuter sans fenêtre
 
 detection-obstacle-command = la détection par exécution d'une commande n'est pas encore implémentée
-detection-obstacle-store-app = la détection d'un paquet du Store n'est pas encore implémentée
+detection-obstacle-store-app = un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande les droits d'administrateur)
 detection-obstacle-windows-feature = la détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée
 detection-failure-no-candidate = la règle de fichier n'indique aucun emplacement à examiner
 detection-failure-too-many-wildcards = le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté

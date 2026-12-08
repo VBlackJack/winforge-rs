@@ -4066,9 +4066,15 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // 12 and 28 rather than 14 and 30 since 2026-12-04: parsec and git left the gap because
     // their installer family was measured on a clean virtual machine (nsis and inno_setup),
     // which supersedes the 2026-12-04 remark above that git was still listed for its family.
-    assert!(text.contains("cannot be checked (15)"), "{text}");
+    //
+    // 1 and 15 rather than 15 and 28 since 2026-12-08: store_app became an evaluated rule, so
+    // the 17 entries that use it left the static gap (14 were in it, 3 switched to it). They
+    // can still answer "cannot tell" at run time, when the provisioned package list is not
+    // readable, but that is a property of a run and not of the catalog. Only openai-codex
+    // keeps a rule that cannot be evaluated at all.
+    assert!(text.contains("cannot be checked (1)"), "{text}");
     assert!(text.contains("cannot run without a window (12)"), "{text}");
-    assert!(text.contains("28 of 210 applications"), "{text}");
+    assert!(text.contains("15 of 210 applications"), "{text}");
 }
 
 #[test]
@@ -4078,7 +4084,7 @@ fn validate_in_json_carries_the_same_numbers() {
     assert_eq!(outcome.exit, Exit::Success);
     let value = envelope_payload(&outcome.out, "validation");
     assert_eq!(value["applications"], 210);
-    assert_eq!(value["gaps"]["affected_applications"], 28);
+    assert_eq!(value["gaps"]["affected_applications"], 15);
     assert_eq!(
         value["gaps"]["no_supported_source"]
             .as_array()

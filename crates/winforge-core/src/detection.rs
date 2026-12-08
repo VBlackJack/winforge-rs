@@ -19,15 +19,16 @@
 //! Two different questions live here and the plan needs both.
 //!
 //! A [`DetectionRule`] answers "is this one application present", per application, the way
-//! the catalog describes it. The shipped catalog detects 178 of its applications by a
-//! file, 17 by a registry key, 14 as a Store package and 1 by running a command, and none
-//! as a Windows optional feature. The Store-package and Windows-optional-feature rules
-//! are blocked by a dependency, not by missing code: reading a Store package needs the
-//! package API and a Windows feature's state needs a CIM client, and this workspace
-//! forbids unsafe code, so either one means spending a dependency, which has not been
-//! decided. They parse and report [`DetectionOutcome::Unsupported`] rather than silently
-//! answering "absent", which would make the engine install something that is already
-//! there. The command rule is not a gap
+//! the catalog describes it. The shipped catalog detects 175 of its applications by a
+//! file, 17 by a registry key, 17 as a Store package and 1 by running a command, and none
+//! as a Windows optional feature. A Store package is read from the package API, which
+//! needs a dependency and was approved for that on 2026-12-08, pending ratification. It
+//! answers [`DetectionOutcome::Unsupported`] only when the lists that would allow "absent"
+//! could not be read, which is what an unelevated run gets for the provisioned list. A
+//! Windows feature's state needs a CIM client, and this workspace forbids unsafe code, so
+//! it means spending a dependency, which has not been decided. It parses and reports
+//! [`DetectionOutcome::Unsupported`] rather than silently answering "absent", which would
+//! make the engine install something that is already there. The command rule is not a gap
 //! of that kind: it is refused by a decision, and [`DetectionRule::Command`] records why.
 //!
 //! An [`Inventory`] answers "what is installed at all", by reading the uninstall
@@ -43,9 +44,9 @@
 // catalog detects") are locked by `crates/winforge-cli/tests/documented_figures.rs`. They
 // are listed here, in one block, because a `//` line does not appear in the rendered
 // documentation. Edit the sentence and these lines together.
-// figure: detection-file-rules = 178
+// figure: detection-file-rules = 175
 // figure: detection-registry-rules = 17
-// figure: detection-store-app-rules = 14
+// figure: detection-store-app-rules = 17
 // figure: detection-command-rules = 1
 // figure: detection-windows-feature-rules = 0
 
@@ -204,8 +205,11 @@ pub enum DetectionRule {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         arguments: Vec<String>,
     },
-    /// An MSIX or `AppX` package is registered for this user. Parsed but not evaluated yet:
-    /// it needs the package manager API.
+    /// An MSIX or `AppX` package is registered, for this user or provisioned for every
+    /// profile. Evaluated through the package manager API. It can still answer
+    /// [`DetectionOutcome::Unsupported`] with [`DetectionObstacle::StoreApp`] at run time,
+    /// when the lists needed to conclude "absent" could not be read, which is the normal
+    /// case for the provisioned list when the program is not elevated.
     StoreApp {
         /// The package name, for example `Microsoft.WindowsTerminal`, and not the package family
         /// name, which ends with a publisher hash. The detector must therefore match on the name
@@ -258,11 +262,8 @@ impl DetectionRule {
     #[must_use]
     pub const fn is_supported(&self) -> bool {
         match self {
-            Self::Registry { .. } | Self::File { .. } => true,
-            Self::Command { .. }
-            | Self::StoreApp { .. }
-            | Self::WindowsFeature { .. }
-            | Self::Unknown => false,
+            Self::Registry { .. } | Self::File { .. } | Self::StoreApp { .. } => true,
+            Self::Command { .. } | Self::WindowsFeature { .. } | Self::Unknown => false,
         }
     }
 
@@ -274,9 +275,8 @@ impl DetectionRule {
     #[must_use]
     pub const fn obstacle(&self) -> Option<DetectionObstacle> {
         match self {
-            Self::Registry { .. } | Self::File { .. } => None,
+            Self::Registry { .. } | Self::File { .. } | Self::StoreApp { .. } => None,
             Self::Command { .. } => Some(DetectionObstacle::Command),
-            Self::StoreApp { .. } => Some(DetectionObstacle::StoreApp),
             Self::WindowsFeature { .. } => Some(DetectionObstacle::WindowsFeature),
             Self::Unknown => Some(DetectionObstacle::Unknown),
         }
@@ -346,8 +346,13 @@ pub enum DetectionObstacle {
          process execution out of the inventory trait"
     )]
     Command,
-    /// Detection of a Store package.
-    #[error("detection of a Store package is not implemented; it needs the package manager API")]
+    /// Detection of a Store package could not conclude: the package lists that were needed
+    /// to say "absent" could not be read, for example the provisioned list without
+    /// elevation.
+    #[error(
+        "detection of a Store package could not conclude: a list of registered packages \
+         could not be read, for example the provisioned list without elevation"
+    )]
     StoreApp,
     /// Detection of a Windows optional feature.
     #[error(
@@ -907,11 +912,21 @@ mod tests {
 
     #[test]
     fn an_unsupported_rule_never_reads_as_absent() {
-        let rule = DetectionRule::StoreApp {
-            family_name: "Microsoft.WindowsTerminal_8wekyb3d8bbwe".to_owned(),
+        let rule = DetectionRule::Command {
+            program: "tool".to_owned(),
+            arguments: Vec::new(),
         };
         assert!(!rule.is_supported());
-        assert_eq!(rule.obstacle(), Some(DetectionObstacle::StoreApp));
+        assert_eq!(rule.obstacle(), Some(DetectionObstacle::Command));
+
+        // A Store package rule is evaluated since 2026-12-08, so the rule itself has no
+        // obstacle. The outcome keeps the typed reason for a run that could not read the
+        // lists it needed, and that outcome still never reads as absent.
+        let store = DetectionRule::StoreApp {
+            family_name: "Microsoft.WindowsTerminal".to_owned(),
+        };
+        assert!(store.is_supported());
+        assert_eq!(store.obstacle(), None);
 
         let outcome = DetectionOutcome::Unsupported {
             reason: DetectionObstacle::StoreApp,
@@ -962,17 +977,21 @@ mod tests {
         ];
         let obstacles: Vec<DetectionObstacle> =
             rules.iter().filter_map(DetectionRule::obstacle).collect();
-        assert_eq!(obstacles.len(), rules.len());
+        // The Store package rule has no static obstacle since 2026-12-08: it is evaluated, and
+        // its obstacle is only ever the reason of a run that could not conclude.
+        assert_eq!(obstacles.len(), rules.len() - 1);
+        assert_eq!(rules[1].obstacle(), None);
         // A variant added to the enum fails this exhaustive match to compile until it has an arm.
         // That is all the compiler forces: it does not force an entry in ALL, so a variant with an
         // arm but no entry is silently never exercised. A rule kind missing from the mapping above
         // fails here.
         for obstacle in DetectionObstacle::ALL {
             match obstacle {
-                DetectionObstacle::Command
-                | DetectionObstacle::StoreApp
-                | DetectionObstacle::WindowsFeature => {
+                DetectionObstacle::Command | DetectionObstacle::WindowsFeature => {
                     assert!(obstacles.contains(&obstacle));
+                }
+                DetectionObstacle::StoreApp => {
+                    assert!(!obstacles.contains(&obstacle));
                 }
                 DetectionObstacle::Unknown => {
                     panic!("the fallback is not a rule kind and must not be in ALL")
@@ -985,7 +1004,7 @@ mod tests {
     /// The array covers the fallback too: a rule kind from a newer build is not supported and
     /// has an obstacle.
     #[test]
-    fn a_rule_is_supported_exactly_when_it_has_no_obstacle_and_only_registry_and_file_are() {
+    fn a_rule_is_supported_exactly_when_it_has_no_obstacle_and_only_registry_file_and_store_are() {
         let rules = [
             DetectionRule::Registry {
                 path: RegistryPath {
@@ -1016,9 +1035,10 @@ mod tests {
         // hand-written, and a kind missing from the array is caught only by it.
         for rule in &rules {
             let expected_supported = match rule {
-                DetectionRule::Registry { .. } | DetectionRule::File { .. } => true,
+                DetectionRule::Registry { .. }
+                | DetectionRule::File { .. }
+                | DetectionRule::StoreApp { .. } => true,
                 DetectionRule::Command { .. }
-                | DetectionRule::StoreApp { .. }
                 | DetectionRule::WindowsFeature { .. }
                 | DetectionRule::Unknown => false,
             };
