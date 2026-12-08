@@ -175,8 +175,8 @@ there. The folder holds `profile.toml`, a copy of `winforge.exe` and
   before the first one runs, and refuses the whole run if one is missing, changed, not an
   installer, or no longer matches the catalog's URL. It never reaches for winget, and it
   cannot be combined with `--install-winget`.
-- **A hash proves less than it seems.** None of those 7 entries pins a digest in the
-  catalog, so the manifest hash shows that a file is unchanged since it was packed, not that
+- **A hash proves less than it seems.** 2 of those 7 entries (`git`, `epic-games-launcher`) pin a digest in
+  the catalog. For the other 5 the manifest hash shows that a file is unchanged since it was packed, not that
   it is what the vendor published, and a "latest" URL is frozen at the moment of packing.
 - **There is no offline resume.** If an installer restarts the computer, run
   `winforge install --from <folder>` again afterwards: `winforge resume` plans from the

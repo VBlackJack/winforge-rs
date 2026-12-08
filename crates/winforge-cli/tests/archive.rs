@@ -52,8 +52,9 @@ use winforge_engine::{
     Manifest, ManifestEntry, NoUpdateSource, RunsToTheEnd, StopSignal, ToolProbe,
 };
 
-/// The application every archive test installs: a vendor installer that runs unattended.
-const APP: &str = "git";
+/// The application every archive test installs: a vendor installer that runs unattended and that the
+/// catalog pins no digest for (the tests of the unpinned wording need one; `git` was pinned on 2026-12-08).
+const APP: &str = "parsec";
 
 /// A computer with nothing installed until the recording driver has run.
 struct FakeInventory {
@@ -285,6 +286,16 @@ fn declared_url(id: &str) -> String {
             _ => None,
         })
         .unwrap()
+}
+
+/// The digest the shipped catalog pins for the direct source of `id`, when it pins one.
+fn declared_digest(id: &str) -> Option<Sha256Digest> {
+    let catalog = shipped_catalog().unwrap();
+    let application = catalog.application(&AppId::new(id).unwrap()).unwrap();
+    application.sources.iter().find_map(|source| match source {
+        SourceSpec::Direct(direct) => direct.sha256,
+        _ => None,
+    })
 }
 
 fn installer_bytes() -> Vec<u8> {
@@ -570,6 +581,11 @@ fn install_from_skips_what_is_already_there() {
 fn install_from_unpinned_hash_is_not_worded_as_catalog_match() {
     // Once as pack writes an unpinned file, and once with a manifest that claims a pin the
     // catalog does not have: neither may be called a match with the catalog.
+    // The wording is only about an entry without a pin, so the entry must really have none.
+    assert!(
+        declared_digest(APP).is_none(),
+        "the catalog now pins a digest for {APP}: pick an application that does not"
+    );
     for claims_pin in [false, true] {
         let computer = Computer::new();
         let folder = computer.folder("archive");
@@ -609,6 +625,64 @@ fn install_from_unpinned_hash_is_not_worded_as_catalog_match() {
             "{recorded}"
         );
     }
+}
+
+#[test]
+fn install_from_pinned_hash_is_worded_as_catalog_match() {
+    // An overlay entry for `APP` that is the shipped one plus a digest equal to the digest of
+    // the installer bytes: the manifest then says `catalog_pinned` and the catalog agrees.
+    let computer = Computer::new();
+    let bytes = installer_bytes();
+    let overlay = computer.folder("overlay");
+    fs::create_dir_all(overlay.join("apps")).unwrap();
+    let shipped = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../catalog/apps")
+            .join(format!("{APP}.toml")),
+    )
+    .unwrap();
+    let url_line = format!(
+        "url = \"{}\"
+",
+        declared_url(APP)
+    );
+    assert!(shipped.contains(&url_line), "{shipped}");
+    let pinned = shipped.replacen(
+        &url_line,
+        &format!(
+            "{url_line}sha256 = \"{}\"
+",
+            digest_of(&bytes)
+        ),
+        1,
+    );
+    fs::write(overlay.join("apps").join(format!("{APP}.toml")), pinned).unwrap();
+
+    let folder = computer.folder("archive");
+    let mut entry = entry_for(&bytes);
+    entry.catalog_pinned = true;
+    write_archive(&folder, &entry, &bytes);
+
+    let outcome = computer.run(&[
+        "--catalog",
+        &as_text(&overlay),
+        "install",
+        "--from",
+        &as_text(&folder),
+        "--yes",
+    ]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let recorded = computer.receipts_text();
+    assert!(recorded.contains("matches the catalog"), "{recorded}");
+    assert!(!recorded.contains("unverified"), "{recorded}");
+    assert!(recorded.contains("\"digest_verified\": true"), "{recorded}");
 }
 
 #[test]
