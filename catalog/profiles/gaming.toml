@@ -10,10 +10,6 @@ app_id = "steam"
 selected = true
 
 [[applications]]
-app_id = "discord"
-selected = true
-
-[[applications]]
 app_id = "epic-games-launcher"
 selected = true
 

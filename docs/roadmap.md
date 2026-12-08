@@ -2262,11 +2262,16 @@ drifted into the cited line rather than on the construct the sentence names, so 
   Decided 2026-12-07 in `docs/decisions.md`; the follow-up is a button on the afterwards page
   that relaunches without elevation with that selection.
 
-- **Four entries need a detection measured under machine scope. Dated 2026-12-08.** Discord,
+- **Two of four entries still need a detection measured under machine scope (Proton Drive, Sysinternals). Dated 2026-12-08.** Discord,
   Signal, Proton Drive and Sysinternals declare `per_user = false` while their detection looks
   only under the user profile. The rule of 2026-12-08 in `docs/decisions.md` installs software
   for every user of the computer, so each one has to be measured on a real machine, installed
   at machine scope, before its detection or its scope changes.
+  Update 2026-12-08: Discord and Signal have no machine installer (measured), so they are now
+  `per_user = true`; Proton Drive and Sysinternals remain to be measured.
+
+- **balenaEtcher is per-user but its detection only looks in Program Files. Dated 2026-12-08.**
+  Measure its per-user install path on the probe virtual machine, then add the candidate.
 
 - **Office 365 is not falsely present on a clean Windows 11, but its version cannot be read.
   Measured 2026-12-08.** On the clean snapshot of the probe virtual machine (Windows 11, no

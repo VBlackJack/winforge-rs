@@ -14,6 +14,7 @@ tags = [
     "flash",
     "open-source",
 ]
+maintainer_notes = ["2026-12-08: winget has no machine-scope installer for Balena.Etcher (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The Program Files detection candidate is unchanged and was not measured against a per-user install: the per-user install path of Etcher is not established by any evidence gathered so far, so no LocalAppData candidate was added. Measure it on a machine before adding one."]
 last_verified = "2026-01-15"
 verified = true
 
@@ -44,7 +45,7 @@ read_version = true
 [install]
 family = "unknown"
 requires_elevation = true
-per_user = false
+per_user = true
 
 [[environment_restrictions]]
 kind = "excluded_in"

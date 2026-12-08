@@ -14,7 +14,7 @@ tags = [
     "privacy",
     "encrypted",
 ]
-maintainer_notes = ["2026-12-03: the rule named the uninstall key {a80e5614-cb9e-523a-9686-da863390b946}, which does not exist. Signal is packaged with electron-builder, whose key is a UUIDv5 of the application id, and the real one here is 7d96caee-06e6-597c-9f2f-c7bb2e0948b4, unbraced. The per-user install path is used instead, measured with a version resource equal to the record. A per-machine install is not covered by this candidate and its layout has not been measured."]
+maintainer_notes = ["2026-12-03: the rule named the uninstall key {a80e5614-cb9e-523a-9686-da863390b946}, which does not exist. Signal is packaged with electron-builder, whose key is a UUIDv5 of the application id, and the real one here is 7d96caee-06e6-597c-9f2f-c7bb2e0948b4, unbraced. The per-user install path is used instead, measured with a version resource equal to the record. A per-machine install is not covered by this candidate and its layout has not been measured.", "2026-12-08: winget has no machine-scope installer for OpenWhisperSystems.Signal (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The per-user detection path above is the right one for it."]
 last_verified = "2026-12-03"
 verified = true
 
@@ -45,4 +45,4 @@ read_version = true
 [install]
 family = "unknown"
 requires_elevation = true
-per_user = false
+per_user = true

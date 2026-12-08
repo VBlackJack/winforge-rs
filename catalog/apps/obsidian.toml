@@ -14,7 +14,7 @@ tags = [
     "knowledge-base",
     "markdown",
 ]
-maintainer_notes = ['detection 2026-12-03: the rule was missing the Programs component and pointed at the Obsidian data folder rather than its program folder. Measured at C:\Users\<user>\AppData\Local\Programs\Obsidian\Obsidian.exe, ProductVersion 1.12.7.0 against an uninstall record of 1.12.7, which compares equal. Obsidian ships one per-user installer, so there is no second candidate to add.']
+maintainer_notes = ['detection 2026-12-03: the rule was missing the Programs component and pointed at the Obsidian data folder rather than its program folder. Measured at C:\Users\<user>\AppData\Local\Programs\Obsidian\Obsidian.exe, ProductVersion 1.12.7.0 against an uninstall record of 1.12.7, which compares equal. Obsidian ships one per-user installer, so there is no second candidate to add.', '2026-12-08: a machine-scope winget install (--scope machine --silent, exit 0, probe VM) lands in C:\Program Files\Obsidian\Obsidian.exe with an HKLM uninstall entry, which the per-user candidate alone missed, so a second run reinstalled. The Program Files candidate is first; the per-user one stays for an install made earlier. Any candidate is enough, so a per-user copy left in the LocalAppData\Programs folder of the elevating account would read as present and the machine-wide install would be skipped.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -28,6 +28,11 @@ package = "obsidian"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Obsidian\Obsidian.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"

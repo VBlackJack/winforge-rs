@@ -1287,7 +1287,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_catalog_answers_true_for_obsidian_and_false_for_seven_zip() {
+    fn the_shipped_catalog_answers_true_for_discord_and_false_for_obsidian_and_seven_zip() {
         let catalog = crate::catalog::embedded::shipped_catalog().unwrap();
         let rule = |id: &str| {
             &catalog
@@ -1295,7 +1295,11 @@ mod tests {
                 .unwrap()
                 .detection
         };
-        assert!(super::looks_user_profile_only(rule("obsidian")));
+        // Obsidian answered true until 2026-12-08, when a Program Files candidate was added
+        // after a machine-scope install was measured there; Discord, which has no machine
+        // installer, takes its place as the shipped example of a user-profile-only rule.
+        assert!(super::looks_user_profile_only(rule("discord")));
+        assert!(!super::looks_user_profile_only(rule("obsidian")));
         assert!(!super::looks_user_profile_only(rule("7-zip")));
     }
 
