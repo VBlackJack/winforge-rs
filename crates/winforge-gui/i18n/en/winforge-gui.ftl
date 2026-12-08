@@ -294,7 +294,7 @@ banner-elevation-not-prepared = The administrator prompt could not be asked for:
 # The typed causes the core reports, one sentence each. The window's own sentences above stay
 # short; these name the precise cause for a surface that wants it.
 cause-detection-command = Detection by running a command is not implemented yet.
-cause-detection-store-app = Detection of a Store package is not implemented yet.
+cause-detection-store-app = A Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator rights).
 cause-detection-windows-feature = Detection of a Windows optional feature is not implemented yet.
 cause-detection-no-candidate = The file rule lists no place to look.
 cause-detection-too-many-wildcards = The path { $path } has more than one wildcard, and only one * is supported.

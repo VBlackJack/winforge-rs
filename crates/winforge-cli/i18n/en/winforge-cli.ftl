@@ -177,7 +177,7 @@ update-gap-prefers-another-source = it asks to be updated from { $source }, whic
 ## Why detection cannot decide, and why an installer cannot run without a window
 
 detection-obstacle-command = detection by running a command is not implemented yet
-detection-obstacle-store-app = detection of a Store package is not implemented yet
+detection-obstacle-store-app = a Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator rights)
 detection-obstacle-windows-feature = detection of a Windows optional feature is not implemented yet
 detection-failure-no-candidate = the file rule lists no place to look
 detection-failure-too-many-wildcards = the path { $path } has more than one wildcard, and only one * is supported

@@ -48,8 +48,20 @@ ureq = { version = "3.4.2", default-features = false, features = [
     "platform-verifier",
 ] }
 # windows-registry: the Uninstall keys and the catalog's registry detection, both WOW64
-# views; the only Windows binding family in the graph.
+# views.
 windows-registry = "0.100.0"
+# windows: the package API, the only authority on whether an MSIX package is registered
+# (measured 2026-12-04: every registry route was wrong). 0.58.0 is the version wgpu-hal
+# already compiles for the GUI on Windows, so the workspace build gains no crate and
+# Cargo.lock no package; built alone, the CLI compiles 8 crates of that family it did not
+# before. Move it when wgpu-hal moves. Approved on 2026-12-08 under Julien's delegation,
+# pending his ratification.
+windows = { version = "0.58.0", default-features = false, features = [
+    "std",
+    "ApplicationModel",
+    "Foundation_Collections",
+    "Management_Deployment",
+] }
 # winsafe: safe wrappers with no dependency of its own. advapi for the elevation check,
 # shell for relaunching elevated through ShellExecuteEx "runas".
 # "version" reads the VS_VERSIONINFO resource of a file detection found. It costs no new

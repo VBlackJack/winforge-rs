@@ -21,8 +21,10 @@
 //! every call returns [`DetectError::UnsupportedPlatform`], so the workspace builds and
 //! checks anywhere while only being useful on Windows.
 //!
-//! Three rule kinds are not evaluated here and report `Unsupported` rather than
-//! `Absent`: running a command, a Store package and a Windows optional feature.
+//! Two rule kinds are not evaluated here and report `Unsupported` rather than `Absent`:
+//! running a command and a Windows optional feature. A Store package is read from the
+//! package API through [`packages::PackageSource`], and answers `Unsupported` only when the
+//! lists needed to conclude could not be read.
 //!
 //! The version of a file comes from its `VS_VERSIONINFO` resource, read through `winsafe`
 //! on Windows. [`NoFileVersion`] remains the seam tests use, see
@@ -31,6 +33,9 @@
 
 mod error;
 pub mod files;
+#[cfg(windows)]
+mod package_manager;
+pub mod packages;
 #[cfg(windows)]
 mod registry;
 pub mod uninstall;
@@ -42,6 +47,7 @@ mod windows;
 
 pub use error::DetectError;
 pub use files::{EnvironmentRoots, FileVersionReader, NoFileVersion, RootResolver};
+pub use packages::{PackageQueryError, PackageRecord, PackageSource};
 #[cfg(not(windows))]
 pub use unsupported::WindowsInventory;
 #[cfg(windows)]

@@ -84,7 +84,7 @@ impl WingetDriver {
     /// back for symmetry with [`WingetDriver::install_arguments`]:
     ///
     /// - No `--scope`: on `upgrade` it filters which installed package is matched, not which
-    ///   installer runs, and 37 catalog entries declare a scope their detection contradicts.
+    ///   installer runs, and 34 catalog entries declare a scope their detection contradicts.
     ///   A package installed twice is caught earlier as `UpdateGap::SeveralInstalls`.
     /// - No `--include-pinned`: a pin is the user's deliberate act. The flag only overrides a
     ///   non-blocking pin anyway; a blocking one yields only to `winget pin remove`.
@@ -97,7 +97,7 @@ impl WingetDriver {
     // user profile) is locked by `crates/winforge-cli/tests/documented_figures.rs`. It is
     // listed here because a `//` line does not appear in the rendered documentation. Edit
     // the sentence and this line together.
-    // figure: per-user-false-with-user-profile-detection = 37
+    // figure: per-user-false-with-user-profile-detection = 34
     #[must_use]
     pub fn upgrade_arguments(&self, identifier: &str) -> Vec<String> {
         to_strings(&[

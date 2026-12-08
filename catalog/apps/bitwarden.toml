@@ -14,6 +14,7 @@ tags = [
     "open-source",
     "popular",
 ]
+maintainer_notes = ['detection 2026-12-08: switched to package detection. The package name 8bitSolutionsLLC.bitwardendesktop was measured as installed as a provisioned MSIX package on the probe virtual machine; detection itself is not yet measured on the virtual machine. The previous file rule looked for a classic per-user install, which this rule does not see.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -30,12 +31,8 @@ kind = "store"
 product_id = "9PJSDV0VPK04"
 
 [detection]
-kind = "file"
-
-[[detection.candidates]]
-root = "app_data_local"
-path = 'Programs\Bitwarden\Bitwarden.exe'
-read_version = true
+kind = "store_app"
+family_name = "8bitSolutionsLLC.bitwardendesktop"
 
 [install]
 family = "package_managed"
