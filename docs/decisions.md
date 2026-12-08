@@ -367,7 +367,7 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 177 entries detected by file, all but the fifteen added on 2026-12-06 <!-- figure: detection-file-rules = 177 -->
+shown for the 178 entries detected by file, all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 178 -->
 register nothing for winget to match (139 when this was written, before command and feature
 rules became file rules and the catalog grew). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
@@ -602,7 +602,7 @@ installed and reported absent, which is the answer this project fears most.
 **How it was found matters more than the fix.** It did not come from a list of suspects.
 Arbitration 11 asks whether a registry rule should be able to name more than one hive, so the
 18 remaining registry rules were measured against both hives (this line said 19 until
-2026-12-05; the catalog holds 18). The result was that none of them <!-- figure: detection-registry-rules = 18 -->
+2026-12-05; the catalog holds 17). The result was that none of them <!-- figure: detection-registry-rules = 17 -->
 is blind today, which argues the asymmetry is latent. But the same sweep put four entries in
 an "absent in both hives" column, and checking whether those four were really absent found
 that one of them was installed. A measurement aimed at one question answered a different one.
@@ -628,7 +628,7 @@ unmeasured are the ones nobody has installed, plus the ones that are installed a
 `view = "both"` has always resolved into a list of views, while the hive was a single value.
 That asymmetry is now closed, but narrowly and on purpose.
 
-**What justifies it.** Not "latent robustness" in general. At the time of this decision, of the 18 registry rules, <!-- figure: detection-registry-rules = 18 -->
+**What justifies it.** Not "latent robustness" in general. At the time of this decision, of the 17 registry rules, <!-- figure: detection-registry-rules = 17 -->
 `proton-pass` lives in `HKEY_CURRENT_USER` and the other 17 name `HKEY_LOCAL_MACHINE`. One in
 eighteen, and nothing in the model recorded that fact except a hand-written line an author had
 to get right by having measured. The install scope varies per product, and the rule should be
@@ -657,7 +657,7 @@ which looks in more places, so a forgotten `view` costs a wasted key open. A def
 would naturally be the local machine, which looks in fewer places, so a forgotten `hive` would
 narrow the search silently and could produce a wrong "absent".
 
-**Which rules were converted: 9 of 18, and the test is a contract, not a shape.** A rule is <!-- figure: converted-registry-rules = 9 --> <!-- figure: detection-registry-rules = 18 -->
+**Which rules were converted: 9 of 17, and the test is a contract, not a shape.** A rule is <!-- figure: converted-registry-rules = 9 --> <!-- figure: detection-registry-rules = 17 -->
 converted only if the path lies inside a subtree whose meaning Windows itself defines as an
 installation registration, today exactly `...\CurrentVersion\Uninstall\<name>`; the per-user
 registration uses the identical key name, which that subtree guarantees by construction; the
