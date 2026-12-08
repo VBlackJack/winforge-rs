@@ -69,6 +69,14 @@ Un bouton principal. Un seul retour.
   écriture.
 - Quand un installeur déclenche un redémarrage, l'exécution s'arrête et le dit clairement,
   avec ce qui reste et le fait qu'elle reprendra après le redémarrage.
+- Une fenêtre ouverte sur un profil portable regarde aussi une exécution interrompue
+  enregistrée. Le plan reste celui du profil. Quand l'exécution d'installation enregistrée
+  ne laisse que des applications que le profil sélectionne, l'exécution de ce plan la
+  reprend à son terme, sans bannière ni bouton de plus. Quand elle laisse autre chose, ou
+  qu'il s'agit d'une exécution de mise à jour, la bannière habituelle s'affiche au-dessus
+  du plan sans le bloquer. La copie lancée par le passage en administrateur ne regarde pas
+  les exécutions enregistrées ; la perte possible de la marque "reprise" pendant ce passage
+  subsiste.
 
 ### 4. Après
 

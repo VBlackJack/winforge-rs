@@ -1558,7 +1558,7 @@ fn the_banner_can_be_dismissed_and_the_saved_run_stays_for_later() {
 }
 
 #[test]
-fn a_portable_profile_still_comes_first_when_an_interrupted_run_is_waiting_too() {
+fn a_portable_profile_still_comes_first_and_the_run_it_does_not_cover_is_offered_above_it() {
     let beside = TempDir::new().unwrap();
     std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
     let state = TempDir::new().unwrap();
@@ -1577,7 +1577,11 @@ fn a_portable_profile_still_comes_first_when_an_interrupted_run_is_waiting_too()
         "the handed-over profile is a fresh start"
     );
     assert_eq!(*app.selection(), ids(&["vlc", "mozilla-firefox"]));
-    assert!(app.notice().is_none(), "no banner: {:?}", app.notice());
+    assert!(
+        matches!(app.notice(), Some(Banner::ResumeAvailable { count: 2, .. })),
+        "the run the profile does not cover is offered: {:?}",
+        app.notice()
+    );
     assert!(resume_file(&state).is_file(), "the saved run is left alone");
 }
 
@@ -2215,4 +2219,150 @@ fn the_window_can_be_zoomed_and_the_zoom_is_bounded() {
     assert!((app.scale() - winforge_gui::app::ZOOM_MIN).abs() < f32::EPSILON);
     feed(&mut app, [Message::ZoomReset]);
     assert!((app.scale() - 1.0).abs() < f32::EPSILON);
+}
+
+// ---- A portable launch beside a saved interrupted run -----------------------------------
+
+/// The window of a portable profile beside the executable, with `state` as the folder it reads.
+fn portable_window(machine: &Arc<FakeMachine>, state: &TempDir) -> winforge_gui::app::App {
+    let beside = TempDir::new().unwrap();
+    std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+    app_with(config(
+        Arc::clone(machine),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    ))
+}
+
+#[test]
+fn a_portable_launch_takes_up_a_saved_run_its_profile_covers_when_its_own_run_ends() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["vlc"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = portable_window(&machine, &dir);
+
+    assert!(app.notice().is_none(), "nothing to say, nothing to press");
+    assert_eq!(*app.selection(), ids(&["vlc", "mozilla-firefox"]));
+    let PlanState::Ready(plan) = app.plan() else {
+        panic!("the plan was built: {:?}", app.plan());
+    };
+    assert_eq!(plan.operations.len(), 2, "the plan is the profile's");
+    assert!(
+        resume_file(&dir).is_file(),
+        "nothing is taken up before the run"
+    );
+
+    feed(&mut app, [Message::StartRun]);
+
+    let end = app.run().unwrap().end.as_ref().unwrap().clone();
+    assert_eq!(end.kind, EndKind::Completed);
+    assert!(!resume_file(&dir).exists(), "it is not offered again");
+    assert!(
+        resume_file(&dir).with_extension("json.done").is_file(),
+        "the list is kept, marked as done"
+    );
+}
+
+#[test]
+fn a_portable_launch_offers_a_saved_run_its_profile_does_not_cover_and_leaves_it_alone() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["vlc", "alpha"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = portable_window(&machine, &dir);
+
+    assert_eq!(
+        app.notice(),
+        Some(&Banner::ResumeAvailable {
+            plan_id: PlanId::from_text("20261203T100000Z"),
+            count: 2,
+            damaged: 0,
+            folder: dir.path().join("receipts"),
+        })
+    );
+    assert_eq!(app.place(), Place::Plan);
+    let PlanState::Ready(plan) = app.plan() else {
+        panic!("the plan was built: {:?}", app.plan());
+    };
+    assert_eq!(plan.operations.len(), 2, "the plan is the profile's");
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, "Open the plan for them"));
+        assert!(
+            shows(&mut ui, "Install 2 applications"),
+            "the button still works"
+        );
+    }
+
+    feed(&mut app, [Message::StartRun]);
+
+    let end = app.run().unwrap().end.as_ref().unwrap().clone();
+    assert_eq!(end.kind, EndKind::Completed);
+    assert!(resume_file(&dir).is_file(), "the saved run is untouched");
+}
+
+#[test]
+fn a_portable_launch_beside_a_saved_update_run_says_it_cannot_continue_it() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["vlc"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = portable_window(&machine, &dir);
+
+    assert!(matches!(
+        app.notice(),
+        Some(Banner::UpdateResumeUnsupported { count: 1, .. })
+    ));
+    assert_eq!(app.place(), Place::Plan);
+    let PlanState::Ready(plan) = app.plan() else {
+        panic!("the plan was built: {:?}", app.plan());
+    };
+    assert_eq!(plan.operations.len(), 2, "the plan is the profile's");
+
+    feed(&mut app, [Message::StartRun]);
+
+    assert!(resume_file(&dir).is_file(), "the saved update run survives");
+}
+
+#[test]
+fn the_administrator_copy_does_not_look_at_saved_runs() {
+    let state = TempDir::new().unwrap();
+    save_resume(&state, &["vlc"]);
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    let app = administrator_copy(&machine, &state, true, &digest);
+
+    assert_eq!(app.place(), Place::Afterwards);
+    assert_eq!(
+        installed_count(&app),
+        2,
+        "it still starts what was approved"
+    );
+    assert!(
+        resume_file(&state).is_file(),
+        "the saved run is left as it was, as before"
+    );
+}
+
+#[test]
+fn a_portable_launch_that_takes_up_a_saved_run_still_says_a_damaged_one_beside_it() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["vlc"]);
+    save_damaged_resume(&dir);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = portable_window(&machine, &dir);
+
+    assert!(
+        matches!(app.notice(), Some(Banner::ResumeDamaged { count: 1, .. })),
+        "{:?}",
+        app.notice()
+    );
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(&mut ui, "Show the folder"));
+    }
+    feed(&mut app, [Message::StartRun]);
+
+    assert!(!resume_file(&dir).exists(), "the matching run is taken up");
+    assert!(resume_file(&dir).with_extension("json.done").is_file());
 }

@@ -3408,3 +3408,30 @@ and it is meant to be run from the account that owns that installation.
   in the roadmap, not a change made here.
 - A direct MSI is not given `ALLUSERS=1` today. That is a known gap, stated here, not a
   change.
+
+---
+
+## 2026-12-08 - A portable launch takes up a matching interrupted run instead of leaving it behind
+
+**Decision.** A window opened on a portable profile looks at the newest saved interrupted
+run, as an absent profile already does. The plan and the selection stay the profile's.
+
+- A saved install run whose every remaining application is in the profile is marked as
+  being continued, silently: when the run of the profile's plan completes or restarts, the
+  saved state is taken up, so it is not offered again later.
+- When a saved state that cannot be read sits beside the one taken up, the usual damage
+  notice shows above the plan, so the folder stays reachable.
+- Any other saved run, and any saved update run, shows the usual banner above the plan. It
+  does not block the plan, and the one button still installs the profile.
+- The copy started by the elevation handoff (`--start <digest>`) does not look at saved
+  runs, so it starts exactly what was approved and touches no state.
+
+**Why this form.** The owner wanted the resume first. The narrower form was chosen by the
+reviewer and is pending the owner's confirmation. Matching a state to a profile by identity
+would need a profile identity in the resume state, which is a format change. Offering a
+choice before the plan would add a gesture to a flow that is one click by design. Matching
+on the applications left needs neither.
+
+**Remaining limit.** The saved order is not used here, the profile's plan is built in
+catalog order. A run resumed across the elevation handoff still loses its marker (the
+roadmap item stands): the elevated copy does not carry it.
