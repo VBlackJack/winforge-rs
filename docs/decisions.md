@@ -367,7 +367,7 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 178 entries detected by file, all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 178 -->
+shown for the 175 entries detected by file, all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 175 -->
 register nothing for winget to match (139 when this was written, before command and feature
 rules became file rules and the catalog grew). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
@@ -3472,8 +3472,9 @@ that is now per-user, which the rule forbids: Discord left `gaming` and Signal D
 **Locked figures.** Entries with `per_user = true`: 0 becomes 5.
 <!-- figure: per-user-entries = 5 --> Entries declaring `per_user = false` whose detection
 looks only under the user profile: 43 becomes 37, four leaving by the flag (balenaEtcher
-already looked in Program Files) and two by the new candidate.
-<!-- figure: per-user-false-with-user-profile-detection = 37 -->
+already looked in Program Files) and two by the new candidate, and 34 since 2026-12-08, when
+bitwarden, notion and slack moved to package detection.
+<!-- figure: per-user-false-with-user-profile-detection = 34 -->
 
 **Not done, and why.** Bitwarden, Notion and Slack install as MSIX packages provisioned for
 all users (package family names `8bitSolutionsLLC.bitwardendesktop_jhp7wx9v9pf64`,
@@ -3758,6 +3759,83 @@ damage and drift, not against somebody with write access to the folder before th
 could also replace the executable beside it. `install --from` runs the winforge that is
 installed on the computer, not the copy in the archive, so that executable is not part of
 what is checked.
+
+## 2026-12-08 - Store package detection is answered by the package API
+
+This entry supersedes the refusal of 2026-12-04 ("Store package detection stays refused, and
+four values were corrected"), which stays above as written: its measurements are the reason
+this entry exists, and the registry routes it rules out are still ruled out.
+
+**What changed.** The refusal said the only authority is the package API and that reaching it
+needs either unsafe code or a dependency. The dependency is now taken: `windows` 0.58.0, with
+`default-features = false` and the features `std`, `ApplicationModel`, `Foundation_Collections`
+and `Management_Deployment`, in `winforge-detect` on Windows only. Under the workspace ban on
+`unsafe` it is the safe projection that is used: `PackageManager::new()`,
+`FindPackagesByUserSecurityId` with an empty security identifier and `FindProvisionedPackages`
+are ordinary safe methods, and the crate initialises COM itself. No line of ours is `unsafe`.
+
+**Why that version, and the ones that were rejected.** 0.58.0 is the version that `wgpu-hal` and
+`gpu-allocator` already compile for the GUI on Windows, so the workspace build gains no crate and
+`Cargo.lock` gains no package (501 before and after; one dependency edge is added), and
+`cargo tree -d` on `x86_64-pc-windows-msvc` is unchanged except for one more leaf under the
+existing 0.58 entry. It has what is needed: `PackageManager`, `FindPackagesByUserSecurityId` and
+`FindProvisionedPackages`. Built alone, the CLI compiles 8 crates of that family it did not
+before (measured 2026-12-08 with `cargo tree -p winforge-cli`: `windows`, `windows-core`,
+`windows-implement`, `windows-interface`, `windows-result` 0.2, `windows-strings` 0.1,
+`windows-targets` and `windows_x86_64_msvc`), and the release `winforge.exe` grew by the size
+recorded in the roadmap. The version should move when `wgpu-hal` moves.
+
+- **0.62.2 was rejected.** It is in the lock only through `mundy` on Linux. On Windows it would
+  have compiled 10 more crates, would have added a second version of the family to the graph,
+  and `cargo tree -d` would have grown.
+- **0.101 was rejected.** It is the latest release and is in the lock nowhere, so it would add
+  packages to the lock (nine were counted when it was first looked at; not recounted here) for
+  the same few method calls.
+
+**The semantics, which are the part that matters.** Two lists are read: the packages registered
+for the user running, and the packages provisioned for every profile created afterwards. The
+second needs administrator rights. **Both are read afresh on every evaluation.** An inventory
+lives for a whole session and the executor detects again after an installer ran, so a list read
+once would describe the computer from before the installation. The one thing kept is that the
+provisioned list was refused, which cannot change during the life of a process. Measured
+2026-12-08, unelevated, on the development machine: one read of the user list takes about 6.5
+ms (33 ms the first time) and the refused read about 0.3 ms, so an evaluation costs about 7 ms
+and the 17 Store rules about 120 ms. The elevated cost is not measured.
+
+- Present when the name is in either list, with the highest version found, so a provisioned
+  package is seen as present for a user who has not signed in to it yet.
+- Absent only when **both** lists were read and neither holds the name.
+- Cannot tell otherwise: when the user list fails, or when the name is missing from the user
+  list and the provisioned list could not be read. Measured on 2026-12-08 on the development
+  machine, unelevated: the user list returns Ok with 150 packages, and the provisioned list
+  **fails with access denied**, it does not return an empty list. That is the assumption the
+  whole design rests on, and it holds. **The elevated case is not yet measured; to measure on
+  the VM.** A test asserts it either way: refused when the process is not elevated, readable
+  when it is, and in that case no shipped Store rule may be unable to tell. CI on
+  `windows-latest` runs elevated, so it exercises the elevated branch of those tests. This
+  keeps the rule that nothing is ever called absent without having looked, and keeps
+  `DetectionObstacle::StoreApp` as the typed reason, now a property of a run rather than of a
+  catalog entry.
+
+Matching is on the package name, ignoring case, because the catalog field called `family_name`
+holds the name (see the entry of 2026-12-04). The list reads sit behind a seam, `PackageSource`,
+so the semantics above are tested on any host with a fake source.
+
+**Three entries switch to it.** `bitwarden`, `notion` and `slack` install as MSIX packages
+provisioned for all users, which their per-user file rules could not see, so a second run
+reinstalled them. They now detect by `store_app` with the package names
+`8bitSolutionsLLC.bitwardendesktop`, `com.notion.app.desktop.notion` and
+`com.tinyspeck.slackdesktop`. Measured: they install as provisioned MSIX packages on the probe
+virtual machine. **Not measured: the detection itself on that machine.** The cost of the switch
+is that a classic per-user install of the same product is no longer seen by these entries.
+This closes the item "Not done, and why" left open in the entry on those three.
+
+**What this does not change.** A rule holds one kind. Unelevated, a package that is provisioned
+but not registered for the user still answers "cannot tell" and not "present". The Windows
+optional feature rule is unaffected.
+
+**Ratification.** Taken on 2026-12-08 under Julien's delegation, pending his ratification.
+It is a new dependency, which this project reserves to the owner.
 
 ## 2026-12-08 - Programs are resolved before spawn
 

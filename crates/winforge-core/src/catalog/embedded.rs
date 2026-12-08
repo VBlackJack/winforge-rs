@@ -266,8 +266,9 @@ mod tests {
         let names: Vec<&str> = gaps.no_supported_source.iter().map(AppId::as_str).collect();
         assert_eq!(names, ["battle-net", "fluent-cleaner", "windows-sandbox"]);
         assert_eq!(gaps.no_supported_source.len(), EXPECTED_NO_SUPPORTED_SOURCE);
-        // 1 detection by command and 14 by Store package. The 2 by Windows feature are gone
-        // since 2026-12-04: wsl2 and windows-sandbox now use file rules.
+        // 1 detection by command. The 14 by Store package are gone since 2026-12-08, when the
+        // rule kind began to be read from the package API, and the 2 by Windows feature since
+        // 2026-12-04: wsl2 and windows-sandbox now use file rules.
         assert_eq!(
             gaps.detection_unsupported.len(),
             EXPECTED_UNSUPPORTED_DETECTION
@@ -324,11 +325,15 @@ mod tests {
     // windows-sandbox moved from the unimplemented windows_feature rule to file rules,
     // read from `catalog validate`. Only wsl2 leaves the affected set: windows-sandbox
     // still has no supported source, so it stays in the no-source bucket.
-    const EXPECTED_UNSUPPORTED_DETECTION: usize = 15;
+    const EXPECTED_UNSUPPORTED_DETECTION: usize = 1;
+    // 1 and 15 rather than 15 and 28 since 2026-12-08, on purpose: the 14 Store package rules
+    // are evaluated now, so they leave the static gap, and 13 applications leave the affected
+    // set rather than 14, because windows-app-sdk21 keeps the gap of an installer with no
+    // recorded family.
     // 12 and 28 rather than 14 and 30 since 2026-12-04: the installer family of parsec and
     // of git was measured on a clean virtual machine, so both left the unattended gap.
     const EXPECTED_CANNOT_RUN_UNATTENDED: usize = 12;
-    const EXPECTED_AFFECTED: usize = 28;
+    const EXPECTED_AFFECTED: usize = 15;
 
     const FIXTURE_APPLICATION: &str = r#"
 id = "fixture-app"

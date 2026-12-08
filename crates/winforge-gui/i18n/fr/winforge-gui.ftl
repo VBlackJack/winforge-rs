@@ -327,7 +327,7 @@ banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demand�
 # Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,
 # plus haut, restent courtes ; celles-ci nomment la cause précise pour une surface qui la veut.
 cause-detection-command = La détection par exécution d'une commande n'est pas encore implémentée.
-cause-detection-store-app = La détection d'un paquet du Store n'est pas encore implémentée.
+cause-detection-store-app = Un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande les droits d'administrateur).
 cause-detection-windows-feature = La détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée.
 cause-detection-no-candidate = La règle de fichier n'indique aucun emplacement à examiner.
 cause-detection-too-many-wildcards = Le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté.
