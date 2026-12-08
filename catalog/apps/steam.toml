@@ -13,7 +13,7 @@ tags = [
     "platform",
     "popular",
 ]
-maintainer_notes = ["download-sources note: SHA256 skipped - Steam installer auto-updates frequently. Download is from trusted Valve CDN (akamai.steamstatic.com) over HTTPS.", "2026-12-03: the path baked WOW6432Node into itself, which made the declared view do nothing and made a per-user install unreachable. The segment is removed so the 32-bit view reaches the same key, and the rule now searches both install scopes."]
+maintainer_notes = ["2026-12-08: no digest is pinned, by decision of the owner (option A). The URL is a moving 'latest' download that always serves the current bootstrapper, which updates itself, so a pinned hash would break every online install the day the vendor publishes, and an old pinned build would be a security problem. The offline archive proves only that the file is unchanged since it was packed. Verifying the publisher signature is a separate roadmap item that needs approval. Measured by running winforge pack on 2026-12-08: it packed (2.3 MiB) with no catalog change. See the 2026-12-08 entry of docs/decisions.md on the offline archive.", "download-sources note: SHA256 skipped - Steam installer auto-updates frequently. Download is from trusted Valve CDN (akamai.steamstatic.com) over HTTPS.", "2026-12-03: the path baked WOW6432Node into itself, which made the declared view do nothing and made a per-user install unreachable. The segment is removed so the 32-bit view reaches the same key, and the rule now searches both install scopes."]
 last_verified = "2026-12-03"
 verified = true
 

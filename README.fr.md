@@ -5,10 +5,11 @@
 **Installer un PC Windows d'un coup : choisir les applications, regarder le plan, laisser
 faire.**
 
-winforge-rs est un exécutable portable unique qui installe et met à jour des applications
+winforge-rs est un dossier portable qui installe et met à jour des applications
 Windows depuis un catalogue qui vous appartient. Posez-le dans un dossier avec un fichier
-`profile.toml`, donnez le dossier à quelqu'un, et un double-clic installe la sélection. La
-fenêtre écrit ce fichier, et `winforge save-profile` aussi.
+`profile.toml`, donnez le dossier à quelqu'un, et un double-clic sur `winforge-gui.exe`
+(aujourd'hui la fenêtre ; `winforge.exe` est la ligne de commande) affiche le plan de la
+sélection. La fenêtre écrit ce fichier, et `winforge save-profile` aussi.
 
 État : **en développement, aucune version publiée.** Rien de ce qui suit n'est une
 promesse sur une version publiée ; ce qui fonctionne est ce que les tests couvrent.
@@ -65,6 +66,98 @@ l'éditeur en secours. Le catalogue livré atteint 201 de ses 210 applications p
 winget et 21 par une URL d'éditeur ; l'ordre inverse imposerait de maintenir un résolveur
 par éditeur pour tout le catalogue.
 
+## Préparer un PC familial, pas à pas
+
+Pour qui : une personne qui installe les applications d'un proche. Le principe est dans
+l'introduction ci-dessus et dans [Installer n'est pas avoir installé](#ce-quil-ne-prétendra-pas-faire).
+Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
+
+### 1. Récupérer le dossier
+
+- [ ] Compiler depuis les sources (voir [Compiler](#compiler)) : il n'y a pas encore de version publiée.
+- [ ] Repérer `winforge-gui.exe` dans le dossier : c'est lui, la fenêtre.
+- [ ] Noter que `winforge.exe` est la ligne de commande : il affiche le plan du profil dans une console et demande avant d'installer.
+- [ ] Poser `profile.toml` à côté de `winforge-gui.exe` si vous en avez un.
+
+### 2. Premier lancement
+
+- [ ] Double-cliquer sur `winforge-gui.exe`.
+- [ ] Si Windows affiche un avertissement SmartScreen, c'est normal : le programme n'est pas encore signé.
+- [ ] Avec un `profile.toml` à côté, la fenêtre s'ouvre sur le plan.
+- [ ] Sans profil, elle s'ouvre sur Applications.
+
+### 3. Choisir quoi installer
+
+- [ ] Ouvrir Applications dans la liste de gauche.
+- [ ] Au choix : ouvrir la liste "Profil :" et prendre `base`, `office`, `gaming`, `enterprise` ou `personnel`.
+- [ ] Au choix : écrire dans "Rechercher une application" et cocher les applications une à une.
+- [ ] Un profil du dossier s'affiche avec "(de ce dossier)" ; "Aucun" ne coche rien.
+- [ ] Appuyer sur "Voir le plan".
+
+### 4. Lire le plan
+
+- [ ] Lire la ligne du type "N à installer, N ignorées".
+- [ ] Lire la raison écrite sous chaque application ignorée.
+- [ ] Pour changer d'avis : "Retour aux applications".
+
+### 5. Autorisation administrateur et winget
+
+- [ ] Si le plan dit "Cette exécution demandera une fois l'autorisation administrateur, avant de commencer.", accepter l'invite Windows. Il n'y en a qu'une par exécution ([détail](docs/fr/interface.md#droits-dadministrateur)).
+- [ ] Si l'invite est refusée, le bandeau dit "Rien n'a été installé." : recommencer.
+- [ ] winget est vérifié quand on appuie sur "Installer N applications". S'il manque, un bandeau le dit.
+- [ ] Appuyer sur "Ouvrir la page d'installation de winget", l'installer, puis revenir appuyer à nouveau sur "Installer N applications".
+- [ ] WinForge demande à winget une installation pour tous les comptes, mais ce n'est pas garanti : certaines applications (Microsoft Store, Electron, MSI direct) restent propres à un compte. Une ligne du plan signale celles qu'on sait propres à un compte.
+
+### 6. Lancer et surveiller
+
+- [ ] Appuyer sur "Installer N applications".
+- [ ] Regarder Progression : plusieurs téléchargements en même temps, mais une seule installation à la fois.
+- [ ] Pour voir le détail : "Afficher le journal".
+- [ ] Pour arrêter : "Arrêter après l'installation en cours". L'installateur en cours n'est pas coupé.
+- [ ] À la fin : "Voir le résultat".
+
+### 7. Lire le résultat
+
+- [ ] Ouvrir Résultat.
+- [ ] Les groupes sont : "Installées", "Déjà présentes", "En échec", "Non installées".
+- [ ] Une application "En échec" donne sa raison. Le code de sortie seul ne décide rien : c'est la détection.
+- [ ] "Non installées" : écartées par le plan, ou pas atteintes ; chaque ligne dit pourquoi.
+
+### 8. Redémarrage
+
+- [ ] Si Résultat dit "Redémarrez votre ordinateur pour terminer", redémarrer quand l'exécution est finie (code 3010 : l'exécution continue).
+- [ ] Si un installateur lance lui-même le redémarrage (code 1641), l'exécution s'arrête.
+- [ ] Après ce redémarrage, relancer `winforge-gui.exe` depuis le même dossier.
+
+### 9. Reprendre une exécution interrompue
+
+- [ ] Relancer depuis le même dossier.
+- [ ] Si le reste correspond au profil, il est couvert par le plan du profil, sans bandeau.
+- [ ] Sinon un bandeau propose "Ouvrir le plan pour elles" ou "Plus tard".
+- [ ] En ligne de commande : `winforge resume --list`, puis `winforge resume`.
+- [ ] Limite connue : après l'invite administrateur, la marque de reprise peut se perdre ([détail](docs/fr/interface.md#3-progression)).
+
+### 10. Garder la sélection pour le PC suivant
+
+- [ ] Sur Résultat, appuyer sur "Enregistrer cette sélection comme profil".
+- [ ] Lire le chemin dans le bandeau, ou appuyer sur "Afficher le dossier".
+- [ ] Le fichier est dans un dossier WinForge des Documents du compte courant, déjà nommé `profile.toml`.
+- [ ] Le copier à côté du programme pour le PC suivant.
+- [ ] En ligne de commande : `winforge save-profile <dossier> --profile base git`.
+
+### 11. Sans réseau
+
+- [ ] Suivre [Archive hors ligne](#archive-hors-ligne) : `winforge pack D:\archive <applications>`, puis `winforge install --from D:\archive` sur l'autre PC.
+- [ ] Ne pas double-cliquer sur l'exécutable du dossier d'archive : cela installe en ligne. Utiliser `install --from`.
+- [ ] C'est tout ou rien : `pack` refuse l'archive entière si une application n'est pas empaquetable.
+
+### 12. Les mises à jour, plus tard
+
+- [ ] Ouvrir Mises à jour dans la liste de gauche.
+- [ ] Appuyer sur "Chercher les mises à jour", lire le plan, puis appuyer sur le bouton "Mettre à jour N applications".
+- [ ] Un résultat peut être "Mise à jour effectuée", "Version inchangée" ou "Non vérifiée" ([détail](docs/fr/interface.md#5-mises-à-jour)).
+- [ ] Une mise à jour interrompue ne se reprend pas depuis la fenêtre : le bandeau donne la commande `winforge update`.
+
 ## Archive hors ligne
 
 Pour un ordinateur sans réseau, récupérez une fois les installeurs sur un ordinateur qui en
@@ -88,8 +181,8 @@ chaque fichier.
   fichier avant que le premier ne s'exécute, et refuse toute l'exécution si l'un manque, a
   changé, n'est pas un installeur ou ne correspond plus à l'URL du catalogue. Il n'appelle
   jamais winget, et ne se combine pas avec `--install-winget`.
-- **Une empreinte prouve moins qu'il n'y paraît.** Aucune de ces 7 entrées ne fixe
-  d'empreinte dans le catalogue : l'empreinte du manifeste montre qu'un fichier n'a pas changé
+- **Une empreinte prouve moins qu'il n'y paraît.** 2 de ces 7 entrées (`git`, `epic-games-launcher`) fixent
+  une empreinte dans le catalogue. Pour les 5 autres, l'empreinte du manifeste montre qu'un fichier n'a pas changé
   depuis l'empaquetage, pas que c'est celui que l'éditeur a publié, et une URL "latest" est
   figée au moment de l'empaquetage.
 - **Il n'y a pas de reprise hors ligne.** Si un installeur redémarre l'ordinateur, relancez
