@@ -90,6 +90,14 @@ disconnected.
   `parse_offers` anchors on the identifier rather than on a table boundary, so it reads both of
   winget's tables by the same rules. What is left of the twist is the pin, which needs
   `--include-pinned` on the listing and has its own entry below.
+  A real update run was measured on 2026-12-08, on the probe virtual machine (Windows 11, build
+  10.0.26200, winget present), from an administrator prompt: winget installed 7-Zip 24.09 and VLC
+  3.0.20 at machine scope, then `winforge update 7-zip vlc --yes` planned two updates and left
+  none out. 7-Zip was verified, from 24.09 to 26.06. VLC was updated, winget listed 3.0.24
+  afterwards, but the run said it could not verify it: its rule read a `Version` value that the
+  VLC key does not hold. The verdict was honest and the rule was wrong; it is now a file rule on
+  `vlc.exe`, whose version resource read 3.0.24 after the update. Both exit codes were 0 and the
+  receipt recorded both entries.
 - The installed version is read out of the file's own `VS_VERSIONINFO` resource, and
   `Version::is_newer_than` answers whether one version is a newer release. Neither decides
   the update verdict, on purpose: the version we read and the version winget offers are
@@ -569,7 +577,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 25 entries that use a wildcard, not by all 177 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 177 -->
+  install. It was reached by the 25 entries that use a wildcard, not by all 178 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 178 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -617,7 +625,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 177 of the 210 entries <!-- figure: detection-file-rules = 177 --> <!-- figure: catalog-applications = 210 -->
+  unknown to winget, or known but unmatched to any installed entry. 178 of the 210 entries <!-- figure: detection-file-rules = 178 --> <!-- figure: catalog-applications = 210 -->
   are detected by file, and all but the fifteen added on 2026-12-06 register nothing for
   winget to match, so for most of the catalog "no row" is not evidence of anything. The
   command therefore reports "winget offers X", "not listed by winget" and the named reasons,
@@ -698,7 +706,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 177 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 177 -->
+  resources wins would touch all 178 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 178 -->
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashed in this machine's graphics driver, and the tests now
   draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
@@ -1048,7 +1056,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   at all, which makes it the branch most worth strengthening once a trustworthy recency signal
   exists.
 - **Ten catalog rules already name the exact registration that `find_registration` is left to <!-- figure: registry-rules-under-uninstall = 10 -->
-  guess at.** Of the 18 registry detection rules in the shipped catalog, ten point at a key <!-- figure: detection-registry-rules = 18 --> <!-- figure: registry-rules-under-uninstall = 10 -->
+  guess at.** Of the 17 registry detection rules in the shipped catalog, ten point at a key <!-- figure: detection-registry-rules = 17 --> <!-- figure: registry-rules-under-uninstall = 10 -->
   under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`: `proton-vpn.toml` detects
   `...\Uninstall\Proton VPN_is1` and reads its `DisplayVersion`, and `adobe-acrobat-reader`,
   `cutepdf`, `glary-utilities`, `ollama`, `proton-pass`, `remote-desktop-manager`, `steam`,
@@ -1059,7 +1067,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   deliberately not built alongside it: it is a second evidence channel rather than a
   correction to the first, so it belongs in its own change with its own tests. Nothing is
   wrong today, this is an unused certainty.
-- **All 18 registry rules do carry a `version_key`, so a missing version there is the <!-- figure: detection-registry-rules = 18 -->
+- **All 17 registry rules do carry a `version_key`, so a missing version there is the <!-- figure: detection-registry-rules = 17 -->
   machine's doing and not the catalog's.** Checked on 2026-12-05 against an earlier reading of
   mine that had counted six rules as publishing no version at all. They all declare one;
   `registry::evaluate` answers `Present { version: None }` when the value is simply absent
@@ -1646,8 +1654,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   left the `.exe` key and was detected correctly, so the rule was right some of the time, which is
   how it survived. Which installer winget picks is not something this project knows. The entry is
   the flagship of the catalog, and nothing caught this because every test stubs the detector. The
-  entry is fixed; the other 209 are in the same position, unmeasured. 18 of them detect by <!-- figure: detection-registry-rules = 18 -->
-  registry, and that is where the same class hides. Of the rest, 177 detect by a file path, which
+  entry is fixed; the other 209 are in the same position, unmeasured. 17 of them detect by <!-- figure: detection-registry-rules = 17 -->
+  registry, and that is where the same class hides. Of the rest, 178 detect by a file path, which
   is wrong in a more visible way when it is wrong, and 15 name a kind this program cannot
   evaluate at all, so they are never checked against anything. Corrected on 2026-12-07: the
   sentence used to divide the catalog in two and call every non-registry rule a file rule, which
@@ -1672,7 +1680,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   why 7-zip became a file rule. `DetectionRule::File` already takes a list of candidates; the
   registry rule does not, and the asymmetry is the defect. Found on 2026-12-04.
 - ~~**There is no `ProgramFilesX86` path root.**~~ Withdrawn on 2026-12-05: the root exists
-  (`winforge-core/src/detection.rs:148`) and 21 catalog candidates name it, 7-zip's second <!-- figure: program-files-x86-candidates = 21 -->
+  (`winforge-core/src/detection.rs:148`) and 22 catalog candidates name it, 7-zip's second <!-- figure: program-files-x86-candidates = 22 -->
   candidate among them. This line was written on 2026-12-04 alongside the registry-alternative
   defect above, which is real, and was never checked against the enum. It is kept struck
   through rather than deleted because it is the clearest case in this file of a gap asserted
