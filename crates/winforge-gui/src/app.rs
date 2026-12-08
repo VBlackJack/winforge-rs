@@ -580,7 +580,7 @@ impl App {
             Launch::Absent => {
                 // Only when nothing was handed over: a folder given to somebody is a fresh
                 // start, not the resumption of what happened on another computer.
-                app.offer_resume();
+                app.offer_resume(None);
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Rejected(banner) => {
@@ -598,6 +598,11 @@ impl App {
                 if profile_given && app.machine.is_elevated() {
                     app.elevated_copy = approved_digest.is_some();
                     app.start_when_ready = approved_digest;
+                }
+                // The copy started by the elevation handoff touches no saved state: the
+                // window that asked for the elevation already looked at them.
+                if !app.elevated_copy {
+                    app.offer_resume_beside_profile();
                 }
             }
         }
@@ -1115,11 +1120,40 @@ impl App {
         }
     }
 
+    /// Looks, on a portable launch, at the run a restart interrupted. The plan stays the
+    /// profile's. An install run whose every application left is in the profile is taken up
+    /// silently when this plan's run ends; anything else is offered above the plan.
+    fn offer_resume_beside_profile(&mut self) {
+        let selection = self.selection.clone();
+        self.offer_resume(Some(&selection));
+    }
+
     /// Looks for a run a restart interrupted and, when there is one, says so above the page.
-    fn offer_resume(&mut self) {
+    ///
+    /// With `profile`, the selection of a portable launch: a saved install run that the
+    /// profile covers entirely is not offered, the plan being built is marked as its
+    /// continuation instead.
+    fn offer_resume(&mut self, profile: Option<&BTreeSet<AppId>>) {
         match scan_resumes(&self.paths.receipts) {
             Ok(scan) => {
                 if let Some(state) = scan.newest_pending() {
+                    if let Some(profile) = profile
+                        && state.kind != OperationKind::Update
+                        && state.remaining.iter().all(|id| profile.contains(id))
+                    {
+                        self.resuming = Some(state.plan_id.clone());
+                        if let Some(first) = scan.unreadable.first() {
+                            self.notice = Some(
+                                Banner::ResumeDamaged {
+                                    folder: self.paths.receipts.clone(),
+                                    count: scan.unreadable.len(),
+                                    cause: first.error.cause(),
+                                }
+                                .into(),
+                            );
+                        }
+                        return;
+                    }
                     let folder = self.paths.receipts.clone();
                     let damaged = scan.unreadable.len();
                     let banner = if state.kind == OperationKind::Update {

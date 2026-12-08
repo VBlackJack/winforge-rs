@@ -66,6 +66,12 @@ One primary button. One way back.
 - Cancel stops after the current installation rather than killing an installer mid-write.
 - When an installer starts a restart, the run stops and says so plainly, with what is
   left and that it will carry on after the restart.
+- A window opened on a portable profile looks at a saved interrupted run too. The plan stays
+  the profile's. When the saved install run leaves only applications the profile selects,
+  the run of that plan takes it up when it ends, with no banner and no extra button. When
+  it leaves anything else, or is an update run, the usual banner shows above the plan
+  without blocking it. The copy started by the elevation handoff does not look at saved
+  runs; that the "taken up" mark can be lost across the handoff remains.
 
 ### 4. Afterwards
 
