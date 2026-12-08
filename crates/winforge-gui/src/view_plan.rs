@@ -96,7 +96,7 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
 
     let install = action(
         fl!("plan-install", count = runnable),
-        (runnable > 0).then_some(Message::StartRun),
+        (runnable > 0 && !app.is_checking_tools()).then_some(Message::StartRun),
         Emphasis::Primary,
     );
     column![

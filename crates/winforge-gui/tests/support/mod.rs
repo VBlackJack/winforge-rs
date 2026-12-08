@@ -45,12 +45,12 @@ use winforge_core::install::{ExitClass, InstallSpec};
 use winforge_core::plan::{Plan, WhatRan};
 use winforge_core::source::SourceSpec;
 use winforge_core::version::Version;
-use winforge_engine::EngineCause;
 use winforge_engine::drivers::{
     DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
 };
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::ExecutorOptions;
+use winforge_engine::{EngineCause, MissingTool, ToolProbe, missing_tools};
 use winforge_gui::app::{App, Config, Message, Paths, Work};
 use winforge_gui::machine::{Machine, Presence, RunJob, ShellFailure, detect_all, plan_with};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
@@ -77,6 +77,18 @@ pub struct FakeMachine {
     pub opened: Mutex<Vec<PathBuf>>,
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     pub open_error: Mutex<Option<String>>,
+    absent_tools: Mutex<HashSet<&'static str>>,
+    /// How many times the window asked about tools.
+    pub tool_asks: Mutex<usize>,
+}
+
+/// A tool probe that answers from the fake computer's list of absent tools.
+struct FakeTools(HashSet<&'static str>);
+
+impl ToolProbe for FakeTools {
+    fn is_present(&self, kind: winforge_core::source::SourceKind) -> bool {
+        winforge_engine::tool_name(kind).is_none_or(|tool| !self.0.contains(tool))
+    }
 }
 
 impl FakeMachine {
@@ -90,6 +102,8 @@ impl FakeMachine {
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
             open_error: Mutex::new(None),
+            absent_tools: Mutex::new(HashSet::new()),
+            tool_asks: Mutex::new(0),
         }
     }
 
@@ -99,6 +113,12 @@ impl FakeMachine {
             key_of(&application.detection),
             Some(Version::parse(version)),
         );
+    }
+
+    /// Declares the tool named `tool` (for example "winget") absent from this computer. Every
+    /// tool is present until this is called.
+    pub fn lack_tool(&self, tool: &'static str) {
+        self.absent_tools.lock().unwrap().insert(tool);
     }
 
     /// Makes the installer of `id` fail.
@@ -169,6 +189,11 @@ impl Machine for FakeMachine {
         }
         drop(user_only);
         Ok(plan)
+    }
+
+    fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
+        *self.tool_asks.lock().unwrap() += 1;
+        missing_tools(&FakeTools(self.absent_tools.lock().unwrap().clone()), plan)
     }
 
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {

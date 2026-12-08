@@ -105,6 +105,17 @@ le plan reconstruit diffère, la copie reste sur le plan, ne lance rien et le di
 relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais
 l'invite d'elle-même.
 
+**Avant cette invite, la fenêtre vérifie les outils dont le plan a besoin.** Quand on appuie sur
+le bouton, la fenêtre demande, hors de son propre fil, si chaque outil que le plan utilise
+(winget, pour les sources winget et Store) est présent pour le compte de la personne : la réponse
+peut prendre quelques secondes, et le bouton ne peut pas être pressé deux fois entre-temps. Un
+outil absent ne lance aucune exécution et n'affiche aucune invite : un bandeau sur la page du
+plan nomme l'outil, les applications qui en ont besoin et, pour winget, la commande à taper dans un
+terminal ouvert en tant qu'administrateur : `winforge install --install-winget` suivi des
+identifiants des applications du plan, car la commande n'installe rien sans eux. La copie élevée fait la même
+vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. La fenêtre
+n'installe pas winget elle-même, et ses lignes ne changent pas.
+
 ## Accessibilité
 
 Le produit remplacé avait été testé avec des lecteurs d'écran et le résultat avait été

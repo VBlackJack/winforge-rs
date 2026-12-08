@@ -98,6 +98,16 @@ line, which a process without elevation cannot alter after the prompt. When the 
 differs, the copy stays on the plan, starts nothing and says so, so that it can be read again.
 A copy that was not given elevation ignores the digest and never asks again by itself.
 
+**Before that prompt, the window checks the tools the plan needs.** When the button is pressed,
+the window asks, off its own thread, whether each tool the plan uses (winget, for the winget and
+Store sources) is present for the person's own account, because the answer can take seconds and
+the button cannot be pressed twice meanwhile. A missing tool starts no run and shows no prompt:
+a banner on the plan page names the tool, the applications that need it and, for winget, the
+command to type in a terminal opened as administrator: `winforge install --install-winget`
+followed by the plan's application identifiers, since the command installs nothing without them. The elevated copy runs the same check
+before it starts by itself, and shows the same banner instead. The window does not install
+winget itself, and its rows are unchanged.
+
 ## Accessibility
 
 The product being replaced was tested with screen readers and the result was published.

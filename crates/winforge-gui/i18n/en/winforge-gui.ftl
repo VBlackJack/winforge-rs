@@ -284,6 +284,9 @@ banner-resume-update-unsupported =
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
 banner-elevation-failed = Administrator permission was not given: { $detail } Nothing was installed.
+banner-tool-missing = { $tool } is not installed on this computer, or Windows cannot find it for your account. It is needed for: { $applications }. Nothing was installed.
+banner-tool-missing-winget = To add it, type "{ $command }" in a terminal opened as administrator, then come back and press the button again.
+banner-tool-missing-other = Install { $tool }, then come back and press the button again.
 banner-plan-changed-since-approval = The plan changed between the moment it was approved and the moment this administrator copy rebuilt it. Nothing was installed. Read it again and press the button if it is still what you want.
 banner-elevation-not-prepared = The administrator prompt could not be asked for: { $detail } Nothing was installed.
 

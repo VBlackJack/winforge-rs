@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use winforge_core::catalog::Catalog;
 use winforge_core::plan::PlanId;
 
-use winforge_engine::EngineCause;
+use winforge_engine::{EngineCause, MissingTool};
 
 use crate::machine::ShellFailure;
 use crate::model::{
@@ -131,6 +131,15 @@ pub enum Banner {
     /// The administrator copy rebuilt a plan that is not the one that was approved, so it
     /// started nothing.
     PlanChangedSinceApproval,
+    /// The plan needs a tool this computer lacks, so nothing was started and no administrator
+    /// prompt was shown.
+    ToolsMissing {
+        /// Each missing tool with the applications that need it.
+        missing: Vec<MissingTool>,
+        /// The identifiers of the plan's applications, space-separated, for the command that
+        /// installs the tool and then these applications.
+        ids: String,
+    },
 }
 
 /// Why this program could not start itself again with administrator permission.
