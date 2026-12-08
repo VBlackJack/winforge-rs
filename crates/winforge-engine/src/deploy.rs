@@ -56,9 +56,9 @@
 //! - `-ExecutionPolicy Bypass` is not passed. `-Command` with a string is not a script
 //!   file, and the execution policy does not apply to it.
 //! - `powershell.exe` is resolved by absolute path under the system directory, which is
-//!   asked of the operating system, never by bare name. A program name with no separator is
-//!   resolved by a search that includes the current directory, and this process is elevated
-//!   when it starts the interpreter.
+//!   asked of the operating system, never by bare name. `std` searches the application
+//!   directory before the `PATH` for a program name with no separator, and this process is
+//!   elevated when it starts the interpreter.
 //! - Before deploying, `Test-Path -LiteralPath` checks that the file exists. Unlike
 //!   `Add-AppxPackage`, `Test-Path` does have `-LiteralPath`, so this existence check has no
 //!   wildcard in it. This module exists because `-Path` once returned 0 having deployed
@@ -73,12 +73,14 @@
 //! small positive one, so the sign tells them apart: a negative code is
 //! [`DeployCause::Hresult`], any other non-zero code is [`DeployCause::ExitCode`].
 //!
-//! # winget is resolved by bare name
+//! # winget is resolved by the runner
 //!
 //! `powershell.exe` is resolved by absolute path and `winget.exe` by bare name, on purpose.
-//! The folder that holds the winget execution alias cannot be hardcoded, and the winget
-//! driver resolves it the same way, so a check that resolved it differently would test a
-//! different program from the one the installations run.
+//! The folder that holds the winget execution alias cannot be hardcoded, so the bare name
+//! is resolved at spawn time by [`crate::runner::resolve_program`], which searches only the
+//! absolute entries of the `PATH`, never the application directory nor the current one. The
+//! winget driver resolves it the same way, so a check that resolved it differently would
+//! test a different program from the one the installations run.
 //!
 //! Measured on a clean machine on 2026-12-04: winget resolves by bare name in a process that
 //! started before App Installer was deployed. The execution alias folder is already on the
@@ -122,7 +124,7 @@ use winforge_core::install::WINGET_NO_INSTALLED_PACKAGE;
 
 use crate::bootstrap::{BootstrapArtifact, BootstrapFiles};
 use crate::error::EngineError;
-use crate::runner::{ProcessResult, ProcessSpec, run_process};
+use crate::runner::{ProcessResult, ProcessSpec, run_process, system_directory};
 
 /// The environment variable that carries the package path to PowerShell.
 pub const PACKAGE_VARIABLE: &str = "WINFORGE_PACKAGE";
@@ -291,22 +293,10 @@ fn powershell_path(system_directory: &Path) -> PathBuf {
 
 /// The one module directory this program chooses, under `system_directory`, replacing whatever
 /// was inherited.
-fn module_path(system_directory: &Path) -> PathBuf {
-    MODULES_RELATIVE
-        .iter()
-        .fold(system_directory.to_path_buf(), |path, part| path.join(part))
-}
-
-/// The system directory of this computer, as the operating system reports it.
 ///
-/// It is asked of the operating system and not read from the `SystemRoot` environment
-/// variable: this program is elevated when it runs `powershell.exe`, and an environment
-/// variable is inherited from whoever launched it, so it could name any folder. The call
-/// goes through the safe wrapper of `winsafe`, which the crate already depends on. It
-/// answers `None` where there is no such directory, which is anywhere but Windows.
-///
-/// The same argument applies to `PSModulePath`, which [`package_spec`] therefore pins to the
-/// `Modules` folder under this directory. `Add-AppxPackage` is not a built-in: it comes from
+/// `PSModulePath` is not inherited either, for the same reason as the system directory:
+/// [`package_spec`] pins it to the `Modules` folder under that directory. `Add-AppxPackage`
+/// is not a built-in: it comes from
 /// the `Appx` module, which Windows PowerShell autoloads by scanning `PSModulePath` in order,
 /// so a folder earlier in an inherited list that holds an `Appx\Appx.psd1` exporting that
 /// name would win, and it would run elevated. `-NoProfile` does not cover module discovery.
@@ -320,17 +310,10 @@ fn module_path(system_directory: &Path) -> PathBuf {
 /// `Appx` module and `Test-Path` from `Microsoft.PowerShell.Management`, so the pinned
 /// directory was sufficient for both commands. That Windows ships those modules there on
 /// every build is not measured.
-#[cfg(windows)]
-fn system_directory() -> Option<PathBuf> {
-    winsafe::GetSystemDirectory()
-        .ok()
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-}
-
-#[cfg(not(windows))]
-fn system_directory() -> Option<PathBuf> {
-    None
+fn module_path(system_directory: &Path) -> PathBuf {
+    MODULES_RELATIVE
+        .iter()
+        .fold(system_directory.to_path_buf(), |path, part| path.join(part))
 }
 
 /// The spec of the framework step: the executable run with [`FRAMEWORK_ARGUMENTS`].
