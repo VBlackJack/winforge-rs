@@ -11,14 +11,14 @@ nav-title = WinForge
 nav-applications = Applications
 nav-plan = Plan
 nav-progress = Progress
-nav-afterwards = Afterwards
+nav-afterwards = Result
 nav-current = > { $label }
 chooser-current = > { $label }
 
 # Applications.
 apps-search-placeholder = Search applications
 apps-profile-label = Profile:
-apps-profile-nothing = Nothing
+apps-profile-nothing = None (untick all)
 apps-category-all = All ({ $count })
 apps-category-entry = { $name } ({ $count })
 apps-detecting = Checking what is installed on this computer...
@@ -75,10 +75,11 @@ source-feature = Windows feature
 # Plan.
 plan-heading = Plan
 plan-building = Checking what is installed and building the plan...
+plan-checking-tools = Checking that this computer has the tools this plan needs...
 plan-failed = The plan could not be built: { $detail }
 plan-summary = { $install } to install, { $skip } skipped
 plan-nothing = There is nothing to install: everything chosen is already installed or cannot be installed from here.
-plan-admin-needed = This run will ask for administrator permission once, before it starts.
+plan-admin-needed = This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account.
 plan-admin-not-needed = This run does not need administrator permission.
 plan-admin-already = This run needs administrator permission, and WinForge already has it.
 plan-back = Back to applications
@@ -93,16 +94,16 @@ plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Added because { $by } needs it: { $reason }
 plan-left-for-unelevated =
     { $count ->
-        [one] Left for an unelevated run: this copy has administrator permission, and this one does not need it. It is an update of an application installed for one account only, to run from that account.
-       *[other] Left for an unelevated run: this copy has administrator permission, and these { $count } do not need it. They are updates of applications installed for one account only, to run from that account.
+        [one] Left for a run without administrator permission: this WinForge window was started as administrator, and this application installs for one account only, from that account and without that permission. When this run is over, start WinForge again normally (not with "Run as administrator"), tick it again and press the install button.
+       *[other] Left for a run without administrator permission: this WinForge window was started as administrator, and these { $count } applications install for one account only, from that account and without that permission. When this run is over, start WinForge again normally (not with "Run as administrator"), tick them again and press the install button.
     }
 plan-will-leave-for-unelevated =
     { $count ->
-        [one] Will be left for an unelevated run: the administrator copy will not run this one, which does not need administrator permission. It is an update of an application installed for one account only, to run from that account.
-       *[other] Will be left for an unelevated run: the administrator copy will not run these { $count }, which do not need administrator permission. They are updates of applications installed for one account only, to run from that account.
+        [one] Will be left for a run without administrator permission: WinForge restarts as administrator for this run and will not install this application, which installs for one account only. When that run is over, start WinForge again normally (not with "Run as administrator"), tick it again and press the install button.
+       *[other] Will be left for a run without administrator permission: WinForge restarts as administrator for this run and will not install these { $count } applications, which install for one account only. When that run is over, start WinForge again normally (not with "Run as administrator"), tick them again and press the install button.
     }
-plan-op-left-out = Left for an unelevated run.
-plan-op-will-be-left-out = Will be left for an unelevated run.
+plan-op-left-out = Left for a run without administrator permission.
+plan-op-will-be-left-out = Will be left for a run without administrator permission.
 plan-op-per-user = Installed only for the account running WinForge: other users of this computer will not have it.
 plan-op-needs-admin = Needs administrator permission.
 
@@ -134,7 +135,7 @@ progress-stopping-left =
         [one] 1 application will not be installed.
        *[other] { $count } applications will not be installed.
     }
-progress-see-afterwards = See what it left
+progress-see-afterwards = See the result
 progress-row-title = { $name } - { $source }
 progress-log-show = Show the log
 progress-log-hide = Hide the log
@@ -148,7 +149,7 @@ state-retrying = Waiting to try again ({ $attempt } of { $of })
 state-checking = Checking that it is installed
 state-checking-note = Looking for it again, check { $attempt }.
 state-download-failed = Download failed
-state-not-attempted = Not installed
+state-not-attempted = Not attempted
 
 download-of = { $done } of { $total }
 download-unknown-size = { $done } downloaded, total size not announced
@@ -166,7 +167,7 @@ outcome-failed = Failed
 outcome-skipped = Skipped
 outcome-updated = Updated
 outcome-updated-restart-needed = Updated, restart needed
-outcome-update-did-not-move = Not updated
+outcome-update-did-not-move = Version unchanged
 outcome-update-moved-backwards = Older version
 outcome-update-not-detected = Not found afterwards
 outcome-update-unverified = Not verified
@@ -213,7 +214,7 @@ log-ended-restart = The run stopped because an installer started a restart.
 log-ended-aborted = The run could not carry on: { $detail }
 
 # Afterwards.
-after-heading = Afterwards
+after-heading = Result
 after-no-run = Nothing has been run yet.
 after-summary = { $installed } installed, { $present } already present, { $failed } failed
 after-summary-update = { $updated } updated, { $unverified } not verified, { $failed } failed
@@ -236,12 +237,13 @@ after-aborted =
        *[other] { $count } applications were
     } not installed.
 after-warning = Warning: { $detail }
+after-entry-restart-needed = Restart needed to finish.
 after-left-for-unelevated =
     { $count ->
-        [one] Left for an unelevated run:
-       *[other] Left for an unelevated run ({ $count }):
+        [one] Left for a run without administrator permission:
+       *[other] Left for a run without administrator permission ({ $count }):
     }
-after-left-for-unelevated-reason = Not run here: it does not need administrator permission, and this copy has it. It updates an application installed for one account only: run it from that account.
+after-left-for-unelevated-reason = Not installed here: this application installs for one account only, and this WinForge window was started as administrator. Start WinForge again normally (not with "Run as administrator"), tick it again and press the install button.
 after-not-attempted = Not attempted: the run stopped first.
 after-group-failed = Failed ({ $count })
 after-group-installed = Installed ({ $count })
@@ -278,14 +280,14 @@ banner-resume-open = Open the plan for them
 banner-resume-dismiss = Not now
 banner-resume-update-unsupported =
     { $count ->
-        [one] An earlier update run stopped before the end of its plan. 1 application is left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run "winforge update { $ids }" in a terminal.
-       *[other] An earlier update run stopped before the end of its plan. { $count } applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run "winforge update { $ids }" in a terminal.
+        [one] An earlier update run stopped before the end of its plan. 1 application is left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press "Check for updates". To finish the saved run itself, run "winforge update { $ids }" in a terminal.
+       *[other] An earlier update run stopped before the end of its plan. { $count } applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press "Check for updates". To finish the saved run itself, run "winforge update { $ids }" in a terminal.
     }
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
-banner-elevation-failed = Administrator permission was not given: { $detail } Nothing was installed.
+banner-elevation-failed = Administrator permission was not given: { $detail } Nothing was installed. To try again, press the install button again and answer "Yes" in the Windows window (it may ask for an administrator password).
 banner-tool-missing = { $tool } is not installed on this computer, or Windows cannot find it for your account. It is needed for: { $applications }. Nothing was installed.
-banner-tool-missing-winget = To add it, press the button below to open the page that shows how to install it, then come back and press the install button again. Or type "{ $command }" in a terminal opened as administrator.
+banner-tool-missing-winget = To add it, press "Open the winget installation page" below, install winget from that page, then come back here and press the install button again. Or, in a terminal opened as administrator, first go to the folder that holds winforge.exe, then type "{ $command }".
 banner-tool-missing-winget-page = Open the winget installation page
 banner-tool-missing-other = Install { $tool }, then come back and press the button again.
 banner-plan-changed-since-approval = The plan changed between the moment it was approved and the moment this administrator copy rebuilt it. Nothing was installed. Read it again and press the button if it is still what you want.
@@ -421,7 +423,7 @@ cause-elevation-not-written = the selection to hand to the new copy could not be
 cause-failure-not-in-catalog = The catalog does not have this application.
 cause-failure-not-detected = This application is not detected as installed, so it is not updated: updating something absent would be a reinstall.
 cause-failure-detection-inconclusive = Detection could not determine whether this application is installed, so it is not updated. { $blocker }
-cause-failure-elevation-required = This needs an elevated process and this one is not. Start WinForge as an administrator and run the plan again.
+cause-failure-elevation-required = This needs administrator permission, and this WinForge window does not have it. Start WinForge as an administrator and run the plan again.
 cause-failure-source-not-supported = No driver handles this source: { $source }.
 cause-failure-not-obtained = The installer could not be obtained. { $refusal }
 cause-failure-could-not-start = The program could not be started or finished. { $refusal }
@@ -432,7 +434,7 @@ cause-acquisition-unreachable = The server could not be reached, or the transfer
 cause-acquisition-server-refused = The server answered with a status that is not a success.
 cause-acquisition-not-runnable = What arrived is not an installer that can be run.
 cause-acquisition-too-large = What the address serves is larger than the limit.
-cause-acquisition-digest-mismatch = The download does not have the SHA256 digest the catalog pins.
+cause-acquisition-digest-mismatch = The download does not have the SHA-256 digest the catalog pins.
 cause-acquisition-not-saved = The downloaded file could not be saved: { $failure }
 cause-acquisition-not-downloaded = No download was made for this operation, so there is nothing to run.
 cause-acquisition-unknown = This program read a reason it does not know.
@@ -465,7 +467,7 @@ cause-what-ran-unknown = a program this version does not know
 nav-updates = Updates
 updates-heading = Updates
 updates-intro = WinForge asks winget once which of the applications in its catalog have a newer version, and builds a plan from the answer. Nothing changes until you press the button on that plan.
-updates-outcomes-note = Each update is checked afterwards by reading the application's version again. The result can be Updated, Not updated or Not verified: when the version cannot be read, WinForge says so and does not claim that the update worked.
+updates-outcomes-note = Each update is checked afterwards by reading the application's version again. The result can be Updated, Version unchanged or Not verified: when the version cannot be read, WinForge says so and does not claim that the update worked.
 updates-scope-note = The plan holds only applications this program found on this computer. This program cannot put the previous version back.
 updates-check = Check for updates
 update-check-failed-winget-missing = winget is not installed or cannot be started.
@@ -476,6 +478,8 @@ plan-summary-update = { $update } to update, { $skip } left out
 plan-nothing-update = Nothing to update: winget lists no newer version for what this program found on this computer. That is what winget says, not proof that each application is current.
 plan-update-not-asked = Not checked: none of the applications in the catalog has a winget source, so winget was not asked. Nothing is known about what has a newer version.
 plan-update-not-checked = Not checked: { $detail } Nothing is known about what has a newer version, and this plan is empty for that reason only.
+plan-update-winget-missing-next = Add winget with the button below, then press "Check for updates" again.
+plan-update-winget-page = Open the winget page
 plan-update-note = Each update brings an application to the version winget offers when it runs, which can be newer than the one listed here. This program cannot put the previous version back. When the version afterwards cannot be read, the result says Not verified and not Updated.
 plan-back-update = Back to updates
 plan-start-update =
@@ -522,14 +526,25 @@ after-restart-started-update =
         [0] Nothing was left to do.
         [one] 1 application is left to do.
        *[other] { $count } applications are left to do.
-    } Start WinForge again after the restart: it shows the command that finishes them.
+    } Start WinForge again after the restart, open Updates and press "Check for updates": winget offers again what still has a newer version.
 after-aborted-update =
     The run could not carry on: { $detail } { $count ->
         [one] 1 application was
        *[other] { $count } applications were
     } not updated.
-banner-elevation-failed-update = Administrator permission was not given: { $detail } Nothing was updated.
+banner-elevation-failed-update = Administrator permission was not given: { $detail } Nothing was updated. To try again, press the update button again and answer "Yes" in the Windows window (it may ask for an administrator password).
 banner-elevation-not-prepared-update = The administrator prompt could not be asked for: { $detail } Nothing was updated.
 banner-tool-missing-update = { $tool } is not installed on this computer, or Windows cannot find it for your account. It is needed for: { $applications }. Nothing was updated.
 banner-tool-missing-winget-update = To add it, press the button below to open the page that shows how to install it, then check for updates again.
 banner-plan-changed-since-approval-update = The plan changed between the moment it was approved and the moment this administrator copy rebuilt it. Nothing was updated. Read it again and press the button if it is still what you want.
+plan-left-for-unelevated-update =
+    { $count ->
+        [one] Left for a run without administrator permission: this WinForge window was started as administrator, and this update does not need that permission. The application belongs to one account only: from that account, start WinForge normally (not with "Run as administrator") and press "Check for updates" again.
+       *[other] Left for a run without administrator permission: this WinForge window was started as administrator, and these { $count } updates do not need that permission. The applications belong to one account only: from that account, start WinForge normally (not with "Run as administrator") and press "Check for updates" again.
+    }
+plan-will-leave-for-unelevated-update =
+    { $count ->
+        [one] Will be left for a run without administrator permission: WinForge restarts as administrator for this run and will not run this update, which does not need that permission. The application belongs to one account only: when that run is over, start WinForge normally from that account (not with "Run as administrator") and press "Check for updates" again.
+       *[other] Will be left for a run without administrator permission: WinForge restarts as administrator for this run and will not run these { $count } updates, which do not need that permission. The applications belong to one account only: when that run is over, start WinForge normally from that account (not with "Run as administrator") and press "Check for updates" again.
+    }
+after-left-for-unelevated-reason-update = Not run here: this update does not need administrator permission, and this WinForge window was started as administrator. The application belongs to one account only: from that account, start WinForge normally and press "Check for updates" again.

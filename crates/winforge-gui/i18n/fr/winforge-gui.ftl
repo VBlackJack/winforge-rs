@@ -18,7 +18,7 @@ chooser-current = > { $label }
 # Applications.
 apps-search-placeholder = Rechercher une application
 apps-profile-label = Profil :
-apps-profile-nothing = Aucun
+apps-profile-nothing = Aucun (tout décocher)
 apps-category-all = Toutes ({ $count })
 apps-category-entry = { $name } ({ $count })
 apps-detecting = Vérification de ce qui est installé sur cet ordinateur...
@@ -76,10 +76,15 @@ source-feature = fonctionnalité Windows
 # Plan.
 plan-heading = Plan
 plan-building = Vérification de ce qui est installé et construction du plan...
+plan-checking-tools = Vérification des outils dont ce plan a besoin sur cet ordinateur...
 plan-failed = Le plan n'a pas pu être construit : { $detail }
-plan-summary = { $install } à installer, { $skip } ignorées
+plan-summary =
+    { $install } à installer, { $skip ->
+        [one] { $skip } ignorée
+       *[other] { $skip } ignorées
+    }
 plan-nothing = Il n'y a rien à installer : tout ce qui est choisi est déjà installé ou ne peut pas être installé d'ici.
-plan-admin-needed = Cette exécution demandera une fois l'autorisation administrateur, avant de commencer.
+plan-admin-needed = Cette exécution demandera une fois l'autorisation administrateur, avant de commencer. Si ce compte n'est pas administrateur, Windows demandera le mot de passe d'un compte administrateur.
 plan-admin-not-needed = Cette exécution n'a pas besoin de l'autorisation administrateur.
 plan-admin-already = Cette exécution a besoin de l'autorisation administrateur, et WinForge l'a déjà.
 plan-back = Retour aux applications
@@ -94,17 +99,17 @@ plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Ajoutée parce que { $by } en a besoin : { $reason }
 plan-left-for-unelevated =
     { $count ->
-        [one] Laissée pour une exécution sans élévation : cette copie a l'autorisation administrateur, et celle-ci n'en a pas besoin. C'est la mise à jour d'une application installée pour un seul compte, à lancer depuis ce compte.
-       *[other] Laissées pour une exécution sans élévation : cette copie a l'autorisation administrateur, et ces { $count } applications n'en ont pas besoin. Ce sont des mises à jour d'applications installées pour un seul compte, à lancer depuis ce compte.
+        [one] Laissée pour une exécution sans l'autorisation administrateur : cette fenêtre de WinForge a été lancée en administrateur, et cette application ne s'installe que pour un seul compte, depuis ce compte et sans cette autorisation. Quand cette exécution est finie, relancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur"), cochez-la de nouveau et appuyez sur le bouton d'installation.
+       *[other] Laissées pour une exécution sans l'autorisation administrateur : cette fenêtre de WinForge a été lancée en administrateur, et ces { $count } applications ne s'installent que pour un seul compte, depuis ce compte et sans cette autorisation. Quand cette exécution est finie, relancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur"), cochez-les de nouveau et appuyez sur le bouton d'installation.
     }
 plan-will-leave-for-unelevated =
     { $count ->
-        [one] Sera laissée pour une exécution sans élévation : la copie administrateur ne l'exécutera pas, car elle n'a pas besoin de l'autorisation administrateur. C'est la mise à jour d'une application installée pour un seul compte, à lancer depuis ce compte.
-       *[other] Seront laissées pour une exécution sans élévation : la copie administrateur n'exécutera pas ces { $count } applications, qui n'ont pas besoin de l'autorisation administrateur. Ce sont des mises à jour d'applications installées pour un seul compte, à lancer depuis ce compte.
+        [one] Sera laissée pour une exécution sans l'autorisation administrateur : WinForge se relance en administrateur pour cette exécution et n'installera pas cette application, qui ne s'installe que pour un seul compte. Quand cette exécution est finie, relancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur"), cochez-la de nouveau et appuyez sur le bouton d'installation.
+       *[other] Seront laissées pour une exécution sans l'autorisation administrateur : WinForge se relance en administrateur pour cette exécution et n'installera pas ces { $count } applications, qui ne s'installent que pour un seul compte. Quand cette exécution est finie, relancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur"), cochez-les de nouveau et appuyez sur le bouton d'installation.
     }
-plan-op-left-out = Laissée pour une exécution sans élévation.
-plan-op-will-be-left-out = Sera laissée pour une exécution sans élévation.
-plan-op-per-user = Installé uniquement pour le compte qui exécute WinForge : les autres utilisateurs de cet ordinateur ne l'auront pas.
+plan-op-left-out = Laissée pour une exécution sans l'autorisation administrateur.
+plan-op-will-be-left-out = Sera laissée pour une exécution sans l'autorisation administrateur.
+plan-op-per-user = Installée uniquement pour le compte qui lance WinForge : les autres comptes de cet ordinateur ne l'auront pas.
 plan-op-needs-admin = Demande l'autorisation administrateur.
 
 # Pourquoi une application est laissée de côté dans un plan.
@@ -123,9 +128,21 @@ skip-unknown = Ce programme a lu une raison qu'il ne connaît pas.
 # Progression.
 progress-heading = Installation
 progress-no-run = Rien n'est en cours.
-progress-summary = { $done } sur { $total } terminées
-progress-summary-failed = { $done } sur { $total } terminées, { $failed } en échec
-progress-summary-unverified = { $summary }, { $count } non vérifiées
+progress-summary =
+    { $done } sur { $total } { $done ->
+        [one] terminée
+       *[other] terminées
+    }
+progress-summary-failed =
+    { $done } sur { $total } { $done ->
+        [one] terminée
+       *[other] terminées
+    }, { $failed } en échec
+progress-summary-unverified =
+    { $summary }, { $count ->
+        [one] { $count } non vérifiée
+       *[other] { $count } non vérifiées
+    }
 progress-stages-note = Plusieurs téléchargements peuvent avoir lieu en même temps. Les installations se font une par une : au plus une application affiche Installation.
 progress-cancel = Arrêter après l'installation en cours
 progress-stopping = Arrêt après l'installation en cours
@@ -149,7 +166,7 @@ state-retrying = Attente avant un nouvel essai ({ $attempt } sur { $of })
 state-checking = Vérification de l'installation
 state-checking-note = Nouvelle recherche, vérification { $attempt }.
 state-download-failed = Téléchargement échoué
-state-not-attempted = Non installée
+state-not-attempted = Non tentée
 
 download-of = { $done } sur { $total }
 download-unknown-size = { $done } téléchargés, taille totale non annoncée
@@ -173,9 +190,9 @@ outcome-update-not-detected = Introuvable ensuite
 outcome-update-unverified = Non vérifiée
 outcome-version = Version { $version }.
 failure-not-detected = L'installateur a dit avoir terminé (code { $code }), mais l'application est introuvable ensuite.
-failure-update-did-not-move = La mise à jour a tourné, mais la version n'a pas bougé : { $before } avant, { $after } après, ce qui n'est pas une version plus récente.
-failure-update-not-detected = La mise à jour a tourné, mais l'application est introuvable ensuite.
-failure-update-not-detected-before = La mise à jour a tourné et la version { $before } a été lue avant, mais l'application est introuvable ensuite.
+failure-update-did-not-move = La mise à jour s'est exécutée, mais la version n'a pas bougé : { $before } avant, { $after } après, ce qui n'est pas une version plus récente.
+failure-update-not-detected = La mise à jour s'est exécutée, mais l'application est introuvable ensuite.
+failure-update-not-detected-before = La mise à jour s'est exécutée et la version { $before } a été lue avant, mais l'application est introuvable ensuite.
 failure-update-moved-backwards = La version lue est passée de { $from } à la plus ancienne { $to } après la mise à jour.
 detail-updated = Mise à jour de la version { $from } vers la version { $to }.
 detail-updated-pending-restart-none = winget a signalé la mise à jour. Aucune version n'a pu être lue avant ni après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
@@ -183,12 +200,12 @@ detail-updated-pending-restart-before = winget a signalé la mise à jour. La ve
 detail-updated-pending-restart-after = winget a signalé la mise à jour. Aucune version n'a été lue avant et { $after } après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
 detail-updated-pending-restart-moved = winget a signalé la mise à jour et la version { $before } est devenue { $after }. Redémarrez pour terminer.
 detail-updated-pending-restart-both = winget a signalé la mise à jour. La version { $before } a été lue avant et { $after } après, et la nouvelle version ne peut pas être lue avant le redémarrage de l'ordinateur. Redémarrez pour terminer.
-detail-update-unverified-none = La mise à jour a tourné, mais aucune version n'a pu être lue avant ni après, donc on ne sait pas si elle a fonctionné.
-detail-update-unverified-before = La mise à jour a tourné. La version { $before } a été lue avant et aucune après, donc on ne sait pas si elle a fonctionné.
-detail-update-unverified-after = La mise à jour a tourné. Aucune version n'a été lue avant et { $after } après, donc on ne sait pas si elle a fonctionné.
-detail-update-unverified-blocker = La mise à jour a tourné, mais la détection n'a pas pu regarder ensuite, donc on ne sait pas si elle a fonctionné. { $blocker }
-detail-update-unverified-blocker-before = La mise à jour a tourné et la version { $before } a été lue avant, mais la détection n'a pas pu regarder ensuite, donc on ne sait pas si elle a fonctionné. { $blocker }
-detail-update-unverified-both = La mise à jour a tourné, mais les versions lues, { $before } avant et { $after } après, ne se comparent pas, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-none = La mise à jour s'est exécutée, mais aucune version n'a pu être lue avant ni après, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-before = La mise à jour s'est exécutée. La version { $before } a été lue avant et aucune après, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-after = La mise à jour s'est exécutée. Aucune version n'a été lue avant et { $after } après, donc on ne sait pas si elle a fonctionné.
+detail-update-unverified-blocker = La mise à jour s'est exécutée, mais la détection n'a pas pu regarder ensuite, donc on ne sait pas si elle a fonctionné. { $blocker }
+detail-update-unverified-blocker-before = La mise à jour s'est exécutée et la version { $before } a été lue avant, mais la détection n'a pas pu regarder ensuite, donc on ne sait pas si elle a fonctionné. { $blocker }
+detail-update-unverified-both = La mise à jour s'est exécutée, mais les versions lues, { $before } avant et { $after } après, ne se comparent pas, donc on ne sait pas si elle a fonctionné.
 failure-with-code = { $cause } (code { $code }). { $detail }
 failure-class-restart-started = L'installateur a redémarré l'ordinateur.
 failure-class-already-running = Une autre installation était déjà en cours.
@@ -216,8 +233,22 @@ log-ended-aborted = L'exécution n'a pas pu continuer : { $detail }
 # Résultat.
 after-heading = Résultat
 after-no-run = Rien n'a encore été exécuté.
-after-summary = { $installed } installées, { $present } déjà présentes, { $failed } en échec
-after-summary-update = { $updated } mises à jour, { $unverified } non vérifiées, { $failed } en échec
+after-summary =
+    { $installed ->
+        [one] { $installed } installée
+       *[other] { $installed } installées
+    }, { $present ->
+        [one] { $present } déjà présente
+       *[other] { $present } déjà présentes
+    }, { $failed } en échec
+after-summary-update =
+    { $updated ->
+        [one] { $updated } mise à jour
+       *[other] { $updated } mises à jour
+    }, { $unverified ->
+        [one] { $unverified } non vérifiée
+       *[other] { $unverified } non vérifiées
+    }, { $failed } en échec
 after-restart-pending = Redémarrez votre ordinateur pour terminer : certaines installations l'exigent.
 after-restart-pending-update = Redémarrez votre ordinateur pour terminer : certaines mises à jour l'exigent.
 after-cancelled =
@@ -237,12 +268,13 @@ after-aborted =
        *[other] { $count } applications n'ont pas été installées.
     }
 after-warning = Avertissement : { $detail }
+after-entry-restart-needed = Redémarrage nécessaire pour terminer.
 after-left-for-unelevated =
     { $count ->
-        [one] Laissée pour une exécution sans élévation :
-       *[other] Laissées pour une exécution sans élévation ({ $count }) :
+        [one] Laissée pour une exécution sans l'autorisation administrateur :
+       *[other] Laissées pour une exécution sans l'autorisation administrateur ({ $count }) :
     }
-after-left-for-unelevated-reason = Non exécutée ici : elle n'a pas besoin de l'autorisation administrateur, et cette copie l'a. Elle met à jour une application installée pour un seul compte : à lancer depuis ce compte.
+after-left-for-unelevated-reason = Non installée ici : cette application ne s'installe que pour un seul compte, et cette fenêtre de WinForge a été lancée en administrateur. Relancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur"), cochez-la de nouveau et appuyez sur le bouton d'installation.
 after-not-attempted = Non tentée : l'exécution s'est arrêtée avant.
 after-group-failed = En échec ({ $count })
 after-group-installed = Installées ({ $count })
@@ -278,15 +310,15 @@ banner-resume-open = Ouvrir le plan pour elles
 banner-resume-dismiss = Plus tard
 banner-resume-update-unsupported =
     { $count ->
-        [one] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. 1 application reste à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour la terminer, lancez "winforge update { $ids }" dans un terminal.
-       *[other] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. { $count } applications restent à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour la terminer, lancez "winforge update { $ids }" dans un terminal.
+        [one] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. 1 application reste à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour mettre à jour ce qui reste depuis cette fenêtre, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour". Pour terminer l'exécution enregistrée elle-même, lancez "winforge update { $ids }" dans un terminal.
+       *[other] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. { $count } applications restent à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour mettre à jour ce qui reste depuis cette fenêtre, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour". Pour terminer l'exécution enregistrée elle-même, lancez "winforge update { $ids }" dans un terminal.
     }
 banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }
-banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été installé.
+banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été installé. Pour réessayer, appuyez de nouveau sur le bouton d'installation et répondez "Oui" dans la fenêtre de Windows (elle peut demander un mot de passe administrateur).
 banner-tool-missing = { $tool } n'est pas installé sur cet ordinateur, ou Windows ne le trouve pas pour votre compte. Il est nécessaire pour : { $applications }. Rien n'a été installé.
-banner-tool-missing-winget = Pour l'ajouter, appuyez sur le bouton ci-dessous pour ouvrir la page qui explique comment l'installer, puis revenez appuyer à nouveau sur le bouton d'installation. Ou tapez "{ $command }" dans un terminal ouvert en tant qu'administrateur.
+banner-tool-missing-winget = Pour l'ajouter, appuyez sur "Ouvrir la page d'installation de winget" ci-dessous, installez winget depuis cette page, puis revenez ici et appuyez de nouveau sur le bouton d'installation. Ou, dans un terminal ouvert en tant qu'administrateur, allez d'abord dans le dossier qui contient winforge.exe, puis tapez "{ $command }".
 banner-tool-missing-winget-page = Ouvrir la page d'installation de winget
 banner-tool-missing-other = Installez { $tool }, puis revenez appuyer à nouveau sur le bouton.
 banner-plan-changed-since-approval = Le plan a changé entre le moment où il a été approuvé et celui où cette copie administrateur l'a reconstruit. Rien n'a été installé. Relisez-le et appuyez sur le bouton s'il correspond toujours à ce que vous voulez.
@@ -423,7 +455,7 @@ cause-elevation-not-written = la sélection à transmettre à la nouvelle copie 
 cause-failure-not-in-catalog = Le catalogue ne contient pas cette application.
 cause-failure-not-detected = Cette application n'est pas détectée comme installée, elle n'est donc pas mise à jour : mettre à jour quelque chose d'absent reviendrait à une réinstallation.
 cause-failure-detection-inconclusive = La détection n'a pas pu déterminer si cette application est installée, elle n'est donc pas mise à jour. { $blocker }
-cause-failure-elevation-required = Cela exige un processus élevé et celui-ci ne l'est pas. Lancez WinForge en administrateur et relancez le plan.
+cause-failure-elevation-required = Cela demande l'autorisation administrateur, et cette fenêtre de WinForge ne l'a pas. Lancez WinForge en tant qu'administrateur et relancez le plan.
 cause-failure-source-not-supported = Aucun pilote ne gère cette source : { $source }.
 cause-failure-not-obtained = L'installateur n'a pas pu être obtenu. { $refusal }
 cause-failure-could-not-start = Le programme n'a pas pu être démarré ou mené à son terme. { $refusal }
@@ -434,7 +466,7 @@ cause-acquisition-unreachable = Le serveur est injoignable, ou le transfert s'es
 cause-acquisition-server-refused = Le serveur a répondu par un statut qui n'est pas un succès.
 cause-acquisition-not-runnable = Ce qui est arrivé n'est pas un installateur exécutable.
 cause-acquisition-too-large = Ce que l'adresse fournit dépasse la limite.
-cause-acquisition-digest-mismatch = Le téléchargement n'a pas l'empreinte SHA256 fixée par le catalogue.
+cause-acquisition-digest-mismatch = Le téléchargement n'a pas l'empreinte SHA-256 fixée par le catalogue.
 cause-acquisition-not-saved = Le fichier téléchargé n'a pas pu être enregistré : { $failure }
 cause-acquisition-not-downloaded = Aucun téléchargement n'a été fait pour cette opération, il n'y a donc rien à exécuter.
 cause-acquisition-unknown = Ce programme a lu une raison qu'il ne connaît pas.
@@ -482,6 +514,8 @@ plan-summary-update =
 plan-nothing-update = Rien à mettre à jour : winget ne liste aucune version plus récente pour ce que ce programme a trouvé sur cet ordinateur. C'est ce que dit winget, pas la preuve que chaque application a sa dernière version.
 plan-update-not-asked = Non vérifié : aucune application du catalogue n'a de source winget, winget n'a donc pas été interrogé. On ne sait rien de ce qui a une version plus récente.
 plan-update-not-checked = Non vérifié : { $detail } On ne sait rien de ce qui a une version plus récente, et ce plan est vide pour cette seule raison.
+plan-update-winget-missing-next = Ajoutez winget avec le bouton ci-dessous, puis appuyez de nouveau sur "Chercher les mises à jour".
+plan-update-winget-page = Ouvrir la page de winget
 plan-update-note = Chaque mise à jour amène une application à la version que winget propose au moment où elle s'exécute, qui peut être plus récente que celle listée ici. Ce programme ne sait pas remettre la version précédente. Quand la version ne peut pas être relue ensuite, le résultat dit Non vérifiée et jamais Mise à jour effectuée.
 plan-back-update = Retour aux mises à jour
 plan-start-update =
@@ -529,14 +563,25 @@ after-restart-started-update =
         [0] Il ne restait rien à faire.
         [one] Il reste 1 application à mettre à jour.
        *[other] Il reste { $count } applications à mettre à jour.
-    } Relancez WinForge après le redémarrage : il affiche la commande qui termine le travail.
+    } Relancez WinForge après le redémarrage, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour" : winget propose de nouveau ce qui a encore une version plus récente.
 after-aborted-update =
     L'exécution n'a pas pu continuer : { $detail } { $count ->
         [one] 1 application n'a pas été mise à jour.
        *[other] { $count } applications n'ont pas été mises à jour.
     }
-banner-elevation-failed-update = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été mis à jour.
+banner-elevation-failed-update = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été mis à jour. Pour réessayer, appuyez de nouveau sur le bouton de mise à jour et répondez "Oui" dans la fenêtre de Windows (elle peut demander un mot de passe administrateur).
 banner-elevation-not-prepared-update = L'invite administrateur n'a pas pu être demandée : { $detail } Rien n'a été mis à jour.
 banner-tool-missing-update = { $tool } n'est pas installé sur cet ordinateur, ou Windows ne le trouve pas pour votre compte. Il est nécessaire pour : { $applications }. Rien n'a été mis à jour.
 banner-tool-missing-winget-update = Pour l'ajouter, appuyez sur le bouton ci-dessous pour ouvrir la page qui explique comment l'installer, puis cherchez à nouveau les mises à jour.
 banner-plan-changed-since-approval-update = Le plan a changé entre le moment où il a été approuvé et celui où cette copie administrateur l'a reconstruit. Rien n'a été mis à jour. Relisez-le et appuyez sur le bouton s'il correspond toujours à ce que vous voulez.
+plan-left-for-unelevated-update =
+    { $count ->
+        [one] Laissée pour une exécution sans l'autorisation administrateur : cette fenêtre de WinForge a été lancée en administrateur, et cette mise à jour n'a pas besoin de cette autorisation. L'application est propre à un seul compte : depuis ce compte, lancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur") et appuyez de nouveau sur "Chercher les mises à jour".
+       *[other] Laissées pour une exécution sans l'autorisation administrateur : cette fenêtre de WinForge a été lancée en administrateur, et ces { $count } mises à jour n'ont pas besoin de cette autorisation. Les applications sont propres à un seul compte : depuis ce compte, lancez WinForge normalement (pas avec "Exécuter en tant qu'administrateur") et appuyez de nouveau sur "Chercher les mises à jour".
+    }
+plan-will-leave-for-unelevated-update =
+    { $count ->
+        [one] Sera laissée pour une exécution sans l'autorisation administrateur : WinForge se relance en administrateur pour cette exécution et n'exécutera pas cette mise à jour, qui n'a pas besoin de cette autorisation. L'application est propre à un seul compte : quand cette exécution est finie, lancez WinForge normalement depuis ce compte (pas avec "Exécuter en tant qu'administrateur") et appuyez de nouveau sur "Chercher les mises à jour".
+       *[other] Seront laissées pour une exécution sans l'autorisation administrateur : WinForge se relance en administrateur pour cette exécution et n'exécutera pas ces { $count } mises à jour, qui n'ont pas besoin de cette autorisation. Les applications sont propres à un seul compte : quand cette exécution est finie, lancez WinForge normalement depuis ce compte (pas avec "Exécuter en tant qu'administrateur") et appuyez de nouveau sur "Chercher les mises à jour".
+    }
+after-left-for-unelevated-reason-update = Non exécutée ici : cette mise à jour n'a pas besoin de l'autorisation administrateur, et cette fenêtre de WinForge a été lancée en administrateur. L'application est propre à un seul compte : depuis ce compte, lancez WinForge normalement et appuyez de nouveau sur "Chercher les mises à jour".

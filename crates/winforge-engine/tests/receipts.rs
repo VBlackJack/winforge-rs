@@ -102,7 +102,7 @@ fn a_receipt_survives_a_round_trip_through_json_on_disk() {
 
     assert_eq!(
         path,
-        receipt_path(&folder.path().join("receipts"), &receipt.plan_id)
+        receipt_path(&folder.path().join("receipts"), &receipt.plan_id).unwrap()
     );
     assert_eq!(path.file_name().unwrap(), "20261202T210000Z.json");
     assert_eq!(read_receipt(&path).unwrap(), receipt);
@@ -455,7 +455,7 @@ fn recording_a_removal_marks_the_entry_on_disk() {
     )
     .unwrap();
     assert!(marked);
-    let read = read_receipt(&receipt_path(directory.path(), &receipt.plan_id)).unwrap();
+    let read = read_receipt(&receipt_path(directory.path(), &receipt.plan_id).unwrap()).unwrap();
     assert_eq!(read.entries[0].removed_at, Some(ts("2026-12-03T10:00:00Z")));
     assert_eq!(read.removable().count(), 0);
     assert!(matches!(

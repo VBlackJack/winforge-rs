@@ -63,16 +63,69 @@ pub const RESUME_SUFFIX: &str = ".resume.json";
 /// `.json`, so neither the receipts listing nor the resume search ever reads it again.
 pub const TAKEN_UP_SUFFIX: &str = ".resume.json.done";
 
-/// The file a plan's receipt is written to.
+/// Whether a plan identifier is one plain file name. Plan identifiers are timestamps, so only
+/// ASCII letters, digits, `-` and `_` are allowed; anything else could name a file outside the
+/// receipts folder. The engine and the command line share this one rule.
 #[must_use]
-pub fn receipt_path(directory: &Path, plan_id: &PlanId) -> PathBuf {
-    directory.join(format!("{plan_id}.json"))
+pub fn is_plain_plan_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The file name of a plan's file: the identifier and `suffix`, once the identifier is known
+/// to be one plain file name.
+///
+/// A plan identifier is read back from a file that anybody can edit, and it deserializes from
+/// any string. Joined to a folder as it stands, a parent reference, a relative path or a
+/// drive-relative name would name a file outside the receipts folder. The refusal reports the
+/// `action` of the caller, so that the message says what was being attempted.
+fn plan_file_name(
+    action: IoAction,
+    directory: &Path,
+    plan_id: &PlanId,
+    suffix: &str,
+) -> Result<String> {
+    let id = plan_id.as_str();
+    if is_plain_plan_id(id) {
+        return Ok(format!("{id}{suffix}"));
+    }
+    Err(EngineError::io(
+        action,
+        directory.join(id),
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the plan identifier is not a single file name",
+        ),
+    ))
+}
+
+fn receipt_file(action: IoAction, directory: &Path, plan_id: &PlanId) -> Result<PathBuf> {
+    Ok(directory.join(plan_file_name(action, directory, plan_id, ".json")?))
+}
+
+fn resume_file(action: IoAction, directory: &Path, plan_id: &PlanId) -> Result<PathBuf> {
+    Ok(directory.join(plan_file_name(action, directory, plan_id, RESUME_SUFFIX)?))
+}
+
+/// The file a plan's receipt is written to.
+///
+/// # Errors
+///
+/// Returns an error when the plan identifier is not a single file name, so that a tampered
+/// identifier cannot name a file outside `directory`.
+pub fn receipt_path(directory: &Path, plan_id: &PlanId) -> Result<PathBuf> {
+    receipt_file(IoAction::Read, directory, plan_id)
 }
 
 /// The file a plan's resume state is written to.
-#[must_use]
-pub fn resume_path(directory: &Path, plan_id: &PlanId) -> PathBuf {
-    directory.join(format!("{plan_id}{RESUME_SUFFIX}"))
+///
+/// # Errors
+///
+/// Returns an error when the plan identifier is not a single file name.
+pub fn resume_path(directory: &Path, plan_id: &PlanId) -> Result<PathBuf> {
+    resume_file(IoAction::Read, directory, plan_id)
 }
 
 /// The folder an operation's log is written to, relative to the receipts folder.
@@ -87,7 +140,7 @@ pub fn log_relative_path(plan_id: &PlanId, app_id: &str) -> String {
 ///
 /// Returns an error when the folder or the file cannot be written.
 pub fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<PathBuf> {
-    let path = receipt_path(directory, &receipt.plan_id);
+    let path = receipt_file(IoAction::Write, directory, &receipt.plan_id)?;
     write_json(&path, receipt)?;
     Ok(path)
 }
@@ -148,7 +201,7 @@ struct FormatProbe {
 ///
 /// Returns an error when the folder or the file cannot be written.
 pub fn write_resume(directory: &Path, state: &ResumeState) -> Result<PathBuf> {
-    let path = resume_path(directory, &state.plan_id);
+    let path = resume_file(IoAction::Write, directory, &state.plan_id)?;
     write_json(&path, state)?;
     Ok(path)
 }
@@ -269,7 +322,7 @@ pub fn scan_resumes(directory: &Path) -> Result<ResumeScan> {
 ///
 /// Returns an error when the file exists and cannot be read.
 pub fn find_resume(directory: &Path, plan_id: &PlanId) -> Result<Option<ResumeState>> {
-    let path = resume_path(directory, plan_id);
+    let path = resume_path(directory, plan_id)?;
     if !path.is_file() {
         return Ok(None);
     }
@@ -339,11 +392,16 @@ pub fn catalog_in_saved_order(catalog: &Catalog, state: &ResumeState) -> Catalog
 ///
 /// Returns an error when the file exists and cannot be renamed.
 pub fn mark_resume_taken_up(directory: &Path, plan_id: &PlanId) -> Result<()> {
-    let path = resume_path(directory, plan_id);
+    let path = resume_path(directory, plan_id)?;
     if !path.is_file() {
         return Ok(());
     }
-    let done = directory.join(format!("{plan_id}{TAKEN_UP_SUFFIX}"));
+    let done = directory.join(plan_file_name(
+        IoAction::MarkDone,
+        directory,
+        plan_id,
+        TAKEN_UP_SUFFIX,
+    )?);
     fs::rename(&path, &done).map_err(|error| EngineError::io(IoAction::MarkDone, &path, error))
 }
 
@@ -361,7 +419,7 @@ pub fn mark_removed(
     app_id: &AppId,
     removed_at: jiff::Timestamp,
 ) -> Result<bool> {
-    let path = receipt_path(directory, plan_id);
+    let path = receipt_path(directory, plan_id)?;
     let mut receipt = read_receipt(&path)?;
     let Some(entry) = receipt
         .entries
@@ -908,10 +966,13 @@ mod tests {
     use winforge_core::source::SourceKind;
 
     use super::{
-        before_missed_a_root, capture_uninstall, find_registration, read_resume, resume_path,
-        scan_resumes, versions_disagree,
+        before_missed_a_root, capture_uninstall, find_registration, find_resume, mark_removed,
+        mark_resume_taken_up, read_resume, receipt_path, resume_path, scan_resumes,
+        versions_disagree, write_receipt, write_resume,
     };
-    use winforge_core::plan::{PlanId, ResumeReason};
+    use crate::error::EngineError;
+    use winforge_core::plan::{PlanId, ResumeReason, ResumeState};
+    use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 
     fn package(key: &str, name: &str) -> InstalledPackage {
         InstalledPackage {
@@ -1361,7 +1422,7 @@ mod tests {
     fn a_resume_state_with_an_unknown_reason_is_pending_and_not_unreadable() {
         let folder = tempfile::tempdir().unwrap();
         let json = resume_json(r#"{"kind":"a_future_reason","extra":1}"#, "install");
-        std::fs::write(resume_path(folder.path(), &plan_id()), json).unwrap();
+        std::fs::write(resume_path(folder.path(), &plan_id()).unwrap(), json).unwrap();
         let scan = scan_resumes(folder.path()).unwrap();
         assert!(scan.unreadable.is_empty());
         assert_eq!(scan.pending.len(), 1);
@@ -1375,7 +1436,7 @@ mod tests {
     #[test]
     fn a_resume_state_with_an_unknown_verb_still_refuses_to_parse() {
         let folder = tempfile::tempdir().unwrap();
-        let path = resume_path(folder.path(), &plan_id());
+        let path = resume_path(folder.path(), &plan_id()).unwrap();
         let json = resume_json(r#"{"kind":"interrupted"}"#, "a_future_verb");
         std::fs::write(&path, json).unwrap();
         assert!(read_resume(&path).is_err());
@@ -1387,5 +1448,85 @@ mod tests {
     #[test]
     fn the_taken_up_suffix_extends_the_resume_suffix() {
         assert!(super::TAKEN_UP_SUFFIX.starts_with(super::RESUME_SUFFIX));
+    }
+
+    fn resume_of(plan_id: &str) -> ResumeState {
+        let json = resume_json(r#"{"kind":"interrupted"}"#, "install");
+        let mut state: ResumeState = serde_json::from_str(&json).unwrap();
+        state.plan_id = PlanId::from_text(plan_id);
+        state
+    }
+
+    fn receipt_of(plan_id: &str) -> Receipt {
+        Receipt {
+            format: RECEIPT_FORMAT,
+            plan_id: PlanId::from_text(plan_id),
+            started_at: "2026-12-02T21:00:00Z".parse().unwrap(),
+            finished_at: None,
+            entries: Vec::new(),
+        }
+    }
+
+    /// A receipt whose identifier is a traversal must neither be written nor marked, and
+    /// nothing may appear outside the receipts folder.
+    #[test]
+    fn a_plan_id_that_is_not_one_file_name_is_refused_and_creates_nothing_outside() {
+        let root = tempfile::tempdir().unwrap();
+        let receipts = root.path().join("receipts");
+        std::fs::create_dir_all(&receipts).unwrap();
+        let app = AppId::new("vlc").unwrap();
+        let removed_at: jiff::Timestamp = "2026-12-03T10:00:00Z".parse().unwrap();
+        let bad_ids = [
+            "..\\x",
+            "../x",
+            "a/b",
+            "C:x",
+            "..",
+            ".",
+            "",
+            "x.",
+            "a\0b",
+            "\\\\server\\share\\x",
+            "\\\\?\\C:\\x",
+        ];
+        for bad in bad_ids {
+            let id = PlanId::from_text(bad);
+            let error = receipt_path(&receipts, &id).unwrap_err();
+            assert!(
+                matches!(&error, EngineError::Io { source, .. }
+                    if source.kind() == std::io::ErrorKind::InvalidInput),
+                "{bad:?}"
+            );
+            assert!(resume_path(&receipts, &id).is_err(), "{bad:?}");
+            assert!(find_resume(&receipts, &id).is_err(), "{bad:?}");
+            assert!(write_resume(&receipts, &resume_of(bad)).is_err(), "{bad:?}");
+            assert!(mark_resume_taken_up(&receipts, &id).is_err(), "{bad:?}");
+            assert!(
+                mark_removed(&receipts, &id, &app, removed_at).is_err(),
+                "{bad:?}"
+            );
+            assert!(
+                write_receipt(&receipts, &receipt_of(bad)).is_err(),
+                "{bad:?}"
+            );
+        }
+        let outside: Vec<_> = std::fs::read_dir(root.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(outside, vec![std::ffi::OsString::from("receipts")]);
+        assert_eq!(std::fs::read_dir(&receipts).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_normal_plan_id_still_names_its_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let id = plan_id();
+        assert_eq!(
+            receipt_path(folder.path(), &id).unwrap(),
+            folder.path().join("20261202T210000Z.json")
+        );
+        let written = write_receipt(folder.path(), &receipt_of(id.as_str())).unwrap();
+        assert!(written.is_file());
     }
 }
