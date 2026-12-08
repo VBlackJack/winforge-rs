@@ -81,9 +81,29 @@ Une seule demande, au début de l'exécution, quand le plan en a besoin. Jamais 
 application. L'exécutable lui-même tourne avec le compte qui l'a lancé, donc les écrans en
 lecture seule fonctionnent pour quelqu'un qui n'a aucun droit d'administrateur.
 
-Un installeur que le catalogue marque comme par-utilisateur tourne **sans élévation, et
-c'est voulu**, même pendant une exécution élevée ; sinon il atterrit dans le profil de
-l'administrateur et la personne qui se sert de l'ordinateur n'a rien.
+Une opération qui n'a pas besoin d'élévation **n'est pas exécutée par la copie élevée** : un
+`winget upgrade` élevé d'une application installée dans le profil de l'utilisateur peut poser
+une seconde copie pour toute la machine, et un installeur qui lance l'application ensuite la
+laisse tourner avec l'élévation. La copie élevée démarrée par la relance (celle qui a reçu un
+profil et une empreinte approuvée) laisse ces opérations de côté, dit lesquelles sur la page du
+plan puis à la fin ("Laissée pour une exécution sans élévation"), et exécute les autres. La
+fenêtre qui demande l'élévation prévient d'abord, sur sa propre page du plan ("Sera laissée
+pour une exécution sans élévation"), avant de se relancer.
+La clé est le `requires_elevation` de l'opération, que le plan met déjà à faux pour la mise à
+jour d'une application détectée seulement dans le profil de l'utilisateur. L'empreinte est
+vérifiée sur le plan entier que la personne a approuvé, avant que quoi que ce soit soit laissé
+de côté. Une fenêtre que la personne a elle-même lancée avec l'élévation n'a pas reçu ces
+arguments et exécute tout, comme avant. Il n'y a pas encore de geste pour exécuter ce qui a été
+laissé de côté ; relancer le programme sans droits d'administrateur et le sélectionner.
+
+Quand la fenêtre n'est pas élevée et que le plan en a besoin, appuyer sur le bouton remet la
+sélection à une copie élevée du programme, qui s'ouvre, reconstruit le plan et **lance
+l'exécution d'elle-même** quand ce plan est celui qui a été approuvé : la personne n'appuie
+qu'une fois. "Celui qui a été approuvé" se vérifie par une empreinte du plan, passée sur la
+ligne de commande, qu'un processus sans élévation ne peut plus modifier après la demande. Quand
+le plan reconstruit diffère, la copie reste sur le plan, ne lance rien et le dit, pour qu'on le
+relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais
+l'invite d'elle-même.
 
 ## Accessibilité
 

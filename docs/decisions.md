@@ -3081,6 +3081,71 @@ account's profile, and that was not measured.
 
 ---
 
+## 2026-12-07 - The administrator copy starts the run it was asked for, checked by a digest of the plan
+
+**Decided.** When the window needs elevation, it relaunches itself with the selection and the
+SHA256 of the plan on screen (`--start <digest>`). The elevated copy builds its own plan and
+starts the run when, and only when, that plan has the same digest. Otherwise it stays on the
+plan with a banner saying the plan changed and that nothing was installed.
+
+**Why.** The double-click gesture is one press. The relaunch made it two: the elevated copy
+opened on the plan and waited for a second press.
+
+**What the digest covers.** Each operation's application, kind, source and source identifier,
+in order, length-prefixed. The plan identifier and creation time are left out because two builds
+of the same selection differ in them alone. `requires_elevation`, `per_user` and `offered` are
+left out on purpose: the first two come from the catalog compiled into this same executable, and
+`offered` is a version winget may move between the two copies while the person approved the update
+of the application.
+
+**Guards.** The option is acted on only with a profile argument and an elevated process, so a
+relaunch that did not obtain elevation cannot loop through the prompt. The approval is spent by
+the first plan built: any other rebuild path clears it.
+
+**Cost, not measured.** The digest proves the plan matches, not that the person read it in this
+copy; an attacker able to start an elevated process with arguments already holds elevation.
+
+---
+
+## 2026-12-07 - The elevated copy leaves out the operations that do not need elevation
+
+**Decided.** In the elevated copy started by the relaunch (given a profile argument and an
+approved digest, and elevated), every operation with `requires_elevation = false` is not run.
+It is reported, on the plan page and on the afterwards page, as left for an unelevated run,
+with the reason. The filtering happens in `start_run`, after the digest was checked on the plan
+the person approved and before the run, so the digest, the auto-start and the receipt format
+are untouched: the run carries the plan without those operations under the same identifier, and
+no verdict or serialised variant was added. A window the person started elevated themselves
+runs everything, as before.
+
+**Why the key is `requires_elevation` and not `per_user`.** No catalog entry declares
+`per_user = true`: none of them does, 0 of the entries. <!-- figure: per-user-entries = 0 -->
+The planner already writes the user-only scope into `requires_elevation` for an update whose
+detection looks only under the user profile, and a test locks that count. Keying on `per_user`
+would have made the rule dead code. What goes wrong when such an operation runs elevated: a
+`winget upgrade` can install a second machine-wide copy, and an Electron or Squirrel
+application launched by an elevated installer stays elevated afterwards.
+
+**Rejected (a): run those operations in the unelevated window.** The prompt would come in the
+middle of the run, when the elevated copy has finished and the window must start again, which
+contradicts "one prompt, at the start".
+
+**Rejected (c): refuse a plan that mixes both kinds.** It would turn a common selection, an
+update plan holding a machine-wide and a user-only application, into an error the person cannot
+act on, to protect against a case the left-out report already covers honestly.
+
+**Cost, not measured.** The left-out operations do not run until the person starts the program
+again without administrator permission. There is no gesture for that yet; see the roadmap.
+Nothing on disk records them: the receipt holds only the operations that ran, under the approved
+plan id, and the resume state gets the filtered plan. Once the window closes, no file says they
+were planned and left out. Accepted for now because recording them would be a format change
+during the freeze. The window that asks for elevation warns on its plan page before it
+relaunches ("Will be left for an unelevated run"), so the person decides knowing it. A mixed
+install-and-update plan could leave an install whose dependency was a skipped update; that is
+not possible today, since dependencies come from the catalog with `requires_elevation = true`.
+
+---
+
 ## 2026-12-07 - The structured outputs declare themselves, and the field that was going to be frozen turned out to need repairing rather than adding
 
 The list of what to settle before the format freezes carried an item asking for a version

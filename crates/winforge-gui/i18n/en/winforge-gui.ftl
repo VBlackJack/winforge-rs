@@ -91,6 +91,18 @@ plan-word-install = Install
 plan-word-skip = Skipped
 plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Added because { $by } needs it: { $reason }
+plan-left-for-unelevated =
+    { $count ->
+        [one] Left for an unelevated run: this copy has administrator permission, and this one does not need it.
+       *[other] Left for an unelevated run: this copy has administrator permission, and these { $count } do not need it.
+    }
+plan-will-leave-for-unelevated =
+    { $count ->
+        [one] Will be left for an unelevated run: the administrator copy will not run this one, which does not need administrator permission.
+       *[other] Will be left for an unelevated run: the administrator copy will not run these { $count }, which do not need administrator permission.
+    }
+plan-op-left-out = Left for an unelevated run.
+plan-op-will-be-left-out = Will be left for an unelevated run.
 plan-op-per-user = Installed for your account only, without administrator permission.
 plan-op-needs-admin = Needs administrator permission.
 
@@ -224,6 +236,12 @@ after-aborted =
        *[other] { $count } applications were
     } not installed.
 after-warning = Warning: { $detail }
+after-left-for-unelevated =
+    { $count ->
+        [one] Left for an unelevated run:
+       *[other] Left for an unelevated run ({ $count }):
+    }
+after-left-for-unelevated-reason = Not run here: it does not need administrator permission, and this copy has it.
 after-not-attempted = Not attempted: the run stopped first.
 after-group-failed = Failed ({ $count })
 after-group-installed = Installed ({ $count })
@@ -266,6 +284,7 @@ banner-resume-update-unsupported =
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
 banner-elevation-failed = Administrator permission was not given: { $detail } Nothing was installed.
+banner-plan-changed-since-approval = The plan changed between the moment it was approved and the moment this administrator copy rebuilt it. Nothing was installed. Read it again and press the button if it is still what you want.
 banner-elevation-not-prepared = The administrator prompt could not be asked for: { $detail } Nothing was installed.
 
 # The typed causes the core reports, one sentence each. The window's own sentences above stay

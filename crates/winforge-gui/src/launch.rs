@@ -128,6 +128,9 @@ pub enum Banner {
     OpenFailed(ShellFailure),
     /// The administrator prompt was declined or could not be shown.
     ElevationFailed(ElevationFailure),
+    /// The administrator copy rebuilt a plan that is not the one that was approved, so it
+    /// started nothing.
+    PlanChangedSinceApproval,
 }
 
 /// Why this program could not start itself again with administrator permission.

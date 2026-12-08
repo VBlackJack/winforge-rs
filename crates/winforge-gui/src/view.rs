@@ -212,6 +212,7 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             fl!("banner-open-failed", detail = texts::shell_failure(failure)),
             None,
         ),
+        Banner::PlanChangedSinceApproval => (fl!("banner-plan-changed-since-approval"), None),
         Banner::ElevationFailed(failure) => {
             let detail = texts::elevation_failure(failure);
             // Only the shell ever raises the prompt: when the selection could not be written

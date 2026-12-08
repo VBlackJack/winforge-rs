@@ -50,7 +50,7 @@ use winforge_engine::diagnostics;
 
 use crate::app::{App, Config, Paths, Work};
 use crate::machine::SystemMachine;
-use crate::system::PROFILE_OPTION;
+use crate::system::{PROFILE_OPTION, START_OPTION};
 
 /// The front-end name the window's diagnostics files carry.
 const LOG_FRONT: &str = "winforge-gui";
@@ -61,12 +61,35 @@ const WINDOW_SIZE: Size = Size::new(1100.0, 760.0);
 const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
 
 /// The profile named by `--profile <file>` on the command line, if there is one.
+///
+/// A `--profile` that is the value of `--start` is a digest, not the option.
 #[must_use]
 pub fn profile_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         if argument == PROFILE_OPTION {
             return arguments.next().map(PathBuf::from);
+        } else if argument == START_OPTION {
+            // Whatever follows is the digest, even when it reads like an option.
+            arguments.next();
+        }
+    }
+    None
+}
+
+/// The digest of the approved plan given by `--start <digest>` on the command line, if there
+/// is one.
+///
+/// A `--start` that is the value of `--profile` is a file name, not the option.
+#[must_use]
+pub fn start_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<String> {
+    let mut arguments = arguments.into_iter();
+    while let Some(argument) = arguments.next() {
+        if argument == PROFILE_OPTION {
+            // Whatever follows is the profile's path, even when it reads like an option.
+            arguments.next();
+        } else if argument == START_OPTION {
+            return arguments.next().and_then(|value| value.into_string().ok());
         }
     }
     None
@@ -103,6 +126,7 @@ pub fn run() -> iced::Result {
         paths: Paths::system(),
         executable_dir,
         profile_argument: profile_argument(std::env::args_os().skip(1)),
+        approved_digest: start_argument(std::env::args_os().skip(1)),
         work: Work::Background,
     };
 
