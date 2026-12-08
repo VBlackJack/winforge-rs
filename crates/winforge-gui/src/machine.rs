@@ -26,7 +26,7 @@
 //! `Rc`, as the engine's own test fakes do. So a [`Machine`] is `Send + Sync` and builds its
 //! inventory and its drivers *inside* each call, on whichever thread the call runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -35,14 +35,17 @@ use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionBlocker, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
-use winforge_core::plan::Plan;
+use winforge_core::plan::{OperationKind, Plan};
 use winforge_core::version::Version;
 use winforge_detect::WindowsInventory;
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::ExecutorOptions;
-use winforge_engine::planner::{PlanOptions, build_plan};
-use winforge_engine::{EngineCause, MissingTool, SystemTools, missing_tools};
+use winforge_engine::planner::{PlanOptions, build_plan, build_update_plan};
+use winforge_engine::{
+    EngineCause, MissingTool, Offers, SystemTools, UpdateCheckError, UpdateSource,
+    WingetUpdateSource, missing_tools, winget_identifier,
+};
 
 use crate::worker::{self, RunEnd, RunEvent};
 
@@ -89,6 +92,31 @@ impl Presence {
     }
 }
 
+/// What asking for updates came to.
+///
+/// It is kept beside the plan because the plan alone cannot say it: a plan with nothing in it
+/// reads the same whether everything is current, nothing could be asked or the question
+/// failed, and only the first of the three may be said as "nothing to update".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateCheck {
+    /// winget was asked and answered, with whatever it offered, possibly nothing.
+    Answered,
+    /// No application wanted has a winget source, so winget was never asked.
+    NothingToAsk,
+    /// winget could not be asked or could not answer. Nothing is known about what has a newer
+    /// version, and the plan holds no operation for that reason.
+    Failed(UpdateCheckError),
+}
+
+/// A plan of updates, with what the check that produced it came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdatePlan {
+    /// The operations to run and the applications left out, with why.
+    pub plan: Plan,
+    /// What asking winget came to.
+    pub check: UpdateCheck,
+}
+
 /// Everything a run is given besides the machine.
 #[derive(Debug, Clone)]
 pub struct RunJob {
@@ -121,6 +149,17 @@ pub trait Machine: Send + Sync + 'static {
     /// loop.
     fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause>;
 
+    /// Asks winget once, for the whole of `wanted`, what has a newer version, and builds the
+    /// plan of updates. Blocking: winget refreshes its sources first and the answer can take
+    /// tens of seconds.
+    ///
+    /// # Errors
+    ///
+    /// Returns the engine's sentence when the plan cannot be built. A check that could not
+    /// be made is not an error: it is [`UpdateCheck::Failed`] beside a plan with no
+    /// operation.
+    fn plan_updates(&self, catalog: &Catalog, wanted: &[AppId]) -> Result<UpdatePlan, EngineCause>;
+
     /// Asks which tools `plan` needs and this computer lacks, for each with the applications
     /// that need it. Blocking: the probe may start winget.
     ///
@@ -146,12 +185,18 @@ pub trait Machine: Send + Sync + 'static {
 
     /// Starts this program again with administrator permission, asking the computer for it
     /// once, and gives it the profile at `profile` as its selection and `digest` as the
-    /// digest of the plan the person approved.
+    /// digest of the plan the person approved. For [`OperationKind::Update`] the copy is told
+    /// that the plan is one of updates, so that it builds that plan and not an installation.
     ///
     /// # Errors
     ///
     /// Returns a sentence when the request was refused or could not be made.
-    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure>;
+    fn relaunch_elevated(
+        &self,
+        profile: &Path,
+        digest: &str,
+        kind: OperationKind,
+    ) -> Result<(), ShellFailure>;
 }
 
 /// The real computer: the registry, winget, Chocolatey, downloaded installers.
@@ -180,6 +225,16 @@ impl Machine for SystemMachine {
         )
     }
 
+    fn plan_updates(&self, catalog: &Catalog, wanted: &[AppId]) -> Result<UpdatePlan, EngineCause> {
+        update_plan_with(
+            catalog,
+            wanted,
+            &WindowsInventory::new(),
+            &WingetUpdateSource,
+            self.environment(),
+        )
+    }
+
     fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
         missing_tools(&SystemTools::new(), plan)
     }
@@ -203,8 +258,13 @@ impl Machine for SystemMachine {
         crate::system::open_url(url)
     }
 
-    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
-        crate::system::relaunch_elevated(profile, digest)
+    fn relaunch_elevated(
+        &self,
+        profile: &Path,
+        digest: &str,
+        kind: OperationKind,
+    ) -> Result<(), ShellFailure> {
+        crate::system::relaunch_elevated(profile, digest, kind)
     }
 }
 
@@ -261,4 +321,43 @@ pub fn plan_with<I: Inventory>(
         &PlanOptions::default(),
     )
     .map_err(|error| error.cause())
+}
+
+/// Asks `source` once what has a newer version among `wanted`, then builds the plan of updates.
+///
+/// This is the one place the question is put together, as the command line's `status` and
+/// `update` do it: nothing wanted that winget knows is an empty answer and not a failure, and a
+/// source that cannot answer is reported beside a plan that holds no operation, never as a
+/// plan that looks like "nothing to update".
+///
+/// # Errors
+///
+/// Returns the engine's cause when the plan cannot be built.
+pub fn update_plan_with<I: Inventory, S: UpdateSource>(
+    catalog: &Catalog,
+    wanted: &[AppId],
+    inventory: &I,
+    source: &S,
+    environment: Environment,
+) -> Result<UpdatePlan, EngineCause> {
+    let identifiers: BTreeSet<String> = wanted
+        .iter()
+        .filter_map(|id| catalog.application(id))
+        .filter_map(|application| winget_identifier(application))
+        .map(str::to_owned)
+        .collect();
+    let (offers, check) = if identifiers.is_empty() {
+        (Some(Offers::default()), UpdateCheck::NothingToAsk)
+    } else {
+        match source.offers(&identifiers) {
+            Ok(offers) => (Some(offers), UpdateCheck::Answered),
+            Err(error) => {
+                log::debug!("update check failed: {error:?}");
+                (None, UpdateCheck::Failed(error))
+            }
+        }
+    };
+    let plan = build_update_plan(catalog, wanted, inventory, offers.as_ref(), environment)
+        .map_err(|error| error.cause())?;
+    Ok(UpdatePlan { plan, check })
 }

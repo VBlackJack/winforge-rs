@@ -26,7 +26,7 @@
     reason = "each integration test uses a different part of this module"
 )]
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -42,7 +42,7 @@ use winforge_core::detection::{
 };
 use winforge_core::ids::{AppId, Category, Priority};
 use winforge_core::install::{ExitClass, InstallSpec};
-use winforge_core::plan::{Plan, WhatRan};
+use winforge_core::plan::{OperationKind, Plan, WhatRan};
 use winforge_core::source::SourceSpec;
 use winforge_core::version::Version;
 use winforge_engine::drivers::{
@@ -50,9 +50,14 @@ use winforge_engine::drivers::{
 };
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::ExecutorOptions;
-use winforge_engine::{EngineCause, MissingTool, ToolProbe, missing_tools};
+use winforge_engine::{
+    EngineCause, MissingTool, Offer, Offers, ToolProbe, UpdateCheckError, UpdateSource,
+    missing_tools, winget_identifier,
+};
 use winforge_gui::app::{App, Config, Message, Paths, Work};
-use winforge_gui::machine::{Machine, Presence, RunJob, ShellFailure, detect_all, plan_with};
+use winforge_gui::machine::{
+    Machine, Presence, RunJob, ShellFailure, UpdatePlan, detect_all, plan_with, update_plan_with,
+};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
 
 /// The text of an application's key in the fake computer: its detection rule, however it is
@@ -76,6 +81,19 @@ pub struct FakeMachine {
     user_only: Mutex<HashSet<AppId>>,
     pub opened: Mutex<Vec<PathBuf>>,
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
+    /// The kind of plan each relaunch announced, in the order of [`FakeMachine::relaunched`].
+    pub relaunched_kinds: Mutex<Vec<OperationKind>>,
+    /// What winget offers, by winget identifier: the version it sees installed and the one it
+    /// offers.
+    offers: Mutex<BTreeMap<String, (String, String)>>,
+    /// The version an update moves an application to, by detection key.
+    upgrades: Mutex<HashMap<String, Version>>,
+    /// Whether the check for updates cannot be made, and why.
+    check_failure: Mutex<Option<UpdateCheckError>>,
+    /// The applications whose update runs and does not move the version.
+    stuck: Mutex<HashSet<AppId>>,
+    /// How many times winget was asked what has a newer version.
+    pub update_asks: Mutex<usize>,
     pub open_error: Mutex<Option<String>>,
     /// The web addresses the window asked to open, in order.
     pub opened_urls: Mutex<Vec<String>>,
@@ -103,6 +121,12 @@ impl FakeMachine {
             user_only: Mutex::new(HashSet::new()),
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
+            relaunched_kinds: Mutex::new(Vec::new()),
+            offers: Mutex::new(BTreeMap::new()),
+            upgrades: Mutex::new(HashMap::new()),
+            check_failure: Mutex::new(None),
+            stuck: Mutex::new(HashSet::new()),
+            update_asks: Mutex::new(0),
             open_error: Mutex::new(None),
             opened_urls: Mutex::new(Vec::new()),
             absent_tools: Mutex::new(HashSet::new()),
@@ -116,6 +140,30 @@ impl FakeMachine {
             key_of(&application.detection),
             Some(Version::parse(version)),
         );
+    }
+
+    /// Makes winget offer `available` for `application`, which it sees installed at
+    /// `installed`, and makes an update of it move the installed version there.
+    pub fn offer(&self, application: &Application, installed: &str, available: &str) {
+        let identifier = winget_identifier(application).expect("a winget source");
+        self.offers.lock().unwrap().insert(
+            identifier.to_owned(),
+            (installed.to_owned(), available.to_owned()),
+        );
+        self.upgrades
+            .lock()
+            .unwrap()
+            .insert(key_of(&application.detection), Version::parse(available));
+    }
+
+    /// Makes the check for updates fail, as it does on a computer with no winget.
+    pub fn fail_check(&self) {
+        *self.check_failure.lock().unwrap() = Some(UpdateCheckError::WingetMissing);
+    }
+
+    /// Makes the update of `id` run and leave the version where it was.
+    pub fn stuck(&self, id: &str) {
+        self.stuck.lock().unwrap().insert(app_id(id));
     }
 
     /// Declares the tool named `tool` (for example "winget") absent from this computer. Every
@@ -152,6 +200,8 @@ impl FakeMachine {
             computer: Arc::clone(&self.computer),
             failing: self.failing.lock().unwrap().clone(),
             restart_on: self.restart_on.lock().unwrap().clone(),
+            upgrades: self.upgrades.lock().unwrap().clone(),
+            stuck: self.stuck.lock().unwrap().clone(),
         }));
         drivers
     }
@@ -194,6 +244,29 @@ impl Machine for FakeMachine {
         Ok(plan)
     }
 
+    fn plan_updates(&self, catalog: &Catalog, wanted: &[AppId]) -> Result<UpdatePlan, EngineCause> {
+        *self.update_asks.lock().unwrap() += 1;
+        let source = FakeUpdates {
+            offers: self.offers.lock().unwrap().clone(),
+            failure: self.check_failure.lock().unwrap().clone(),
+        };
+        let mut planned = update_plan_with(
+            catalog,
+            wanted,
+            &self.inventory(),
+            &source,
+            self.environment(),
+        )?;
+        let user_only = self.user_only.lock().unwrap();
+        for operation in &mut planned.plan.operations {
+            if user_only.contains(&operation.app_id) {
+                operation.requires_elevation = false;
+            }
+        }
+        drop(user_only);
+        Ok(planned)
+    }
+
     fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
         *self.tool_asks.lock().unwrap() += 1;
         missing_tools(&FakeTools(self.absent_tools.lock().unwrap().clone()), plan)
@@ -226,12 +299,46 @@ impl Machine for FakeMachine {
         Ok(())
     }
 
-    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
+    fn relaunch_elevated(
+        &self,
+        profile: &Path,
+        digest: &str,
+        kind: OperationKind,
+    ) -> Result<(), ShellFailure> {
         self.relaunched
             .lock()
             .unwrap()
             .push((profile.to_path_buf(), digest.to_owned()));
+        self.relaunched_kinds.lock().unwrap().push(kind);
         Ok(())
+    }
+}
+
+/// The update source of the fake computer: what winget offers, or why it cannot answer.
+struct FakeUpdates {
+    offers: BTreeMap<String, (String, String)>,
+    failure: Option<UpdateCheckError>,
+}
+
+impl UpdateSource for FakeUpdates {
+    fn offers(&self, wanted: &BTreeSet<String>) -> Result<Offers, UpdateCheckError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        let mut offers = Offers::default();
+        for (identifier, (installed, available)) in &self.offers {
+            if wanted.contains(identifier) {
+                offers = offers.with_offer(
+                    identifier.clone(),
+                    Offer {
+                        installed: Version::parse(installed),
+                        available: Version::parse(available),
+                        from_winget_source: true,
+                    },
+                );
+            }
+        }
+        Ok(offers)
     }
 }
 
@@ -266,6 +373,8 @@ pub struct FakeDriver {
     computer: Arc<Mutex<Computer>>,
     failing: HashSet<AppId>,
     restart_on: Option<AppId>,
+    upgrades: HashMap<String, Version>,
+    stuck: HashSet<AppId>,
 }
 
 impl InstallDriver for FakeDriver {
@@ -297,6 +406,31 @@ impl InstallDriver for FakeDriver {
             exit_code: 0,
             class: ExitClass::Reported,
             what_ran: WhatRan::DownloadedInstaller,
+        })
+    }
+
+    fn upgrade(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        let id = &request.operation.app_id;
+        let key = key_of(&request.application.detection);
+        if !self.failing.contains(id)
+            && !self.stuck.contains(id)
+            && let Some(version) = self.upgrades.get(&key)
+        {
+            self.computer
+                .lock()
+                .unwrap()
+                .installed
+                .insert(key, Some(version.clone()));
+        }
+        let (exit_code, class) = if self.failing.contains(id) {
+            (1603, ExitClass::Failed)
+        } else {
+            (0, ExitClass::Reported)
+        };
+        Ok(DriverReport {
+            exit_code,
+            class,
+            what_ran: WhatRan::Winget,
         })
     }
 
@@ -380,6 +514,7 @@ pub fn config(
         executable_dir,
         profile_argument: None,
         approved_digest: None,
+        update: false,
         work,
     }
 }
@@ -481,13 +616,34 @@ pub const INSTALL_WORDS_FR: [&str; 8] = [
     "terminer l'installation",
 ];
 
+/// What the plan and the progress of an update must never say, in either language: the stem
+/// of every installation word, which the English and the French share ("install",
+/// "installation", "installer", "installée"), in lower case and as the first letter of a
+/// sentence. The update pages have no legitimate use for it: a statement of state such as "not
+/// installed" is folded into a count line worded without it.
+pub const UPDATE_PAGE_FORBIDDEN: [&str; 2] = ["install", "Install"];
+
 /// The first text drawn in the window that contains one of `words`, if there is one.
 pub fn text_containing_any(ui: &mut Drawn<'_>, words: &[&str]) -> Option<String> {
+    text_containing_any_except(ui, words, &[])
+}
+
+/// Like [`text_containing_any`], but a text that is exactly one of `allowed` is not looked at:
+/// it is a sentence that names a state and is right to hold a word.
+pub fn text_containing_any_except(
+    ui: &mut Drawn<'_>,
+    words: &[&str],
+    allowed: &[&str],
+) -> Option<String> {
     use iced_test::selector::Candidate;
 
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    let allowed: Vec<String> = allowed.iter().map(|text| (*text).to_owned()).collect();
     ui.find(move |candidate: Candidate<'_>| match candidate {
-        Candidate::Text { content, .. } if words.iter().any(|word| content.contains(word)) => {
+        Candidate::Text { content, .. }
+            if words.iter().any(|word| content.contains(word))
+                && !allowed.iter().any(|text| text == content) =>
+        {
             Some(content.to_owned())
         }
         _ => None,

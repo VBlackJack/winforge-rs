@@ -458,3 +458,84 @@ cause-what-ran-chocolatey = Chocolatey
 cause-what-ran-msiexec = msiexec
 cause-what-ran-downloaded-file = l'installateur
 cause-what-ran-unknown = un programme que cette version ne connaît pas
+
+# Le chemin des mises à jour de la fenêtre. Chaque clé ci-dessous est la formulation "mise à
+# jour" d'une clé plus haut : les mots d'une exécution de mises à jour sont choisis par le genre
+# du plan, et une mise à jour ne dit jamais qu'elle installe. Une mise à jour qu'on ne peut pas
+# relire ensuite est "Non vérifiée", et aucun texte ne dit "Mise à jour effectuée" avant le verdict.
+nav-updates = Mises à jour
+updates-heading = Mises à jour
+updates-intro = WinForge demande une fois à winget lesquelles des applications de son catalogue ont une version plus récente, et construit un plan avec la réponse. Rien ne change tant que vous n'appuyez pas sur le bouton de ce plan.
+updates-outcomes-note = Chaque mise à jour est vérifiée ensuite en relisant la version de l'application. Le résultat peut être Mise à jour effectuée, Version inchangée ou Non vérifiée : quand la version ne peut pas être lue, WinForge le dit et ne prétend pas que la mise à jour a fonctionné.
+updates-scope-note = Le plan ne contient que des applications que ce programme a trouvées sur cet ordinateur. Ce programme ne sait pas remettre la version précédente.
+updates-check = Chercher les mises à jour
+update-check-failed-winget-missing = winget n'est pas installé ou ne peut pas être lancé.
+update-check-failed-exit = winget s'est terminé avec le code { $code }.
+update-check-failed-run = winget n'a pas pu être interrogé.
+plan-building-update = Demande à winget ce qui a une version plus récente et construction du plan...
+plan-summary-update =
+    { $skip ->
+        [one] { $update } à mettre à jour, { $skip } laissée de côté
+       *[other] { $update } à mettre à jour, { $skip } laissées de côté
+    }
+plan-nothing-update = Rien à mettre à jour : winget ne liste aucune version plus récente pour ce que ce programme a trouvé sur cet ordinateur. C'est ce que dit winget, pas la preuve que chaque application a sa dernière version.
+plan-update-not-asked = Non vérifié : aucune application du catalogue n'a de source winget, winget n'a donc pas été interrogé. On ne sait rien de ce qui a une version plus récente.
+plan-update-not-checked = Non vérifié : { $detail } On ne sait rien de ce qui a une version plus récente, et ce plan est vide pour cette seule raison.
+plan-update-note = Chaque mise à jour amène une application à la version que winget propose au moment où elle s'exécute, qui peut être plus récente que celle listée ici. Ce programme ne sait pas remettre la version précédente. Quand la version ne peut pas être relue ensuite, le résultat dit Non vérifiée et jamais Mise à jour effectuée.
+plan-back-update = Retour aux mises à jour
+plan-start-update =
+    Mettre à jour { $count ->
+        [0] 0 application
+        [one] 1 application
+       *[other] { $count } applications
+    }
+plan-word-update = Mettre à jour
+plan-op-offered-update = De la version { $from } à la version { $to }, telle que winget la liste maintenant.
+plan-op-per-user-update = Met à jour la copie propre au compte qui exécute WinForge.
+plan-skipped-folded-update =
+    { $count ->
+        [one] 1 application n'a pas été trouvée sur cet ordinateur, ou n'est pas prévue pour ce type d'ordinateur : il n'y a rien à mettre à jour.
+       *[other] { $count } applications n'ont pas été trouvées sur cet ordinateur, ou ne sont pas prévues pour ce type d'ordinateur : il n'y a rien à mettre à jour.
+    }
+progress-heading-update = Mise à jour
+progress-stages-note-update = Les mises à jour se font une par une : au plus une application affiche Mise à jour en cours.
+progress-cancel-update = Arrêter après la mise à jour en cours
+progress-stopping-update = Arrêt après la mise à jour en cours
+progress-stopping-left-update =
+    { $count ->
+        [0] Plus rien n'attend.
+        [one] 1 application ne sera pas mise à jour.
+       *[other] { $count } applications ne seront pas mises à jour.
+    }
+state-downloaded-update = Téléchargée, en attente de mise à jour
+state-updating = Mise à jour en cours
+state-updating-note = winget exécute la mise à jour. Il n'indique aucune progression, il n'y a donc pas de barre.
+state-retrying-update = Attente avant un nouvel essai, Windows était occupé ({ $attempt } sur { $of })
+state-checking-update = Lecture de la nouvelle version
+state-checking-note-update = Nouvelle lecture de la version, vérification { $attempt }.
+state-not-attempted-update = Non tentée
+log-updating = { $name } : mise à jour en cours.
+log-retrying-update = { $name } : Windows était occupé, nouvel essai ({ $attempt } sur { $of }).
+log-checking-update = { $name } : nouvelle lecture de sa version, vérification { $attempt }.
+log-ended-restart-update = L'exécution s'est arrêtée parce qu'une mise à jour a lancé un redémarrage.
+after-cancelled-update =
+    Vous avez arrêté l'exécution. { $count ->
+        [one] 1 application n'a pas été mise à jour.
+       *[other] { $count } applications n'ont pas été mises à jour.
+    }
+after-restart-started-update =
+    Une mise à jour a lancé un redémarrage, l'exécution s'est donc arrêtée. { $count ->
+        [0] Il ne restait rien à faire.
+        [one] Il reste 1 application à mettre à jour.
+       *[other] Il reste { $count } applications à mettre à jour.
+    } Relancez WinForge après le redémarrage : il affiche la commande qui termine le travail.
+after-aborted-update =
+    L'exécution n'a pas pu continuer : { $detail } { $count ->
+        [one] 1 application n'a pas été mise à jour.
+       *[other] { $count } applications n'ont pas été mises à jour.
+    }
+banner-elevation-failed-update = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été mis à jour.
+banner-elevation-not-prepared-update = L'invite administrateur n'a pas pu être demandée : { $detail } Rien n'a été mis à jour.
+banner-tool-missing-update = { $tool } n'est pas installé sur cet ordinateur, ou Windows ne le trouve pas pour votre compte. Il est nécessaire pour : { $applications }. Rien n'a été mis à jour.
+banner-tool-missing-winget-update = Pour l'ajouter, appuyez sur le bouton ci-dessous pour ouvrir la page qui explique comment l'installer, puis cherchez à nouveau les mises à jour.
+banner-plan-changed-since-approval-update = Le plan a changé entre le moment où il a été approuvé et celui où cette copie administrateur l'a reconstruit. Rien n'a été mis à jour. Relisez-le et appuyez sur le bouton s'il correspond toujours à ce que vous voulez.

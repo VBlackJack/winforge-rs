@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-//! The page the window shows after an update run, in both languages.
+//! The pages the window shows for an update run, in both languages: the plan, the progress and
+//! what it left afterwards.
 //!
-//! The window has no update path of its own yet, so the run is fed to it by hand: a plan of
-//! updates, then the end of a run that holds every kind of update outcome. One test function,
-//! in a file of its own: the language is process-wide, so the test takes a turn on a private
-//! mutex, and a test added here that switches it or expects English must take the same turn.
+//! The run is fed to the window by hand: a plan of updates, the events of a run half way, then
+//! the end of a run that holds every kind of update outcome. The language is process-wide, so
+//! each test here takes a turn on a private mutex, and a test added here that switches the
+//! language or expects English must take the same turn.
 
 mod support;
 
@@ -36,13 +37,15 @@ use winforge_core::plan::{
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
+use winforge_engine::executor::ProgressEvent;
 use winforge_gui::app::{App, Message, Place, PlanState, Work};
 use winforge_gui::i18n::use_language;
-use winforge_gui::worker::{EndKind, RunEnd, RunEvent};
+use winforge_gui::worker::{AbortCause, EndKind, RunEnd, RunEvent};
 
 use support::{
-    FakeMachine, INSTALL_WORDS, INSTALL_WORDS_FR, WINDOW, app_id, app_with, application,
-    catalog_of, config, draw, feed, shows, text_containing_any,
+    FakeMachine, INSTALL_WORDS, INSTALL_WORDS_FR, UPDATE_PAGE_FORBIDDEN, WINDOW, app_id, app_with,
+    application, catalog_of, config, draw, feed, shows, text_containing_any,
+    text_containing_any_except,
 };
 
 /// The language is process-wide state: tests that switch it take turns.
@@ -118,10 +121,8 @@ fn entry(id: &str, name: &str, outcome: OperationOutcome, moment: Timestamp) -> 
     }
 }
 
-/// An app whose run, a run of updates, has ended with one application of every outcome and one
-/// application not attempted.
-fn app_after_an_update_run(dir: &TempDir) -> App {
-    let moment: Timestamp = "2026-12-04T10:00:00Z".parse().unwrap();
+/// A window holding a plan of updates, not started: the plan page reads it.
+fn app_on_an_update_plan(dir: &TempDir, moment: Timestamp) -> App {
     let catalog = catalog_of(
         NAMES
             .iter()
@@ -138,18 +139,24 @@ fn app_after_an_update_run(dir: &TempDir) -> App {
     // built with a plan of updates.
     feed(
         &mut app,
-        [
-            Message::PlanBuilt {
-                generation: 1,
-                result: Ok(update_plan(moment)),
-            },
-            Message::StartRun,
-        ],
+        [Message::PlanBuilt {
+            generation: 1,
+            result: Ok(update_plan(moment)),
+        }],
     );
     assert!(
         matches!(app.plan(), PlanState::Ready(plan) if plan.operations[0].kind == OperationKind::Update),
         "the window holds a plan of updates"
     );
+    app
+}
+
+/// An app whose run, a run of updates, has ended with one application of every outcome and one
+/// application not attempted.
+fn app_after_an_update_run(dir: &TempDir) -> App {
+    let moment: Timestamp = "2026-12-04T10:00:00Z".parse().unwrap();
+    let mut app = app_on_an_update_plan(dir, moment);
+    feed(&mut app, [Message::StartRun]);
 
     let outcomes = [
         OperationOutcome::Updated {
@@ -198,6 +205,187 @@ fn app_after_an_update_run(dir: &TempDir) -> App {
     feed(&mut app, [Message::Run(RunEvent::Ended(Box::new(end)))]);
     assert_eq!(app.place(), Place::Afterwards);
     app
+}
+
+/// What the pages of an update must never say, in a language: the installation vocabulary of
+/// the afterwards page and the stem every installation word starts with.
+fn forbidden(words: &[&'static str]) -> Vec<&'static str> {
+    words.iter().copied().chain(UPDATE_PAGE_FORBIDDEN).collect()
+}
+
+/// The one sentence an update page may show that holds the stem: it says an application is
+/// absent, which is a state and not an installation, in each language.
+const ABSENT_SENTENCES: [&str; 2] = [
+    "It is not installed, so there is nothing to update.",
+    "Elle n'est pas installée, il n'y a donc rien à mettre à jour.",
+];
+
+/// The text a page of `app` shows that holds one of `words`, if there is one.
+fn says_any(app: &App, words: &[&str]) -> Option<String> {
+    let mut ui = draw(app, WINDOW);
+    text_containing_any_except(&mut ui, words, &ABSENT_SENTENCES)
+}
+
+/// Feeds a run half way and reads the progress page, running and then stopping, in both
+/// languages.
+fn check_progress_pages(app: &mut App) {
+    // Half way through the run: one is running, one waits to be tried again, one is being read
+    // again, and the log is open so that its lines are drawn too.
+    use_language("en");
+    feed(app, [Message::StartRun]);
+    assert_eq!(app.place(), Place::Progress);
+    let started = |id: &str, name: &str| ProgressEvent::OperationStarted {
+        index: 0,
+        total: 6,
+        app_id: app_id(id),
+        app_name: name.to_owned(),
+    };
+    feed(
+        app,
+        [
+            Message::Run(RunEvent::Started { total: 6 }),
+            Message::Run(RunEvent::Install(started("alpha", "Alpha"))),
+            Message::Run(RunEvent::Install(ProgressEvent::Retrying {
+                app_id: app_id("beta"),
+                attempt: 1,
+                of: 3,
+            })),
+            Message::Run(RunEvent::Install(ProgressEvent::WaitingForDetection {
+                app_id: app_id("gamma"),
+                attempt: 2,
+            })),
+            Message::LogToggled,
+        ],
+    );
+    for stage in ["running", "stopping"] {
+        if stage == "stopping" {
+            feed(app, [Message::Cancel]);
+        }
+        for (language, words, expected) in [
+            (
+                "en",
+                &INSTALL_WORDS[..],
+                &[
+                    "Updating",
+                    "winget is running the update. It gives no progress, so there is no bar.",
+                    "Waiting to try again, Windows was busy (1 of 3)",
+                    "Reading the new version",
+                    "Reading the version again, check 2.",
+                    "Alpha: updating.",
+                    "Gamma: reading its version again, check 2.",
+                ][..],
+            ),
+            (
+                "fr",
+                &INSTALL_WORDS_FR[..],
+                &[
+                    "Mise à jour",
+                    "winget exécute la mise à jour. Il n'indique aucune progression, il n'y a donc pas de barre.",
+                    "Attente avant un nouvel essai, Windows était occupé (1 sur 3)",
+                    "Lecture de la nouvelle version",
+                    "Nouvelle lecture de la version, vérification 2.",
+                    "Alpha : mise à jour en cours.",
+                    "Gamma : nouvelle lecture de sa version, vérification 2.",
+                ][..],
+            ),
+        ] {
+            use_language(language);
+            if let Some(text) = says_any(app, &forbidden(words)) {
+                panic!("the {language} progress page of an update ({stage}) said {text:?}");
+            }
+            let mut ui = draw(app, WINDOW);
+            for sentence in expected {
+                assert!(
+                    text_containing_any(&mut ui, &[sentence]).is_some(),
+                    "{language} ({stage}): the progress page says {sentence:?}"
+                );
+            }
+        }
+    }
+    use_language("en");
+}
+
+#[test]
+fn the_plan_and_progress_pages_of_an_update_never_say_installation_in_either_language() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let moment: Timestamp = "2026-12-04T10:00:00Z".parse().unwrap();
+    let mut app = app_on_an_update_plan(&dir, moment);
+
+    let planned = [
+        (
+            "en",
+            "Update 6 applications",
+            "6 to update, 1 left out",
+            "Back to updates",
+        ),
+        (
+            "fr",
+            "Mettre à jour 6 applications",
+            "6 à mettre à jour, 1 laissée de côté",
+            "Retour aux mises à jour",
+        ),
+    ];
+    for (language, button, summary, back) in planned {
+        use_language(language);
+        let words = if language == "en" {
+            &INSTALL_WORDS[..]
+        } else {
+            &INSTALL_WORDS_FR[..]
+        };
+        if let Some(text) = says_any(&app, &forbidden(words)) {
+            panic!("the {language} plan page of an update said {text:?}");
+        }
+        let mut ui = draw(&app, WINDOW);
+        for expected in [button, summary, back] {
+            assert!(
+                shows(&mut ui, expected),
+                "{language}: the plan page shows {expected:?}"
+            );
+        }
+    }
+
+    check_progress_pages(&mut app);
+    use_language("en");
+}
+
+#[test]
+fn the_after_page_of_an_update_that_did_not_get_through_never_says_installation() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let moment: Timestamp = "2026-12-04T10:00:00Z".parse().unwrap();
+    for kind in [
+        EndKind::Cancelled,
+        EndKind::RestartStarted {
+            app_id: app_id("alpha"),
+        },
+        EndKind::Aborted(AbortCause::EndedWithoutReport),
+    ] {
+        let mut app = app_on_an_update_plan(&dir, moment);
+        feed(&mut app, [Message::StartRun]);
+        let end = RunEnd {
+            kind: kind.clone(),
+            receipt: Receipt {
+                format: RECEIPT_FORMAT,
+                plan_id: PlanId::from_time(moment),
+                started_at: moment,
+                finished_at: None,
+                entries: Vec::new(),
+            },
+            receipt_path: PathBuf::from("receipt.json"),
+            remaining: vec![app_id("alpha"), app_id("beta")],
+            warnings: Vec::new(),
+        };
+        feed(&mut app, [Message::Run(RunEvent::Ended(Box::new(end)))]);
+        assert_eq!(app.place(), Place::Afterwards);
+        for (language, words) in [("en", &INSTALL_WORDS[..]), ("fr", &INSTALL_WORDS_FR[..])] {
+            use_language(language);
+            if let Some(text) = says_any(&app, &forbidden(words)) {
+                panic!("the {language} after page of an update that ended {kind:?} said {text:?}");
+            }
+        }
+    }
+    use_language("en");
 }
 
 #[test]

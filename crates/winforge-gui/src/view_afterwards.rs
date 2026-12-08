@@ -151,6 +151,34 @@ fn restart_banner(kind: OperationKind) -> String {
     }
 }
 
+/// The sentence that says a run did not get through its plan, in the vocabulary of what was
+/// done. `None` for a run that did.
+fn end_sentence(kind: OperationKind, end: &EndKind, left: usize) -> Option<String> {
+    Some(match (end, kind) {
+        (EndKind::Completed, _) => return None,
+        (EndKind::Cancelled, OperationKind::Install) => fl!("after-cancelled", count = left),
+        (EndKind::Cancelled, OperationKind::Update) => {
+            fl!("after-cancelled-update", count = left)
+        }
+        (EndKind::RestartStarted { .. }, OperationKind::Install) => {
+            fl!("after-restart-started", count = left)
+        }
+        (EndKind::RestartStarted { .. }, OperationKind::Update) => {
+            fl!("after-restart-started-update", count = left)
+        }
+        (EndKind::Aborted(cause), OperationKind::Install) => fl!(
+            "after-aborted",
+            detail = texts::abort_cause(cause),
+            count = left
+        ),
+        (EndKind::Aborted(cause), OperationKind::Update) => fl!(
+            "after-aborted-update",
+            detail = texts::abort_cause(cause),
+            count = left
+        ),
+    })
+}
+
 /// The sentence naming what the elevated copy left for an unelevated run, when it left any.
 fn left_for_unelevated_banner<'a>(app: &App, banners: Column<'a, Message>) -> Column<'a, Message> {
     let names = app.left_by_last_run();
@@ -176,8 +204,7 @@ pub fn page(app: &App) -> Element<'_, Message> {
             .into();
     };
     let groups = groups(app, run, end);
-    // The plan was accepted by the executor, which refuses a mixed one, so it has one kind.
-    let kind = winforge_engine::plan_kind(&run.plan).unwrap_or_default();
+    let kind = run.kind();
 
     let summary = summary_line(kind, &groups);
     let mut banners: Column<'_, Message> = column![].spacing(SPACING);
@@ -185,22 +212,8 @@ pub fn page(app: &App) -> Element<'_, Message> {
         banners = banners.push(boxed(text(restart_banner(kind))));
     }
     banners = left_for_unelevated_banner(app, banners);
-    let left = end.remaining.len();
-    match &end.kind {
-        EndKind::Completed => {}
-        EndKind::Cancelled => {
-            banners = banners.push(boxed(text(fl!("after-cancelled", count = left))));
-        }
-        EndKind::RestartStarted { .. } => {
-            banners = banners.push(boxed(text(fl!("after-restart-started", count = left))));
-        }
-        EndKind::Aborted(cause) => {
-            banners = banners.push(boxed(text(fl!(
-                "after-aborted",
-                detail = texts::abort_cause(cause),
-                count = left
-            ))));
-        }
+    if let Some(sentence) = end_sentence(kind, &end.kind, end.remaining.len()) {
+        banners = banners.push(boxed(text(sentence)));
     }
     for warning in &end.warnings {
         banners = banners.push(boxed(text(fl!(
@@ -241,25 +254,28 @@ pub fn page(app: &App) -> Element<'_, Message> {
         groups.left_out,
     );
 
-    let buttons = row![
-        action(
+    let mut buttons = row![].spacing(SPACING);
+    // A profile is a selection of applications to install. An update run read none, so there
+    // is nothing of it to save.
+    if kind == OperationKind::Install {
+        buttons = buttons.push(action(
             fl!("after-save-profile"),
             Some(Message::SaveProfile),
-            Emphasis::Primary
-        ),
-        action(
+            Emphasis::Primary,
+        ));
+    }
+    let buttons = buttons
+        .push(action(
             fl!("after-open-receipt"),
             Some(Message::OpenReceipt),
-            Emphasis::Secondary
-        ),
-        action(
+            Emphasis::Secondary,
+        ))
+        .push(action(
             fl!("after-start-over"),
             Some(Message::StartOver),
-            Emphasis::Secondary
-        ),
-    ]
-    .spacing(SPACING)
-    .wrap();
+            Emphasis::Secondary,
+        ))
+        .wrap();
 
     column![
         heading(fl!("after-heading")),

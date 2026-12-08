@@ -23,6 +23,8 @@
 
 use std::path::Path;
 
+use winforge_core::plan::OperationKind;
+
 use crate::machine::ShellFailure;
 
 /// The command-line option that names a profile to open on, as the executable's own
@@ -33,14 +35,25 @@ pub const PROFILE_OPTION: &str = "--profile";
 /// the elevated copy starts the run by itself when the plan it builds is that one.
 pub const START_OPTION: &str = "--start";
 
+/// The command-line flag that says the plan the elevated copy builds is one of updates and not
+/// of installations. It has no value, and it is acted on only together with the start option
+/// and an elevated process: see [`crate::launch::update_requested`].
+pub const UPDATE_OPTION: &str = "--update";
+
 /// The parameters the elevated copy is started with: the profile, quoted because its path
-/// may hold spaces, and the digest of the approved plan.
+/// may hold spaces, the digest of the approved plan and, for a plan of updates, the flag that
+/// says so. Without the flag the copy builds an installation plan, whose digest is another one,
+/// so it starts nothing.
 #[must_use]
-pub fn relaunch_parameters(profile: &Path, digest: &str) -> String {
-    format!(
+pub fn relaunch_parameters(profile: &Path, digest: &str, kind: OperationKind) -> String {
+    let base = format!(
         "{PROFILE_OPTION} \"{}\" {START_OPTION} {digest}",
         profile.display()
-    )
+    );
+    match kind {
+        OperationKind::Install => base,
+        OperationKind::Update => format!("{base} {UPDATE_OPTION}"),
+    }
 }
 
 /// Microsoft's official winget page, which has an "Install winget" section that points to App
@@ -111,21 +124,25 @@ pub fn open_url(_url: &str) -> Result<(), ShellFailure> {
 
 /// Starts this executable again through `runas`, which makes Windows raise its one
 /// administrator prompt, and hands it `profile` as the selection to open on and `digest` as the
-/// digest of the plan that was approved.
+/// digest of the plan that was approved. For a plan of updates the copy is also told so.
 ///
 /// # Errors
 ///
 /// Returns why the executable cannot be found, or why the prompt was declined or could not
 /// be shown.
 #[cfg(windows)]
-pub fn relaunch_elevated(profile: &Path, digest: &str) -> Result<(), ShellFailure> {
+pub fn relaunch_elevated(
+    profile: &Path,
+    digest: &str,
+    kind: OperationKind,
+) -> Result<(), ShellFailure> {
     use winsafe::{SHELLEXECUTEINFO, ShellExecuteEx, co};
 
     let executable = std::env::current_exe().map_err(|error| ShellFailure::ExecutableUnknown {
         detail: error.to_string(),
     })?;
     let executable = executable.to_string_lossy();
-    let parameters = relaunch_parameters(profile, digest);
+    let parameters = relaunch_parameters(profile, digest, kind);
     ShellExecuteEx(&SHELLEXECUTEINFO {
         verb: Some("runas"),
         file: &executable,
@@ -145,7 +162,11 @@ pub fn relaunch_elevated(profile: &Path, digest: &str) -> Result<(), ShellFailur
 ///
 /// Always fails.
 #[cfg(not(windows))]
-pub fn relaunch_elevated(_profile: &Path, _digest: &str) -> Result<(), ShellFailure> {
+pub fn relaunch_elevated(
+    _profile: &Path,
+    _digest: &str,
+    _kind: OperationKind,
+) -> Result<(), ShellFailure> {
     Err(ShellFailure::NotWindows)
 }
 
@@ -153,11 +174,17 @@ pub fn relaunch_elevated(_profile: &Path, _digest: &str) -> Result<(), ShellFail
 mod tests {
     use std::path::Path;
 
-    use super::{PROFILE_OPTION, START_OPTION, relaunch_parameters};
+    use winforge_core::plan::OperationKind;
+
+    use super::{PROFILE_OPTION, START_OPTION, UPDATE_OPTION, relaunch_parameters};
 
     #[test]
     fn the_parameters_name_the_profile_and_the_digest() {
-        let parameters = relaunch_parameters(Path::new("C:\\scratch\\selection.toml"), "abc123");
+        let parameters = relaunch_parameters(
+            Path::new("C:\\scratch\\selection.toml"),
+            "abc123",
+            OperationKind::Install,
+        );
         assert_eq!(
             parameters,
             format!("{PROFILE_OPTION} \"C:\\scratch\\selection.toml\" {START_OPTION} abc123")
@@ -166,8 +193,29 @@ mod tests {
 
     #[test]
     fn a_path_with_spaces_stays_in_one_quoted_argument() {
-        let parameters = relaunch_parameters(Path::new("C:\\Users\\Jane Doe\\a b.toml"), "ff");
+        let parameters = relaunch_parameters(
+            Path::new("C:\\Users\\Jane Doe\\a b.toml"),
+            "ff",
+            OperationKind::Install,
+        );
         assert!(parameters.starts_with("--profile \"C:\\Users\\Jane Doe\\a b.toml\" "));
         assert!(parameters.ends_with(" --start ff"));
+    }
+
+    #[test]
+    fn relaunch_parameters_carry_update() {
+        let profile = Path::new("C:\\scratch\\selection.toml");
+        let update = relaunch_parameters(profile, "abc123", OperationKind::Update);
+        assert_eq!(
+            update,
+            format!(
+                "{PROFILE_OPTION} \"C:\\scratch\\selection.toml\" {START_OPTION} abc123 {UPDATE_OPTION}"
+            )
+        );
+        let install = relaunch_parameters(profile, "abc123", OperationKind::Install);
+        assert!(
+            !install.contains(UPDATE_OPTION),
+            "an installation plan is not marked as one of updates"
+        );
     }
 }

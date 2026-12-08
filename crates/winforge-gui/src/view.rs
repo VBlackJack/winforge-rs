@@ -20,6 +20,7 @@ use std::path::Path;
 
 use iced::widget::{column, container, row, rule, text};
 use iced::{Element, Length, Theme};
+use winforge_core::plan::OperationKind;
 use winforge_core::source::SourceKind;
 use winforge_engine::{EngineCause, MissingTool, tool_name};
 
@@ -30,7 +31,7 @@ use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
 use crate::widgets::{Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, action, boxed, heading};
-use crate::{view_afterwards, view_applications, view_plan, view_progress};
+use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
 
 impl App {
     /// The window's content.
@@ -38,13 +39,14 @@ impl App {
     pub fn view(&self) -> Element<'_, Message> {
         let page = match self.place {
             Place::Applications => view_applications::page(self),
+            Place::Updates => view_updates::page(self),
             Place::Plan => view_plan::page(self),
             Place::Progress => view_progress::page(self),
             Place::Afterwards => view_afterwards::page(self),
         };
         let mut content = column![].spacing(SPACING).width(Length::Fill);
         if let Some(notice) = &self.notice {
-            content = content.push(banner_view(notice));
+            content = content.push(banner_view(notice, self.shown_kind()));
         }
         content = content.push(page);
         row![
@@ -59,7 +61,7 @@ impl App {
     }
 }
 
-/// The list of the four places, in the order the work goes.
+/// The list of the five places, in the order the work goes.
 fn navigation(app: &App) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
         let label = if app.place == place {
@@ -79,6 +81,7 @@ fn navigation(app: &App) -> Element<'_, Message> {
         column![
             heading(fl!("nav-title")),
             entry(Place::Applications, fl!("nav-applications")),
+            entry(Place::Updates, fl!("nav-updates")),
             entry(Place::Plan, fl!("nav-plan")),
             entry(Place::Progress, fl!("nav-progress")),
             entry(Place::Afterwards, fl!("nav-afterwards")),
@@ -172,7 +175,10 @@ fn with_open_failure(sentence: String, failure: Option<&ShellFailure>) -> String
 }
 
 /// A message above the page, with the failure of the last attempt to open something from it.
-fn banner_view(notice: &Notice) -> Element<'_, Message> {
+///
+/// `kind` is the kind of plan on the page below, which the sentences that say what did not
+/// happen are worded in: nothing was installed, or nothing was updated.
+fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
     let (sentence, follow_up): (String, Option<Element<'_, Message>>) = match notice.banner() {
         Banner::ProfileRejected { path, problem } => {
             let file = path.display().to_string();
@@ -243,9 +249,15 @@ fn banner_view(notice: &Notice) -> Element<'_, Message> {
             fl!("banner-open-failed", detail = texts::shell_failure(failure)),
             None,
         ),
-        Banner::PlanChangedSinceApproval => (fl!("banner-plan-changed-since-approval"), None),
-        Banner::ToolsMissing { missing, ids } => tools_missing_banner(missing, ids),
-        Banner::ElevationFailed(failure) => (elevation_failed(failure), None),
+        Banner::PlanChangedSinceApproval => (
+            match kind {
+                OperationKind::Install => fl!("banner-plan-changed-since-approval"),
+                OperationKind::Update => fl!("banner-plan-changed-since-approval-update"),
+            },
+            None,
+        ),
+        Banner::ToolsMissing { missing, ids } => tools_missing_banner(missing, ids, kind),
+        Banner::ElevationFailed(failure) => (elevation_failed(failure, kind), None),
     };
     let sentence = with_open_failure(sentence, notice.open_failure());
     let mut body = column![text(sentence)].spacing(SPACING);
@@ -260,6 +272,7 @@ fn banner_view(notice: &Notice) -> Element<'_, Message> {
 fn tools_missing_banner<'a>(
     missing: &[MissingTool],
     ids: &str,
+    kind: OperationKind,
 ) -> (String, Option<Element<'a, Message>>) {
     let page = missing
         .iter()
@@ -271,17 +284,27 @@ fn tools_missing_banner<'a>(
                 Emphasis::Secondary,
             )
         });
-    (tools_missing(missing, ids), page)
+    (tools_missing(missing, ids, kind), page)
 }
 
 /// The sentence for an elevation that did not happen.
-fn elevation_failed(failure: &ElevationFailure) -> String {
+fn elevation_failed(failure: &ElevationFailure, kind: OperationKind) -> String {
     let detail = texts::elevation_failure(failure);
     // Only the shell ever raises the prompt: when the selection could not be written the
     // prompt was never asked for, and the banner must not say it was refused.
-    match failure {
-        ElevationFailure::Shell(_) => fl!("banner-elevation-failed", detail = detail),
-        ElevationFailure::NotWritten(_) => fl!("banner-elevation-not-prepared", detail = detail),
+    match (failure, kind) {
+        (ElevationFailure::Shell(_), OperationKind::Install) => {
+            fl!("banner-elevation-failed", detail = detail)
+        }
+        (ElevationFailure::Shell(_), OperationKind::Update) => {
+            fl!("banner-elevation-failed-update", detail = detail)
+        }
+        (ElevationFailure::NotWritten(_), OperationKind::Install) => {
+            fl!("banner-elevation-not-prepared", detail = detail)
+        }
+        (ElevationFailure::NotWritten(_), OperationKind::Update) => {
+            fl!("banner-elevation-not-prepared-update", detail = detail)
+        }
     }
 }
 
@@ -297,21 +320,33 @@ pub const fn theme(_app: &App) -> Theme {
 /// Only the tool the command line can install gets that remedy, and the command is built from
 /// the plan's own applications, because `winforge install` with nothing to install does
 /// nothing. It is passed as an argument so that it is written once.
-fn tools_missing(missing: &[MissingTool], ids: &str) -> String {
+fn tools_missing(missing: &[MissingTool], ids: &str, kind: OperationKind) -> String {
     let bootstrapped = tool_name(SourceKind::Winget);
     missing
         .iter()
         .map(|entry| {
-            let intro = fl!(
-                "banner-tool-missing",
-                tool = entry.tool,
-                applications = entry.applications.join(", ")
-            );
-            let remedy = if Some(entry.tool) == bootstrapped {
+            let applications = entry.applications.join(", ");
+            let intro = match kind {
+                OperationKind::Install => fl!(
+                    "banner-tool-missing",
+                    tool = entry.tool,
+                    applications = applications
+                ),
+                OperationKind::Update => fl!(
+                    "banner-tool-missing-update",
+                    tool = entry.tool,
+                    applications = applications
+                ),
+            };
+            let remedy = if Some(entry.tool) != bootstrapped {
+                fl!("banner-tool-missing-other", tool = entry.tool)
+            } else if kind == OperationKind::Update {
+                // The command line adds winget with an installation, which says nothing about
+                // updating: the page that shows how to add it is the remedy here.
+                fl!("banner-tool-missing-winget-update")
+            } else {
                 let command = format!("winforge install --install-winget {ids}");
                 fl!("banner-tool-missing-winget", command = command)
-            } else {
-                fl!("banner-tool-missing-other", tool = entry.tool)
             };
             format!("{intro} {remedy}")
         })

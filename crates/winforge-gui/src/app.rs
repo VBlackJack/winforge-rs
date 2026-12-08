@@ -38,10 +38,10 @@ use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
-use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest};
+use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest, plan_kind};
 
-use crate::launch::{Banner, ElevationFailure, Launch};
-use crate::machine::{Machine, Presence, RunJob, ShellFailure};
+use crate::launch::{Banner, ElevationFailure, Launch, update_honoured};
+use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
     Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, SaveFailure, availability,
     io_failure, save_failure, shipped_profiles, user_profiles,
@@ -61,7 +61,7 @@ pub const ZOOM_MIN: f32 = 0.7;
 /// The largest scale the window can be zoomed to.
 pub const ZOOM_MAX: f32 = 2.0;
 
-/// One of the four places in the list on the left.
+/// One of the five places in the list on the left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     /// Choosing applications.
@@ -72,6 +72,8 @@ pub enum Place {
     Progress,
     /// What it left.
     Afterwards,
+    /// Asking what has a newer version.
+    Updates,
 }
 
 /// Where the work that must not block the window runs.
@@ -154,6 +156,10 @@ pub struct Config {
     /// administrator permission. It is acted on only together with a profile argument and an
     /// elevated process.
     pub approved_digest: Option<String>,
+    /// Whether `--update` was on the command line. It is acted on only together with a profile
+    /// argument, an approved digest and an elevated process, so it is the elevated copy of an
+    /// update that builds a plan of updates, and nothing else.
+    pub update: bool,
     /// Where background work runs.
     pub work: Work,
 }
@@ -314,6 +320,14 @@ impl RunState {
         self.end.is_none()
     }
 
+    /// The kind of plan this run carries out, which says what words the run is written in.
+    ///
+    /// The plan was accepted by the executor, which refuses a mixed one, so it has one kind.
+    #[must_use]
+    pub fn kind(&self) -> OperationKind {
+        plan_kind(&self.plan).unwrap_or_default()
+    }
+
     /// How many operations ended as a problem so far.
     ///
     /// Counts what [`OperationOutcome::is_failure`] says, which now includes an update that
@@ -386,6 +400,15 @@ pub enum Message {
         generation: u64,
         /// The plan, or the engine's words.
         result: Result<Plan, EngineCause>,
+    },
+    /// The button of the updates place: ask winget what has a newer version and open the plan.
+    CheckForUpdates,
+    /// The check for updates answered. A stale generation is ignored.
+    UpdatesPlanned {
+        /// Which request this answers.
+        generation: u64,
+        /// The plan of updates and what the check came to, or the engine's words.
+        result: Result<UpdatePlan, EngineCause>,
     },
     /// Detection answered.
     Detected(BTreeMap<AppId, Presence>),
@@ -512,6 +535,13 @@ pub struct App {
     /// elevation and this copy is elevated.
     left_for_unelevated: Vec<String>,
     pub(crate) plan: PlanState,
+    /// What kind of plan the plan screen was asked for, which says what words it is written
+    /// in while the plan is still being built, and what is built when the plan place is opened
+    /// again: an update plan is kept, and not replaced by an installation plan of whatever is
+    /// ticked.
+    plan_kind: OperationKind,
+    /// What asking winget came to, for the update plan on screen.
+    update_check: Option<UpdateCheck>,
     plan_generation: u64,
     /// Whether the pre-flight question about the tools is being asked, so that the button
     /// cannot start it twice.
@@ -547,6 +577,12 @@ impl App {
             &config.catalog,
         );
         let profile_given = config.profile_argument.is_some();
+        let update_run = update_honoured(
+            config.update,
+            config.profile_argument.as_deref(),
+            config.approved_digest.as_deref(),
+            config.machine.is_elevated(),
+        );
         let approved_digest = config.approved_digest;
         let mut app = Self {
             machine: config.machine,
@@ -569,6 +605,8 @@ impl App {
             elevated_copy: false,
             left_for_unelevated: Vec::new(),
             plan: PlanState::None,
+            plan_kind: OperationKind::Install,
+            update_check: None,
             plan_generation: 0,
             checking_tools: false,
             run: None,
@@ -591,7 +629,13 @@ impl App {
                 app.selection = choice.selection.iter().cloned().collect();
                 app.profiles.insert(0, choice);
                 app.place = Place::Plan;
-                tasks.push(app.start_plan());
+                // The profile of an update copy holds the identifiers of the operations the
+                // person approved, and nothing else: they are asked about again, not installed.
+                tasks.push(if update_run {
+                    app.start_update_plan(app.selection.iter().cloned().collect())
+                } else {
+                    app.start_plan()
+                });
                 // Set once the plan is asked for, which clears any earlier approval. Without
                 // elevation the digest is ignored, so a relaunch that did not elevate cannot
                 // ask for the prompt again in a loop.
@@ -716,6 +760,32 @@ impl App {
         &self.plan
     }
 
+    /// What kind of plan the plan screen was asked for last.
+    #[must_use]
+    pub const fn plan_kind(&self) -> OperationKind {
+        self.plan_kind
+    }
+
+    /// The kind of plan the plan screen is written for: the kind of the plan on screen when it
+    /// holds an operation, and otherwise the kind that was asked for, because a plan with no
+    /// operation has no kind of its own to read.
+    #[must_use]
+    pub fn shown_kind(&self) -> OperationKind {
+        match &self.plan {
+            PlanState::Ready(plan) if !plan.operations.is_empty() => {
+                plan_kind(plan).unwrap_or(self.plan_kind)
+            }
+            _ => self.plan_kind,
+        }
+    }
+
+    /// What asking winget came to, for the update plan on screen. `None` when the plan on
+    /// screen is not one built by the check for updates.
+    #[must_use]
+    pub const fn update_check(&self) -> Option<&UpdateCheck> {
+        self.update_check.as_ref()
+    }
+
     /// The run in progress or just ended.
     #[must_use]
     pub const fn run(&self) -> Option<&RunState> {
@@ -821,7 +891,14 @@ impl App {
         let running = self.run.as_ref().is_some_and(RunState::is_running);
         match place {
             Place::Applications => true,
-            Place::Plan => !self.selection.is_empty() && !running,
+            Place::Plan => {
+                // An update plan is on screen without anything being ticked.
+                let has_plan = !self.selection.is_empty()
+                    || (self.plan_kind == OperationKind::Update
+                        && !matches!(self.plan, PlanState::None));
+                has_plan && !running
+            }
+            Place::Updates => !running,
             Place::Progress => self.run.is_some(),
             Place::Afterwards => self.run.as_ref().is_some_and(|run| !run.is_running()),
         }
@@ -875,34 +952,30 @@ impl App {
                 self.choose_profile(choice);
                 Task::none()
             }
-            Message::ReviewPlan => self.navigate(Place::Plan),
+            Message::ReviewPlan => {
+                // The button of the applications asks for what is ticked, which is an
+                // installation, whatever plan was on screen before.
+                self.plan_kind = OperationKind::Install;
+                self.navigate(Place::Plan)
+            }
             Message::PlanBuilt { generation, result } => {
                 if generation != self.plan_generation {
                     return Task::none();
                 }
-                // The approval belongs to the first plan built here, whatever it turns out to
-                // be: it is spent before anything else happens.
-                let approved = self.start_when_ready.take();
-                match result {
-                    Ok(plan) => {
-                        let mut start = false;
-                        // An approval always comes from a non-empty plan, so an empty one
-                        // is a plan that changed.
-                        if let Some(digest) = approved {
-                            if !plan.operations.is_empty() && plan_digest(&plan) == digest {
-                                start = true;
-                            } else {
-                                self.notice = Some(Banner::PlanChangedSinceApproval.into());
-                            }
-                        }
-                        self.plan = PlanState::Ready(Arc::new(plan));
-                        if start {
-                            return self.start_run();
-                        }
-                    }
-                    Err(cause) => self.plan = PlanState::Failed(cause),
+                self.plan_ready(result)
+            }
+            Message::CheckForUpdates => self.check_for_updates(),
+            Message::UpdatesPlanned { generation, result } => {
+                if generation != self.plan_generation {
+                    return Task::none();
                 }
-                Task::none()
+                match result {
+                    Ok(planned) => {
+                        self.update_check = Some(planned.check);
+                        self.plan_ready(Ok(planned.plan))
+                    }
+                    Err(cause) => self.plan_ready(Err(cause)),
+                }
             }
             Message::Detected(found) => {
                 self.presence = found;
@@ -984,6 +1057,8 @@ impl App {
                     self.run = None;
                     self.resuming = None;
                     self.plan = PlanState::None;
+                    self.plan_kind = OperationKind::Install;
+                    self.update_check = None;
                     self.place = Place::Applications;
                     self.notice = None;
                     return operation::focus(SEARCH_FIELD);
@@ -1024,9 +1099,18 @@ impl App {
         self.place = place;
         match place {
             Place::Applications => operation::focus(SEARCH_FIELD),
+            // An update plan is kept: building the installation plan of what is ticked would
+            // replace it with something the person did not ask for.
+            Place::Plan if self.keeps_update_plan() => Task::none(),
             Place::Plan => self.start_plan(),
-            Place::Progress | Place::Afterwards => Task::none(),
+            Place::Progress | Place::Afterwards | Place::Updates => Task::none(),
         }
+    }
+
+    /// Whether the plan screen holds an update plan, or the wait for one, that opening the
+    /// plan place must leave alone.
+    fn keeps_update_plan(&self) -> bool {
+        self.plan_kind == OperationKind::Update && !matches!(self.plan, PlanState::None)
     }
 
     /// Moves keyboard focus to the next or previous row of the list, and scrolls the list so
@@ -1215,6 +1299,8 @@ impl App {
         self.plan_generation += 1;
         let generation = self.plan_generation;
         self.plan = PlanState::Building;
+        self.plan_kind = OperationKind::Install;
+        self.update_check = None;
         self.resuming = Some(state.plan_id.clone());
         self.start_when_ready = None;
         let machine = Arc::clone(&self.machine);
@@ -1225,6 +1311,70 @@ impl App {
         )
     }
 
+    /// Takes the answer of the planner: the approval handed to this copy is spent on it, and the
+    /// run starts by itself when the plan is the one that was approved.
+    fn plan_ready(&mut self, result: Result<Plan, EngineCause>) -> Task<Message> {
+        // The approval belongs to the first plan built here, whatever it turns out to be: it is
+        // spent before anything else happens.
+        let approved = self.start_when_ready.take();
+        match result {
+            Ok(plan) => {
+                let mut start = false;
+                // An approval always comes from a non-empty plan, so an empty one is a plan
+                // that changed.
+                if let Some(digest) = approved {
+                    if !plan.operations.is_empty() && plan_digest(&plan) == digest {
+                        start = true;
+                    } else {
+                        self.notice = Some(Banner::PlanChangedSinceApproval.into());
+                    }
+                }
+                self.plan = PlanState::Ready(Arc::new(plan));
+                if start {
+                    return self.start_run();
+                }
+            }
+            Err(cause) => self.plan = PlanState::Failed(cause),
+        }
+        Task::none()
+    }
+
+    /// Asks winget, for the whole catalog, what has a newer version, and opens the plan.
+    ///
+    /// The whole catalog and not what is ticked: the question is "what is out of date here",
+    /// asked once, as `winforge status --updates` asks it with no applications named.
+    fn check_for_updates(&mut self) -> Task<Message> {
+        if !self.can_open(Place::Updates) {
+            return Task::none();
+        }
+        self.place = Place::Plan;
+        let wanted = self
+            .catalog
+            .applications()
+            .map(|application| application.id.clone())
+            .collect();
+        self.start_update_plan(wanted)
+    }
+
+    /// Builds the plan that updates `wanted`, off the window thread.
+    fn start_update_plan(&mut self, wanted: Vec<AppId>) -> Task<Message> {
+        // An update plan is not the resumption of anything: this window never continues a
+        // saved update run, so none is ever marked taken up by one.
+        self.resuming = None;
+        self.start_when_ready = None;
+        self.plan_generation += 1;
+        let generation = self.plan_generation;
+        self.plan = PlanState::Building;
+        self.plan_kind = OperationKind::Update;
+        self.update_check = None;
+        let machine = Arc::clone(&self.machine);
+        let catalog = Arc::clone(&self.catalog);
+        self.background(
+            move || machine.plan_updates(&catalog, &wanted),
+            move |result| Message::UpdatesPlanned { generation, result },
+        )
+    }
+
     fn start_plan(&mut self) -> Task<Message> {
         // A plan built from the selection is not the resumption of anything.
         self.resuming = None;
@@ -1232,6 +1382,8 @@ impl App {
         self.plan_generation += 1;
         let generation = self.plan_generation;
         self.plan = PlanState::Building;
+        self.plan_kind = OperationKind::Install;
+        self.update_check = None;
         let machine = Arc::clone(&self.machine);
         let catalog = Arc::clone(&self.catalog);
         let selection: Vec<AppId> = self.selection.iter().cloned().collect();
@@ -1349,12 +1501,23 @@ impl App {
             return Task::none();
         };
         let digest = plan_digest(plan);
-        let outcome = self
-            .write_profile(&self.paths.scratch.clone())
+        let kind = plan_kind(plan).unwrap_or(self.plan_kind);
+        // An update copy is given the operations of the plan and nothing else: the selection
+        // is what is ticked, which an update plan never read, and the catalog is not handed
+        // over to be asked about again.
+        let ids: Vec<AppId> = match kind {
+            OperationKind::Install => self.selection.iter().cloned().collect(),
+            OperationKind::Update => plan
+                .operations
+                .iter()
+                .map(|operation| operation.app_id.clone())
+                .collect(),
+        };
+        let outcome = Self::write_profile(&self.paths.scratch, &ids)
             .map_err(ElevationFailure::NotWritten)
             .and_then(|file| {
                 self.machine
-                    .relaunch_elevated(&file, &digest)
+                    .relaunch_elevated(&file, &digest, kind)
                     .map_err(ElevationFailure::Shell)
             });
         match outcome {
@@ -1390,6 +1553,12 @@ impl App {
                     EndKind::Completed | EndKind::RestartStarted { .. }
                 );
                 run.end = Some(end);
+                // An update plan is spent by its run: it was built from what winget offered
+                // before the run, so opening the plan place again must not offer the same
+                // updates a second time. The check is asked again from the updates place.
+                if run.kind() == OperationKind::Update {
+                    self.plan = PlanState::None;
+                }
                 if let Some(plan_id) = self.resuming.take()
                     && carried_out
                     && let Err(error) = mark_resume_taken_up(&self.paths.receipts, &plan_id)
@@ -1460,8 +1629,8 @@ impl App {
         }
     }
 
-    /// Writes the selection as `<folder>/<name>/profile.toml` and returns the file.
-    fn write_profile(&self, folder: &Path) -> Result<PathBuf, SaveFailure> {
+    /// Writes `ids` as `<folder>/<name>/profile.toml` and returns the file.
+    fn write_profile(folder: &Path, ids: &[AppId]) -> Result<PathBuf, SaveFailure> {
         let moment = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
         let name = ProfileName::new(format!("selection-{moment}")).map_err(|error| {
             SaveFailure::Cause(EngineCause::Core {
@@ -1473,8 +1642,7 @@ impl App {
             name: name.clone(),
             description: crate::i18n::fl!("profile-saved-description"),
             inherits: Vec::new(),
-            applications: self
-                .selection
+            applications: ids
                 .iter()
                 .map(|id| ProfileEntry {
                     app_id: id.clone(),
@@ -1494,7 +1662,8 @@ impl App {
     }
 
     fn save_profile(&mut self) {
-        match self.write_profile(&self.paths.profiles) {
+        let selection: Vec<AppId> = self.selection.iter().cloned().collect();
+        match Self::write_profile(&self.paths.profiles, &selection) {
             Ok(file) => {
                 self.profiles = {
                     let mut kept: Vec<ProfileChoice> = self
