@@ -603,6 +603,7 @@ engine-error-timeout =
 engine-error-cannot-run-unattended = L'installeur de { $app_id } ne peut pas s'exécuter sans fenêtre : { $obstacle }.
 engine-error-receipt-format = Le reçu { $path } est au format { $found }, et cette version lit le format { $expected }.
 engine-error-resume-format = L'état enregistré { $path } est au format { $found }, et cette version lit le format { $expected }.
+engine-error-artifact-changed = L'installeur { $path } a changé après son enregistrement : il avait l'empreinte { $recorded } et a maintenant { $actual }, donc il n'est pas lancé.
 engine-error-no-driver = Ce programme ne sait pas installer depuis { $source_kind }.
 engine-error-missing-artifact = Il n'y a aucun fichier téléchargé pour { $app_id }, qui en a besoin.
 engine-error-upgrade-not-supported = Ce programme ne sait pas mettre à jour une application par { $source_kind }.

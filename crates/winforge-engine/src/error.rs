@@ -29,6 +29,18 @@ use crate::verify::InstallerRefusal;
 /// Result of a fallible engine operation.
 pub type Result<T> = std::result::Result<T, EngineError>;
 
+/// What an installer was when it was saved and what it is now, as carried by
+/// [`EngineError::ArtifactChanged`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtifactChange {
+    /// The saved file.
+    pub path: PathBuf,
+    /// The digest recorded when it was written.
+    pub recorded: Sha256Digest,
+    /// The digest of the file as it is now.
+    pub actual: Sha256Digest,
+}
+
 /// A program the engine depends on, as named by [`EngineError::ToolMissing`].
 ///
 /// The `Display` text is the name the engine's messages have always used.
@@ -335,6 +347,18 @@ pub enum EngineError {
         actual: Sha256Digest,
     },
 
+    /// An installer that was saved and recorded no longer has the bytes it had.
+    ///
+    /// Boxed so that the error stays small enough to be returned by value: two digests and a
+    /// path would make it the largest variant.
+    #[error(
+        "{} changed after it was saved: it was {} and is now {}, so it is not run",
+        .0.path.display(),
+        .0.recorded,
+        .0.actual
+    )]
+    ArtifactChanged(Box<ArtifactChange>),
+
     /// A program the operation needs is not on this computer.
     #[error("{tool} is not installed or not on the PATH")]
     ToolMissing {
@@ -502,6 +526,7 @@ impl EngineError {
                 expected: *expected,
                 actual: *actual,
             },
+            Self::ArtifactChanged(change) => EngineCause::ArtifactChanged(change.clone()),
             Self::ToolMissing { tool } => EngineCause::ToolMissing { tool: *tool },
             Self::Spawn { program, source } => spawn_cause(program, source),
             Self::Timeout { program, seconds } => EngineCause::Timeout {
@@ -658,6 +683,8 @@ pub enum EngineCause {
         /// The digest of what arrived.
         actual: Sha256Digest,
     },
+    /// An installer that was saved and recorded no longer has the bytes it had.
+    ArtifactChanged(Box<ArtifactChange>),
     /// A program the operation needs is not on this computer.
     ToolMissing {
         /// The program.
@@ -746,11 +773,22 @@ mod tests {
     use winforge_core::install::UnattendedObstacle;
     use winforge_core::source::{Sha256Digest, SourceKind};
 
-    use super::{EngineCause, EngineError, IoAction, RedirectOrigin, RequiredTool, UrlRefusal};
+    use super::{
+        ArtifactChange, EngineCause, EngineError, IoAction, RedirectOrigin, RequiredTool,
+        UrlRefusal,
+    };
     use crate::verify::{ContentKind, InstallerRefusal};
 
     fn app(text: &str) -> AppId {
         AppId::new(text).unwrap()
+    }
+
+    fn changed() -> ArtifactChange {
+        ArtifactChange {
+            path: PathBuf::from("setup.exe"),
+            recorded: digest(1),
+            actual: digest(2),
+        }
     }
 
     fn digest(byte: u8) -> Sha256Digest {
@@ -951,7 +989,7 @@ mod tests {
     }
 
     /// How many variants `EngineError` has.
-    const VARIANTS: usize = 24;
+    const VARIANTS: usize = 25;
 
     fn index(error: &EngineError) -> usize {
         match error {
@@ -979,6 +1017,7 @@ mod tests {
             EngineError::UpdateSourceNotWinget { .. } => 21,
             EngineError::Inventory(_) => 22,
             EngineError::ResumeFormat { .. } => 23,
+            EngineError::ArtifactChanged(_) => 24,
         }
     }
 
@@ -1036,6 +1075,7 @@ mod tests {
                 expected: digest(1),
                 actual: digest(2),
             },
+            EngineError::ArtifactChanged(Box::new(changed())),
             EngineError::ToolMissing {
                 tool: RequiredTool::Winget,
             },
@@ -1137,6 +1177,7 @@ mod tests {
                 expected: digest(1),
                 actual: digest(2),
             },
+            EngineCause::ArtifactChanged(Box::new(changed())),
             EngineCause::ToolMissing {
                 tool: RequiredTool::Winget,
             },

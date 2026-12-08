@@ -457,6 +457,18 @@ impl<'a, I: Inventory> Executor<'a, I> {
                             Settled::of(OperationOutcome::AlreadyPresent {
                                 version: version_before.clone(),
                             })
+                        } else if let Some(blocker) = before.blocker() {
+                            // `is_present` is false for an absence and for a refusal to look
+                            // alike. Only a conclusive `Absent` allows an installation: an
+                            // application detection could not look at may already be there.
+                            Settled::failed(
+                                format!(
+                                    "detection could not determine whether {} is installed \
+                                     ({blocker}), so it is not installed",
+                                    operation.app_name
+                                ),
+                                FailureCause::DetectionInconclusive { blocker },
+                            )
                         } else {
                             self.install(operation, application, downloads, &log_path, observer)
                         }
@@ -769,6 +781,12 @@ impl<'a, I: Inventory> Executor<'a, I> {
         } else {
             format!("downloaded from {}", artifact.final_url)
         };
+        // The last look before the installer is spawned, and before the log claims anything
+        // about it: what is on disk must still be what was hashed when it was saved.
+        if let Err(error) = artifact.verify_unchanged() {
+            append_note(log_path, &format!("{origin}: {error}"));
+            return Err(error);
+        }
         let line = if artifact.digest_verified {
             format!("{origin}, SHA256 {} matches the catalog", artifact.sha256)
         } else {
@@ -1112,7 +1130,9 @@ fn acquisition_refusal(error: &EngineError) -> AcquisitionRefusal {
         EngineError::HttpStatus { .. } => AcquisitionRefusal::ServerRefused,
         EngineError::NotAnInstaller { .. } => AcquisitionRefusal::NotAnInstaller,
         EngineError::TooLarge { .. } => AcquisitionRefusal::TooLarge,
-        EngineError::DigestMismatch { .. } => AcquisitionRefusal::DigestMismatch,
+        EngineError::DigestMismatch { .. } | EngineError::ArtifactChanged(_) => {
+            AcquisitionRefusal::DigestMismatch
+        }
         EngineError::Io { source, .. } => AcquisitionRefusal::NotSaved {
             failure: IoFailureKind::from(source),
         },
@@ -1167,6 +1187,7 @@ fn start_refusal(error: &EngineError) -> StartRefusal {
         | EngineError::NotAnInstaller { .. }
         | EngineError::TooLarge { .. }
         | EngineError::DigestMismatch { .. }
+        | EngineError::ArtifactChanged(_)
         | EngineError::ReceiptFormat { .. }
         | EngineError::ResumeFormat { .. }
         | EngineError::NoDriver { .. }

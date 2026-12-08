@@ -550,6 +550,7 @@ engine-error-timeout =
 engine-error-cannot-run-unattended = The installer of { $app_id } cannot run without a window: { $obstacle }.
 engine-error-receipt-format = The receipt { $path } is in format { $found }, and this version reads format { $expected }.
 engine-error-resume-format = The saved state { $path } is in format { $found }, and this version reads format { $expected }.
+engine-error-artifact-changed = The installer { $path } changed after it was saved: it was { $recorded } and is now { $actual }, so it is not run.
 engine-error-no-driver = This program cannot install from { $source_kind }.
 engine-error-missing-artifact = There is no downloaded file for { $app_id }, which needs one.
 engine-error-upgrade-not-supported = This program cannot update an application through { $source_kind }.

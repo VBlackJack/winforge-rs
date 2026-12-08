@@ -1925,7 +1925,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   (`winforge-engine/src/receipts.rs:804`) and by the update check
   (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
   directly, so a downloaded installer that has vanished between the download and the run
-  surfaces as a spawn failure and never as a missing tool. This line said the winget and
+  now surfaces as `InstallerNotObtained` (`NotSaved`) from the re-hash made just before the
+  spawn, and never as a missing tool. This line said the winget and
   chocolatey drivers were the only callers until 2026-12-05, which hid the removal path, the
   one path a whole entry of `docs/decisions.md` is about.
 
@@ -1967,7 +1968,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1068`, `winforge-engine/src/planner.rs:313` and `:399`,
+  `winforge-engine/src/executor.rs:1089`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and

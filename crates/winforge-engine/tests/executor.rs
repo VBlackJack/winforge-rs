@@ -18,14 +18,15 @@
 
 mod support;
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tempfile::TempDir;
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{DetectionOutcome, UninstallMethod};
+use winforge_core::detection::{
+    DetectionBlocker, DetectionFailure, DetectionOutcome, UninstallMethod,
+};
 use winforge_core::install::{ExitClass, InstallerFamily};
 use winforge_core::plan::{
     AcquisitionRefusal, FailureCause, IoFailureKind, OperationOutcome, Plan, PostRunDetection,
@@ -39,7 +40,7 @@ use winforge_engine::error::{EngineError, RequiredTool};
 use winforge_engine::executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 use winforge_engine::receipts::{read_receipt, read_resume};
 use winforge_engine::stop::{RunsToTheEnd, StopSignal};
-use winforge_engine::verify::{ContentKind, InstallerRefusal};
+use winforge_engine::verify::{ContentKind, InstallerRefusal, StreamHasher};
 
 use support::{
     FailingInventory, FakeDriver, FakeInventory, app_id, application, boxed, direct_source,
@@ -66,11 +67,26 @@ fn catalog_of(applications: Vec<Application>) -> Catalog {
     catalog
 }
 
-fn artifact(verified: bool) -> DownloadedArtifact {
+/// The bytes every test installer holds, so the digest is the same from one call to the next.
+const INSTALLER_BYTES: &[u8] = b"MZ test installer";
+
+/// The digest the download stage would have recorded for [`INSTALLER_BYTES`].
+fn installer_digest() -> Sha256Digest {
+    let mut hasher = StreamHasher::new();
+    hasher.update(INSTALLER_BYTES);
+    hasher.finish()
+}
+
+/// A saved installer that exists in `folder` with the digest recorded for it, as the download
+/// stage hands it over. The caller keeps `folder` alive: the executor reads the file right
+/// before the spawn.
+fn artifact(folder: &TempDir, verified: bool) -> DownloadedArtifact {
+    let path = folder.path().join("setup.exe");
+    std::fs::write(&path, INSTALLER_BYTES).unwrap();
     DownloadedArtifact {
-        path: PathBuf::from("setup.exe"),
-        sha256: Sha256Digest::from_bytes([7; 32]),
-        bytes: 1024,
+        path,
+        sha256: installer_digest(),
+        bytes: INSTALLER_BYTES.len() as u64,
         digest_verified: verified,
         final_url: "https://example.com/setup.exe".to_owned(),
         kind: ContentKind::PortableExecutable,
@@ -508,14 +524,15 @@ fn detaching_application() -> Application {
     squirrel
 }
 
-fn direct_downloads(verified: bool) -> DownloadSet {
+fn direct_downloads(folder: &TempDir, verified: bool) -> DownloadSet {
     let mut downloads = DownloadSet::empty();
-    downloads.insert(app_id("squirrel-app"), Ok(artifact(verified)));
+    downloads.insert(app_id("squirrel-app"), Ok(artifact(folder, verified)));
     downloads
 }
 
 #[test]
 fn a_detaching_family_is_found_on_the_second_poll() {
+    let folder = TempDir::new().unwrap();
     let squirrel = detaching_application();
     let catalog = catalog_of(vec![squirrel.clone()]);
     let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
@@ -537,7 +554,7 @@ fn a_detaching_family_is_found_on_the_second_poll() {
         &plan,
         &inventory,
         driver,
-        direct_downloads(true),
+        direct_downloads(&folder, true),
         options(),
     );
 
@@ -559,6 +576,7 @@ fn a_detaching_family_is_found_on_the_second_poll() {
 
 #[test]
 fn a_detaching_family_that_never_appears_is_reported_after_the_bounded_wait() {
+    let folder = TempDir::new().unwrap();
     let squirrel = detaching_application();
     let catalog = catalog_of(vec![squirrel.clone()]);
     let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
@@ -571,7 +589,7 @@ fn a_detaching_family_that_never_appears_is_reported_after_the_bounded_wait() {
         &plan,
         &FakeInventory::new(),
         driver,
-        direct_downloads(true),
+        direct_downloads(&folder, true),
         quick,
     );
 
@@ -583,6 +601,7 @@ fn a_detaching_family_that_never_appears_is_reported_after_the_bounded_wait() {
 
 #[test]
 fn a_family_that_does_not_detach_is_not_waited_for() {
+    let folder = TempDir::new().unwrap();
     let mut msi = with_family(application("msi-app", 50), InstallerFamily::Msi);
     msi.sources = vec![direct_source("https://example.com/setup.msi")];
     let catalog = catalog_of(vec![msi.clone()]);
@@ -590,7 +609,7 @@ fn a_family_that_does_not_detach_is_not_waited_for() {
     let inventory = FakeInventory::new();
     let (driver, _) = FakeDriver::new(&[SourceKind::Direct]);
     let mut downloads = DownloadSet::empty();
-    downloads.insert(app_id("msi-app"), Ok(artifact(true)));
+    downloads.insert(app_id("msi-app"), Ok(artifact(&folder, true)));
 
     let run = execute(&catalog, &plan, &inventory, driver, downloads, options());
 
@@ -604,6 +623,7 @@ fn a_family_that_does_not_detach_is_not_waited_for() {
 
 #[test]
 fn an_installer_with_no_pinned_digest_is_flagged_as_unverified() {
+    let folder = TempDir::new().unwrap();
     let squirrel = detaching_application();
     let catalog = catalog_of(vec![squirrel.clone()]);
     let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
@@ -619,7 +639,7 @@ fn an_installer_with_no_pinned_digest_is_flagged_as_unverified() {
         &plan,
         &inventory,
         driver,
-        direct_downloads(false),
+        direct_downloads(&folder, false),
         options(),
     );
 
@@ -628,10 +648,7 @@ fn an_installer_with_no_pinned_digest_is_flagged_as_unverified() {
         ProgressEvent::Notice { message, .. } if message.contains("unverified")
     )));
     let entry = run.report.receipt.entry(&app_id("squirrel-app")).unwrap();
-    assert_eq!(
-        entry.artifact_sha256,
-        Some(artifact(false).sha256.to_string())
-    );
+    assert_eq!(entry.artifact_sha256, Some(installer_digest().to_string()));
     assert!(!entry.digest_verified);
     let log = run.receipts.path().join(entry.log.as_ref().unwrap());
     assert!(std::fs::read_to_string(log).unwrap().contains("unverified"));
@@ -825,6 +842,7 @@ fn a_package_manager_install_records_how_to_hand_the_removal_back() {
 
 #[test]
 fn the_registration_made_by_the_installer_becomes_the_uninstall_record() {
+    let folder = TempDir::new().unwrap();
     let mut vendor = with_family(application("vendor-app", 50), InstallerFamily::Msi);
     vendor.name = "Vendor Application".to_owned();
     vendor.sources = vec![direct_source("https://example.com/setup.msi")];
@@ -843,7 +861,7 @@ fn the_registration_made_by_the_installer_becomes_the_uninstall_record() {
         ));
     });
     let mut downloads = DownloadSet::empty();
-    downloads.insert(app_id("vendor-app"), Ok(artifact(true)));
+    downloads.insert(app_id("vendor-app"), Ok(artifact(&folder, true)));
 
     let run = execute(&catalog, &plan, &inventory, driver, downloads, options());
 
@@ -1401,7 +1419,7 @@ fn a_reported_update_that_leaves_the_application_absent_is_polled_before_it_is_c
 
 #[test]
 fn an_update_afterwards_which_detection_could_not_look_at_names_the_blocker() {
-    use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
+    use winforge_core::detection::DetectionObstacle;
 
     let unsupported = run_update(
         vec![
@@ -2155,4 +2173,146 @@ fn the_typed_cause_survives_the_receipt_on_disk() {
             refusal: StartRefusal::TimedOut { seconds: 5 }
         }
     );
+}
+
+/// Runs one install of `firefox`, detection answering `script` in turn.
+fn run_install_detecting(script: Vec<DetectionOutcome>) -> UpdateRun {
+    let firefox = application("firefox", 50);
+    let catalog = catalog_of(vec![firefox.clone()]);
+    let plan = plan_of(vec![operation(&firefox, SourceKind::Winget)]);
+    let inventory = FakeInventory::new();
+    inventory.script("firefox", script);
+    let (driver, log) = winget_driver();
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+    UpdateRun {
+        run,
+        log,
+        inventory,
+    }
+}
+
+fn assert_install_refused_as_inconclusive(install: &UpdateRun, expected: &DetectionBlocker) {
+    match install.outcome() {
+        OperationOutcome::Failed { detail, cause, .. } => {
+            assert_eq!(
+                cause,
+                &FailureCause::DetectionInconclusive {
+                    blocker: expected.clone()
+                }
+            );
+            assert!(detail.contains("could not determine whether"), "{detail}");
+            assert!(!detail.contains("  "), "no run of spaces: {detail}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(install.log.installs.borrow().is_empty());
+    assert!(install.log.upgrades.borrow().is_empty());
+    assert_eq!(install.inventory.evaluations_of("firefox"), 1);
+}
+
+#[test]
+fn an_install_whose_detection_cannot_read_a_path_is_refused_and_runs_nothing() {
+    let blocked = DetectionOutcome::Failed {
+        reason: DetectionFailure::PathUnreadable {
+            path: r"C:\Program Files\Firefox".to_owned(),
+            detail: "access is denied".to_owned(),
+        },
+    };
+    let named = blocked.blocker().unwrap();
+    let install = run_install_detecting(vec![blocked]);
+
+    assert_install_refused_as_inconclusive(&install, &named);
+}
+
+#[test]
+fn an_install_whose_detection_is_unsupported_is_refused_and_runs_nothing() {
+    use winforge_core::detection::DetectionObstacle;
+
+    let blocked = DetectionOutcome::Unsupported {
+        reason: DetectionObstacle::WindowsFeature,
+    };
+    let named = blocked.blocker().unwrap();
+    let install = run_install_detecting(vec![blocked]);
+
+    assert_install_refused_as_inconclusive(&install, &named);
+}
+
+#[test]
+fn an_installer_modified_after_it_was_downloaded_is_refused_and_not_spawned() {
+    let squirrel = detaching_application();
+    let catalog = catalog_of(vec![squirrel.clone()]);
+    let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
+    let inventory = FakeInventory::new();
+    inventory.script(
+        "squirrel-app",
+        vec![DetectionOutcome::Absent, present("1.0")],
+    );
+    let (driver, log) = FakeDriver::new(&[SourceKind::Direct]);
+    let folder = TempDir::new().unwrap();
+    let saved = artifact(&folder, true);
+    std::fs::write(&saved.path, b"MZ swapped after the check").unwrap();
+    let mut downloads = DownloadSet::empty();
+    downloads.insert(app_id("squirrel-app"), Ok(saved));
+
+    let run = execute(&catalog, &plan, &inventory, driver, downloads, options());
+
+    match outcome_of(&run, "squirrel-app") {
+        OperationOutcome::Failed { cause, detail, .. } => {
+            assert_eq!(
+                cause,
+                &FailureCause::InstallerNotObtained {
+                    refusal: AcquisitionRefusal::DigestMismatch
+                }
+            );
+            assert!(detail.contains("changed after it was saved"), "{detail}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(log.installs.borrow().is_empty());
+    let entry = run.report.receipt.entry(&app_id("squirrel-app")).unwrap();
+    assert_eq!(entry.artifact_sha256, None);
+    let text =
+        std::fs::read_to_string(run.receipts.path().join(entry.log.as_ref().unwrap())).unwrap();
+    assert!(text.contains("changed after it was saved"), "{text}");
+    assert!(!text.contains("matches the catalog"), "{text}");
+}
+
+#[test]
+fn an_installer_deleted_after_it_was_downloaded_is_refused_and_not_spawned() {
+    let squirrel = detaching_application();
+    let catalog = catalog_of(vec![squirrel.clone()]);
+    let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
+    let inventory = FakeInventory::new();
+    inventory.script(
+        "squirrel-app",
+        vec![DetectionOutcome::Absent, present("1.0")],
+    );
+    let (driver, log) = FakeDriver::new(&[SourceKind::Direct]);
+    let folder = TempDir::new().unwrap();
+    let saved = artifact(&folder, true);
+    std::fs::remove_file(&saved.path).unwrap();
+    let mut downloads = DownloadSet::empty();
+    downloads.insert(app_id("squirrel-app"), Ok(saved));
+
+    let run = execute(&catalog, &plan, &inventory, driver, downloads, options());
+
+    match outcome_of(&run, "squirrel-app") {
+        OperationOutcome::Failed { cause, .. } => assert_eq!(
+            cause,
+            &FailureCause::InstallerNotObtained {
+                refusal: AcquisitionRefusal::NotSaved {
+                    failure: IoFailureKind::NotFound
+                }
+            }
+        ),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(log.installs.borrow().is_empty());
 }
