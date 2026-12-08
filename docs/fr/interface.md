@@ -88,7 +88,11 @@ laisse tourner avec l'élévation. La copie élevée démarrée par la relance (
 profil et une empreinte approuvée) laisse ces opérations de côté, dit lesquelles sur la page du
 plan puis à la fin ("Laissée pour une exécution sans élévation"), et exécute les autres. La
 fenêtre qui demande l'élévation prévient d'abord, sur sa propre page du plan ("Sera laissée
-pour une exécution sans élévation"), avant de se relancer.
+pour une exécution sans élévation"), avant de se relancer. Ce sont des mises à jour
+d'applications installées pour un seul compte, à lancer depuis ce compte : l'installation
+elle-même vaut pour tous les utilisateurs de l'ordinateur (décision du 2026-12-08), et une
+ligne du plan pour un installeur proposé seulement au niveau utilisateur dit qu'il ne touche que
+le compte qui exécute WinForge.
 La clé est le `requires_elevation` de l'opération, que le plan met déjà à faux pour la mise à
 jour d'une application détectée seulement dans le profil de l'utilisateur. L'empreinte est
 vérifiée sur le plan entier que la personne a approuvé, avant que quoi que ce soit soit laissé

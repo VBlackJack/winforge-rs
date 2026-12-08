@@ -213,7 +213,7 @@ plan-operations-heading =
 plan-operation = { $index }. { $name } ({ $id }) - { $source } { $identifier }
 plan-operation-required-by = needed by { $app }: { $reason }
 plan-operation-elevation = needs administrator rights
-plan-operation-per-user = installs for the current user only, and is never run elevated
+plan-operation-per-user = installs only for the account running WinForge, so other users of this computer will not have it, and is never run elevated
 
 plan-skipped-none = Nothing is left out.
 plan-skipped-heading =
