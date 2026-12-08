@@ -58,6 +58,22 @@ in the window that the command line cannot perform.
 - The portable bundle: executable plus profile, handed over as a folder.
 - An offline archive: the artifacts of a profile fetched once, verified, and installed on
   a machine with no network. This is the thing none of the competitors do.
+  **First slice done 2026-12-08, as `winforge pack` and `winforge install --from`**, command
+  line only. The archive is all or nothing: `pack` refuses the whole archive, naming each
+  application and its reason, when any selected application or required dependency has no
+  vendor URL this program follows or an installer that cannot run without a window, and
+  `install --from` checks every file again before it runs the first one. Measured on the
+  shipped catalog: 7 entries can be archived today, and none of them pins a digest, so the
+  hash in the manifest proves only that a file is unchanged since it was packed. The
+  reasoning, the folder layout and the manifest are in `docs/decisions.md` (entry of
+  2026-12-08). The milestone stays open: the VM with its network adapter disconnected has
+  not been measured.
+- **Next, for the offline archive:** pin hashes for the 7 servable direct entries and give
+  silent switches to the 8 direct entries with family unknown, each measured on the VM.
+  Left out of the first slice on purpose: the window, the double click path, resolvers other
+  than `static`, ZIP packages, Authenticode and winget or Chocolatey caches. There is no
+  offline resume either: after a restart started by an installer, `install --from` is run
+  again, because `winforge resume` plans from the network.
 - Saving a selection as a profile. Done in both front ends: the window's Save button and
   `winforge save-profile`, which refuses to write an application the catalog does not have,
   because the file is meant to be handed to somebody else.
@@ -183,6 +199,8 @@ and that this was two items on the list. That was right, and a correction writte
 the one that covers the catalog and the profile together. The format half of both is closed,
 written up as two new items near the top of this list. The older resume-state item is marked
 closed only in part, because the verb that state carries still has no fallback variant.
+The manifest of the offline archive, added on 2026-12-08, is a fifth file that declares one, and
+requires it like the receipt does.
 
 The first wording of this condition asked for the serialised shape of every file the program
 *writes*. That was the same error as the census two sections below, made one layer up: it
@@ -455,9 +473,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
-  The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
+  The assumption is one constant: `crates/winforge-cli/src/install.rs:70` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
-  at `install.rs:312`, `resume.rs:80` and `update.rs:76`, and the window answers the same
+  at `install.rs:313`, `resume.rs:80` and `update.rs:76`, by the two readers of the offline
+  archive at `archive.rs:94` and `archive.rs:191` of the command line, and the window answers the same
   from `crates/winforge-gui/src/machine.rs:163`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
@@ -2257,12 +2276,14 @@ reach a file or a machine-readable output from the code rather than from this do
 found the list right about what it named, wrong about one count, and short by nine items.
 That is what the census found: a tenth item was found afterwards, on 2026-12-06, while
 classifying the list rather than while counting it. The list held twenty-two then and holds
-twenty-eight now: of the five added on 2026-12-07, four came from arbitrations rather than
+twenty-nine now: of the five added on 2026-12-07, four came from arbitrations rather than
 from the census, which is why the census was not wrong to miss them, and the fifth is a
 commitment this work itself created and has not answered. The twenty-eighth was added already
 closed, because the work that closed a note inside another item created a defect and fixed it in
 the same breath, and a defect this work made is worth a line of its own rather than a sentence
-inside the entry that caused it. Fifteen of the twenty-eight are closed and one more is closed
+inside the entry that caused it. The twenty-ninth was added on 2026-12-08 and is open: it is the
+manifest of the offline archive, a file written by this program for somebody else to read.
+Fifteen of the twenty-nine are closed and one more is closed
 in part, which is the resume state: it is version checked now, and the verb it carries still has
 no fallback variant. That count was stale by one until 2026-12-08: the entry closed by the
 machine-readable outputs was not counted here when it closed, which is the failure mode a count
@@ -2653,8 +2674,9 @@ they land.
   through `write_json`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
-  the header, from two call sites (`crates/winforge-cli/src/save.rs:199` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1487`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  the header, from three call sites (`crates/winforge-cli/src/save.rs:199`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
+  `crates/winforge-gui/src/app.rs:1487` <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  and `archive.rs:87` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:341`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2681,6 +2703,9 @@ they land.
   commit 2ba3b30. The sentence here before that said nothing called `log_relative_path` and
   asserted its output, and that it was the same shape of risk as the resume suffix two items
   below; the resume suffix turned out to be guarded too.
+  The offline archive adds a third temporary name, written once per archive:
+  `artifacts/manifest.json.tmp`, which `write_manifest` renames to `manifest.json` and which
+  a failed pack removes with the rest of what it created.
   The eighth and ninth names are ones that nothing on this list enumerated. `write_json`
   (`crates/winforge-engine/src/receipts.rs:379`) writes `path.with_extension("json.tmp")` on <!-- cite: crates/winforge-engine/src/receipts.rs = fn write_json<T: Serialize> -->
   **every** successful save and then renames it into place, so bytes always reach the disk under
@@ -2689,7 +2714,7 @@ they land.
   `receipts.rs:391` returns
   without removing it, and nothing else ever does. That is what makes it notable: the download
   path cleans up its own `.part` file on every failure path
-  (`crates/winforge-engine/src/download.rs:445`, `:453`, `:463`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
+  (`crates/winforge-engine/src/download.rs:472`, `:480`, `:490`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
   with itself rather than simply careless. Both scanners ignore the temporaries today, the
   receipts listing because it filters on the `json` extension and the resume scan because it
   filters on the `.resume.json` suffix, so they are harmless; they are named here because the
@@ -2710,7 +2735,7 @@ they land.
   are the superseded resume state, and freezing them would forbid the repair this item asks for,
   which is to make the marker distinguishable from a waiting resume state.
   Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
-  renamed destination under the download folder (`download.rs:435`, `:462`), and
+  renamed destination under the download folder (`download.rs:462`, `:489`), and
   `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
   (`crates/winforge-engine/src/updates.rs:325`). <!-- cite: crates/winforge-engine/src/updates.rs = "winforge-upgrade-{}-{nanos}-{serial}.log" -->
   Found on 2026-12-06 by a reader census, after a writer census had answered four. Three
@@ -2745,7 +2770,7 @@ they land.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:294`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:1163`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  and by `crates/winforge-cli/tests/cli.rs:1164`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:220` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:759` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
@@ -2990,7 +3015,7 @@ they land.
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:774`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:822`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:1137`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
@@ -3036,6 +3061,18 @@ they land.
   by ticking an application and asking to install it. Closing that one means deciding whether
   every failure the window reports is said beside what is already there, which is a wider
   question than the one this entry answered.
+
+- **Opened on 2026-12-08: the offline archive writes a fifth file whose shape is not frozen
+  yet.** `artifacts/manifest.json` of an archive written by `winforge pack` is serialised JSON
+  that another computer reads, so from the first release it is a shape and a file name that
+  stop being free to change. It declares `format` (1), read alone before the body, and a
+  number other than 1 is refused with a sentence naming both numbers. What is still missing
+  for the freeze, and is why this is open: fixtures outside the code that pin what it writes
+  from a fixed value and what its reader does with a file a later build could have written,
+  a decision on whether `catalog_pinned` and `winforge_version` are part of the promise, and
+  the fallback question for any enum it may later gain (it has none today). The file name
+  `profile.toml` beside it is the portable profile's, already pinned. The reasoning is in
+  `docs/decisions.md`, entry of 2026-12-08.
 
 ## Not planned
 

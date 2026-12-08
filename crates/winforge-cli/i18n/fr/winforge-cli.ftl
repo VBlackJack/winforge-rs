@@ -511,6 +511,7 @@ error-profile-exists = Le fichier { $path } existe déjà. Passez --force pour l
 error-profile-name-missing = Aucun nom de profil à écrire dans le fichier : passez --name, ou désignez un profil fourni avec --profile pour reprendre son nom.
 error-profile-name-invalid = "{ $value }" n'est pas un nom de profil : { $detail }. Un nom peut contenir des lettres ASCII minuscules, des chiffres, des traits d'union et des points, jusqu'à 64 caractères, et ne peut ni commencer ni finir par un trait d'union ou un point.
 error-profile-serialize = Le profil n'a pas pu être transformé en fichier : { $detail }
+error-current-executable = Le chemin de ce programme est introuvable, donc il ne peut pas être copié dans l'archive : { $detail }
 error-catalog-directory-missing =Le dossier de catalogue { $path } n'existe pas.
 error-invalid-application = "{ $value }" n'est pas un nom d'application : { $detail }
 error-invalid-category = "{ $value }" n'est pas un nom de catégorie : { $detail }
@@ -758,3 +759,55 @@ what-ran-chocolatey = Chocolatey
 what-ran-msiexec = msiexec
 what-ran-downloaded-file = l'installeur
 what-ran-unknown = un programme que cette version ne connaît pas
+
+## L'archive hors ligne
+
+cli-command-pack = Récupère une fois les installeurs d'une sélection dans un dossier, pour les installer plus tard sur un ordinateur sans réseau. Chaque application doit être un installeur d'éditeur que ce programme sait récupérer et lancer sans fenêtre, sinon rien n'est écrit.
+cli-arg-pack-folder = Le dossier où écrire l'archive. Il ne doit pas exister encore, ou doit être vide.
+cli-arg-offline-from = Installe depuis une archive écrite par "winforge pack", sans réseau. Chaque fichier est vérifié avant que quoi que ce soit s'exécute, et un fichier absent ou différent de ce qui a été empaqueté refuse toute l'exécution.
+
+pack-written =
+    { $count ->
+        [one] { $count } installeur empaqueté dans { $path }.
+       *[other] { $count } installeurs empaquetés dans { $path }.
+    }
+pack-unpinned =
+    { $count ->
+        [one] Le catalogue ne fixe aucune empreinte pour { $apps } : l'archive note le fichier tel qu'il a été téléchargé, donc sur l'autre ordinateur son empreinte prouve que le fichier n'a pas changé depuis l'empaquetage, et rien de plus.
+       *[other] Le catalogue ne fixe aucune empreinte pour { $apps } : l'archive note ces fichiers tels qu'ils ont été téléchargés, donc sur l'autre ordinateur leurs empreintes prouvent que les fichiers n'ont pas changé depuis l'empaquetage, et rien de plus.
+    }
+pack-next-step = Pour installer depuis cette archive, lancez : winforge install --from { $path }
+
+archive-checked =
+    { $count ->
+        [one] { $count } installeur de { $path } a été vérifié : c'est bien le fichier qui a été empaqueté.
+       *[other] { $count } installeurs de { $path } ont été vérifiés : ce sont bien les fichiers qui ont été empaquetés.
+    }
+archive-unpinned =
+    { $count ->
+        [one] Le catalogue ne fixe aucune empreinte pour { $apps } : la vérification montre que le fichier n'a pas changé depuis l'empaquetage, pas que c'est celui que l'éditeur a publié.
+       *[other] Le catalogue ne fixe aucune empreinte pour { $apps } : la vérification montre que les fichiers n'ont pas changé depuis l'empaquetage, pas que ce sont ceux que l'éditeur a publiés.
+    }
+archive-offline-resume = Pour continuer sans réseau, relancez "winforge install --from { $path }" une fois l'ordinateur redémarré. "winforge resume" referait un plan depuis le réseau.
+
+archive-refused =
+    { $count ->
+        [one] L'archive est refusée : une application ne peut pas y être servie.
+       *[other] L'archive est refusée : { $count } applications ne peuvent pas y être servies.
+    }
+archive-refusal = - { $app } : { $reason }
+archive-refused-nothing-done = Rien n'a été fait : une archive, c'est tout ou rien.
+archive-reason-no-vendor-url = aucune adresse d'éditeur que ce programme sait suivre, et une archive ne contient que des installeurs d'éditeur
+archive-reason-not-packed = l'archive n'a pas d'installeur pour elle
+archive-reason-url-changed = le catalogue déclare maintenant { $current }, et l'archive a été empaquetée depuis { $packed }
+archive-reason-unsafe-file-name = le manifeste nomme son fichier { $file }, ce qui n'est pas un simple nom de fichier
+archive-reason-file-missing = le fichier { $file } n'est pas dans l'archive
+archive-reason-unreadable = le fichier n'a pas pu être lu : { $detail }
+archive-reason-reparse-point = { $file } est atteint par un lien symbolique ou une jonction, et une archive ne contient que des fichiers ordinaires
+archive-reason-changed = ce n'est pas le fichier qui a été empaqueté : son SHA256 est { $actual } et le manifeste note { $expected }
+archive-reason-pin-mismatch = le fichier ne correspond pas à l'empreinte que fixe le catalogue : son SHA256 est { $actual } et le catalogue fixe { $expected }
+archive-reason-bad-signature = le fichier n'est pas un installeur : ses premiers octets disent que c'est { $found }
+archive-download-failed = Impossible de récupérer l'installeur de { $app }, donc rien n'a été écrit : { $detail }
+archive-destination-not-empty = { $path } n'est pas vide. Empaquetez dans un dossier qui n'existe pas encore, ou dans un dossier vide.
+archive-manifest-missing = Il n'y a pas de manifeste dans { $path } : ce dossier n'est pas une archive écrite par "winforge pack", ou son écriture a été interrompue.
+archive-manifest-format = Le manifeste de l'archive est au format { $found }, et cette version lit le format { $expected }.

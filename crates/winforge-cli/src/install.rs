@@ -33,6 +33,7 @@ use i18n_embed_fl::fl;
 use serde::Serialize;
 use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
+use winforge_core::catalog::hosts::DownloadHost;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
@@ -41,8 +42,8 @@ use winforge_core::receipt::Receipt;
 use winforge_core::source::SourceKind;
 use winforge_engine::{
     BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapFailure, BootstrapFiles, DownloadEvent,
-    DownloadOptions, Executor, ExecutorOptions, PlanOptions, RunReport, build_plan, download_plan,
-    plan_kind, scan_resumes, tool_name,
+    DownloadOptions, DownloadSet, Executor, ExecutorOptions, PlanOptions, RunReport, build_plan,
+    download_plan, plan_kind, scan_resumes, tool_name,
 };
 
 use crate::bootstrap::{
@@ -349,8 +350,24 @@ fn check_identifier(plan: &Plan) -> Option<String> {
         .map(|operation| operation.source_identifier.clone())
 }
 
+/// Where the installers of a plan come from.
+pub(crate) enum Artifacts<'a> {
+    /// Downloaded now, from the vendors, with these hosts allowed on top of the catalog's own.
+    Download {
+        /// The hosts vendors redirect to.
+        extra_hosts: &'a [DownloadHost],
+    },
+    /// Read from an offline archive, already checked file by file before the run.
+    Archive {
+        /// The installers, ready for the executor.
+        downloads: DownloadSet,
+        /// The folder of the archive, named to the person when a run has to be started again.
+        folder: &'a Path,
+    },
+}
+
 /// Says what the download stage is doing, from the threads that do it.
-struct DownloadReporter<'a> {
+pub(crate) struct DownloadReporter<'a> {
     loader: &'a FluentLanguageLoader,
     names: &'a BTreeMap<AppId, String>,
     quiet: bool,
@@ -358,8 +375,24 @@ struct DownloadReporter<'a> {
     sink: Mutex<&'a mut (dyn std::io::Write + Send)>,
 }
 
-impl DownloadReporter<'_> {
-    fn report(&self, event: &DownloadEvent) {
+impl<'a> DownloadReporter<'a> {
+    /// A reporter that writes to `sink`, naming applications as `names` does.
+    pub(crate) fn new(
+        loader: &'a FluentLanguageLoader,
+        names: &'a BTreeMap<AppId, String>,
+        quiet: bool,
+        sink: &'a mut (dyn std::io::Write + Send),
+    ) -> Self {
+        Self {
+            loader,
+            names,
+            quiet,
+            tracker: Mutex::new(ProgressTracker::new()),
+            sink: Mutex::new(sink),
+        }
+    }
+
+    pub(crate) fn report(&self, event: &DownloadEvent) {
         if self.quiet {
             return;
         }
@@ -430,6 +463,9 @@ impl<I: Inventory> Session<'_, I> {
     }
 
     pub(crate) fn install(&mut self, args: &InstallArgs) -> Result<Exit, CliError> {
+        if let Some(folder) = &args.from {
+            return self.install_from(args, folder);
+        }
         self.warn_about_waiting_resume()?;
         let loaded = self.load_catalog()?;
         let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
@@ -479,7 +515,25 @@ impl<I: Inventory> Session<'_, I> {
         &mut self,
         plan: &Plan,
         catalog: &Catalog,
-        extra_hosts: &[winforge_core::catalog::hosts::DownloadHost],
+        extra_hosts: &[DownloadHost],
+        yes: bool,
+        bootstrap: BootstrapOffer,
+    ) -> Result<Started, CliError> {
+        self.confirm_and_run_with(
+            plan,
+            catalog,
+            Artifacts::Download { extra_hosts },
+            yes,
+            bootstrap,
+        )
+    }
+
+    /// [`Self::confirm_and_run`] with the installers coming from `artifacts`.
+    pub(crate) fn confirm_and_run_with(
+        &mut self,
+        plan: &Plan,
+        catalog: &Catalog,
+        artifacts: Artifacts<'_>,
         yes: bool,
         bootstrap: BootstrapOffer,
     ) -> Result<Started, CliError> {
@@ -564,7 +618,7 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Started::No(exit));
         }
 
-        self.carry_out(plan, catalog, extra_hosts).map(Started::Yes)
+        self.carry_out(plan, catalog, artifacts).map(Started::Yes)
     }
 
     // There is no `update-tool-missing` key beside `install-tool-missing`, on purpose. An update
@@ -729,13 +783,7 @@ impl<I: Inventory> Session<'_, I> {
                 artifact_id(*artifact).map(|id| (id, artifact.file_name().to_owned()))
             })
             .collect();
-        let reporter = DownloadReporter {
-            loader: &self.loader,
-            names: &names,
-            quiet,
-            tracker: Mutex::new(ProgressTracker::new()),
-            sink: Mutex::new(self.term.narration()),
-        };
+        let reporter = DownloadReporter::new(&self.loader, &names, quiet, self.term.narration());
         self.services
             .bootstrap
             .download(directory, &mut |artifact, done, total| {
@@ -807,6 +855,7 @@ impl<I: Inventory> Session<'_, I> {
             // The portable run never installs winget: it is a double click, and the program
             // that would be deployed is not something a person agreed to by opening a file.
             install_winget: false,
+            from: None,
         };
         self.install(&args)
     }
@@ -837,19 +886,19 @@ impl<I: Inventory> Session<'_, I> {
         }))
     }
 
-    pub(crate) fn carry_out(
+    /// Fetches the installers of `plan` from the vendors, or takes the ones an archive
+    /// already holds.
+    fn acquire(
         &mut self,
         plan: &Plan,
         catalog: &Catalog,
-        extra_hosts: &[winforge_core::catalog::hosts::DownloadHost],
-    ) -> Result<Exit, CliError> {
-        let kind = plan_kind(plan)?;
-        let names: BTreeMap<AppId, String> = plan
-            .operations
-            .iter()
-            .map(|operation| (operation.app_id.clone(), operation.app_name.clone()))
-            .collect();
-
+        names: &BTreeMap<AppId, String>,
+        artifacts: Artifacts<'_>,
+    ) -> Result<DownloadSet, CliError> {
+        let extra_hosts = match artifacts {
+            Artifacts::Archive { downloads, .. } => return Ok(downloads),
+            Artifacts::Download { extra_hosts } => extra_hosts,
+        };
         // The catalog's own URLs are allowed by the download stage itself. The hosts
         // vendors redirect to are named in the shipped data file and added here, or a
         // GitHub release download is refused at its redirect.
@@ -858,17 +907,36 @@ impl<I: Inventory> Session<'_, I> {
             .allowed_hosts
             .extend(extra_hosts.iter().map(|host| host.name.clone()));
 
+        let reporter = DownloadReporter::new(
+            &self.loader,
+            names,
+            self.options.quiet,
+            self.term.narration(),
+        );
+        Ok(download_plan(plan, catalog, &options, &|event| {
+            reporter.report(event);
+        })?)
+    }
+
+    pub(crate) fn carry_out(
+        &mut self,
+        plan: &Plan,
+        catalog: &Catalog,
+        artifacts: Artifacts<'_>,
+    ) -> Result<Exit, CliError> {
+        let kind = plan_kind(plan)?;
+        let names: BTreeMap<AppId, String> = plan
+            .operations
+            .iter()
+            .map(|operation| (operation.app_id.clone(), operation.app_name.clone()))
+            .collect();
+
         let quiet = self.options.quiet;
-        let downloads = {
-            let reporter = DownloadReporter {
-                loader: &self.loader,
-                names: &names,
-                quiet,
-                tracker: Mutex::new(ProgressTracker::new()),
-                sink: Mutex::new(self.term.narration()),
-            };
-            download_plan(plan, catalog, &options, &|event| reporter.report(event))?
+        let archive_folder = match &artifacts {
+            Artifacts::Archive { folder, .. } => Some(folder.to_path_buf()),
+            Artifacts::Download { .. } => None,
         };
+        let downloads = self.acquire(plan, catalog, &names, artifacts)?;
 
         let executor_options = ExecutorOptions {
             elevated: self.services.elevated,
@@ -939,6 +1007,9 @@ impl<I: Inventory> Session<'_, I> {
         }
         for line in stop_lines(&self.loader, kind, &report, &names) {
             self.term.say(&line)?;
+        }
+        if let Some(folder) = &archive_folder {
+            self.say_offline_resume(&report, folder)?;
         }
         if self.options.json {
             let payload = RunPayload {

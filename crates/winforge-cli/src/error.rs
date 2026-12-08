@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use winforge_core::CoreError;
 use winforge_core::catalog::legacy::ImportError;
 use winforge_core::catalog::toml_io::CatalogWriteError;
-use winforge_engine::EngineError;
+use winforge_engine::{ArchiveError, EngineError};
 
 /// Anything that ends a command without it having done its work.
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +36,12 @@ pub enum CliError {
     /// The engine refused the request.
     #[error("engine error")]
     Engine(#[source] EngineError),
+    /// The offline archive was refused, or could not be written or read.
+    #[error("archive error")]
+    Archive(#[source] ArchiveError),
+    /// The path of the running program could not be found, so it cannot be copied.
+    #[error("cannot find the running program")]
+    CurrentExecutable(#[source] std::io::Error),
     /// A profile file could not be read or parsed.
     #[error("profile error: {path:?}")]
     Profile {
@@ -149,6 +155,12 @@ impl From<CoreError> for CliError {
 impl From<EngineError> for CliError {
     fn from(error: EngineError) -> Self {
         Self::Engine(error)
+    }
+}
+
+impl From<ArchiveError> for CliError {
+    fn from(error: ArchiveError) -> Self {
+        Self::Archive(error)
     }
 }
 

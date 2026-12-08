@@ -36,6 +36,7 @@
 //! a blocking HTTP client, and installers are started with [`std::process::Command`].
 
 pub mod approval;
+pub mod archive;
 pub mod bootstrap;
 pub mod deploy;
 pub mod diagnostics;
@@ -53,6 +54,10 @@ pub mod updates;
 pub mod verify;
 
 pub use approval::plan_digest;
+pub use archive::{
+    ArchiveError, Manifest, ManifestEntry, PackContents, PackPlan, Refusal, RefusalReason,
+    archive_plan_options, open_archive, pack, plan_pack, plan_refusals, read_manifest,
+};
 pub use bootstrap::{
     ArtifactFetcher, BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapCause, BootstrapFailure,
     BootstrapFiles, HttpFetcher, bootstrap_options, download_bootstrap,
@@ -63,7 +68,7 @@ pub use deploy::{
 };
 pub use download::{
     DownloadEvent, DownloadOptions, DownloadSet, DownloadedArtifact, download_artifact,
-    download_plan,
+    download_jobs, download_plan,
 };
 pub use drivers::{
     ArtifactDriver, ChocolateyDriver, DriverReport, DriverSet, InstallDriver, InstallRequest,

@@ -576,6 +576,7 @@ mod tests {
             digest_verified: false,
             final_url: kind.url().to_owned(),
             kind: kind.content_kind(),
+            from_archive: false,
         }
     }
 
