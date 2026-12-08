@@ -433,7 +433,7 @@ fn the_plan_says_whether_the_run_will_ask_for_administrator_permission() {
     let mut ui = draw(&app, WINDOW);
     assert!(shows(
         &mut ui,
-        "This run will ask for administrator permission once, before it starts."
+        "This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account."
     ));
     drop(ui);
 
@@ -450,6 +450,56 @@ fn the_plan_says_whether_the_run_will_ask_for_administrator_permission() {
         panic!("the plan stayed on screen");
     };
     assert_eq!(handed[0].1, winforge_engine::plan_digest(shown));
+}
+
+#[test]
+fn a_refused_administrator_prompt_says_how_to_try_again() {
+    let dir = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    let machine = Arc::new(machine);
+    *machine.relaunch_error.lock().unwrap() = Some("The request was refused.".to_owned());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+        ],
+    );
+    assert!(app.run().is_none(), "nothing ran");
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        text_containing_any(&mut ui, &["answer \"Yes\""]).is_some(),
+        "the banner says what to answer when the prompt comes back"
+    );
+    assert!(
+        text_containing_any(&mut ui, &["Nothing was installed."]).is_some(),
+        "and what did not happen"
+    );
+}
+
+#[test]
+fn an_application_that_needs_a_restart_says_so_on_its_own_line() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.restart_needed_on("beta");
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+        ],
+    );
+    assert_eq!(app.place(), Place::Afterwards);
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        shows(&mut ui, "Version 1.0.0. Restart needed to finish."),
+        "the application is named as the one that needs the restart"
+    );
 }
 
 #[test]
@@ -717,12 +767,22 @@ fn the_relaunched_copy_leaves_out_what_does_not_need_elevation_and_says_so() {
     assert_eq!(run.plan.operations[0].app_id, app_id("mozilla-firefox"));
     assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
     let mut ui = draw(&app, WINDOW);
-    assert!(text_containing_any(&mut ui, &["Left for an unelevated run:"]).is_some());
+    assert!(
+        text_containing_any(
+            &mut ui,
+            &["Left for a run without administrator permission:"]
+        )
+        .is_some()
+    );
     assert!(
         shows(&mut ui, "VLC Media Player"),
         "the name is on its own line"
     );
-    assert!(text_containing_any(&mut ui, &["does not need administrator permission"]).is_some());
+    assert!(text_containing_any(&mut ui, &["installs for one account only"]).is_some());
+    assert!(
+        text_containing_any(&mut ui, &["Check for updates"]).is_none(),
+        "an installation never sends the person to the updates"
+    );
 }
 
 #[test]
@@ -736,11 +796,19 @@ fn the_relaunched_copy_names_what_it_will_leave_out_on_the_plan_page() {
     assert_eq!(app.left_for_unelevated(), ["VLC Media Player"]);
     let mut ui = draw(&app, WINDOW);
     assert!(
-        text_containing_any(&mut ui, &["Left for an unelevated run: this copy"]).is_some(),
+        text_containing_any(
+            &mut ui,
+            &["Left for a run without administrator permission: this WinForge window"]
+        )
+        .is_some(),
         "the sentence"
     );
     assert!(
-        text_containing_any(&mut ui, &["Left for an unelevated run."]).is_some(),
+        text_containing_any(
+            &mut ui,
+            &["Left for a run without administrator permission."]
+        )
+        .is_some(),
         "the row of the operation says it is left out"
     );
 }
@@ -756,8 +824,20 @@ fn the_window_that_asks_for_elevation_warns_before_relaunching() {
     assert_eq!(app.place(), Place::Plan);
     assert_eq!(app.left_for_unelevated(), ["VLC Media Player"]);
     let mut ui = draw(&app, WINDOW);
-    assert!(text_containing_any(&mut ui, &["Will be left for an unelevated run:"]).is_some());
-    assert!(text_containing_any(&mut ui, &["Will be left for an unelevated run."]).is_some());
+    assert!(
+        text_containing_any(
+            &mut ui,
+            &["Will be left for a run without administrator permission:"]
+        )
+        .is_some()
+    );
+    assert!(
+        text_containing_any(
+            &mut ui,
+            &["Will be left for a run without administrator permission."]
+        )
+        .is_some()
+    );
     drop(ui);
     // Nothing is left out where nothing asks for elevation.
     let mut quiet = FakeMachine::new();
@@ -976,6 +1056,10 @@ fn a_missing_tool_stops_the_run_before_the_administrator_prompt() {
         "from a terminal that can deploy it"
     );
     assert!(
+        text_containing_any(&mut ui, &["the folder that holds winforge.exe"]).is_some(),
+        "and from the folder where the command can be found"
+    );
+    assert!(
         text_containing_any(&mut ui, &["needed for:"]).is_some_and(|text| text.contains("Beta")),
         "and what needs it"
     );
@@ -1128,6 +1212,13 @@ fn the_button_cannot_start_the_tool_question_twice() {
     assert!(
         shows(&mut ui, "Install 1 application"),
         "the button is still drawn"
+    );
+    assert!(
+        shows(
+            &mut ui,
+            "Checking that this computer has the tools this plan needs..."
+        ),
+        "the page says why the button does nothing yet"
     );
     drop(ui);
     assert!(app.run().is_none());
@@ -1410,7 +1501,7 @@ fn a_damaged_saved_state_beside_a_saved_update_run_is_said_in_the_update_banner(
     let mut ui = draw(&app, WINDOW);
     assert!(shows(
         &mut ui,
-        "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
+        "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press \"Check for updates\". To finish the saved run itself, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
     ));
     assert!(shows(&mut ui, "Not now"));
     assert!(shows(&mut ui, "Show the folder"));
@@ -1506,7 +1597,7 @@ fn a_failed_open_from_the_update_banner_keeps_the_command_that_finishes_the_run(
     assert!(shows(
         &mut ui,
         &with_open_failure_sentence(
-            "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To finish it, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
+            "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press \"Check for updates\". To finish the saved run itself, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
         )
     ));
     assert!(shows(&mut ui, "Show the folder"));
