@@ -266,6 +266,7 @@ banner-resume-update-unsupported =
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
 banner-elevation-failed = Administrator permission was not given: { $detail } Nothing was installed.
+banner-plan-changed-since-approval = The plan changed between the moment it was approved and the moment this administrator copy rebuilt it. Nothing was installed. Read it again and press the button if it is still what you want.
 banner-elevation-not-prepared = The administrator prompt could not be asked for: { $detail } Nothing was installed.
 
 # The typed causes the core reports, one sentence each. The window's own sentences above stay

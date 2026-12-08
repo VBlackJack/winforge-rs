@@ -267,6 +267,7 @@ banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }
 banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été installé.
+banner-plan-changed-since-approval = Le plan a changé entre le moment où il a été approuvé et celui où cette copie administrateur l'a reconstruit. Rien n'a été installé. Relisez-le et appuyez sur le bouton s'il correspond toujours à ce que vous voulez.
 banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demandée : { $detail } Rien n'a été installé.
 
 # Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,

@@ -132,12 +132,13 @@ pub trait Machine: Send + Sync + 'static {
     fn open(&self, path: &Path) -> Result<(), ShellFailure>;
 
     /// Starts this program again with administrator permission, asking the computer for it
-    /// once, and gives it the profile at `profile` as its selection.
+    /// once, and gives it the profile at `profile` as its selection and `digest` as the
+    /// digest of the plan the person approved.
     ///
     /// # Errors
     ///
     /// Returns a sentence when the request was refused or could not be made.
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure>;
+    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure>;
 }
 
 /// The real computer: the registry, winget, Chocolatey, downloaded installers.
@@ -181,8 +182,8 @@ impl Machine for SystemMachine {
         crate::system::open_path(path)
     }
 
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure> {
-        crate::system::relaunch_elevated(profile)
+    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
+        crate::system::relaunch_elevated(profile, digest)
     }
 }
 

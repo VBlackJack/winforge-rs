@@ -85,6 +85,15 @@ Un installeur que le catalogue marque comme par-utilisateur tourne **sans élév
 c'est voulu**, même pendant une exécution élevée ; sinon il atterrit dans le profil de
 l'administrateur et la personne qui se sert de l'ordinateur n'a rien.
 
+Quand la fenêtre n'est pas élevée et que le plan en a besoin, appuyer sur le bouton remet la
+sélection à une copie élevée du programme, qui s'ouvre, reconstruit le plan et **lance
+l'exécution d'elle-même** quand ce plan est celui qui a été approuvé : la personne n'appuie
+qu'une fois. "Celui qui a été approuvé" se vérifie par une empreinte du plan, passée sur la
+ligne de commande, qu'un processus sans élévation ne peut plus modifier après la demande. Quand
+le plan reconstruit diffère, la copie reste sur le plan, ne lance rien et le dit, pour qu'on le
+relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais
+l'invite d'elle-même.
+
 ## Accessibilité
 
 Le produit remplacé avait été testé avec des lecteurs d'écran et le résultat avait été

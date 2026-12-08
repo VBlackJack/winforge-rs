@@ -38,7 +38,7 @@ use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
-use winforge_engine::{EngineCause, IoAction};
+use winforge_engine::{EngineCause, IoAction, plan_digest};
 
 use crate::launch::{Banner, ElevationFailure, Launch};
 use crate::machine::{Machine, Presence, RunJob};
@@ -150,6 +150,10 @@ pub struct Config {
     pub executable_dir: Option<PathBuf>,
     /// A profile named on the command line, which opens the window as the portable one does.
     pub profile_argument: Option<PathBuf>,
+    /// The digest of the plan the person approved before this copy was started with
+    /// administrator permission. It is acted on only together with a profile argument and an
+    /// elevated process.
+    pub approved_digest: Option<String>,
     /// Where background work runs.
     pub work: Work,
 }
@@ -444,6 +448,9 @@ pub struct App {
     /// The interrupted run whose plan is on screen, so that it is taken up when the run
     /// that carries that plan out has ended.
     resuming: Option<PlanId>,
+    /// The digest of the plan that was approved before this elevated copy was started: the
+    /// run starts by itself when the plan built here has it. Taken by the first plan built.
+    start_when_ready: Option<String>,
     pub(crate) plan: PlanState,
     plan_generation: u64,
     pub(crate) run: Option<RunState>,
@@ -476,6 +483,8 @@ impl App {
             config.profile_argument.as_deref(),
             &config.catalog,
         );
+        let profile_given = config.profile_argument.is_some();
+        let approved_digest = config.approved_digest;
         let mut app = Self {
             machine: config.machine,
             catalog: config.catalog,
@@ -493,6 +502,7 @@ impl App {
             notice: None,
             resume: None,
             resuming: None,
+            start_when_ready: None,
             plan: PlanState::None,
             plan_generation: 0,
             run: None,
@@ -516,6 +526,12 @@ impl App {
                 app.profiles.insert(0, choice);
                 app.place = Place::Plan;
                 tasks.push(app.start_plan());
+                // Set once the plan is asked for, which clears any earlier approval. Without
+                // elevation the digest is ignored, so a relaunch that did not elevate cannot
+                // ask for the prompt again in a loop.
+                if profile_given && app.machine.is_elevated() {
+                    app.start_when_ready = approved_digest;
+                }
             }
         }
         let task = Task::batch(tasks);
@@ -705,11 +721,30 @@ impl App {
             }
             Message::ReviewPlan => self.navigate(Place::Plan),
             Message::PlanBuilt { generation, result } => {
-                if generation == self.plan_generation {
-                    self.plan = match result {
-                        Ok(plan) => PlanState::Ready(Arc::new(plan)),
-                        Err(cause) => PlanState::Failed(cause),
-                    };
+                if generation != self.plan_generation {
+                    return Task::none();
+                }
+                // The approval belongs to the first plan built here, whatever it turns out to
+                // be: it is spent before anything else happens.
+                let approved = self.start_when_ready.take();
+                match result {
+                    Ok(plan) => {
+                        let mut start = false;
+                        // An approval always comes from a non-empty plan, so an empty one
+                        // is a plan that changed.
+                        if let Some(digest) = approved {
+                            if !plan.operations.is_empty() && plan_digest(&plan) == digest {
+                                start = true;
+                            } else {
+                                self.notice = Some(Banner::PlanChangedSinceApproval);
+                            }
+                        }
+                        self.plan = PlanState::Ready(Arc::new(plan));
+                        if start {
+                            return self.start_run();
+                        }
+                    }
+                    Err(cause) => self.plan = PlanState::Failed(cause),
                 }
                 Task::none()
             }
@@ -958,6 +993,7 @@ impl App {
         let generation = self.plan_generation;
         self.plan = PlanState::Building;
         self.resuming = Some(state.plan_id.clone());
+        self.start_when_ready = None;
         let machine = Arc::clone(&self.machine);
         let ordered = catalog_in_saved_order(&self.catalog, &state);
         self.background(
@@ -969,6 +1005,7 @@ impl App {
     fn start_plan(&mut self) -> Task<Message> {
         // A plan built from the selection is not the resumption of anything.
         self.resuming = None;
+        self.start_when_ready = None;
         self.plan_generation += 1;
         let generation = self.plan_generation;
         self.plan = PlanState::Building;
@@ -1051,12 +1088,18 @@ impl App {
 
     /// Hands the selection to an elevated copy of this program, which is the one prompt.
     fn ask_for_elevation(&mut self) -> Task<Message> {
+        // The digest of the plan on screen travels with the selection: the elevated copy
+        // starts the run by itself only when the plan it builds is this one.
+        let PlanState::Ready(plan) = &self.plan else {
+            return Task::none();
+        };
+        let digest = plan_digest(plan);
         let outcome = self
             .write_profile(&self.paths.scratch.clone())
             .map_err(ElevationFailure::NotWritten)
             .and_then(|file| {
                 self.machine
-                    .relaunch_elevated(&file)
+                    .relaunch_elevated(&file, &digest)
                     .map_err(ElevationFailure::Shell)
             });
         match outcome {

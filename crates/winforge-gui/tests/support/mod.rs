@@ -74,7 +74,7 @@ pub struct FakeMachine {
     failing: Mutex<HashSet<AppId>>,
     restart_on: Mutex<Option<AppId>>,
     pub opened: Mutex<Vec<PathBuf>>,
-    pub relaunched: Mutex<Vec<PathBuf>>,
+    pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     pub open_error: Mutex<Option<String>>,
 }
 
@@ -174,8 +174,11 @@ impl Machine for FakeMachine {
         Ok(())
     }
 
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure> {
-        self.relaunched.lock().unwrap().push(profile.to_path_buf());
+    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
+        self.relaunched
+            .lock()
+            .unwrap()
+            .push((profile.to_path_buf(), digest.to_owned()));
         Ok(())
     }
 }
@@ -324,6 +327,7 @@ pub fn config(
         paths: Paths::under(root),
         executable_dir,
         profile_argument: None,
+        approved_digest: None,
         work,
     }
 }
