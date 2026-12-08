@@ -177,7 +177,7 @@ update-gap-prefers-another-source = it asks to be updated from { $source }, whic
 ## Why detection cannot decide, and why an installer cannot run without a window
 
 detection-obstacle-command = detection by running a command is not implemented yet
-detection-obstacle-store-app = detection of a Store package is not implemented yet
+detection-obstacle-store-app = a Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator rights)
 detection-obstacle-windows-feature = detection of a Windows optional feature is not implemented yet
 detection-failure-no-candidate = the file rule lists no place to look
 detection-failure-too-many-wildcards = the path { $path } has more than one wildcard, and only one * is supported
@@ -550,6 +550,7 @@ engine-error-timeout =
 engine-error-cannot-run-unattended = The installer of { $app_id } cannot run without a window: { $obstacle }.
 engine-error-receipt-format = The receipt { $path } is in format { $found }, and this version reads format { $expected }.
 engine-error-resume-format = The saved state { $path } is in format { $found }, and this version reads format { $expected }.
+engine-error-artifact-changed = The installer { $path } changed after it was saved: it was { $recorded } and is now { $actual }, so it is not run.
 engine-error-no-driver = This program cannot install from { $source_kind }.
 engine-error-missing-artifact = There is no downloaded file for { $app_id }, which needs one.
 engine-error-upgrade-not-supported = This program cannot update an application through { $source_kind }.
@@ -670,7 +671,7 @@ acquisition-refusal-unreachable = the server could not be reached, or the transf
 acquisition-refusal-server-refused = the server answered with a status that is not a success
 acquisition-refusal-not-runnable = what arrived is not an installer that can be run
 acquisition-refusal-too-large = what the address serves is larger than the limit
-acquisition-refusal-digest-mismatch = the download does not have the SHA256 digest the catalog pins
+acquisition-refusal-digest-mismatch = the installer does not have the SHA256 digest it should have
 acquisition-refusal-not-saved = the downloaded file could not be saved: { $failure }
 acquisition-refusal-not-downloaded = no download was made for this operation, so there is nothing to run
 acquisition-refusal-unknown = this program read a reason it does not know

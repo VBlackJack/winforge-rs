@@ -38,8 +38,8 @@ use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
-    EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UpdateCheckError,
-    UrlRefusal,
+    ArtifactChange, EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool,
+    UpdateCheckError, UrlRefusal,
 };
 
 use crate::app::{LogLine, RowState};
@@ -989,6 +989,16 @@ fn spawn_cause(program: &str, kind: std::io::ErrorKind, detail: &str) -> String 
     file_failure(fl!("cause-spawn-head", program = program), kind, detail)
 }
 
+/// The sentence for an installer that no longer has the bytes it had when it was saved.
+fn artifact_changed_cause(change: &ArtifactChange) -> String {
+    fl!(
+        "cause-engine-artifact-changed",
+        path = change.path.display().to_string(),
+        recorded = change.recorded.to_string(),
+        actual = change.actual.to_string()
+    )
+}
+
 /// The sentence for a saved state written in a format this version does not read. `formats` is
 /// the one found and the one expected.
 fn resume_format_cause(path: &str, formats: (u32, u32)) -> String {
@@ -1158,6 +1168,7 @@ fn engine_cause_text(cause: &EngineCause) -> String {
             found,
             expected,
         } => resume_format_cause(&path.display().to_string(), (*found, *expected)),
+        EngineCause::ArtifactChanged(change) => artifact_changed_cause(change),
         EngineCause::NoDriver { source_kind } => fl!(
             "cause-engine-no-driver",
             source = source_label(*source_kind)

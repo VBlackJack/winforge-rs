@@ -37,12 +37,13 @@ exceptions = [
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
-# Cryptography comes from RustCrypto and ring only: no C cryptographic library, and a
-# single Windows binding family (windows-sys), so no winapi anywhere in the graph.
+# Cryptography comes from RustCrypto and ring only: no C cryptographic library. The Windows
+# bindings come from the windows-sys, windows-registry and windows families (the last for the
+# package API, approved 2026-12-08), never from winapi, which stays out of the graph.
 deny = [
     { crate = "aws-lc-rs", reason = "binds the AWS-LC C library; rustls runs on ring" },
     { crate = "aws-lc-sys", reason = "the AWS-LC C library; rustls runs on ring" },
-    { crate = "winapi", reason = "legacy Windows bindings; this workspace uses windows-sys only" },
+    { crate = "winapi", reason = "legacy Windows bindings; this workspace uses the windows-rs families only" },
 ]
 
 [sources]

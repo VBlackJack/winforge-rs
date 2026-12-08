@@ -62,7 +62,7 @@ use crate::elevation::is_elevated;
 use crate::error::{EngineError, IoAction, Result};
 use crate::planner::plan_kind;
 use crate::receipts::{
-    capture_uninstall, log_relative_path, resume_path, snapshot, write_receipt, write_resume,
+    capture_uninstall, log_relative_path, snapshot, write_receipt, write_resume,
 };
 use crate::stop::StopSignal;
 
@@ -384,11 +384,13 @@ impl<'a, I: Inventory> Executor<'a, I> {
         if !resume.as_ref().is_some_and(ResumeState::has_work) {
             receipt.finished_at = Some(jiff::Timestamp::now());
         }
-        let receipt_path = crate::receipts::receipt_path(&self.receipts_dir, &plan.id);
-        match write_receipt(&self.receipts_dir, &receipt) {
-            Ok(_) => {}
-            Err(error) => warnings.push(format!("cannot write the receipt: {error}")),
-        }
+        let receipt_path = match write_receipt(&self.receipts_dir, &receipt) {
+            Ok(path) => path,
+            Err(error) => {
+                warnings.push(format!("cannot write the receipt: {error}"));
+                self.receipts_dir.clone()
+            }
+        };
         observer(&ProgressEvent::Finished {
             plan_id: plan.id.clone(),
             succeeded: receipt.succeeded(),
@@ -414,7 +416,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         resume_file: &mut Option<PathBuf>,
     ) {
         match write_resume(&self.receipts_dir, state) {
-            Ok(_) => *resume_file = Some(resume_path(&self.receipts_dir, &plan.id)),
+            Ok(path) => *resume_file = Some(path),
             Err(error) => warnings.push(format!("cannot write the resume state: {error}")),
         }
         observer(&ProgressEvent::Stopped {
@@ -457,6 +459,18 @@ impl<'a, I: Inventory> Executor<'a, I> {
                             Settled::of(OperationOutcome::AlreadyPresent {
                                 version: version_before.clone(),
                             })
+                        } else if let Some(blocker) = before.blocker() {
+                            // `is_present` is false for an absence and for a refusal to look
+                            // alike. Only a conclusive `Absent` allows an installation: an
+                            // application detection could not look at may already be there.
+                            Settled::failed(
+                                format!(
+                                    "detection could not determine whether {} is installed \
+                                     ({blocker}), so it is not installed",
+                                    operation.app_name
+                                ),
+                                FailureCause::DetectionInconclusive { blocker },
+                            )
                         } else {
                             self.install(operation, application, downloads, &log_path, observer)
                         }
@@ -769,6 +783,12 @@ impl<'a, I: Inventory> Executor<'a, I> {
         } else {
             format!("downloaded from {}", artifact.final_url)
         };
+        // The last look before the installer is spawned, and before the log claims anything
+        // about it: what is on disk must still be what was hashed when it was saved.
+        if let Err(error) = artifact.verify_unchanged() {
+            append_note(log_path, &format!("{origin}: {error}"));
+            return Err(error);
+        }
         let line = if artifact.digest_verified {
             format!("{origin}, SHA256 {} matches the catalog", artifact.sha256)
         } else {
@@ -1112,7 +1132,9 @@ fn acquisition_refusal(error: &EngineError) -> AcquisitionRefusal {
         EngineError::HttpStatus { .. } => AcquisitionRefusal::ServerRefused,
         EngineError::NotAnInstaller { .. } => AcquisitionRefusal::NotAnInstaller,
         EngineError::TooLarge { .. } => AcquisitionRefusal::TooLarge,
-        EngineError::DigestMismatch { .. } => AcquisitionRefusal::DigestMismatch,
+        EngineError::DigestMismatch { .. } | EngineError::ArtifactChanged(_) => {
+            AcquisitionRefusal::DigestMismatch
+        }
         EngineError::Io { source, .. } => AcquisitionRefusal::NotSaved {
             failure: IoFailureKind::from(source),
         },
@@ -1167,6 +1189,7 @@ fn start_refusal(error: &EngineError) -> StartRefusal {
         | EngineError::NotAnInstaller { .. }
         | EngineError::TooLarge { .. }
         | EngineError::DigestMismatch { .. }
+        | EngineError::ArtifactChanged(_)
         | EngineError::ReceiptFormat { .. }
         | EngineError::ResumeFormat { .. }
         | EngineError::NoDriver { .. }

@@ -1616,7 +1616,8 @@ impl App {
             receipt_path: winforge_engine::receipts::receipt_path(
                 &self.paths.receipts,
                 &run.plan.id,
-            ),
+            )
+            .unwrap_or_else(|_| self.paths.receipts.clone()),
             remaining,
             warnings: Vec::new(),
         };

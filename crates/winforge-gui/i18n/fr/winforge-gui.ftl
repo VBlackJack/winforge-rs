@@ -329,7 +329,7 @@ banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demand�
 # Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,
 # plus haut, restent courtes ; celles-ci nomment la cause précise pour une surface qui la veut.
 cause-detection-command = La détection par exécution d'une commande n'est pas encore implémentée.
-cause-detection-store-app = La détection d'un paquet du Store n'est pas encore implémentée.
+cause-detection-store-app = Un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande les droits d'administrateur).
 cause-detection-windows-feature = La détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée.
 cause-detection-no-candidate = La règle de fichier n'indique aucun emplacement à examiner.
 cause-detection-too-many-wildcards = Le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté.
@@ -418,6 +418,7 @@ cause-engine-timeout = { $program } ne s'est pas terminé en { $duration } et a 
 cause-engine-cannot-run-unattended = { $app_id } ne peut pas être installée sans fenêtre : { $obstacle }
 cause-engine-receipt-format = { $path } a été écrit au format de reçu { $found }, et cette version lit le format { $expected }.
 cause-engine-resume-format = { $path } a été écrit au format d'état enregistré { $found }, et cette version lit le format { $expected }.
+cause-engine-artifact-changed = L'installateur { $path } a changé après son enregistrement : son empreinte était { $recorded } et est maintenant { $actual }, il n'est donc pas lancé.
 cause-engine-no-driver = Aucun pilote d'installation ne gère cette source : { $source }.
 cause-engine-missing-artifact = Aucun installateur téléchargé n'est disponible pour { $app_id }.
 cause-engine-upgrade-not-supported = Une mise à jour n'est pas possible depuis cette source : { $source }.
@@ -467,7 +468,7 @@ cause-acquisition-unreachable = Le serveur est injoignable, ou le transfert s'es
 cause-acquisition-server-refused = Le serveur a répondu par un statut qui n'est pas un succès.
 cause-acquisition-not-runnable = Ce qui est arrivé n'est pas un installateur exécutable.
 cause-acquisition-too-large = Ce que l'adresse fournit dépasse la limite.
-cause-acquisition-digest-mismatch = Le téléchargement n'a pas l'empreinte SHA-256 fixée par le catalogue.
+cause-acquisition-digest-mismatch = L'installateur n'a pas l'empreinte SHA-256 attendue.
 cause-acquisition-not-saved = Le fichier téléchargé n'a pas pu être enregistré : { $failure }
 cause-acquisition-not-downloaded = Aucun téléchargement n'a été fait pour cette opération, il n'y a donc rien à exécuter.
 cause-acquisition-unknown = Ce programme a lu une raison qu'il ne connaît pas.

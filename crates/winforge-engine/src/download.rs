@@ -46,7 +46,9 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec};
 
-use crate::error::{EngineCause, EngineError, IoAction, RedirectOrigin, Result, UrlRefusal};
+use crate::error::{
+    ArtifactChange, EngineCause, EngineError, IoAction, RedirectOrigin, Result, UrlRefusal,
+};
 use crate::planner::plan_kind;
 use crate::verify::{
     ContentKind, InstallerRefusal, SNIFF_LENGTH, StreamHasher, refused_content_type, sniff,
@@ -888,6 +890,45 @@ fn sanitize_file_name(name: &str) -> String {
         .chars()
         .take(MAX_FILE_NAME_CHARS)
         .collect()
+}
+
+impl DownloadedArtifact {
+    /// Hashes the file as it is now and compares it to the digest recorded when it was
+    /// written.
+    ///
+    /// The installer is checked once, on the way in, and then waits on disk until its turn:
+    /// a long plan leaves a window in which anything able to write there can swap it. Calling
+    /// this right before the installer is spawned narrows that window to the gap between this
+    /// read and the spawn, and costs one sequential read of the file, bounded by the download
+    /// size limit.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::Io`] when the file cannot be read (it was removed, or locked), and
+    /// [`EngineError::ArtifactChanged`] when the bytes are no longer the ones that were saved.
+    pub fn verify_unchanged(&self) -> Result<()> {
+        let io_error = |error| EngineError::io(IoAction::Read, &self.path, error);
+        let mut file = File::open(&self.path).map_err(io_error)?;
+        let mut hasher = StreamHasher::new();
+        let mut buffer = vec![0_u8; COPY_BUFFER];
+        loop {
+            let count = file.read(&mut buffer).map_err(io_error)?;
+            if count == 0 {
+                break;
+            }
+            hasher.update(&buffer[..count]);
+        }
+        let actual = hasher.finish();
+        if actual == self.sha256 {
+            Ok(())
+        } else {
+            Err(EngineError::ArtifactChanged(Box::new(ArtifactChange {
+                path: self.path.clone(),
+                recorded: self.sha256,
+                actual,
+            })))
+        }
+    }
 }
 
 #[cfg(test)]

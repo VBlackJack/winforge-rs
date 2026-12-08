@@ -177,7 +177,7 @@ update-gap-prefers-another-source = elle demande à être mise à jour depuis { 
 ## Pourquoi la détection ne peut pas décider, et pourquoi un installeur ne peut pas s'exécuter sans fenêtre
 
 detection-obstacle-command = la détection par exécution d'une commande n'est pas encore implémentée
-detection-obstacle-store-app = la détection d'un paquet du Store n'est pas encore implémentée
+detection-obstacle-store-app = un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande les droits d'administrateur)
 detection-obstacle-windows-feature = la détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée
 detection-failure-no-candidate = la règle de fichier n'indique aucun emplacement à examiner
 detection-failure-too-many-wildcards = le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté
@@ -603,6 +603,7 @@ engine-error-timeout =
 engine-error-cannot-run-unattended = L'installeur de { $app_id } ne peut pas s'exécuter sans fenêtre : { $obstacle }.
 engine-error-receipt-format = Le reçu { $path } est au format { $found }, et cette version lit le format { $expected }.
 engine-error-resume-format = L'état enregistré { $path } est au format { $found }, et cette version lit le format { $expected }.
+engine-error-artifact-changed = L'installeur { $path } a changé après son enregistrement : son empreinte était { $recorded } et est maintenant { $actual }, il n'est donc pas lancé.
 engine-error-no-driver = Ce programme ne sait pas installer depuis { $source_kind }.
 engine-error-missing-artifact = Il n'y a aucun fichier téléchargé pour { $app_id }, qui en a besoin.
 engine-error-upgrade-not-supported = Ce programme ne sait pas mettre à jour une application par { $source_kind }.
@@ -730,7 +731,7 @@ acquisition-refusal-unreachable = le serveur est injoignable, ou le transfert s'
 acquisition-refusal-server-refused = le serveur a répondu par un statut qui n'est pas un succès
 acquisition-refusal-not-runnable = ce qui est arrivé n'est pas un installeur exécutable
 acquisition-refusal-too-large = ce que l'adresse fournit dépasse la limite
-acquisition-refusal-digest-mismatch = le téléchargement n'a pas l'empreinte SHA256 fixée par le catalogue
+acquisition-refusal-digest-mismatch = l'installeur n'a pas l'empreinte SHA256 attendue
 acquisition-refusal-not-saved = le fichier téléchargé n'a pas pu être enregistré : { $failure }
 acquisition-refusal-not-downloaded = aucun téléchargement n'a été fait pour cette opération, il n'y a donc rien à exécuter
 acquisition-refusal-unknown = ce programme a lu une raison qu'il ne connaît pas

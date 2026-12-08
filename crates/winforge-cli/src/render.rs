@@ -52,9 +52,9 @@ use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
-    ArchiveError, DownloadEvent, EngineCause, InstallerRefusal, IoAction, ProgressEvent,
-    RedirectOrigin, Refusal, RefusalReason, RequiredTool, RunReport, UpdateCheckError,
-    UpdateOutcome, UrlRefusal,
+    ArchiveError, ArtifactChange, DownloadEvent, EngineCause, InstallerRefusal, IoAction,
+    ProgressEvent, RedirectOrigin, Refusal, RefusalReason, RequiredTool, RunReport,
+    UpdateCheckError, UpdateOutcome, UrlRefusal,
 };
 
 use crate::error::{CliError, chain};
@@ -2197,6 +2197,17 @@ fn tool_missing_text(loader: &FluentLanguageLoader, tool: RequiredTool) -> Strin
     }
 }
 
+/// An installer that no longer has the bytes it had when it was saved.
+fn artifact_changed_text(loader: &FluentLanguageLoader, change: &ArtifactChange) -> String {
+    fl!(
+        loader,
+        "engine-error-artifact-changed",
+        path = change.path.display().to_string(),
+        recorded = change.recorded.to_string(),
+        actual = change.actual.to_string()
+    )
+}
+
 /// A saved state written in a format this build does not read.
 fn resume_format_text(
     loader: &FluentLanguageLoader,
@@ -2293,6 +2304,7 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
             found,
             expected,
         } => resume_format_text(loader, path, *found, *expected),
+        EngineCause::ArtifactChanged(change) => artifact_changed_text(loader, change),
         EngineCause::NoDriver { source_kind } => fl!(
             loader,
             "engine-error-no-driver",
@@ -3577,7 +3589,8 @@ mod cause_tests {
     use winforge_core::source::{Sha256Digest, SourceKind};
     use winforge_engine::verify::ContentKind;
     use winforge_engine::{
-        EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UrlRefusal,
+        ArtifactChange, EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool,
+        UrlRefusal,
     };
 
     use super::{core_cause_text, engine_cause_text};
@@ -3777,7 +3790,7 @@ mod cause_tests {
     /// silently never exercised. The count is a hand-written literal, so keeping the guard whole
     /// takes two steps and the compiler holds only the first.
     fn every_engine_cause() -> Vec<EngineCause> {
-        const VARIANTS: usize = 24;
+        const VARIANTS: usize = 25;
         fn index(cause: &EngineCause) -> usize {
             match cause {
                 EngineCause::Core { .. } => 0,
@@ -3804,6 +3817,7 @@ mod cause_tests {
                 EngineCause::UpdateSourceNotWinget { .. } => 21,
                 EngineCause::Inventory { .. } => 22,
                 EngineCause::ResumeFormat { .. } => 23,
+                EngineCause::ArtifactChanged(_) => 24,
             }
         }
         let causes = vec![
@@ -3860,6 +3874,11 @@ mod cause_tests {
                 found: 9,
                 expected: 1,
             },
+            EngineCause::ArtifactChanged(Box::new(ArtifactChange {
+                path: path(),
+                recorded: Sha256Digest::from_bytes([0xab; 32]),
+                actual: Sha256Digest::from_bytes([0xcd; 32]),
+            })),
         ];
         let mut causes = causes;
         causes.extend(transfer_causes());

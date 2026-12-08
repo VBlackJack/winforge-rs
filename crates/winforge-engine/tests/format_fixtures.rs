@@ -537,7 +537,7 @@ fn a_resume_state_a_later_build_could_have_written_reads_with_its_reason_set_asi
     // A resume state from a later build must land in `pending`: landing in `unreadable` would
     // tell the user their interrupted run is damaged when it is only newer.
     let directory = tempfile::tempdir().unwrap();
-    let copied = resume_path(directory.path(), &plan_id);
+    let copied = resume_path(directory.path(), &plan_id).unwrap();
     fs::write(
         &copied,
         fs::read(fixture_path("resume-from-a-later-build.json")).unwrap(),
@@ -623,7 +623,7 @@ fn a_later_build_resume_state_whose_body_does_not_parse_is_refused_as_a_format_r
 /// with the path, so the directory outlives the read.
 fn written_resume(value: &serde_json::Value) -> (tempfile::TempDir, PathBuf) {
     let directory = tempfile::tempdir().unwrap();
-    let path = resume_path(directory.path(), &PlanId::from_text(PLAN));
+    let path = resume_path(directory.path(), &PlanId::from_text(PLAN)).unwrap();
     fs::write(&path, serde_json::to_string_pretty(value).unwrap()).unwrap();
     (directory, path)
 }
@@ -653,7 +653,7 @@ fn a_resume_state_without_a_format_number_is_refused_naming_the_field() {
 fn a_resume_state_without_a_format_number_is_reported_unreadable_by_the_scan() {
     // A refused state must surface in `unreadable`, not vanish and not land in `pending`.
     let directory = tempfile::tempdir().unwrap();
-    let copied = resume_path(directory.path(), &PlanId::from_text(PLAN));
+    let copied = resume_path(directory.path(), &PlanId::from_text(PLAN)).unwrap();
     fs::write(
         &copied,
         fs::read(fixture_path("resume-without-format.json")).unwrap(),
@@ -692,8 +692,14 @@ fn the_file_names_keep_receipts_resumes_and_taken_up_markers_apart() {
     // A receipt and a resume state of the same plan are two files.
     let receipt_file = write_receipt(directory.path(), &receipt).unwrap();
     let resume_file = write_resume(directory.path(), &state).unwrap();
-    assert_eq!(receipt_file, receipt_path(directory.path(), &plan_id));
-    assert_eq!(resume_file, resume_path(directory.path(), &plan_id));
+    assert_eq!(
+        receipt_file,
+        receipt_path(directory.path(), &plan_id).unwrap()
+    );
+    assert_eq!(
+        resume_file,
+        resume_path(directory.path(), &plan_id).unwrap()
+    );
     assert_ne!(receipt_file, resume_file);
     let resume_name = resume_file.file_name().unwrap().to_str().unwrap();
     assert!(resume_name.ends_with(".resume.json"), "{resume_name}");
@@ -832,7 +838,7 @@ fn a_resume_state_committed_by_an_earlier_build_is_found_and_named_by_the_curren
 
     // The writer's path for that plan is the committed file, byte for byte in its name.
     assert_eq!(
-        resume_path(&directory, &plan_id),
+        resume_path(&directory, &plan_id).unwrap(),
         directory.join(committed_name),
         "the writer no longer names a resume state the way the committed file is named"
     );

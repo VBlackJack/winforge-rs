@@ -23,6 +23,8 @@ use winforge_core::detection::{
 
 use crate::error::DetectError;
 use crate::files::{EnvironmentRoots, FileVersionReader, RootResolver, evaluate_candidates};
+use crate::package_manager::WindowsPackageSource;
+use crate::packages::{PackageLists, PackageSource};
 use crate::registry::{self, Bitness};
 use crate::uninstall::build_package;
 use crate::version_resource::ResourceVersion;
@@ -57,6 +59,7 @@ const UNINSTALL_ROOTS: [(Hive, Bitness, InstallScope, RegistryView); 3] = [
 pub struct WindowsInventory {
     roots: Box<dyn RootResolver>,
     versions: Box<dyn FileVersionReader>,
+    packages: PackageLists,
 }
 
 impl WindowsInventory {
@@ -67,6 +70,7 @@ impl WindowsInventory {
         Self {
             roots: Box::new(EnvironmentRoots::new()),
             versions: Box::new(ResourceVersion),
+            packages: PackageLists::new(WindowsPackageSource),
         }
     }
 
@@ -82,6 +86,14 @@ impl WindowsInventory {
     #[must_use]
     pub fn with_file_version_reader(mut self, versions: impl FileVersionReader + 'static) -> Self {
         self.versions = Box::new(versions);
+        self
+    }
+
+    /// Replaces where the registered Store packages are read from. This is the seam Store
+    /// package detection is tested through. Both lists are read on every evaluation; only a refused provisioned list is remembered.
+    #[must_use]
+    pub fn with_package_source(mut self, source: impl PackageSource + 'static) -> Self {
+        self.packages = PackageLists::new(source);
         self
     }
 }
@@ -106,9 +118,8 @@ impl Inventory for WindowsInventory {
             DetectionRule::Command { .. } => DetectionOutcome::Unsupported {
                 reason: DetectionObstacle::Command,
             },
-            DetectionRule::StoreApp { .. } => DetectionOutcome::Unsupported {
-                reason: DetectionObstacle::StoreApp,
-            },
+            // The field is called family_name and holds the package name (see the rule).
+            DetectionRule::StoreApp { family_name } => self.packages.evaluate(family_name),
             DetectionRule::WindowsFeature { .. } => DetectionOutcome::Unsupported {
                 reason: DetectionObstacle::WindowsFeature,
             },
@@ -748,9 +759,6 @@ mod tests {
             DetectionRule::Command {
                 program: "git".to_owned(),
                 arguments: vec!["--version".to_owned()],
-            },
-            DetectionRule::StoreApp {
-                family_name: "Microsoft.WindowsTerminal_8wekyb3d8bbwe".to_owned(),
             },
             DetectionRule::WindowsFeature {
                 feature: "Microsoft-Hyper-V".to_owned(),
