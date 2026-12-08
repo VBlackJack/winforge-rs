@@ -52,8 +52,9 @@ use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
-    DownloadEvent, EngineCause, InstallerRefusal, IoAction, ProgressEvent, RedirectOrigin,
-    RequiredTool, RunReport, UpdateCheckError, UpdateOutcome, UrlRefusal,
+    ArchiveError, DownloadEvent, EngineCause, InstallerRefusal, IoAction, ProgressEvent,
+    RedirectOrigin, Refusal, RefusalReason, RequiredTool, RunReport, UpdateCheckError,
+    UpdateOutcome, UrlRefusal,
 };
 
 use crate::error::{CliError, chain};
@@ -249,6 +250,103 @@ pub fn skip_text(loader: &FluentLanguageLoader, reason: &SkipReason) -> String {
             reason = update_gap_text(loader, reason)
         ),
         SkipReason::Unknown => fl!(loader, "plan-skipped-unknown"),
+    }
+}
+
+/// What stopped an offline archive from being written or installed from, in sentences. A
+/// refusal of the whole archive names every application that stopped it, one per line.
+#[must_use]
+pub fn archive_error_text(loader: &FluentLanguageLoader, error: &ArchiveError) -> String {
+    match error {
+        ArchiveError::Refused(refusals) => {
+            let mut lines = vec![fl!(loader, "archive-refused", count = refusals.len())];
+            lines.extend(refusals.iter().map(|refusal| refusal_line(loader, refusal)));
+            lines.push(fl!(loader, "archive-refused-nothing-done"));
+            lines.join("\n")
+        }
+        ArchiveError::Download { app_id, source } => fl!(
+            loader,
+            "archive-download-failed",
+            app = app_id.to_string(),
+            detail = engine_cause_text(loader, &source.cause())
+        ),
+        ArchiveError::DestinationNotEmpty(path) => fl!(
+            loader,
+            "archive-destination-not-empty",
+            path = path.display().to_string()
+        ),
+        ArchiveError::ManifestMissing(path) => fl!(
+            loader,
+            "archive-manifest-missing",
+            path = path.display().to_string()
+        ),
+        ArchiveError::ManifestFormat { found, supported } => fl!(
+            loader,
+            "archive-manifest-format",
+            found = found.to_string(),
+            expected = supported.to_string()
+        ),
+        ArchiveError::Engine(source) => engine_cause_text(loader, &source.cause()),
+    }
+}
+
+/// One line of a refusal: the application and why, indented.
+fn refusal_line(loader: &FluentLanguageLoader, refusal: &Refusal) -> String {
+    fl!(
+        loader,
+        "archive-refusal",
+        app = refusal.app_id.to_string(),
+        reason = refusal_reason_text(loader, &refusal.reason)
+    )
+}
+
+/// Why one application stops an archive, as a clause that follows its name.
+fn refusal_reason_text(loader: &FluentLanguageLoader, reason: &RefusalReason) -> String {
+    match reason {
+        RefusalReason::Skipped(SkipReason::NoSupportedSource) => {
+            fl!(loader, "archive-reason-no-vendor-url")
+        }
+        RefusalReason::Skipped(skipped) => skip_text(loader, skipped),
+        RefusalReason::NotPacked => fl!(loader, "archive-reason-not-packed"),
+        RefusalReason::UrlChanged { packed, current } => fl!(
+            loader,
+            "archive-reason-url-changed",
+            packed = packed.clone(),
+            current = current.clone()
+        ),
+        RefusalReason::UnsafeFileName { file } => {
+            fl!(
+                loader,
+                "archive-reason-unsafe-file-name",
+                file = file.clone()
+            )
+        }
+        RefusalReason::FileMissing { file } => {
+            fl!(loader, "archive-reason-file-missing", file = file.clone())
+        }
+        RefusalReason::Unreadable { detail } => {
+            fl!(loader, "archive-reason-unreadable", detail = detail.clone())
+        }
+        RefusalReason::ReparsePoint { file } => {
+            fl!(loader, "archive-reason-reparse-point", file = file.clone())
+        }
+        RefusalReason::Changed { expected, actual } => fl!(
+            loader,
+            "archive-reason-changed",
+            expected = expected.to_string(),
+            actual = actual.to_string()
+        ),
+        RefusalReason::PinMismatch { expected, actual } => fl!(
+            loader,
+            "archive-reason-pin-mismatch",
+            expected = expected.to_string(),
+            actual = actual.to_string()
+        ),
+        RefusalReason::NotAnInstaller { found } => fl!(
+            loader,
+            "archive-reason-bad-signature",
+            found = content_kind_text(loader, *found)
+        ),
     }
 }
 
@@ -2231,6 +2329,10 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
 pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
     match error {
         CliError::Catalog(source) => core_cause_text(loader, &source.cause()),
+        CliError::Archive(source) => archive_error_text(loader, source),
+        CliError::CurrentExecutable(source) => {
+            fl!(loader, "error-current-executable", detail = chain(source))
+        }
         CliError::Engine(source) => engine_cause_text(loader, &source.cause()),
         CliError::Profile { source, .. } => fl!(
             loader,

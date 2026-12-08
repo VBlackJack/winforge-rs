@@ -3499,3 +3499,138 @@ for this computer, into one line, but every other reason keeps its row: an insta
 with nothing on offer is one row each, so a computer with many applications has a long plan page.
 The plan is spent by its run and the check is asked again from the updates place, which can take
 tens of seconds.
+
+---
+
+## 2026-12-08 - The offline archive is a folder of vendor installers, all or nothing, checked again before anything runs
+
+**Decided** by the owner, as the first slice of the v0.3 item "an offline archive". Two
+commands, command line only:
+
+- `winforge pack --profile <p> <folder> [apps]` fetches the installers of a selection once
+  and writes the archive.
+- `winforge install --from <folder>` installs from it on a computer with no network. It
+  conflicts with `--install-winget`: nothing in an offline run may reach for the network.
+
+Left out of this slice, each on purpose: the window, the double click path, vendor URLs that
+need a resolver (only `static` is followed), ZIP packages, Authenticode, and anything that
+copies a winget or Chocolatey cache. A package manager needs the network, so the archive
+holds vendor installers only, which is why it does not follow the "winget first" order of the
+2026-12-02 entry: that order is a preference for a computer that has a network.
+
+**The folder.**
+
+```text
+<folder>/
+  profile.toml                       the selection, flat, as save-profile writes it
+  winforge.exe                       a copy of the program that wrote the archive
+  artifacts/
+    manifest.json                    what each file is (format 1, below)
+    <app-id>/<file>                  one installer per application, required dependencies included
+```
+
+**The manifest** is JSON, written by `serde_json` like the receipt. Format 1:
+
+```json
+{
+  "format": 1,
+  "created_at": "2026-12-08T10:00:00Z",
+  "winforge_version": "0.1.0",
+  "entries": [
+    {
+      "app_id": "git",
+      "url": "https://example.invalid/Git-setup.exe",
+      "file": "git.exe",
+      "bytes": 4004,
+      "sha256": "64 hexadecimal characters",
+      "catalog_pinned": false
+    }
+  ]
+}
+```
+
+`url` is the address the catalog declares, as written there, never the one a redirect led
+to: a redirect to a signed download carries a signature and a token in its query, and the
+manifest is a file somebody is handed (the entry of 2026-12-07 on resolved download URLs
+already keeps that query out of every report). `file` is a bare file name and never a path.
+`catalog_pinned` is true only when the catalog pinned a digest and the bytes matched it at
+packing time. `entries` are in installation order. The reader reads `format` alone first and
+refuses any number but 1 with a sentence naming both numbers, as the receipt and the resume
+state do. The file is in the freeze list of `docs/roadmap.md`.
+
+**Refusal rules, all of them whole-archive and none of them partial.** There is no
+`--partial` option: an archive that installs some of a profile on a computer with no network
+is a trap that is found out on the far side.
+
+- `pack` refuses when any selected application, or any required dependency, cannot be
+  served: no vendor URL this program can follow, an installer that cannot run without a
+  window, an application the catalog excludes from this kind of computer, or an application
+  the catalog does not have. Every such application is named with
+  its typed reason, nothing is written, and the exit code is not zero. Detection is not
+  asked, so an application this computer already has is packed like any other: the archive
+  is for another computer.
+- `pack` writes into a folder that does not exist or is empty, and nothing else. When a
+  download fails, including a digest that differs from the one the catalog pins, everything
+  it created is removed: no installer, no `.part` file and no folder, parents included.
+  The manifest is written last, so a run cut short leaves a folder nothing installs from.
+- `install --from` plans from vendor installers only, and refuses before anything is asked
+  or run when the plan holds an application with no vendor URL it can follow, with an
+  installer that cannot run without a window, or that the catalog excludes from this kind of
+  computer, when the manifest has no entry for an application, when its `url` differs from the one the catalog declares now, when a file name
+  is not a bare name (a separator, a drive, `.` or `..`), when the application's folder or
+  its file is a symbolic link or a junction, when a file is missing or cannot be read, when its SHA256 is not the one the manifest records, when it is not the digest the
+  catalog pins now, and when its first bytes are not those of an installer. Every file is
+  hashed again and sniffed again, whatever happened at packing time, and the bytes are copied
+  into the plan's working folder while they are hashed: the installer that runs is that copy,
+  never the file of the archive. Every failing application is named, not only the first.
+- An application already present stays a skip, and one whose presence cannot be told stays
+  a skip and is never read as absent, as in an online run. Neither is a reason to refuse.
+
+**Why this does not contradict the entries it touches.**
+
+- *Detection is the authority* (2026-12-02): installing from an archive runs the same
+  executor. It detects before, skips what is there, and decides every outcome by detecting
+  after. The archive changes where the file comes from and nothing about what counts as done.
+- *Downloads concurrent, installations serial* (2026-12-02): `pack` uses the same download
+  pool, and `install --from` downloads nothing and installs one application at a time.
+- *A moved vendor URL answers 200 with a web page*: `pack` goes through the same host
+  allowlist, content-type check and signature sniff, and `install --from` sniffs again, so a
+  file replaced by a web page is refused before it reaches `CreateProcess`.
+- *A refusal to look is not an absence* (2026-12-03): `pack` does not read detection, it
+  ignores it, and the install side keeps the skip.
+- *Never run a windowed uninstaller unattended* and *never treat an unsupported detection as
+  absent*: untouched. Nothing here removes anything.
+
+**What a hash proves, and what it does not.** A `latest` style URL is frozen at packing
+time: the archive holds whatever the vendor served that day, and the manifest records that
+day's bytes. When the catalog pins no digest, the SHA256 in the manifest proves one thing,
+that the file is **unchanged since it was packed**, and not that it is what the vendor
+published. The program says so: `digest_verified` in the receipt, and the line "matches the
+catalog" in the run log, are true only when the manifest says `catalog_pinned` **and** the
+catalog still pins that same digest. A manifest that claims a pin the catalog does not carry
+cannot make the catalog vouch for a file. Measured on 2026-12-08 on the shipped catalog: 21
+entries have a vendor URL, 15 of them are `static` (the only resolver followed), and 7 of
+those run without a window (`dotnet-sdk`, `epic-games-launcher`, `git`, `google-chrome`,
+`parsec`, `roboform`, `steam`). **None of those 7 pins a digest.** The 8 other `static`
+entries have an installer family recorded as unknown, so they are refused with their reason.
+That is a thin first slice, which is why it is a slice: the milestone stays open.
+
+**The gap this leaves, written down.** The resume state of a run does not record where its
+installers came from, and `winforge resume` plans again with the default source order, which
+reaches for the network. A restart started by an installer (exit code 1641) during
+`install --from` stops the run and writes the usual resume state, and the run says to run
+`winforge install --from <folder>` again once the computer has restarted: the applications
+already installed are then skipped as present and the rest is installed. There is no offline
+resume. Closing the gap would add a field to the resume state, which is a format change, so
+it is not done here. The saved-run warning that `install` prints at its start is not printed
+by `install --from` for the same reason: it would name `winforge resume`.
+
+**What it costs.** The archive can serve 7 of 210 applications today. Pinning a digest for
+each of the 7 and giving the 8 others a silent switch are measurement items, each to be run
+on a virtual machine, and are on the roadmap. The run uses a copy made during the
+verification, and the copy is hashed while it is written, so replacing a file of the archive
+after the check changes nothing: what runs is what was hashed. This is a defence against
+damage and drift, not against somebody with write access to the folder before the check, who
+could also replace the executable beside it. `install --from` runs the winforge that is
+installed on the computer, not the copy in the archive, so that executable is not part of
+what is checked.

@@ -89,7 +89,7 @@ fn unknown_applications(catalog: &Catalog, apps: &[String]) -> Result<Vec<String
 }
 
 /// The name to declare: the one asked for, or the shipped profile the selection came from.
-fn declared_name(
+pub(crate) fn declared_name(
     asked: Option<&str>,
     shipped: Option<ProfileName>,
 ) -> Result<ProfileName, CliError> {
@@ -103,7 +103,7 @@ fn declared_name(
 }
 
 /// The shipped profile `--profile` names, when it names one.
-fn shipped_name(
+pub(crate) fn shipped_name(
     catalog: &Catalog,
     profile: Option<&Path>,
 ) -> Result<Option<ProfileName>, CliError> {
@@ -119,7 +119,7 @@ fn shipped_name(
 /// The flat profile for a selection: every application ticked, nothing inherited. A
 /// priority is written only where the selection moved it away from the catalog's, so that
 /// the file keeps the order it was asked for.
-fn flat_profile(
+pub(crate) fn flat_profile(
     name: ProfileName,
     description: String,
     selection: &Selection,

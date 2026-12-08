@@ -458,6 +458,7 @@ error-profile-exists = The file { $path } already exists. Pass --force to replac
 error-profile-name-missing = No profile name to write in the file: pass --name, or name a shipped profile with --profile to reuse its name.
 error-profile-name-invalid = "{ $value }" is not a profile name: { $detail }. A name may hold lower case ASCII letters, digits, hyphens and dots, up to 64 characters, and may not start or end with a hyphen or a dot.
 error-profile-serialize = The profile could not be turned into a file: { $detail }
+error-current-executable = The path of this program could not be found, so it cannot be copied into the archive: { $detail }
 error-catalog-directory-missing =The catalog folder { $path } does not exist.
 error-invalid-application = "{ $value }" is not an application name: { $detail }
 error-invalid-category = "{ $value }" is not a category name: { $detail }
@@ -698,3 +699,55 @@ what-ran-chocolatey = Chocolatey
 what-ran-msiexec = msiexec
 what-ran-downloaded-file = the installer
 what-ran-unknown = a program this version does not know
+
+## The offline archive
+
+cli-command-pack = Fetch the installers of a selection once into a folder, to install them later on a computer with no network. Every application must be a vendor installer this program can fetch and run without a window, or nothing is written.
+cli-arg-pack-folder = The folder to write the archive in. It must not exist yet, or be empty.
+cli-arg-offline-from = Install from an archive written by "winforge pack", with no network. Every file is checked before anything runs, and one that is missing or differs from what was packed refuses the whole run.
+
+pack-written =
+    { $count ->
+        [one] Packed { $count } installer into { $path }.
+       *[other] Packed { $count } installers into { $path }.
+    }
+pack-unpinned =
+    { $count ->
+        [one] The catalog pins no digest for { $apps }: the archive records the file as it was downloaded, so on the other computer its hash proves that the file is unchanged since it was packed, and no more.
+       *[other] The catalog pins no digest for { $apps }: the archive records those files as they were downloaded, so on the other computer their hashes prove that the files are unchanged since they were packed, and no more.
+    }
+pack-next-step = To install from it, run: winforge install --from { $path }
+
+archive-checked =
+    { $count ->
+        [one] { $count } installer in { $path } was checked and is the file that was packed.
+       *[other] { $count } installers in { $path } were checked and are the files that were packed.
+    }
+archive-unpinned =
+    { $count ->
+        [one] The catalog pins no digest for { $apps }: the check shows that the file is unchanged since it was packed, not that it is what the vendor published.
+       *[other] The catalog pins no digest for { $apps }: the check shows that the files are unchanged since they were packed, not that they are what the vendor published.
+    }
+archive-offline-resume = To carry on with no network, run "winforge install --from { $path }" again once the computer has restarted. "winforge resume" would plan again from the network.
+
+archive-refused =
+    { $count ->
+        [one] The archive is refused: one application cannot be served from it.
+       *[other] The archive is refused: { $count } applications cannot be served from it.
+    }
+archive-refusal = - { $app }: { $reason }
+archive-refused-nothing-done = Nothing was done: an archive is all or nothing.
+archive-reason-no-vendor-url = no vendor URL this program can follow, and an archive holds vendor installers only
+archive-reason-not-packed = the archive has no installer for it
+archive-reason-url-changed = the catalog declares { $current } now, and the archive was packed from { $packed }
+archive-reason-unsafe-file-name = the manifest names its file { $file }, which is not a plain file name
+archive-reason-file-missing = the file { $file } is not in the archive
+archive-reason-unreadable = the file could not be read: { $detail }
+archive-reason-reparse-point = { $file } is reached through a symbolic link or a junction, and an archive holds plain files only
+archive-reason-changed = the file is not the one that was packed: its SHA256 is { $actual } and the manifest records { $expected }
+archive-reason-pin-mismatch = the file does not match the digest the catalog pins: its SHA256 is { $actual } and the catalog pins { $expected }
+archive-reason-bad-signature = the file is not an installer: its first bytes say it is { $found }
+archive-download-failed = Could not fetch the installer of { $app }, so nothing was written: { $detail }
+archive-destination-not-empty = { $path } is not empty. Pack into a folder that does not exist yet, or into an empty one.
+archive-manifest-missing = There is no manifest at { $path }: this folder is not an archive written by "winforge pack", or writing it was cut short.
+archive-manifest-format = The archive manifest is in format { $found }, and this version reads format { $expected }.

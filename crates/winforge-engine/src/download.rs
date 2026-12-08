@@ -189,6 +189,8 @@ pub struct DownloadedArtifact {
     pub final_url: String,
     /// What the first bytes said it was.
     pub kind: ContentKind,
+    /// Whether the file was read from an offline archive instead of downloaded.
+    pub from_archive: bool,
 }
 
 /// What the download stage reports while it works.
@@ -291,8 +293,25 @@ pub fn download_plan(
     observer: &(dyn Fn(&DownloadEvent) + Sync),
 ) -> Result<DownloadSet> {
     plan_kind(plan)?;
-    let jobs: Vec<(AppId, DirectSource)> = plan
-        .operations
+    let jobs = direct_jobs(plan, catalog);
+
+    if jobs.is_empty() {
+        return Ok(DownloadSet::empty());
+    }
+
+    let mut options = options.clone();
+    options.allow_catalog_hosts(catalog);
+    Ok(download_jobs(
+        &jobs,
+        &options.plan_directory(plan),
+        &options,
+        observer,
+    ))
+}
+
+/// The direct operations of `plan`, each with the catalog's source it names.
+pub(crate) fn direct_jobs(plan: &Plan, catalog: &Catalog) -> Vec<(AppId, DirectSource)> {
+    plan.operations
         .iter()
         .filter(|operation| operation.source == SourceKind::Direct)
         .filter_map(|operation| {
@@ -305,17 +324,25 @@ pub fn download_plan(
             })?;
             Some((operation.app_id.clone(), direct))
         })
-        .collect();
+        .collect()
+}
 
+/// Downloads `jobs` concurrently, each into its own folder named after its application under
+/// `directory`, and checks them as [`download_artifact`] does.
+///
+/// This is the pool of [`download_plan`], reached without a plan: the offline archive writes
+/// its artifacts through it. `options` is used as given, so a caller that wants the catalog's
+/// hosts allowed does so first with [`DownloadOptions::allow_catalog_hosts`].
+pub fn download_jobs(
+    jobs: &[(AppId, DirectSource)],
+    directory: &Path,
+    options: &DownloadOptions,
+    observer: &(dyn Fn(&DownloadEvent) + Sync),
+) -> DownloadSet {
     let mut set = DownloadSet::empty();
     if jobs.is_empty() {
-        return Ok(set);
+        return set;
     }
-
-    let mut options = options.clone();
-    options.allow_catalog_hosts(catalog);
-    let options = &options;
-    let directory = options.plan_directory(plan);
     let workers = options.concurrency.clamp(1, jobs.len());
     let next = AtomicUsize::new(0);
     let finished: Mutex<Vec<(AppId, Result<DownloadedArtifact>)>> = Mutex::new(Vec::new());
@@ -328,7 +355,7 @@ pub fn download_plan(
                     let Some((app_id, direct)) = jobs.get(index) else {
                         break;
                     };
-                    let result = run_job(app_id, direct, &directory, options, observer);
+                    let result = run_job(app_id, direct, directory, options, observer);
                     if let Ok(mut guard) = finished.lock() {
                         guard.push((app_id.clone(), result));
                     }
@@ -342,7 +369,7 @@ pub fn download_plan(
             set.insert(app_id, result);
         }
     }
-    Ok(set)
+    set
 }
 
 fn run_job(
@@ -471,6 +498,7 @@ pub fn download_artifact(
         digest_verified: source.sha256.is_some(),
         final_url,
         kind,
+        from_archive: false,
     })
 }
 

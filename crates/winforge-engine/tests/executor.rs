@@ -74,6 +74,7 @@ fn artifact(verified: bool) -> DownloadedArtifact {
         digest_verified: verified,
         final_url: "https://example.com/setup.exe".to_owned(),
         kind: ContentKind::PortableExecutable,
+        from_archive: false,
     }
 }
 

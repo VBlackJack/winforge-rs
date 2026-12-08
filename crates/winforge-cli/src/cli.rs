@@ -70,6 +70,8 @@ pub enum Command {
     Plan(PlanArgs),
     /// Install applications.
     Install(InstallArgs),
+    /// Fetch the installers of a selection into a folder, to install them with no network.
+    Pack(PackArgs),
     /// Show which applications winget offers a newer version for.
     Update(UpdateArgs),
     /// Pick up what a restart interrupted.
@@ -167,8 +169,25 @@ pub struct InstallArgs {
     pub dry_run: bool,
     /// Install winget first when this computer has none. The flag is the consent to
     /// download and deploy it when `--yes` is given.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "from")]
     pub install_winget: bool,
+    /// Install from the offline archive in this folder, with no network.
+    #[arg(long)]
+    pub from: Option<PathBuf>,
+}
+
+/// `winforge pack`.
+#[derive(Debug, Args)]
+pub struct PackArgs {
+    /// A shipped profile name or a profile file. A value with a path separator (`/` or
+    /// `\`), ending in `.toml` (any case), or naming a file that exists, is a path;
+    /// anything else is a shipped profile name, matched without regard to case.
+    #[arg(long)]
+    pub profile: Option<PathBuf>,
+    /// The folder to write the archive in: absent, or empty.
+    pub folder: PathBuf,
+    /// Applications to add to the profile's.
+    pub apps: Vec<String>,
 }
 
 /// `winforge update`.
@@ -348,6 +367,7 @@ fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
         "save-profile" => fl!(loader, "cli-command-save-profile"),
         "plan" => fl!(loader, "cli-command-plan"),
         "install" => fl!(loader, "cli-command-install"),
+        "pack" => fl!(loader, "cli-command-pack"),
         "update" => fl!(loader, "cli-command-update"),
         "resume" => fl!(loader, "cli-command-resume"),
         "receipts" => fl!(loader, "cli-command-receipts"),
@@ -376,10 +396,10 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("search", "text") => fl!(loader, "cli-arg-search-text"),
         ("status", "apps") => fl!(loader, "cli-arg-status-apps"),
         ("status", "updates") => fl!(loader, "cli-arg-status-updates"),
-        ("plan" | "install" | "update" | "save-profile", "profile") => {
+        ("plan" | "install" | "update" | "save-profile" | "pack", "profile") => {
             fl!(loader, "cli-arg-profile")
         }
-        ("plan" | "install" | "update" | "save-profile", "apps") => {
+        ("plan" | "install" | "update" | "save-profile" | "pack", "apps") => {
             fl!(loader, "cli-arg-selection-apps")
         }
         ("save-profile", "destination") => fl!(loader, "cli-arg-save-destination"),
@@ -389,6 +409,8 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("install", "yes") => fl!(loader, "cli-arg-install-yes"),
         ("install", "dry_run") => fl!(loader, "cli-arg-install-dry-run"),
         ("install", "install_winget") => fl!(loader, "cli-arg-install-install-winget"),
+        ("install", "from") => fl!(loader, "cli-arg-offline-from"),
+        ("pack", "folder") => fl!(loader, "cli-arg-pack-folder"),
         ("update", "yes") => fl!(loader, "cli-arg-update-yes"),
         ("update", "dry_run") => fl!(loader, "cli-arg-update-dry-run"),
         ("resume", "yes") => fl!(loader, "cli-arg-resume-yes"),
@@ -406,7 +428,7 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
 fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
     Some(match id {
         "language" => fl!(loader, "cli-value-language"),
-        "catalog" | "root" => fl!(loader, "cli-value-folder"),
+        "catalog" | "root" | "folder" | "from" => fl!(loader, "cli-value-folder"),
         "category" => fl!(loader, "cli-value-category"),
         "text" => fl!(loader, "cli-value-text"),
         "apps" => fl!(loader, "cli-value-app"),
@@ -521,6 +543,40 @@ mod tests {
         assert!(args.dry_run && !args.yes);
         let error = parse(&["install", "vlc", "--yes", "--dry-run"]).unwrap_err();
         assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn install_from_conflicts_with_install_winget() {
+        let Command::Install(args) = parse(&["install", "--from", "archive", "--yes"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("expected install");
+        };
+        assert_eq!(args.from.as_deref(), Some(std::path::Path::new("archive")));
+        assert!(!args.install_winget);
+        let error = parse(&["install", "--from", "archive", "--install-winget"]).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn pack_takes_a_profile_a_folder_and_applications() {
+        let Command::Pack(args) =
+            parse(&["pack", "--profile", "p.toml", "archive", "git", "steam"])
+                .unwrap()
+                .command
+                .unwrap()
+        else {
+            panic!("expected pack");
+        };
+        assert_eq!(
+            args.profile.as_deref(),
+            Some(std::path::Path::new("p.toml"))
+        );
+        assert_eq!(args.folder, std::path::Path::new("archive"));
+        assert_eq!(args.apps, ["git", "steam"]);
+        assert!(parse(&["pack"]).is_err());
     }
 
     #[test]

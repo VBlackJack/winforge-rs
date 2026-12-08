@@ -162,6 +162,7 @@ impl<'a, I: Inventory> Session<'a, I> {
             Some(Command::SaveProfile(args)) => self.save_profile(args),
             Some(Command::Plan(args)) => self.plan(args),
             Some(Command::Install(args)) => self.install(args),
+            Some(Command::Pack(args)) => self.pack(args),
             Some(Command::Update(args)) => self.update(args),
             Some(Command::Resume(args)) => self.resume(args),
             Some(Command::Receipts(args)) => match &args.action {

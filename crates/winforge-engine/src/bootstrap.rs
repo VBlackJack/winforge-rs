@@ -425,6 +425,7 @@ mod tests {
             digest_verified: false,
             final_url: artifact.url().to_owned(),
             kind: artifact.content_kind(),
+            from_archive: false,
         }
     }
 

@@ -19,7 +19,7 @@ promesse sur une version publiée ; ce qui fonctionne est ce que les tests couvr
 | --- | --- | --- | --- |
 | Catalogue qu'on peut enrichir | non | oui | oui |
 | Fonctionne sans rien de préinstallé | oui | exige App Installer | l'amorce |
-| Hors ligne ou réseau isolé | non | partiellement | prévu, v0.3 |
+| Hors ligne ou réseau isolé | non | partiellement | première tranche, v0.3 |
 | Mises à jour sans payer | non | oui | oui |
 | Dit ce qu'il ne sait pas faire | non | partiellement | oui, par conception |
 | Portable, aucun runtime à installer | oui | .NET pour UniGetUI | oui |
@@ -64,6 +64,37 @@ Les sources sont essayées dans un ordre configuré, winget d'abord et l'install
 l'éditeur en secours. Le catalogue livré atteint 201 de ses 210 applications par
 winget et 21 par une URL d'éditeur ; l'ordre inverse imposerait de maintenir un résolveur
 par éditeur pour tout le catalogue.
+
+## Archive hors ligne
+
+Pour un ordinateur sans réseau, récupérez une fois les installeurs sur un ordinateur qui en
+a un :
+
+```powershell
+winforge pack D:\archive git steam google-chrome
+```
+
+puis emportez le dossier sur l'autre ordinateur et lancez-y `winforge install --from D:\archive`.
+Le dossier contient `profile.toml`, une copie de `winforge.exe` et
+`artifacts/<id-application>/<fichier>`, avec `artifacts/manifest.json` qui dit ce qu'est
+chaque fichier.
+
+- **C'est tout ou rien.** L'archive ne contient que des installeurs d'éditeur, parce qu'un
+  gestionnaire de paquets a besoin du réseau. Si une application choisie (ou une dépendance
+  requise) n'a pas d'URL d'éditeur que ce programme sait suivre, ou a un installeur qui ne
+  peut pas s'exécuter sans fenêtre, `pack` refuse toute l'archive, nomme chaque application
+  avec la raison, et n'écrit rien. Aujourd'hui cela couvre 7 des 210 applications.
+- **Il vérifie avant d'installer.** `install --from` recalcule l'empreinte et inspecte chaque
+  fichier avant que le premier ne s'exécute, et refuse toute l'exécution si l'un manque, a
+  changé, n'est pas un installeur ou ne correspond plus à l'URL du catalogue. Il n'appelle
+  jamais winget, et ne se combine pas avec `--install-winget`.
+- **Une empreinte prouve moins qu'il n'y paraît.** Aucune de ces 7 entrées ne fixe
+  d'empreinte dans le catalogue : l'empreinte du manifeste montre qu'un fichier n'a pas changé
+  depuis l'empaquetage, pas que c'est celui que l'éditeur a publié, et une URL "latest" est
+  figée au moment de l'empaquetage.
+- **Il n'y a pas de reprise hors ligne.** Si un installeur redémarre l'ordinateur, relancez
+  ensuite `winforge install --from <dossier>` : `winforge resume` refait un plan depuis le
+  réseau.
 
 ## Compiler
 

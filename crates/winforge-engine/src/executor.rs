@@ -764,11 +764,13 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let artifact = downloads
             .take(&operation.app_id)
             .ok_or_else(|| EngineError::MissingArtifact(operation.app_id.clone()))??;
+        let origin = if artifact.from_archive {
+            format!("read from the archive (packed from {})", artifact.final_url)
+        } else {
+            format!("downloaded from {}", artifact.final_url)
+        };
         let line = if artifact.digest_verified {
-            format!(
-                "downloaded from {}, SHA256 {} matches the catalog",
-                artifact.final_url, artifact.sha256
-            )
+            format!("{origin}, SHA256 {} matches the catalog", artifact.sha256)
         } else {
             let message = format!(
                 "the catalog pins no SHA256 for this installer, so it is unverified (SHA256 {})",
@@ -778,7 +780,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 app_id: operation.app_id.clone(),
                 message: message.clone(),
             });
-            format!("downloaded from {}, {message}", artifact.final_url)
+            format!("{origin}, {message}")
         };
         append_note(log_path, &line);
         Ok(Some(artifact))

@@ -18,7 +18,7 @@ build; what works is what the tests cover.
 | --- | --- | --- | --- |
 | Catalog you can add to | no | yes | yes |
 | Works with nothing pre-installed | yes | needs App Installer | bootstraps it |
-| Offline or air-gapped | no | partly | planned, v0.3 |
+| Offline or air-gapped | no | partly | first slice, v0.3 |
 | Updates without paying | no | yes | yes |
 | Says what it cannot do | no | partly | yes, by design |
 | Portable, no runtime to install | yes | .NET for UniGetUI | yes |
@@ -60,6 +60,34 @@ Sources are tried in a configured order, winget first and the vendor installer a
 fallback. The shipped catalog reaches 201 of its 210 applications through winget and 21
 through a vendor URL, so the other way round would mean maintaining a resolver per vendor
 for the whole catalog.
+
+## Offline archive
+
+For a computer with no network, fetch the installers once on one that has one:
+
+```powershell
+winforge pack D:\archive git steam google-chrome
+```
+
+then take the folder to the other computer and run `winforge install --from D:\archive`
+there. The folder holds `profile.toml`, a copy of `winforge.exe` and
+`artifacts/<app-id>/<file>` with `artifacts/manifest.json` that says what each file is.
+
+- **It is all or nothing.** The archive holds vendor installers only, because a package
+  manager needs the network. If any selected application (or required dependency) has no
+  vendor URL this program follows, or an installer that cannot run without a window,
+  `pack` refuses the whole archive, names each application and why, and writes nothing.
+  Today that serves 7 of the 210 applications.
+- **It checks before it installs.** `install --from` hashes and inspects every file again
+  before the first one runs, and refuses the whole run if one is missing, changed, not an
+  installer, or no longer matches the catalog's URL. It never reaches for winget, and it
+  cannot be combined with `--install-winget`.
+- **A hash proves less than it seems.** None of those 7 entries pins a digest in the
+  catalog, so the manifest hash shows that a file is unchanged since it was packed, not that
+  it is what the vendor published, and a "latest" URL is frozen at the moment of packing.
+- **There is no offline resume.** If an installer restarts the computer, run
+  `winforge install --from <folder>` again afterwards: `winforge resume` plans from the
+  network.
 
 ## Building
 
