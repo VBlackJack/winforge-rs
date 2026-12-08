@@ -11,9 +11,9 @@ conventions are shared. It is one window, not a wizard.
 
 ## The one gesture that has to work
 
-Somebody is handed a folder holding `winforge.exe` and `profile.toml`. They double click
-the executable. They see what is about to be installed, press one button, and watch it
-happen.
+Somebody is handed a folder holding `winforge-gui.exe`, `winforge.exe` and `profile.toml`. They
+double click `winforge-gui.exe`. They see what is about to be installed, press one button, and
+watch it happen.
 
 So: when a `profile.toml` sits next to the executable, the window opens **on the plan**,
 with that selection already loaded and one primary button. Choosing applications is a
@@ -34,7 +34,7 @@ profiles, which are then left out of the chooser.
 - One row per application: name, one-line description, the version installed when it is
   there, a tick box. An application already on the computer is shown as such rather than
   hidden, because hiding it makes the list change under somebody who reinstalls.
-- A profile chooser at the top: the shipped profiles, the user ones, and "nothing". It
+- A profile chooser at the top: the shipped profiles, the user ones, and "None (untick all)". It
   fills the tick boxes; it does not lock them.
 - An application that cannot be installed on this computer is shown greyed with the
   reason on hover and in its accessible name. It is never silently absent.
@@ -73,7 +73,7 @@ One primary button. One way back.
   without blocking it. The copy started by the elevation handoff does not look at saved
   runs; that the "taken up" mark can be lost across the handoff remains.
 
-### 4. Afterwards
+### 4. Result
 
 - Installed, already present, failed, each with its reason, read from the receipt.
 - A banner when a restart is pending.
@@ -92,7 +92,7 @@ One primary button. One way back.
 - The plan says what it cannot know. Each update brings the application to the version winget
   offers when the run starts, which can be newer than the one listed, so no version is part of
   what was approved. This program cannot put the previous version back. The result is read from
-  the application afterwards and can be Updated, Not updated, an older version, not found
+  the application afterwards and can be Updated, Version unchanged, an older version, not found
   afterwards or Not verified: no text says Updated before that reading.
 - The applications that are not found on this computer, or that are not meant for this kind of
   computer, are one count line. A disagreement (winget lists the application as installed with
@@ -121,17 +121,20 @@ An operation that does not need elevation is **not run by the elevated copy**: a
 machine-wide copy, and an installer that starts the application afterwards leaves it running
 elevated. The elevated copy started by the relaunch (the one given a profile and an approved
 digest) leaves those operations out, says which ones on the plan page and again afterwards
-("Left for an unelevated run"), and runs the others. The window that asks for elevation warns
-first, on its own plan page ("Will be left for an unelevated run"), before it relaunches. These
-are updates of applications installed for one account only, to run from that account:
-installation itself is for every user of the computer (decision of 2026-12-08), and a plan row
-for an installer offered at user scope alone says it reaches only the account running
-WinForge. The key is the operation's
-`requires_elevation`, which the plan already sets to false for an update of an application
+("Left for a run without administrator permission"), and runs the others. The window that asks
+for elevation warns first, on its own plan page ("Will be left for a run without administrator
+permission"), before it relaunches. Two kinds of operation are left out: an update of an
+application installed for one account only, and the installation of an application that installs
+for one account only (`per_user = true`). Both are meant to run from that account, without
+administrator permission. Any other installation is for every user of the computer (decision of
+2026-12-08), and a plan row for an installer offered at user scope alone says it reaches only
+the account running WinForge. The key is the operation's `requires_elevation`, which the plan
+sets to false for an installation with `per_user = true` and for an update of an application
 detected only under the user profile. The digest is checked on the whole plan the person
 approved, before anything is left out. A window the person started elevated themselves was not
 given those arguments and runs everything, as before. There is no gesture yet to run what was
-left out; start the program again without administrator permission and select it.
+left out: start WinForge again normally, tick it again and install it, or for an update press
+"Check for updates" again.
 
 When the window is not elevated and the plan needs it, pressing the button hands the
 selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the
@@ -154,12 +157,13 @@ the window asks, off its own thread, whether each tool the plan uses (winget, fo
 Store sources) is present for the person's own account, because the answer can take seconds and
 the button cannot be pressed twice meanwhile. A missing tool starts no run and shows no prompt:
 a banner on the plan page names the tool, the applications that need it and, for winget, the
-command to type in a terminal opened as administrator: `winforge install --install-winget`
-followed by the plan's application identifiers, since the command installs nothing without them. The elevated copy runs the same check
-before it starts by itself, and shows the same banner instead. When winget is missing, the banner
-also offers one button that opens Microsoft's official winget page in the default browser; the
-command line stays the alternative. The window does not download or install winget itself, and
-its rows are unchanged.
+command to type in a terminal opened as administrator, from the folder that holds
+`winforge.exe`: `winforge install --install-winget` followed by the plan's application
+identifiers, since the command installs nothing without them. The elevated copy runs the same
+check before it starts by itself, and shows the same banner instead. When winget is missing, the
+banner also offers one button that opens Microsoft's official winget page in the default
+browser; the command line stays the alternative. The window does not download or install winget
+itself, and its rows are unchanged.
 
 ## Accessibility
 

@@ -3,11 +3,11 @@
 #
 # An example of the file the whole product is sold on.
 #
-# Put winforge.exe and a file named profile.toml in the same folder, hand the folder to
+# Put winforge-gui.exe (the window) and a file named profile.toml in the same folder, hand the folder to
 # somebody, and a double click opens the window on the plan with this selection already
 # ticked. One button installs it. Nothing else to read, nothing to configure.
 #
-# Copy this file next to the executable and rename it to profile.toml.
+# Copy this file next to winforge-gui.exe and rename it to profile.toml.
 #
 # Every app_id below is an identifier from the catalog. To see them all:
 #   winforge list
