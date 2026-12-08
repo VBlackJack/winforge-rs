@@ -3002,8 +3002,9 @@ missed, and it is the half that reaches a user.
 **The alternatives, and the price that turned out not to exist.** The design first recommended
 reusing `CoreError::MissingEmbeddedFile` and widening its wording in both languages, for one
 reason: that a new variant would force a new exit code, and exit codes are a contract for a script
-with an arbitration already open. **That was false.** `Exit` has seven variants with codes 0 to 6,
-none about the catalog, and every error of this family already becomes `Exit::Failure`; the `9`
+with an arbitration already open. **That was false.** `Exit` had seven variants with codes 0 to 6
+on that date, none about the catalog, and every error of this family already becomes
+`Exit::Failure`; the `9`
 the reasoning rested on is a hand-written variant index inside a coverage table in a test. No
 option here changes an exit code, so there was nothing to trade against a looser sentence, and the
 clean option was always the cheap one. Two further measurements then settled it: the existing
@@ -3069,3 +3070,101 @@ the first plan built: any other rebuild path clears it.
 
 **Cost, not measured.** The digest proves the plan matches, not that the person read it in this
 copy; an attacker able to start an elevated process with arguments already holds elevation.
+
+---
+
+## 2026-12-07 - The structured outputs declare themselves, and the field that was going to be frozen turned out to need repairing rather than adding
+
+The list of what to settle before the format freezes carried an item asking for a version
+field on every `--json` payload, and another asking for a stop to be visible to a script. The
+plan that turned them into work said the second one needed a new field on `Receipt`, and
+called that "the only omission whose price really rises after the freeze". A read-only
+challenge measured the opposite, and the measurement is the entry.
+
+**`Receipt` already had the field, and it was lying.** `finished_at` is an `Option<Timestamp>`
+with a `skip_serializing_if`, documented "nothing if it has not". Both writers set it after
+the loop with no condition, on the stop path and the restart path exactly as on the completed
+path, so no receipt this product had ever written ended with the field absent. The field that
+exists to say a run did not finish said nothing, and two assertions in the engine's tests and
+one in the window's pinned that. The repair sets it when and only when the run got through its
+whole plan, which changes no byte of the shape, against twelve `Receipt` constructions and
+five committed fixtures for the new field that was not needed.
+
+**So the question "which new field" was the wrong question, and the right one was "why does
+the existing field never exercise its empty branch".** A field whose absent case never occurs
+is indistinguishable from a field that is not there, and a plan that reads a shape without
+reading its writers concludes that something is missing. Before adding a field to a shape
+about to be frozen, the check is not whether the meaning is absent from the shape but whether
+it is absent from the bytes.
+
+**The condition is "did the run break out of its plan", not "was a stop ever asked".** Those
+are not interchangeable, and a test already said so: a stop asked after the final operation is
+a completed run, because the signal is read at the top of an operation and only once one has
+run. That test is the whole reason the first formulation is wrong, and it was written before
+anybody needed it to decide this.
+
+**Nothing carries a boolean saying it stopped. The leftover work is named, and its absence is
+the signal.** The install payload names the resume state it left, omitted when there is none;
+the removal payload names the application ids it never attempted, omitted when it attempted
+them all. That is the same gesture as `finished_at`, one layer out, and it adds no vocabulary
+to a format that is about to stop accepting new vocabulary. It also fell out of a constraint
+rather than a preference: the envelope is asserted to hold exactly two keys, so a stop marker
+could not have been a third one even if the design had wanted it.
+
+**The version field is `format`, one per payload shape, and the word is deliberate.** The
+arbitration that asked for it rests entirely on symmetry with the four on-disk numbers: a
+reader of our `--json` should be able to refuse a payload from a build it does not know, the
+way our own readers refuse a file. A different word was argued for, on the ground that
+`format` in this project means "a number a probe reads before the body and range-checks", and
+a `--json` payload has no probe. That objection describes our side of the contract. The reader
+of a payload does precisely what our probe does, which is what the symmetry names, so the word
+stays. One number per shape rather than one for the interface, because each of the four on-disk
+numbers versions one shape, and a single number across eight unrelated payloads either bumps
+for reasons that mean nothing to most readers or stops meaning anything.
+
+`install --json` stopped sharing a shape with `receipts show --json` in the same pass. They had
+been the same payload by accident: one is a stored receipt, the other is the outcome of a run.
+The outcome now nests the receipt and the resume state, so three `format` fields sit at three
+levels, each versioning its own shape, and the nesting is what says which governs which.
+
+**One conclusion of the challenge was refused.** It argued that the envelope, the version field
+and the exit-code work change no serialised shape and so fail this milestone's own membership
+test, which sends anything that changes no shape, no file name and no parsing rule to a later
+release. The test is quoted correctly and the decision that wrote it is not: the completeness
+check of 2026-12-06 enumerated the types reaching "a file or a machine-readable output", and
+five enums that reach `--json` are on the list on exactly that ground. A `--json` payload is a
+serialised shape. The challenge's own report carried the counter-evidence two sections along
+from the claim.
+
+**An eighth exit code, `Unfinished`, code 7**, meaning the run did not attempt everything it was
+asked to and what is left is named in the output. It covers an install that left a resume state
+and a removal that left entries untouched, which is why it is not called `Stopped`: the cause
+may be a stop or a restart, and the code does not guess. `run_exit` reads the run report rather
+than the receipt alone, which is the repair the list had asked for and the plan had folded into
+the new variant. The order is failure, then unfinished, then manual step, then success: a
+failure must never be masked, and an unfinished run is more informative than a manual step
+because carrying on will present that manual step again.
+
+Three test assertions about a stopped run's exit changed, and the third was found by neither
+the challenge nor the brief, but by running the thing. A comment at the removal's exit rule
+had said in so many words that whether a stop is a failure, a manual step or neither was the
+open item and was not being decided for the removal alone. It is decided, and the comment is
+gone.
+
+**One thing is now untestable on purpose and written down as such.** The second Ctrl+C leaves
+by the new code instead of the failure code, and no test in this tree can reach it: the handler
+ends in `std::process::exit` and the only test exercises the press counter alone. The change is
+one line and the inconsistency it removes is real, so it is made, with its own absence of
+coverage recorded rather than discovered later.
+
+**What a stopped run's receipt says to a person** had to be repaired in the same lot, because
+the first half opened the gap: the display printed the finish line only when the field was
+there, so a stopped run went from showing a false time to showing nothing at all. Silence beats
+a lie and loses to a sentence, so there is a sentence, in both languages of the command line.
+
+**What is still open after this**, and neither is blocked by anything above: whether
+`InstallScope` gets a fallback variant before it is frozen into the receipt, and whether a
+receipt on its own must be able to say *why* a run stopped. Today its absent `finished_at` says
+that one did not finish and the resume state beside it says why, which costs a reader a second
+file. Nothing in these documents has ever claimed a receipt must stand alone, which is why the
+claim is not being invented here to settle it.

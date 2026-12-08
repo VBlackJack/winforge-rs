@@ -36,6 +36,11 @@ pub enum Exit {
     Declined,
     /// The plan needs a program this computer does not have, such as winget.
     MissingTool,
+    /// The run did not attempt everything it was asked to: an installation that left a resume
+    /// state with work in it, or a removal that left entries unattempted. When the run got far
+    /// enough to write its output, what is left is named there. A second Ctrl+C ends the
+    /// process at once, before any output is written, with this same code.
+    Unfinished,
 }
 
 impl Exit {
@@ -50,6 +55,7 @@ impl Exit {
             Self::ManualStep => 4,
             Self::Declined => 5,
             Self::MissingTool => 6,
+            Self::Unfinished => 7,
         }
     }
 }
@@ -64,8 +70,9 @@ impl From<Exit> for ExitCode {
 mod tests {
     use super::Exit;
 
-    #[test]
-    fn every_exit_has_its_own_code() {
+    /// Every variant, with a count the compiler holds through an exhaustive match: a new
+    /// variant has to be placed here, and so gets a code that is checked.
+    fn every_exit() -> [Exit; 8] {
         let all = [
             Exit::Success,
             Exit::Failure,
@@ -74,7 +81,28 @@ mod tests {
             Exit::ManualStep,
             Exit::Declined,
             Exit::MissingTool,
+            Exit::Unfinished,
         ];
+        let covered: std::collections::BTreeSet<usize> = all
+            .iter()
+            .map(|exit| match exit {
+                Exit::Success => 0,
+                Exit::Failure => 1,
+                Exit::Usage => 2,
+                Exit::NeedsElevation => 3,
+                Exit::ManualStep => 4,
+                Exit::Declined => 5,
+                Exit::MissingTool => 6,
+                Exit::Unfinished => 7,
+            })
+            .collect();
+        assert_eq!(covered.len(), all.len());
+        all
+    }
+
+    #[test]
+    fn every_exit_has_its_own_code() {
+        let all = every_exit();
         let mut codes: Vec<u8> = all.iter().map(|exit| exit.code()).collect();
         codes.sort_unstable();
         codes.dedup();

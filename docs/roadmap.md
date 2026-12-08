@@ -456,7 +456,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
   The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
-  at `install.rs:294`, `resume.rs:79` and `update.rs:76`, and the window answers the same
+  at `install.rs:312`, `resume.rs:80` and `update.rs:76`, and the window answers the same
   from `crates/winforge-gui/src/machine.rs:150`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
@@ -495,11 +495,12 @@ drifted into the cited line rather than on the construct the sentence names, so 
   the correction a challenge made to the design before it was built: a check written against the
   private static would have shipped with no test but a manual one.
 
-  What this deliberately did not settle: what a stopped run exits with. That is the open item
-  further down this file, both verbs end through one rule, and deciding it for the removal verb
-  alone would make the two disagree. A stopped removal therefore exits exactly as a complete one
-  does, and a second press still ends the process through the failure code even when nothing has
-  failed.
+  What this deliberately did not settle, and what settled it. A stopped run's exit code was
+  left open here on purpose, because both verbs end through one rule and deciding it for the
+  removal verb alone would have made the two disagree. It was settled on 2026-12-07 for both at
+  once, in the item further down this file: a stopped run exits `Exit::Unfinished`, code 7, and
+  a second press leaves by that code rather than by the failure code. Until that day a stopped
+  removal exited exactly as a complete one did.
 
   Two rough edges a review found and that were left, both knowingly. The new line is said before
   the engine is consulted, which is the whole point of it, so an entry that turns out to need
@@ -1295,8 +1296,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:225` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and line 227 skips the prompt entirely when `--yes` was passed. So for exactly the
+  `crates/winforge-cli/src/receipts.rs:234` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and line 236 skips the prompt entirely when `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
@@ -1537,8 +1538,27 @@ drifted into the cited line rather than on the construct the sentence names, so 
   wrong about the file being unreadable, so this is written down rather than repaired. The
   repair is for the probe to refuse a sequence, which costs a hand-written `Deserialize` for a
   single field, and it is worth doing only if a person is ever seen to hit it.
-- **A run stopped by a started restart or by Ctrl+C exits 0 while applications remain and a
-  resume state waits.** The exit code is read from the receipt alone, and a receipt of the
+- **Closed on 2026-12-07: a run stopped by a started restart or by Ctrl+C exited 0 while
+  applications remained and a resume state waited.** There is an eighth exit code,
+  `Exit::Unfinished`, code 7, meaning the run did not attempt everything it was asked to.
+  `run_exit` reads the run's end as well as its receipt, which is the repair this item asked
+  for, and the order is failure, then unfinished, then manual step, then success: a failure
+  must never be masked, and an unfinished run is more informative than a manual step, because
+  carrying on presents that manual step again. The same rule reaches the removal verb, so the
+  two no longer disagree, and the second Ctrl+C leaves by this code rather than by the failure
+  code.
+  **The test is "work was left behind", not "a resume state exists".** Those differ in one
+  reachable case, and the first draft of this repair had it wrong in both the receipt and the
+  exit code: a plan whose last operation starts a restart leaves a state whose remaining list
+  is empty, so every operation ran and succeeded, and the run would have reported itself
+  unfinished with nothing left to pick up. The executor had already said so in a comment above
+  the line that was changed, that a plan whose last operation has just finished is complete and
+  not stopped, and neither the brief nor the implementer read it. Two tests pin the distinction
+  now, one for a restart mid-plan and one for a restart at the end. Caught by review before the
+  exit code shipped and after the receipt's half had been committed, which is why the repair
+  spans two commits.
+  The text below is kept as the record of why, and describes the code as it stood on
+  2026-12-06. The exit code was read from the receipt alone, and a receipt of the
   applications that were done holds no failure, so a script sees success for a run that did not
   finish. The command line does print that the run stopped and that the state was saved, so
   nothing is hidden from a person, but a script cannot tell the two apart. Inherited from the
@@ -2127,7 +2147,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:496` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:497` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2561,10 +2581,23 @@ they land.
   not that the shape is right. It catches drift from this day on, which is what the freeze needs,
   and it is the reason the fixtures of a later build and the higher-format file are hand-written
   instead. Found on 2026-12-06, settled the same day.
-- **`--json` prints a whole receipt**, so these shapes are a contract for a script reading
-  stdout as well as for a file on disk, and a script is not upgraded with the program. That
-  one output does carry the receipt's own `format` field; the other machine-readable outputs,
-  which print a plan, a query result or a profile, carry no version at all.
+- **Closed on 2026-12-07: the machine-readable outputs carried no version, and exactly one of
+  them carried the receipt's.** All twelve `--json` payload shapes now print an object whose
+  first key is `format`, with the payload under one named key, and the number versions that
+  payload shape alone. Eleven start at 1; the removal's starts at 2, because its shape changed
+  from a bare array to an object after the number already existed, and a number that stays
+  still through a shape change teaches a reader that the number means nothing. Six outputs
+  printed a bare array, and a field cannot be added to an array, which is why the envelope
+  covers all twelve rather than those six, and why the three of them that no test reads are
+  right by construction instead of by review. `install --json` stopped sharing a shape with
+  `receipts show --json` in the same pass: one is a stored receipt, the other is the outcome of
+  a run, and the run nests the receipt and the resume state. That leaves three `format` keys at
+  three levels, each versioning its own shape, which the nesting is what disambiguates. The
+  resume state is embedded whole, so this output pins its content shape too; that costs nothing,
+  because the resume file already pins the same shape on disk, and the file's *name* stays
+  deliberately unpinned. The text below is kept as the record of what was true until that day.
+  That one output did carry the receipt's own `format` field; the other machine-readable
+  outputs, which print a plan, a query result or a profile, carried no version at all.
 - **The failure detail in a receipt is untyped English, and the typed cause beside it is new.**
   Settled on 2026-12-06 rather than left open. `OperationOutcome::Failed` now carries a
   required `cause: FailureCause` next to its `detail: String`: the reason as data, internally
@@ -2598,7 +2631,7 @@ they land.
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
   file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:80`, used from
-  `crates/winforge-engine/src/executor.rs:440`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
+  `crates/winforge-engine/src/executor.rs:442`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
   part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:32` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->
@@ -2679,7 +2712,7 @@ they land.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:294`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:1062`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  and by `crates/winforge-cli/tests/cli.rs:1163`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:220` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:759` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
@@ -2924,7 +2957,7 @@ they land.
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:781`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:799`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:939`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
