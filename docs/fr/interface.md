@@ -18,6 +18,12 @@ Donc : quand un `profile.toml` se trouve à côté de l'exécutable, la fenêtre
 plan**, avec cette sélection déjà chargée et un seul bouton principal. Choisir les
 applications est un autre point d'entrée, pas une étape du chemin.
 
+Un `profile.toml` inutilisable n'est pas chargé à moitié. Il est refusé par un bandeau qui dit
+pourquoi : il ne peut pas être lu, il hérite d'un profil qui n'existe pas, il ne coche rien,
+ou il coche une application que le catalogue n'a pas (que la personne ne pourrait pas
+décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
+profils enregistrés, qui sont alors absents du sélecteur.
+
 ## Quatre endroits, dans une liste à gauche
 
 ### 1. Applications
@@ -117,8 +123,10 @@ outil absent ne lance aucune exécution et n'affiche aucune invite : un bandeau 
 plan nomme l'outil, les applications qui en ont besoin et, pour winget, la commande à taper dans un
 terminal ouvert en tant qu'administrateur : `winforge install --install-winget` suivi des
 identifiants des applications du plan, car la commande n'installe rien sans eux. La copie élevée fait la même
-vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. La fenêtre
-n'installe pas winget elle-même, et ses lignes ne changent pas.
+vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. Quand winget
+est absent, le bandeau propose aussi un bouton qui ouvre la page officielle de winget chez
+Microsoft dans le navigateur par défaut ; la ligne de commande reste l'alternative. La fenêtre
+ne télécharge ni n'installe winget elle-même, et ses lignes ne changent pas.
 
 ## Accessibilité
 

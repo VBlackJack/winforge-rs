@@ -981,6 +981,105 @@ fn a_missing_tool_stops_the_run_before_the_administrator_prompt() {
     );
 }
 
+fn app_with_missing_winget_banner(
+    machine: &Arc<FakeMachine>,
+    dir: &TempDir,
+) -> winforge_gui::app::App {
+    machine.lack_tool("winget");
+    let mut app = small_app(machine, dir, Work::Inline);
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("beta"), true), Message::ReviewPlan],
+    );
+    feed(&mut app, [Message::StartRun]);
+    app
+}
+
+#[test]
+fn a_missing_winget_offers_its_installation_page_and_nothing_else() {
+    let dir = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    let machine = Arc::new(machine);
+    let mut app = app_with_missing_winget_banner(&machine, &dir);
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        shows(&mut ui, "Open the winget installation page"),
+        "the banner offers the button"
+    );
+    drop(ui);
+
+    feed(&mut app, [Message::OpenWingetPage]);
+    assert_eq!(
+        *machine.opened_urls.lock().unwrap(),
+        [winforge_gui::system::WINGET_INSTALL_PAGE]
+    );
+    assert!(machine.opened.lock().unwrap().is_empty());
+    assert!(app.run().is_none(), "no run was started");
+    assert!(
+        machine.relaunched.lock().unwrap().is_empty(),
+        "no administrator prompt was asked for"
+    );
+    assert!(
+        matches!(app.notice(), Some(Banner::ToolsMissing { .. })),
+        "the banner stays: the person comes back and presses install again"
+    );
+}
+
+#[test]
+fn a_missing_tool_that_is_not_winget_offers_no_page() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("beta"), true), Message::ReviewPlan],
+    );
+    let plan = {
+        let catalog = small_catalog();
+        machine.build_plan(&catalog, &[app_id("beta")]).unwrap()
+    };
+    feed(
+        &mut app,
+        [
+            Message::PlanBuilt {
+                generation: 1,
+                result: Ok(plan),
+            },
+            Message::ToolsChecked {
+                generation: 1,
+                missing: vec![winforge_engine::MissingTool {
+                    tool: "choco",
+                    applications: vec!["Beta".to_owned()],
+                }],
+            },
+        ],
+    );
+    assert!(matches!(app.notice(), Some(Banner::ToolsMissing { .. })));
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["choco is not installed"]).is_some());
+    assert!(
+        !shows(&mut ui, "Open the winget installation page"),
+        "no button for a tool this window knows no page for"
+    );
+}
+
+#[test]
+fn a_page_that_cannot_be_opened_is_reported() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = app_with_missing_winget_banner(&machine, &dir);
+    *machine.open_error.lock().unwrap() = Some("no browser is associated".to_owned());
+    feed(&mut app, [Message::OpenWingetPage]);
+    assert!(machine.opened_urls.lock().unwrap().is_empty());
+    assert!(matches!(app.notice(), Some(Banner::OpenFailed(_))));
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(
+        &mut ui,
+        "Could not open it: no browser is associated"
+    ));
+}
+
 #[test]
 fn every_tool_present_runs_as_before_and_asks_once() {
     let dir = TempDir::new().unwrap();

@@ -77,6 +77,8 @@ pub struct FakeMachine {
     pub opened: Mutex<Vec<PathBuf>>,
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     pub open_error: Mutex<Option<String>>,
+    /// The web addresses the window asked to open, in order.
+    pub opened_urls: Mutex<Vec<String>>,
     absent_tools: Mutex<HashSet<&'static str>>,
     /// How many times the window asked about tools.
     pub tool_asks: Mutex<usize>,
@@ -102,6 +104,7 @@ impl FakeMachine {
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
             open_error: Mutex::new(None),
+            opened_urls: Mutex::new(Vec::new()),
             absent_tools: Mutex::new(HashSet::new()),
             tool_asks: Mutex::new(0),
         }
@@ -212,6 +215,14 @@ impl Machine for FakeMachine {
             return Err(ShellFailure::Refused { detail: error });
         }
         self.opened.lock().unwrap().push(path.to_path_buf());
+        Ok(())
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), ShellFailure> {
+        if let Some(error) = self.open_error.lock().unwrap().clone() {
+            return Err(ShellFailure::Refused { detail: error });
+        }
+        self.opened_urls.lock().unwrap().push(url.to_owned());
         Ok(())
     }
 

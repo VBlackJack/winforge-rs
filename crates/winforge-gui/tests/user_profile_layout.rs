@@ -22,7 +22,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use winforge_core::catalog::Catalog;
+use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_gui::model::user_profiles;
 
@@ -72,9 +72,9 @@ fn saved_profiles_are_found_one_folder_each() {
         declared.push(name);
     }
 
-    // Only the profiles a profile may inherit from come from the catalog, and these inherit
-    // from none, so an empty catalog is enough and no shipped data is parsed.
-    let catalog = Catalog::new("fixture");
+    // A saved profile is only used when every application it ticks is in the catalog, so the
+    // shipped catalog is the one these fixtures are read against.
+    let catalog = shipped_catalog().expect("the shipped catalog parses");
     let found = user_profiles(&catalog, Path::new(FIXTURE_ROOT));
 
     let found_names: Vec<String> = found.iter().map(|choice| choice.name.to_string()).collect();

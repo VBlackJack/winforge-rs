@@ -3293,6 +3293,21 @@ disk changes: receipts, resume states and `--json` outputs are identical.
 
 ---
 
+## 2026-12-08 - winget is not installed from the window: the window opens its official page instead
+
+Decided by Julien on 2026-12-08. When winget is missing, the pre-flight banner offers one button
+that opens Microsoft's official winget page in the default browser. The address lives in one
+constant (`WINGET_INSTALL_PAGE` in `crates/winforge-gui/src/system.rs`), verified on 2026-12-08:
+HTTP 200, with an "Install WinGet" section that points to App Installer.
+
+- The window downloads and deploys nothing, so the PowerShell exception is not widened.
+- `winforge install --install-winget` on the command line stays the way to bootstrap winget.
+- Signing the binary is deferred: a certificate costs money, and that is Julien's decision to
+  take later.
+- The window test on a computer with no graphics driver stays with Julien, on a real PC.
+
+---
+
 ## 2026-12-08 - Software is installed for every user of the computer
 
 **Decided** by the owner. His reason, paraphrased: a technician usually installs a base
