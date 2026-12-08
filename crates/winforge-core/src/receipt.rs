@@ -56,7 +56,8 @@ pub struct Receipt {
     pub plan_id: PlanId,
     /// When the run started.
     pub started_at: Timestamp,
-    /// When it finished, or nothing if it has not.
+    /// When it finished, or nothing if the run stopped before its whole plan was through;
+    /// a resume state beside this receipt says why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<Timestamp>,
     /// One entry per operation, in the order they were carried out.

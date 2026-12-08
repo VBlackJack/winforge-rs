@@ -39,7 +39,7 @@ use crate::install::{
 };
 use crate::portable::PROFILE_FILE_NAME;
 use crate::query::parse_app_id;
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// What was written, as `--json` prints it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,7 +206,7 @@ impl<I: Inventory> Session<'_, I> {
             applications: profile.applications.len(),
         };
         if self.options.json {
-            self.json(&saved)?;
+            self.json(JsonShape::Profile, &saved)?;
         } else {
             let text = fl!(
                 self.loader,
