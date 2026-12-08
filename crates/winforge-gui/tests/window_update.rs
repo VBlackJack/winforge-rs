@@ -199,6 +199,30 @@ fn a_failed_check_says_not_checked_never_up_to_date() {
             text_containing_any(&mut ui, &[not_checked]).is_some(),
             "{language}: the page says the check was not made"
         );
+        let (next, page_button) = if language == "en" {
+            (
+                "Add winget with the button below, then press \"Check for updates\" again.",
+                "Open the winget page",
+            )
+        } else {
+            (
+                "Ajoutez winget avec le bouton ci-dessous, puis appuyez de nouveau sur \"Chercher les mises à jour\".",
+                "Ouvrir la page de winget",
+            )
+        };
+        assert!(
+            text_containing_any(&mut ui, &[next]).is_some(),
+            "{language}: the page says what to do next"
+        );
+        ui.click(page_button)
+            .expect("the button that opens the winget page is drawn");
+        assert!(
+            ui.into_messages()
+                .iter()
+                .any(|message| matches!(message, Message::OpenWingetPage)),
+            "{language}: the button asks to open the winget page"
+        );
+        let mut ui = draw(&app, WINDOW);
         if let Some(text) = text_containing_any(&mut ui, banned) {
             panic!("the {language} page of a failed check said {text:?}");
         }
@@ -217,6 +241,26 @@ fn a_failed_check_says_not_checked_never_up_to_date() {
         );
     }
     use_language("en");
+}
+
+#[test]
+fn a_failed_check_for_another_reason_offers_no_winget_button() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let machine = computer();
+    machine.fail_check_with_exit(1);
+    let mut app = window(&machine, &dir);
+    check_for_updates(&mut app);
+    assert!(matches!(app.update_check(), Some(UpdateCheck::Failed(_))));
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        text_containing_any(&mut ui, &["Not checked: winget ended with exit code 1."]).is_some(),
+        "the page says the check was not made"
+    );
+    assert!(
+        ui.click("Open the winget page").is_err(),
+        "the winget button is absent"
+    );
 }
 
 #[test]
@@ -518,12 +562,60 @@ fn the_elevated_update_copy_leaves_per_user_updates_out_and_says_so() {
     let mut ui = draw(&app, WINDOW);
     assert!(shows(&mut ui, "Gamma"), "the name is on its own line");
     assert!(
-        text_containing_any(
-            &mut ui,
-            &["It updates an application installed for one account only"]
-        )
-        .is_some()
+        text_containing_any(&mut ui, &["The application belongs to one account only"]).is_some()
     );
+    assert_eq!(
+        text_containing_any(&mut ui, &UPDATE_PAGE_FORBIDDEN),
+        None,
+        "the update words never say install"
+    );
+}
+
+#[test]
+fn the_update_plan_page_names_what_it_leaves_out_in_update_words() {
+    let _turn = turn();
+    for (elevated, start) in [
+        (
+            true,
+            "Left for a run without administrator permission: this WinForge window",
+        ),
+        (
+            false,
+            "Will be left for a run without administrator permission: WinForge restarts",
+        ),
+    ] {
+        let state = TempDir::new().unwrap();
+        let mut machine = FakeMachine::new();
+        machine.elevated = elevated;
+        let machine = Arc::new(machine);
+        let catalog = catalog();
+        machine.install(&find(&catalog, "alpha"), "1.0");
+        machine.offer(&find(&catalog, "alpha"), "1.0", "2.0");
+        machine.install(&find(&catalog, "gamma"), "1.0");
+        machine.offer(&find(&catalog, "gamma"), "1.0", "2.0");
+        machine.user_only("gamma");
+        let app = if elevated {
+            elevated_copy(&machine, &state, &["alpha", "gamma"], &"0".repeat(64), true)
+        } else {
+            let mut app = window(&machine, &state);
+            check_for_updates(&mut app);
+            app
+        };
+        assert_eq!(app.place(), Place::Plan, "elevated: {elevated}");
+        let mut ui = draw(&app, WINDOW);
+        let sentence = text_containing_any(&mut ui, &[start])
+            .unwrap_or_else(|| panic!("elevated {elevated}: the sentence is on the page"));
+        assert!(sentence.starts_with(start), "{sentence}");
+        assert!(
+            sentence.contains("Check for updates"),
+            "elevated {elevated}: {sentence}"
+        );
+        assert_eq!(
+            text_containing_any(&mut ui, &UPDATE_PAGE_FORBIDDEN),
+            None,
+            "elevated {elevated}: the update words never say install"
+        );
+    }
 }
 
 #[test]
