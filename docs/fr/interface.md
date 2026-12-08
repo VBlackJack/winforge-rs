@@ -11,8 +11,9 @@ conventions sont partagées. C'est une fenêtre, pas un assistant.
 
 ## Le seul geste qui doit fonctionner
 
-On remet à quelqu'un un dossier contenant `winforge.exe` et `profile.toml`. Il double-clique
-sur l'exécutable. Il voit ce qui va être installé, appuie sur un bouton, et regarde faire.
+On remet à quelqu'un un dossier contenant `winforge-gui.exe`, `winforge.exe` et `profile.toml`.
+Il double-clique sur `winforge-gui.exe`. Il voit ce qui va être installé, appuie sur un bouton,
+et regarde faire.
 
 Donc : quand un `profile.toml` se trouve à côté de l'exécutable, la fenêtre s'ouvre **sur le
 plan**, avec cette sélection déjà chargée et un seul bouton principal. Choisir les
@@ -34,8 +35,8 @@ profils enregistrés, qui sont alors absents du sélecteur.
   quand elle est là, une case à cocher. Une application déjà présente sur l'ordinateur est
   montrée comme telle plutôt que masquée, parce que la masquer fait changer la liste sous
   les yeux de quelqu'un qui réinstalle.
-- Un sélecteur de profil en haut : les profils livrés, ceux de l'utilisateur, et "rien". Il
-  remplit les cases ; il ne les verrouille pas.
+- Un sélecteur de profil en haut : les profils livrés, ceux de l'utilisateur, et "Aucun (tout
+  décocher)". Il remplit les cases ; il ne les verrouille pas.
 - Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
   raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.
 - Le compte de ce qui est coché est toujours visible, à côté du bouton qui mène au plan.
@@ -78,7 +79,7 @@ Un bouton principal. Un seul retour.
   les exécutions enregistrées ; la perte possible de la marque "reprise" pendant ce passage
   subsiste.
 
-### 4. Après
+### 4. Résultat
 
 - Installé, déjà présent, en échec, chacun avec sa raison, lue dans le reçu.
 - Une bannière quand un redémarrage est en attente.
@@ -132,19 +133,23 @@ Une opération qui n'a pas besoin d'élévation **n'est pas exécutée par la co
 une seconde copie pour toute la machine, et un installeur qui lance l'application ensuite la
 laisse tourner avec l'élévation. La copie élevée démarrée par la relance (celle qui a reçu un
 profil et une empreinte approuvée) laisse ces opérations de côté, dit lesquelles sur la page du
-plan puis à la fin ("Laissée pour une exécution sans élévation"), et exécute les autres. La
-fenêtre qui demande l'élévation prévient d'abord, sur sa propre page du plan ("Sera laissée
-pour une exécution sans élévation"), avant de se relancer. Ce sont des mises à jour
-d'applications installées pour un seul compte, à lancer depuis ce compte : l'installation
-elle-même vaut pour tous les utilisateurs de l'ordinateur (décision du 2026-12-08), et une
-ligne du plan pour un installeur proposé seulement au niveau utilisateur dit qu'il ne touche que
-le compte qui exécute WinForge.
-La clé est le `requires_elevation` de l'opération, que le plan met déjà à faux pour la mise à
-jour d'une application détectée seulement dans le profil de l'utilisateur. L'empreinte est
-vérifiée sur le plan entier que la personne a approuvé, avant que quoi que ce soit soit laissé
-de côté. Une fenêtre que la personne a elle-même lancée avec l'élévation n'a pas reçu ces
-arguments et exécute tout, comme avant. Il n'y a pas encore de geste pour exécuter ce qui a été
-laissé de côté ; relancer le programme sans droits d'administrateur et le sélectionner.
+plan puis à la fin ("Laissée pour une exécution sans l'autorisation administrateur"), et exécute
+les autres. La fenêtre qui demande l'élévation prévient d'abord, sur sa propre page du plan
+("Sera laissée pour une exécution sans l'autorisation administrateur"), avant de se relancer.
+Deux sortes d'opérations sont laissées de côté : la mise à jour d'une application installée pour
+un seul compte, et l'installation d'une application qui ne s'installe que pour un seul compte
+(`per_user = true`). Les deux sont faites pour s'exécuter depuis ce compte, sans l'autorisation
+administrateur. Toute autre installation vaut pour tous les utilisateurs de l'ordinateur
+(décision du 2026-12-08), et une ligne du plan pour un installeur proposé seulement au niveau
+utilisateur dit qu'il ne touche que le compte qui exécute WinForge. La clé est le
+`requires_elevation` de l'opération, que le plan met à faux pour une installation avec
+`per_user = true` et pour la mise à jour d'une application détectée seulement dans le profil de
+l'utilisateur. L'empreinte est vérifiée sur le plan entier que la personne a approuvé, avant que
+quoi que ce soit soit laissé de côté. Une fenêtre que la personne a elle-même lancée avec
+l'élévation n'a pas reçu ces arguments et exécute tout, comme avant. Il n'y a pas encore de
+geste pour exécuter ce qui a été laissé de côté : relancer WinForge normalement, la cocher de
+nouveau et l'installer, ou pour une mise à jour appuyer de nouveau sur "Chercher les mises à
+jour".
 
 Quand la fenêtre n'est pas élevée et que le plan en a besoin, appuyer sur le bouton remet la
 sélection à une copie élevée du programme, qui s'ouvre, reconstruit le plan et **lance
@@ -165,12 +170,13 @@ elle ne lance rien et dit que le plan a changé.
 
 **Avant cette invite, la fenêtre vérifie les outils dont le plan a besoin.** Quand on appuie sur
 le bouton, la fenêtre demande, hors de son propre fil, si chaque outil que le plan utilise
-(winget, pour les sources winget et Store) est présent pour le compte de la personne : la réponse
-peut prendre quelques secondes, et le bouton ne peut pas être pressé deux fois entre-temps. Un
-outil absent ne lance aucune exécution et n'affiche aucune invite : un bandeau sur la page du
-plan nomme l'outil, les applications qui en ont besoin et, pour winget, la commande à taper dans un
-terminal ouvert en tant qu'administrateur : `winforge install --install-winget` suivi des
-identifiants des applications du plan, car la commande n'installe rien sans eux. La copie élevée fait la même
+(winget, pour les sources winget et Store) est présent pour le compte de la personne : la
+réponse peut prendre quelques secondes, et le bouton ne peut pas être pressé deux fois
+entre-temps. Un outil absent ne lance aucune exécution et n'affiche aucune invite : un bandeau
+sur la page du plan nomme l'outil, les applications qui en ont besoin et, pour winget, la
+commande à taper dans un terminal ouvert en tant qu'administrateur, depuis le dossier qui
+contient `winforge.exe` : `winforge install --install-winget` suivi des identifiants des
+applications du plan, car la commande n'installe rien sans eux. La copie élevée fait la même
 vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. Quand winget
 est absent, le bandeau propose aussi un bouton qui ouvre la page officielle de winget chez
 Microsoft dans le navigateur par défaut ; la ligne de commande reste l'alternative. La fenêtre

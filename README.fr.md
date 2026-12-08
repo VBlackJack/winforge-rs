@@ -52,7 +52,9 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
 ## Comment il fonctionne
 
 1. Le catalogue est un fichier par application sous `catalog/apps`, compilé dans
-   l'exécutable, vos ajouts étant lus sur le disque à côté.
+   l'exécutable, vos ajouts étant lus par la commande `winforge` dans
+   `%APPDATA%\WinForge\config\catalog` (ou dans le dossier donné par `--catalog`). La fenêtre
+   n'utilise que le catalogue livré et ignore ce dossier.
 2. Un plan est construit et affiché d'abord : ce qui sera installé, dans quel ordre, et
    tout ce qui sera écarté avec la raison.
 3. Les téléchargements sont simultanés ; les installations se font une par une, parce
@@ -61,8 +63,10 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
 4. Chaque application est revérifiée ensuite. L'exécution écrit un seul reçu contenant ce
    qui s'est passé et comment chaque application pourrait être retirée.
 
-Les sources sont essayées dans un ordre configuré, winget d'abord et l'installeur de
-l'éditeur en secours. Le catalogue livré atteint 201 de ses 210 applications par
+La source de chaque application est choisie à la construction du plan, dans un ordre
+configuré : winget d'abord, puis l'installeur de l'éditeur. Si l'outil choisi par le plan
+manque, l'exécution ne démarre pas (code de sortie 6) ; s'il disparaît pendant l'exécution,
+l'opération échoue. Aucun des deux cas ne bascule sur l'autre source. Le catalogue livré atteint 201 de ses 210 applications par
 winget et 21 par une URL d'éditeur ; l'ordre inverse imposerait de maintenir un résolveur
 par éditeur pour tout le catalogue.
 
@@ -89,9 +93,9 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 3. Choisir quoi installer
 
 - [ ] Ouvrir Applications dans la liste de gauche.
-- [ ] Au choix : ouvrir la liste "Profil :" et prendre `base`, `office`, `gaming`, `enterprise` ou `personnel`.
+- [ ] Au choix : dans la rangée de boutons "Profil :", appuyer sur `base`, `office`, `gaming`, `enterprise` ou `personnel`.
 - [ ] Au choix : écrire dans "Rechercher une application" et cocher les applications une à une.
-- [ ] Un profil du dossier s'affiche avec "(de ce dossier)" ; "Aucun" ne coche rien.
+- [ ] Un profil du dossier s'affiche avec "(de ce dossier)" ; "Aucun (tout décocher)" décoche tout.
 - [ ] Appuyer sur "Voir le plan".
 
 ### 4. Lire le plan
@@ -103,7 +107,8 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 5. Autorisation administrateur et winget
 
 - [ ] Si le plan dit "Cette exécution demandera une fois l'autorisation administrateur, avant de commencer.", accepter l'invite Windows. Il n'y en a qu'une par exécution ([détail](docs/fr/interface.md#droits-dadministrateur)).
-- [ ] Si l'invite est refusée, le bandeau dit "Rien n'a été installé." : recommencer.
+- [ ] Si ce compte n'est pas administrateur, Windows demande le mot de passe d'un compte administrateur.
+- [ ] Si l'invite est refusée, le bandeau dit "Rien n'a été installé." : appuyer de nouveau sur le bouton d'installation et répondre "Oui".
 - [ ] winget est vérifié quand on appuie sur "Installer N applications". S'il manque, un bandeau le dit.
 - [ ] Appuyer sur "Ouvrir la page d'installation de winget", l'installer, puis revenir appuyer à nouveau sur "Installer N applications".
 - [ ] WinForge demande à winget une installation pour tous les comptes, mais ce n'est pas garanti : certaines applications (Microsoft Store, Electron, MSI direct) restent propres à un compte. Une ligne du plan signale celles qu'on sait propres à un compte.
@@ -122,6 +127,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Les groupes sont : "Installées", "Déjà présentes", "En échec", "Non installées".
 - [ ] Une application "En échec" donne sa raison. Le code de sortie seul ne décide rien : c'est la détection.
 - [ ] "Non installées" : écartées par le plan, ou pas atteintes ; chaque ligne dit pourquoi.
+- [ ] "Laissée pour une exécution sans l'autorisation administrateur" nomme les applications qui ne s'installent que pour un seul compte ; sous "Non installées", chacune dit "Non installée ici". Relancer WinForge normalement (pas avec "Exécuter en tant qu'administrateur"), les cocher de nouveau et les installer.
 
 ### 8. Redémarrage
 
@@ -156,7 +162,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Ouvrir Mises à jour dans la liste de gauche.
 - [ ] Appuyer sur "Chercher les mises à jour", lire le plan, puis appuyer sur le bouton "Mettre à jour N applications".
 - [ ] Un résultat peut être "Mise à jour effectuée", "Version inchangée" ou "Non vérifiée" ([détail](docs/fr/interface.md#5-mises-à-jour)).
-- [ ] Une mise à jour interrompue ne se reprend pas depuis la fenêtre : le bandeau donne la commande `winforge update`.
+- [ ] Une mise à jour interrompue ne se reprend pas depuis la fenêtre : ouvrir Mises à jour et appuyer sur "Chercher les mises à jour", ou utiliser la commande `winforge update` que donne le bandeau.
 
 ## Archive hors ligne
 
@@ -188,6 +194,23 @@ chaque fichier.
 - **Il n'y a pas de reprise hors ligne.** Si un installeur redémarre l'ordinateur, relancez
   ensuite `winforge install --from <dossier>` : `winforge resume` refait un plan depuis le
   réseau.
+
+## Codes de sortie
+
+Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
+
+| Code | Sens |
+| --- | --- |
+| 0 | La commande a fait ce qui était demandé. |
+| 1 | La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème. |
+| 2 | La ligne de commande n'a pas été comprise. |
+| 3 | Le plan demande les droits d'administrateur et cette exécution ne les a pas. |
+| 4 | Il reste quelque chose à faire à la main, par exemple une commande de désinstallation à lancer. |
+| 5 | On vous a demandé de confirmer et vous ne l'avez pas fait. |
+| 6 | Le plan demande un programme que cet ordinateur n'a pas, comme winget. |
+| 7 | L'exécution n'a pas tenté tout ce qui lui était demandé : une installation ou une mise à jour qui a laissé un état de reprise contenant du travail, ou un retrait qui a laissé des entrées non tentées. Un second Ctrl+C arrête le processus aussitôt avec ce code. |
+
+Un échec n'est jamais masqué : quand plusieurs cas s'appliquent, 1 l'emporte sur 7, et 7 sur 4.
 
 ## Compiler
 

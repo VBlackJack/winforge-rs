@@ -422,7 +422,7 @@ removal-blocker-method-not-recorded = no way of removing it was recorded
 removal-blocker-publishes-no-quiet-command = it publishes no command that removes it without a window
 removal-blocker-publishes-no-method = the application publishes no way of removing it
 removal-blocker-manager-not-supported = the package manager { $manager } is not one this version can drive
-removal-blocker-needs-elevation = it needs an elevated process and this one is not elevated
+removal-blocker-needs-elevation = it needs administrator rights and this run does not have them
 
 ## Catalog
 
@@ -659,7 +659,7 @@ resume-update-refused =
 failure-cause-not-in-catalog = the catalog does not have this application
 failure-cause-not-detected = this application is not detected as installed, so it is not updated: updating something absent would be a reinstall
 failure-cause-detection-inconclusive = detection could not determine whether this application is installed ({ $blocker }), so it is not updated
-failure-cause-elevation-required = it needs an elevated process and this one is not: start WinForge as an administrator and run the plan again
+failure-cause-elevation-required = it needs administrator rights and this run does not have them: start WinForge as an administrator and run the plan again
 failure-cause-source-not-supported = no driver handles this source: { $source }
 failure-cause-not-obtained = the installer could not be obtained: { $refusal }
 failure-cause-could-not-start = the program could not be started or finished: { $refusal }

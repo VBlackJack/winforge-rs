@@ -3369,7 +3369,7 @@ mod tests {
             ),
             (
                 RemovalBlocker::NeedsElevation,
-                "elle demande un processus élevé et celui-ci ne l'est pas",
+                "elle demande les droits d'administrateur et cette exécution ne les a pas",
             ),
         ];
         for (blocker, text) in &expected {
