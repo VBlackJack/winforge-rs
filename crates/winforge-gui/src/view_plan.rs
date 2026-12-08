@@ -25,6 +25,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::{
     Operation, OperationKind, OperationReason, Plan, SkipReason, SkippedOperation,
 };
+use winforge_engine::UpdateCheckError;
 
 use crate::app::{App, Message, Place, PlanState};
 use crate::i18n::fl;
@@ -98,14 +99,25 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
         admin_line(app, plan)
     ]
     .spacing(SPACING);
+    if app.is_checking_tools() {
+        header = header.push(note(fl!("plan-checking-tools")));
+    }
     if plan.operations.is_empty() {
         header = header.push(boxed(text(nothing_sentence(app, kind))));
+        if winget_missing_for_update_check(app, kind) {
+            header = header.push(note(fl!("plan-update-winget-missing-next")));
+            header = header.push(action(
+                fl!("plan-update-winget-page"),
+                Some(Message::OpenWingetPage),
+                Emphasis::Secondary,
+            ));
+        }
     } else if kind == OperationKind::Update {
         header = header.push(boxed(text(fl!("plan-update-note"))));
     }
     let left_out = app.left_for_unelevated();
     if !left_out.is_empty() {
-        header = header.push(left_out_box(app, &left_out));
+        header = header.push(left_out_box(app, kind, &left_out));
     }
     // Only the elevated copy leaves operations out of its own run: the window that asks for
     // elevation hands the whole plan over.
@@ -192,16 +204,29 @@ fn split_skipped(kind: OperationKind, plan: &Plan) -> (Vec<&SkippedOperation>, u
     (shown, folded.len())
 }
 
+/// Whether the update check failed because winget is missing, so the page can offer the way
+/// to add it.
+fn winget_missing_for_update_check(app: &App, kind: OperationKind) -> bool {
+    kind == OperationKind::Update
+        && matches!(
+            app.update_check(),
+            Some(UpdateCheck::Failed(UpdateCheckError::WingetMissing))
+        )
+}
+
 /// The sentence naming what is left for an unelevated run, then one name per line.
 ///
 /// Worded as what will happen in the window that is about to ask for elevation, and as what
 /// is happening in the elevated copy.
-fn left_out_box<'a>(app: &App, names: &[String]) -> Element<'a, Message> {
+fn left_out_box<'a>(app: &App, kind: OperationKind, names: &[String]) -> Element<'a, Message> {
     let count = names.len();
-    let sentence = if app.machine.is_elevated() {
-        fl!("plan-left-for-unelevated", count = count)
-    } else {
-        fl!("plan-will-leave-for-unelevated", count = count)
+    let sentence = match (app.machine.is_elevated(), kind) {
+        (true, OperationKind::Install) => fl!("plan-left-for-unelevated", count = count),
+        (true, OperationKind::Update) => fl!("plan-left-for-unelevated-update", count = count),
+        (false, OperationKind::Install) => fl!("plan-will-leave-for-unelevated", count = count),
+        (false, OperationKind::Update) => {
+            fl!("plan-will-leave-for-unelevated-update", count = count)
+        }
     };
     let mut lines: Column<'a, Message> = column![text(sentence)].spacing(2);
     for name in names {
