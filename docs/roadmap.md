@@ -38,8 +38,8 @@ What makes this a product rather than a tool. Specified in `docs/interface.md`.
 - The four places: applications, plan, progress, afterwards.
 - A `profile.toml` beside the executable opens the window on the plan, with one button.
   That is the gesture the whole product is sold on.
-- One administrator prompt per run, never one per application, and per-user installers run
-  unelevated on purpose.
+- One administrator prompt per run, never one per application, and operations that do not need it
+  are left out of the elevated copy and reported.
 - The software renderer enabled and the window proved to open on a machine with no
   graphics driver, which is exactly the machine this is for.
 - Driven with a screen reader, and the result written down including what does not work.
@@ -2158,7 +2158,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1199`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1289`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2208,6 +2208,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
   number and no location, it moves on most documentation edits, and raising it while lowering
   the other is indistinguishable from the escape it would exist to block. Only the marker count
   per document is pinned, which is what the figure guard already does.
+
+- **No gesture runs what the elevated copy left out.** The elevated copy started by the
+  relaunch does not run an operation that does not need elevation and says so on the plan and
+  afterwards. Nothing yet offers to run those operations in an unelevated window once the run
+  ends: the person starts the program again without administrator permission and selects them.
+  Decided 2026-12-07 in `docs/decisions.md`; the follow-up is a button on the afterwards page
+  that relaunches without elevation with that selection.
 
 ## Before the first release freezes the on-disk format
 
@@ -2564,7 +2571,7 @@ they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1189` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1279` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2621,7 +2628,7 @@ they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from two call sites (`crates/winforge-cli/src/save.rs:199` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1212`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1302`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:341`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2959,7 +2966,7 @@ they land.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:799`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:939`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1024`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the

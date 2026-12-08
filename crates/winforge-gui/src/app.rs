@@ -31,7 +31,7 @@ use iced::{Subscription, Task, event, keyboard};
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
+use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
@@ -451,6 +451,13 @@ pub struct App {
     /// The digest of the plan that was approved before this elevated copy was started: the
     /// run starts by itself when the plan built here has it. Taken by the first plan built.
     start_when_ready: Option<String>,
+    /// Whether this process is the elevated copy the window started by relaunching itself with
+    /// a profile and an approved digest. Only such a copy leaves out the operations that do not
+    /// need elevation: a window the person started elevated runs everything.
+    elevated_copy: bool,
+    /// The names of the operations the last run did not attempt because they do not need
+    /// elevation and this copy is elevated.
+    left_for_unelevated: Vec<String>,
     pub(crate) plan: PlanState,
     plan_generation: u64,
     pub(crate) run: Option<RunState>,
@@ -503,6 +510,8 @@ impl App {
             resume: None,
             resuming: None,
             start_when_ready: None,
+            elevated_copy: false,
+            left_for_unelevated: Vec::new(),
             plan: PlanState::None,
             plan_generation: 0,
             run: None,
@@ -530,6 +539,7 @@ impl App {
                 // elevation the digest is ignored, so a relaunch that did not elevate cannot
                 // ask for the prompt again in a loop.
                 if profile_given && app.machine.is_elevated() {
+                    app.elevated_copy = approved_digest.is_some();
                     app.start_when_ready = approved_digest;
                 }
             }
@@ -543,6 +553,81 @@ impl App {
     #[must_use]
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
+    }
+
+    /// The names of what the plan on screen leaves for an unelevated run: the operations that
+    /// do not need elevation, when the elevated copy started by the relaunch runs the plan, and
+    /// in the window that asks for elevation, when the copy it starts will do so.
+    ///
+    /// Empty everywhere else, including in a window the person started elevated themselves.
+    #[must_use]
+    pub fn left_for_unelevated(&self) -> Vec<String> {
+        match &self.plan {
+            PlanState::Ready(plan) => plan
+                .operations
+                .iter()
+                .filter(|operation| self.leaves_out(plan, operation))
+                .map(|operation| operation.app_name.clone())
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether `operation` of `plan` is left for an unelevated run, now or once the elevated
+    /// copy starts.
+    #[must_use]
+    pub fn leaves_out(&self, plan: &Plan, operation: &Operation) -> bool {
+        if operation.requires_elevation {
+            return false;
+        }
+        if self.machine.is_elevated() {
+            self.elevated_copy
+        } else {
+            plan.needs_elevation()
+        }
+    }
+
+    /// Whether `operation` of the plan on screen is left for an unelevated run.
+    #[must_use]
+    pub fn plan_leaves_out(&self, operation: &Operation) -> bool {
+        match &self.plan {
+            PlanState::Ready(plan) => self.leaves_out(plan, operation),
+            _ => false,
+        }
+    }
+
+    /// The names of the operations the last run did not attempt for being unelevated work.
+    #[must_use]
+    pub fn left_by_last_run(&self) -> &[String] {
+        &self.left_for_unelevated
+    }
+
+    /// Splits `plan` into what this copy runs and the names of what it leaves for an
+    /// unelevated run.
+    ///
+    /// The digest was checked on the whole plan before this: the person approved that one, and
+    /// what is left out is said, never silently dropped.
+    fn split_for_elevated_copy(&self, plan: &Arc<Plan>) -> (Arc<Plan>, Vec<String>) {
+        if !self.elevated_copy || !self.machine.is_elevated() {
+            return (Arc::clone(plan), Vec::new());
+        }
+        let (kept, left): (Vec<_>, Vec<_>) = plan
+            .operations
+            .iter()
+            .cloned()
+            .partition(|operation| operation.requires_elevation);
+        if left.is_empty() {
+            return (Arc::clone(plan), Vec::new());
+        }
+        let names = left
+            .into_iter()
+            .map(|operation| operation.app_name)
+            .collect();
+        let carried = Plan {
+            operations: kept,
+            ..(**plan).clone()
+        };
+        (Arc::new(carried), names)
     }
 
     /// The place on show.
@@ -1029,6 +1114,11 @@ impl App {
         if plan.needs_elevation() && !self.machine.is_elevated() {
             return self.ask_for_elevation();
         }
+        let (plan, left_out) = self.split_for_elevated_copy(&plan);
+        if plan.operations.is_empty() {
+            return Task::none();
+        }
+        self.left_for_unelevated = left_out;
 
         let cancel = Arc::new(AtomicBool::new(false));
         let rows = plan

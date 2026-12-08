@@ -44,7 +44,7 @@ use winforge_gui::worker::{EndKind, RunEvent};
 
 use support::{
     FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, requires,
-    shows,
+    shows, text_containing_any,
 };
 
 fn ids(values: &[&str]) -> BTreeSet<AppId> {
@@ -700,6 +700,126 @@ fn the_administrator_copy_starts_the_plan_that_was_approved() {
     assert_eq!(app.place(), Place::Afterwards);
     assert_eq!(installed_count(&app), 2, "the run happened");
     assert!(machine.relaunched.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_relaunched_copy_leaves_out_what_does_not_need_elevation_and_says_so() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    // The digest is that of the whole plan the person approved, user-only operation included.
+    let digest = digest_of_portable_plan(&machine);
+    let app = administrator_copy(&machine, &state, true, &digest);
+    assert_eq!(app.place(), Place::Afterwards);
+    let run = app.run().expect("the run started by itself");
+    assert_eq!(run.rows.len(), 1, "only what needs elevation was run");
+    assert_eq!(installed_count(&app), 1);
+    assert_eq!(run.plan.operations[0].app_id, app_id("mozilla-firefox"));
+    assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["Left for an unelevated run:"]).is_some());
+    assert!(
+        shows(&mut ui, "VLC Media Player"),
+        "the name is on its own line"
+    );
+    assert!(text_containing_any(&mut ui, &["does not need administrator permission"]).is_some());
+}
+
+#[test]
+fn the_relaunched_copy_names_what_it_will_leave_out_on_the_plan_page() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    // A digest that does not match keeps the copy on the plan, where the sentence is read.
+    let app = administrator_copy(&machine, &state, true, &"0".repeat(64));
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.left_for_unelevated(), ["VLC Media Player"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        text_containing_any(&mut ui, &["Left for an unelevated run: this copy"]).is_some(),
+        "the sentence"
+    );
+    assert!(
+        text_containing_any(&mut ui, &["Left for an unelevated run."]).is_some(),
+        "the row of the operation says it is left out"
+    );
+}
+
+#[test]
+fn the_window_that_asks_for_elevation_warns_before_relaunching() {
+    let state = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    machine.user_only("vlc");
+    let machine = Arc::new(machine);
+    let app = administrator_copy(&machine, &state, true, &"0".repeat(64));
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.left_for_unelevated(), ["VLC Media Player"]);
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["Will be left for an unelevated run:"]).is_some());
+    assert!(text_containing_any(&mut ui, &["Will be left for an unelevated run."]).is_some());
+    drop(ui);
+    // Nothing is left out where nothing asks for elevation.
+    let mut quiet = FakeMachine::new();
+    quiet.elevated = false;
+    quiet.user_only("vlc");
+    quiet.user_only("mozilla-firefox");
+    let quiet = Arc::new(quiet);
+    let app = administrator_copy(&quiet, &state, true, &"0".repeat(64));
+    assert!(app.left_for_unelevated().is_empty());
+}
+
+#[test]
+fn an_elevated_window_the_person_started_runs_everything() {
+    let beside = TempDir::new().unwrap();
+    std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    assert!(machine.is_elevated());
+    let config = config(
+        Arc::clone(&machine),
+        shipped_catalog().unwrap(),
+        state.path(),
+        Some(beside.path().to_path_buf()),
+        Work::Inline,
+    );
+    let mut app = app_with(config);
+    assert!(app.left_for_unelevated().is_empty());
+    feed(&mut app, [Message::StartRun]);
+    assert_eq!(installed_count(&app), 2, "nothing was left out");
+    assert!(app.left_by_last_run().is_empty());
+}
+
+#[test]
+fn the_digest_still_matches_and_the_run_still_starts_with_an_unelevated_operation() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    machine.user_only("vlc");
+    // The elevation flag is not part of the digest: the same approval holds.
+    assert_eq!(digest, digest_of_portable_plan(&machine));
+    let app = administrator_copy(&machine, &state, true, &digest);
+    assert!(app.notice().is_none(), "the plan was not seen as changed");
+    assert!(app.run().is_some(), "the run started by itself");
+    assert_eq!(
+        app.left_by_last_run(),
+        ["VLC Media Player"],
+        "the left-out operation was filtered after the digest check"
+    );
+}
+
+#[test]
+fn a_second_start_after_the_run_is_consistent() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    machine.user_only("vlc");
+    let digest = digest_of_portable_plan(&machine);
+    let mut app = administrator_copy(&machine, &state, true, &digest);
+    assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
+    feed(&mut app, [Message::StartRun]);
+    assert_eq!(app.left_by_last_run(), ["VLC Media Player"]);
+    assert_eq!(app.run().expect("a run").rows.len(), 1);
 }
 
 #[test]

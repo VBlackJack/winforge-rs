@@ -92,6 +92,12 @@ fn groups(app: &App, run: &RunState, end: &RunEnd) -> Groups {
             groups.left_out.push(item);
         }
     }
+    for name in app.left_by_last_run() {
+        groups.left_out.push(Entry {
+            name: name.clone(),
+            detail: Some(fl!("after-left-for-unelevated-reason")),
+        });
+    }
     for id in &end.remaining {
         let name = run
             .rows
@@ -145,6 +151,20 @@ fn restart_banner(kind: OperationKind) -> String {
     }
 }
 
+/// The sentence naming what the elevated copy left for an unelevated run, when it left any.
+fn left_for_unelevated_banner<'a>(app: &App, banners: Column<'a, Message>) -> Column<'a, Message> {
+    let names = app.left_by_last_run();
+    if names.is_empty() {
+        return banners;
+    }
+    let mut lines: Column<'a, Message> =
+        column![text(fl!("after-left-for-unelevated", count = names.len()))].spacing(2);
+    for name in names {
+        lines = lines.push(note(name.clone()));
+    }
+    banners.push(boxed(lines))
+}
+
 /// The whole place.
 pub fn page(app: &App) -> Element<'_, Message> {
     let Some((run, end)) = app
@@ -164,6 +184,7 @@ pub fn page(app: &App) -> Element<'_, Message> {
     if end.receipt.restart_pending() {
         banners = banners.push(boxed(text(restart_banner(kind))));
     }
+    banners = left_for_unelevated_banner(app, banners);
     let left = end.remaining.len();
     match &end.kind {
         EndKind::Completed => {}
