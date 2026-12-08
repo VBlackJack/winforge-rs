@@ -41,7 +41,7 @@ use crate::exit::Exit;
 use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, select};
 use crate::query::UpdateCheck;
 use crate::render::{UpdateCheckState, update_plan_report};
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn update(&mut self, args: &UpdateArgs) -> Result<Exit, CliError> {
@@ -87,7 +87,7 @@ impl<I: Inventory> Session<'_, I> {
 
         if args.dry_run {
             if self.options.json {
-                self.json(&plan)?;
+                self.json(JsonShape::Plan, &plan)?;
             } else {
                 let report = update_plan_report(&self.loader, &plan, &selection.catalog, state);
                 self.term.data(&report)?;
@@ -102,7 +102,7 @@ impl<I: Inventory> Session<'_, I> {
         if plan.is_empty() {
             // The report above says why: nothing is offered, or nothing could be asked.
             if self.options.json {
-                self.json(&plan)?;
+                self.json(JsonShape::Plan, &plan)?;
             }
             return Ok(shown);
         }

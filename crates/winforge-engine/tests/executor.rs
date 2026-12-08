@@ -336,6 +336,75 @@ fn a_started_restart_stops_the_plan_and_writes_what_is_left() {
 }
 
 #[test]
+fn a_run_stopped_by_a_started_restart_leaves_finished_at_absent() {
+    let a = application("a-first", 10);
+    let b = application("b-restarts", 20);
+    let c = application("c-last", 30);
+    let catalog = catalog_of(vec![a.clone(), b.clone(), c.clone()]);
+    let plan = plan_of(vec![
+        operation(&a, SourceKind::Winget),
+        operation(&b, SourceKind::Winget),
+        operation(&c, SourceKind::Winget),
+    ]);
+    let inventory = FakeInventory::new();
+    inventory.script("a-first", vec![DetectionOutcome::Absent, present("1.0")]);
+    inventory.script("b-restarts", vec![DetectionOutcome::Absent, present("2.0")]);
+    let (driver, _log) = winget_driver();
+    driver.reply(
+        "b-restarts",
+        vec![Ok(report(1641, ExitClass::RebootInitiated))],
+    );
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    assert!(run.report.resume.is_some());
+    assert!(run.report.receipt.finished_at.is_none());
+    let on_disk = read_receipt(&run.report.receipt_path).unwrap();
+    assert!(on_disk.finished_at.is_none());
+}
+
+#[test]
+fn a_restart_started_by_the_last_operation_is_a_run_that_finished() {
+    let a = application("a-first", 10);
+    let b = application("b-restarts", 20);
+    let catalog = catalog_of(vec![a.clone(), b.clone()]);
+    let plan = plan_of(vec![
+        operation(&a, SourceKind::Winget),
+        operation(&b, SourceKind::Winget),
+    ]);
+    let inventory = FakeInventory::new();
+    inventory.script("a-first", vec![DetectionOutcome::Absent, present("1.0")]);
+    inventory.script("b-restarts", vec![DetectionOutcome::Absent, present("2.0")]);
+    let (driver, _log) = winget_driver();
+    driver.reply(
+        "b-restarts",
+        vec![Ok(report(1641, ExitClass::RebootInitiated))],
+    );
+
+    let run = execute(
+        &catalog,
+        &plan,
+        &inventory,
+        driver,
+        DownloadSet::empty(),
+        options(),
+    );
+
+    let state = run.report.resume.as_ref().unwrap();
+    assert!(state.remaining.is_empty());
+    assert!(run.report.receipt.finished_at.is_some());
+    let on_disk = read_receipt(&run.report.receipt_path).unwrap();
+    assert!(on_disk.finished_at.is_some());
+}
+
+#[test]
 fn an_unconfirmed_restarting_installer_goes_back_to_what_is_left() {
     let a = application("a-restarts", 10);
     let b = application("b-after", 20);
@@ -871,7 +940,7 @@ fn a_stop_asked_for_ends_the_run_between_two_operations_and_saves_what_is_left()
     assert_eq!(run.report.receipt.entries.len(), 1);
     assert!(run.report.receipt.entry(&app_id("a-first")).is_some());
     assert!(run.report.receipt.entry(&app_id("b-second")).is_none());
-    assert!(run.report.receipt.finished_at.is_some());
+    assert!(run.report.receipt.finished_at.is_none());
 
     let state = run.report.resume.as_ref().unwrap();
     assert_eq!(state.plan_id, plan.id);
@@ -896,7 +965,7 @@ fn a_stop_asked_for_ends_the_run_between_two_operations_and_saves_what_is_left()
     ));
     let on_disk = read_receipt(&run.report.receipt_path).unwrap();
     assert_eq!(on_disk, run.report.receipt);
-    assert!(on_disk.finished_at.is_some());
+    assert!(on_disk.finished_at.is_none());
 }
 
 #[test]

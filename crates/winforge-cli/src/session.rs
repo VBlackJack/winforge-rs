@@ -228,9 +228,104 @@ impl<'a, I: Inventory> Session<'a, I> {
         }
     }
 
-    /// Writes `value` as JSON to the output.
-    pub(crate) fn json<T: Serialize>(&mut self, value: &T) -> Result<(), CliError> {
-        let text = serde_json::to_string_pretty(value)?;
+    /// Writes `value` as JSON to the output, inside the envelope of its `shape`.
+    pub(crate) fn json<T: Serialize>(
+        &mut self,
+        shape: JsonShape,
+        value: &T,
+    ) -> Result<(), CliError> {
+        let text = serde_json::to_string_pretty(&Envelope { shape, value })?;
         self.term.data(&text)
+    }
+}
+
+/// Every payload shape the command line prints under `--json`, each with the key its payload
+/// sits under and its own format number.
+///
+/// A reader checks `format` before it reads the payload, and refuses a number it does not
+/// know, as this program refuses a file written by a later build. Each shape starts at 1 and
+/// is raised here, and only here, when that shape changes. A single receipt and a list of
+/// receipts are two shapes even though the inner type is the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JsonShape {
+    /// A plan of installs, updates or a resumed run.
+    Plan,
+    /// One stored receipt.
+    Receipt,
+    /// The outcome of a run: its receipt and, when it stopped early, what is left to pick up.
+    Run,
+    /// A list of receipts.
+    Receipts,
+    /// The outcome of validating a catalog.
+    Validation,
+    /// The outcome of importing a catalog.
+    Import,
+    /// The list of profiles.
+    Profiles,
+    /// The applications listed by `list` and found by `search`.
+    Applications,
+    /// The status of applications.
+    Status,
+    /// The reports of a removal, one per application.
+    Removals,
+    /// The runs waiting to be resumed.
+    States,
+    /// The profile just saved.
+    Profile,
+}
+
+impl JsonShape {
+    /// The key the payload sits under.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Plan => "plan",
+            Self::Receipt => "receipt",
+            Self::Run => "run",
+            Self::Receipts => "receipts",
+            Self::Validation => "validation",
+            Self::Import => "import",
+            Self::Profiles => "profiles",
+            Self::Applications => "applications",
+            Self::Status => "status",
+            Self::Removals => "removals",
+            Self::States => "states",
+            Self::Profile => "profile",
+        }
+    }
+
+    /// The format number of the shape.
+    pub(crate) const fn format(self) -> u32 {
+        match self {
+            Self::Plan
+            | Self::Receipt
+            | Self::Run
+            | Self::Receipts
+            | Self::Validation
+            | Self::Import
+            | Self::Profiles
+            | Self::Applications
+            | Self::Status
+            | Self::States
+            | Self::Profile => 1,
+            // Raised to 2 when its payload went from a list to an object while keeping its
+            // key: a reader that checks the number must not read the old shape as the new one.
+            Self::Removals => 2,
+        }
+    }
+}
+
+/// The object printed for a payload: `format` first, then the payload under its key.
+struct Envelope<'a, T> {
+    shape: JsonShape,
+    value: &'a T,
+}
+
+impl<T: Serialize> Serialize for Envelope<'_, T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("format", &self.shape.format())?;
+        map.serialize_entry(self.shape.key(), self.value)?;
+        map.end()
     }
 }

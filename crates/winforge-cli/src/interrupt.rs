@@ -19,8 +19,8 @@
 //! The first press asks the run to stop after the operation in progress, an installation
 //! or a removal, which is what the window's Stop button does, and says so. The second press
 //! means "now" and ends the process at once, with the code of a run that did not complete
-//! ([`Exit::Failure`]); whatever the run had not yet written down stays unwritten, which is
-//! the price of insisting.
+//! ([`Exit::Unfinished`]); whatever the run had not yet written down stays unwritten, which is
+//! the price of insisting, and nothing is printed.
 //!
 //! The handler runs on a thread of its own, so what it shares with the run is a
 //! process-wide flag. It is installed once per process, on the first run that arms it, and
@@ -127,7 +127,7 @@ fn on_press() {
             let _ = stream.write_all(line.as_bytes());
             let _ = stream.flush();
         }
-        Press::Again => std::process::exit(i32::from(Exit::Failure.code())),
+        Press::Again => std::process::exit(i32::from(Exit::Unfinished.code())),
     }
 }
 
