@@ -137,6 +137,13 @@ pub trait Machine: Send + Sync + 'static {
     /// Returns a sentence when nothing could be started.
     fn open(&self, path: &Path) -> Result<(), ShellFailure>;
 
+    /// Opens a web address in the default browser.
+    ///
+    /// # Errors
+    ///
+    /// Returns a sentence when nothing could be started.
+    fn open_url(&self, url: &str) -> Result<(), ShellFailure>;
+
     /// Starts this program again with administrator permission, asking the computer for it
     /// once, and gives it the profile at `profile` as its selection and `digest` as the
     /// digest of the plan the person approved.
@@ -190,6 +197,10 @@ impl Machine for SystemMachine {
 
     fn open(&self, path: &Path) -> Result<(), ShellFailure> {
         crate::system::open_path(path)
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), ShellFailure> {
+        crate::system::open_url(url)
     }
 
     fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
