@@ -251,6 +251,7 @@ impl From<EngineError> for BootstrapCause {
             | EngineError::Json { .. }
             | EngineError::InvalidUrl { .. }
             | EngineError::DigestMismatch { .. }
+            | EngineError::ArtifactChanged(_)
             | EngineError::ToolMissing { .. }
             | EngineError::Spawn { .. }
             | EngineError::Timeout { .. }

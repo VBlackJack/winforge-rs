@@ -1940,7 +1940,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   (`winforge-engine/src/receipts.rs:804`) and by the update check
   (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
   directly, so a downloaded installer that has vanished between the download and the run
-  surfaces as a spawn failure and never as a missing tool. This line said the winget and
+  now surfaces as `InstallerNotObtained` (`NotSaved`) from the re-hash made just before the
+  spawn, and never as a missing tool. This line said the winget and
   chocolatey drivers were the only callers until 2026-12-05, which hid the removal path, the
   one path a whole entry of `docs/decisions.md` is about.
 
@@ -1982,7 +1983,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1068`, `winforge-engine/src/planner.rs:313` and `:399`,
+  `winforge-engine/src/executor.rs:1092`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
@@ -2755,7 +2756,7 @@ they land.
   `receipts.rs:391` returns
   without removing it, and nothing else ever does. That is what makes it notable: the download
   path cleans up its own `.part` file on every failure path
-  (`crates/winforge-engine/src/download.rs:472`, `:480`, `:490`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
+  (`crates/winforge-engine/src/download.rs:474`, `:482`, `:492`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
   with itself rather than simply careless. Both scanners ignore the temporaries today, the
   receipts listing because it filters on the `json` extension and the resume scan because it
   filters on the `.resume.json` suffix, so they are harmless; they are named here because the
@@ -2776,7 +2777,7 @@ they land.
   are the superseded resume state, and freezing them would forbid the repair this item asks for,
   which is to make the marker distinguishable from a waiting resume state.
   Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
-  renamed destination under the download folder (`download.rs:462`, `:489`), and
+  renamed destination under the download folder (`download.rs:464`, `:491`), and
   `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
   (`crates/winforge-engine/src/updates.rs:325`). <!-- cite: crates/winforge-engine/src/updates.rs = "winforge-upgrade-{}-{nanos}-{serial}.log" -->
   Found on 2026-12-06 by a reader census, after a writer census had answered four. Three

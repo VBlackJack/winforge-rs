@@ -3760,6 +3760,33 @@ could also replace the executable beside it. `install --from` runs the winforge 
 installed on the computer, not the copy in the archive, so that executable is not part of
 what is checked.
 
+---
+
+## 2026-12-08 - The executor refuses an install it cannot detect, and re-hashes an installer before it runs it
+
+**Decided.** At run time, an install whose detection answers Unsupported or Failed is refused
+with `DetectionInconclusive`, exactly as an update already was. Only a conclusive Absent allows
+an installation: a refusal to look is not an absence, and treating it as one reinstalls
+something that may already be there. The refusal names the blocker and runs nothing.
+
+An installer saved by the download stage is hashed again just before it is spawned. If the bytes
+are no longer the ones recorded when it was written, or the file has gone, nothing is spawned and
+the operation fails as `InstallerNotObtained` (a changed file is a `DigestMismatch`, a missing
+one is `NotSaved`). The run log records the refusal and no longer claims the file matches the
+catalog.
+
+**What it costs.** One sequential read of the installer, bounded by the download size limit.
+It narrows the window in which a file can be swapped to the gap between that read and the
+spawn. It does not close it.
+
+**Deferred to Julien, not decided here.**
+- The retry loop for error 1618 runs the installer again without re-checking the file.
+- The race up to `CreateProcess` remains. A follow-up could hold the file open with a read-only
+  share mode from the re-hash to the spawn.
+- The winget bootstrap packages are not re-hashed before they are deployed.
+
+---
+
 ## 2026-12-08 - Store package detection is answered by the package API
 
 This entry supersedes the refusal of 2026-12-04 ("Store package detection stays refused, and

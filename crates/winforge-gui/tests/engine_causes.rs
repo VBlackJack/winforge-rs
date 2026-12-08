@@ -31,7 +31,8 @@ use winforge_core::install::UnattendedObstacle;
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
-    EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UrlRefusal,
+    ArtifactChange, EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool,
+    UrlRefusal,
 };
 use winforge_gui::i18n::use_language;
 use winforge_gui::launch::ElevationFailure;
@@ -96,6 +97,7 @@ fn engine_index(cause: &EngineCause) -> usize {
         EngineCause::UpdateSourceNotWinget { .. } => 21,
         EngineCause::Inventory { .. } => 22,
         EngineCause::ResumeFormat { .. } => 23,
+        EngineCause::ArtifactChanged(_) => 24,
     }
 }
 
@@ -124,7 +126,7 @@ fn format_causes() -> Vec<EngineCause> {
 }
 
 fn every_engine_cause() -> Vec<EngineCause> {
-    const VARIANTS: usize = 24;
+    const VARIANTS: usize = 25;
     let causes = vec![
         EngineCause::Core {
             cause: CoreCause::PriorityOutOfRange { value: 9000 },
@@ -178,6 +180,11 @@ fn every_engine_cause() -> Vec<EngineCause> {
             expected: Sha256Digest::from_bytes([0xAA; 32]),
             actual: Sha256Digest::from_bytes([0xBB; 32]),
         },
+        EngineCause::ArtifactChanged(Box::new(ArtifactChange {
+            path: PathBuf::from(r"C:\data\setup.exe"),
+            recorded: Sha256Digest::from_bytes([0xAA; 32]),
+            actual: Sha256Digest::from_bytes([0xBB; 32]),
+        })),
         EngineCause::ToolMissing {
             tool: RequiredTool::Winget,
         },
