@@ -28,7 +28,7 @@ from the 195 entries the catalog then held. This is the table the rest of this r
 "winget-first", and it was the outlier: `docs/roadmap.md` and the deferral entry below both
 already said 186.
 
-Of the 21 vendor URLs, 11 are pinned to a version that has already moved on. Two are not <!-- figure: direct-sources = 21 -->
+Of the 21 vendor URLs, 11 were pinned to a version that had already moved on when this was written (`git` has since moved to the current release). Two are not <!-- figure: direct-sources = 21 -->
 installers at all: one is a ZIP archive and one is an online bootstrapper that downloads
 at run time, so it can be neither hashed nor bundled.
 
@@ -1328,9 +1328,11 @@ who is here now, which is the only person a bootstrap is for.
 **And no digest can be pinned to the source index.** It measured 4,123,955 bytes in the morning
 and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
 snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
-publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 2 <!-- figure: digest-pinned-entries = 2 -->
-of its 210 catalog entries, so 19 of its 21 direct entries and 14 of the 15 resolvable ones <!-- figure: catalog-applications = 210 --> <!-- figure: direct-unpinned = 19 --> <!-- figure: direct-resolvable-unpinned = 14 -->
-already run on the host allowlist, HTTPS and a magic-number sniff alone. (This read "13 of its
+publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 4 <!-- figure: digest-pinned-entries = 4 -->
+of its 210 catalog entries, so 17 of its 21 direct entries and 12 of the 15 resolvable ones <!-- figure: catalog-applications = 210 --> <!-- figure: direct-unpinned = 17 --> <!-- figure: direct-resolvable-unpinned = 12 -->
+run on the host allowlist, HTTPS and a magic-number sniff alone. (On 2026-12-08 `git` and
+`epic-games-launcher` were pinned, which moved these from 2, 19 and 14; see the entry of that
+day on the offline archive. They read "13 of its
 15" until 2026-12-05, which was wrong by one under its own reading: `fluent-cleaner` is one of
 the two pinned entries but is not one of the 15, so only `ab-download-manager` comes off.)
 
@@ -3406,8 +3408,32 @@ and it is meant to be run from the account that owns that installation.
   detection looks only under the user profile. Whether that detection holds once they are
   installed for the machine has to be measured before any change. It is a measurement item
   in the roadmap, not a change made here.
-- A direct MSI is not given `ALLUSERS=1` today. That is a known gap, stated here, not a
-  change.
+- A direct MSI was not given `ALLUSERS=1` when this entry was written. That gap is closed
+  by the entry "Every MSI is asked to install for the machine", later the same day.
+
+---
+
+## 2026-12-08 - Every MSI is asked to install for the machine
+
+**Decided** by the owner's rule of the entry above: software installs for every user of the
+computer. This closes the gap that entry admitted for direct MSIs.
+
+**What changes.** The artifact driver appends `ALLUSERS=1` to every `msiexec.exe /i` command,
+after the catalog arguments or, when there are none, after `/qn /norestart`. It sits in the
+driver and not in the family defaults because catalog arguments replace those defaults: a
+catalog entry with its own arguments would otherwise lose it. If an argument already sets
+`ALLUSERS=` (any case), nothing is added, so the catalog stays able to choose. `MSIINSTALLPERUSER`
+is not passed. An executable installer never receives the property.
+
+**What it does not promise.** `ALLUSERS=1` on the command line normally forces a
+per-machine installation, even for a package authored per-user, and it requires elevation.
+A package may still reset it (a custom action, a launch condition) or keep per-user folders
+that resolve to the elevating account's profile. The exit code therefore says nothing about
+scope, and detection after the run stays the judge, as everywhere else.
+
+**Who is affected today.** Two direct MSIs: google-chrome, per-machine by the vendor's own
+documentation, and epic-games-launcher, probably per-machine but not measured. No behaviour
+change is expected for either.
 
 ---
 
@@ -3662,7 +3688,8 @@ catalog still pins that same digest. A manifest that claims a pin the catalog do
 cannot make the catalog vouch for a file. Measured on 2026-12-08 on the shipped catalog: 21
 entries have a vendor URL, 15 of them are `static` (the only resolver followed), and 7 of
 those run without a window (`dotnet-sdk`, `epic-games-launcher`, `git`, `google-chrome`,
-`parsec`, `roboform`, `steam`). **None of those 7 pins a digest.** The 8 other `static`
+`parsec`, `roboform`, `steam`). **None of those 7 pinned a digest when this entry was first
+written**; see the measured run below. The 8 other `static`
 entries have an installer family recorded as unknown, so they are refused with their reason.
 That is a thin first slice, which is why it is a slice: the milestone stays open.
 
@@ -3676,9 +3703,55 @@ resume. Closing the gap would add a field to the resume state, which is a format
 it is not done here. The saved-run warning that `install` prints at its start is not printed
 by `install --from` for the same reason: it would name `winforge resume`.
 
-**What it costs.** The archive can serve 7 of 210 applications today. Pinning a digest for
-each of the 7 and giving the 8 others a silent switch are measurement items, each to be run
-on a virtual machine, and are on the roadmap. The run uses a copy made during the
+**The first real run of `pack`, measured the same day, and what it found.** Nobody had run
+`pack` against the 7 before this entry was written, and it was counted as servable on the
+strength of the catalog alone. Run for each of the 7 on 2026-12-08 on the shipped catalog:
+
+| application | before | after |
+| --- | --- | --- |
+| `git` | packed | packed, now pinned |
+| `google-chrome` | packed | packed |
+| `parsec` | packed | packed |
+| `steam` | packed | packed |
+| `dotnet-sdk` | refused: `builds.dotnet.microsoft.com` not on the allowlist | packed |
+| `epic-games-launcher` | refused: `epicgames-download1.akamaized.net` not on the allowlist | packed, now pinned |
+| `roboform` | refused: `services.roboform.com` not on the allowlist | packed |
+
+So 3 of the 7 did not pack, for the one reason the allowlist exists to make visible: a vendor
+link that redirects to another host. The three hosts were added to `catalog/download-hosts.toml`
+with their reason, the engine is unchanged, and all 7 pack now. `winforge status dotnet-sdk`
+answers installed on the development machine, which holds SDKs 10.0.115 and 10.0.303.
+
+**Two pins, and why only two.** A digest is pinned only when the URL names one version and a
+vendor-published value can be read independently of the download.
+
+- `git` moved from Git for Windows 2.43.0 to 2.56.1.2 and pins
+  `4666c08263a3d9e2b2631cc27a4b4b4fac67ce9815470b8fe10219dc09bd8b1f`, which the release notes
+  of v2.56.1.windows.2, the digest GitHub computes for the asset and `InstallerSha256` of
+  `Git.Git` 2.56.1.2 in `microsoft/winget-pkgs` give alike. The silent install measurement of
+  2026-12-04 was made on 2.43.0 and was not re-run; the entry says so.
+- `epic-games-launcher` was a moving alias that answers 303 to a versioned MSI. The catalog now
+  names that file, `EpicInstaller-20.3.3.msi`, and pins `d55d79710edfeaa107a62f2ea007bec1eeeac8b715a43c2ba3858eec7bc60337`,
+  the `InstallerSha256` of `EpicGames.EpicGamesLauncher` 1.3.210.0 in `microsoft/winget-pkgs`
+  for that same URL. The download of 252 MiB matched it. The pin goes stale when Epic publishes
+  a newer build, which is the price of a pin.
+
+**Five are deliberately not pinned: `google-chrome`, `parsec`, `roboform`, `steam` and
+`dotnet-sdk`.** Their URLs are moving "latest" links. Pinning one would turn the vendor's
+ordinary publication into a hard failure of every online install, and pinning an old build
+would install something out of date, which for a browser or a password manager is a security
+problem. The owner chose option A: no pinned hash, and the archive proves only that the file is
+unchanged since it was packed, as the section above says. Verifying the publisher signature
+instead is option C and is a roadmap item that needs explicit approval; it is not implemented.
+
+**`dotnet-sdk` moved from SDK 9 to SDK 10 the same day, keeping its id.** .NET 9 left support
+on 2026-11-10 and .NET 10 is the LTS line. The winget id, the Chocolatey package (`dotnet-10.0-sdk`),
+the vendor URL and the detection path (`10.*`) follow. The silent switches are carried over and not re-measured on a
+clean virtual machine.
+
+**What it costs.** The archive can serve 7 of 210 applications today, 2 of them with a pinned
+digest. Giving the 8 others a silent switch is a measurement item, to be run
+on a virtual machine, and is on the roadmap. The run uses a copy made during the
 verification, and the copy is hashed while it is written, so replacing a file of the archive
 after the check changes nothing: what runs is what was hashed. This is a defence against
 damage and drift, not against somebody with write access to the folder before the check, who

@@ -16,7 +16,7 @@ tags = [
     "essential",
     "prerequisite",
 ]
-maintainer_notes = ['detection 2026-12-04: measured, the greatest match on the development machine is 8.0.34 (8.0.22 is also present). The version is not read from the file: its resource reads like 8.0.34-servicing.26522.17+<commit hash>, which is not a version to show, so read_version is false and the answer is present with no version. The real version is the folder name, which the model does not report yet. This replaces a command rule, which the detector never evaluated.']
+maintainer_notes = ['2026-12-08: .NET 8 and 9 left Microsoft support on 2026-11-10 (dotnet.microsoft.com support policy); kept because applications still require them.', 'detection 2026-12-04: measured, the greatest match on the development machine is 8.0.34 (8.0.22 is also present). The version is not read from the file: its resource reads like 8.0.34-servicing.26522.17+<commit hash>, which is not a version to show, so read_version is false and the answer is present with no version. The real version is the folder name, which the model does not report yet. This replaces a command rule, which the detector never evaluated.']
 last_verified = "2026-01-16"
 verified = true
 

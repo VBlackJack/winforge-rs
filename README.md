@@ -4,10 +4,11 @@
 
 **Set up a Windows PC in one go: pick the applications, look at the plan, let it run.**
 
-winforge-rs is a single portable executable that installs and updates Windows applications
+winforge-rs is a portable folder that installs and updates Windows applications
 from a catalog you own. Put it in a folder with a `profile.toml`, hand the folder to
-somebody, and a double click installs the selection. The window writes that file, and so
-does `winforge save-profile`.
+somebody, and a double click on `winforge-gui.exe` (today the window; `winforge.exe` is the
+command line) shows the plan for the selection. The window writes that file, and so does
+`winforge save-profile`.
 
 Status: **in development, no release yet.** Nothing below is a promise about a published
 build; what works is what the tests cover.
@@ -61,6 +62,98 @@ fallback. The shipped catalog reaches 201 of its 210 applications through winget
 through a vendor URL, so the other way round would mean maintaining a resolver per vendor
 for the whole catalog.
 
+## Setting up a family PC, step by step
+
+For whom: a person installing applications for a relative. The principle is in the
+introduction above and in [Installing is not running](#what-it-will-not-pretend-to-do).
+The window itself is described in [docs/interface.md](docs/interface.md).
+
+### 1. Get the folder
+
+- [ ] Build from source (see [Building](#building)): there is no release yet.
+- [ ] Find `winforge-gui.exe` in the folder: it is the window.
+- [ ] Note that `winforge.exe` is the command line: it shows the profile's plan in a console and asks before installing.
+- [ ] Put `profile.toml` next to `winforge-gui.exe` if you have one.
+
+### 2. First launch
+
+- [ ] Double-click `winforge-gui.exe`.
+- [ ] If Windows shows a SmartScreen warning, that is expected: the program is not signed yet.
+- [ ] With a `profile.toml` beside it, the window opens on the plan.
+- [ ] With no profile, it opens on Applications.
+
+### 3. Choose what to install
+
+- [ ] Open Applications in the left-hand list.
+- [ ] Either: open the "Profile:" list and take `base`, `office`, `gaming`, `enterprise` or `personnel`.
+- [ ] Or: type in "Search applications" and tick applications one by one.
+- [ ] A profile from the folder shows "(from this folder)"; "Nothing" ticks nothing.
+- [ ] Press "Review the plan".
+
+### 4. Read the plan
+
+- [ ] Read the line like "N to install, N skipped".
+- [ ] Read the reason written under each skipped application.
+- [ ] To change your mind: "Back to applications".
+
+### 5. Administrator permission and winget
+
+- [ ] If the plan says "This run will ask for administrator permission once, before it starts.", accept the Windows prompt. There is one per run ([details](docs/interface.md#administrator-permission)).
+- [ ] If the prompt is refused, the banner says "Nothing was installed.": start again.
+- [ ] winget is checked when you press "Install N applications". If it is missing, a banner says so.
+- [ ] Press "Open the winget installation page", install it, then come back and press "Install N applications" again.
+- [ ] WinForge asks winget for an install for all accounts, but that is not guaranteed: some applications (Microsoft Store, Electron, direct MSI) stay per account. A plan line marks the applications known to stay per account.
+
+### 6. Run and watch
+
+- [ ] Press "Install N applications".
+- [ ] Watch Progress: several downloads at once, but only one installation at a time.
+- [ ] For the detail: "Show the log".
+- [ ] To stop: "Stop after the current installation". The running installer is not cut off.
+- [ ] At the end: "See what it left".
+
+### 7. Read the result
+
+- [ ] Open Afterwards.
+- [ ] The groups are "Installed", "Already present", "Failed", "Not installed".
+- [ ] A "Failed" application gives its reason. The exit code alone decides nothing: detection does.
+- [ ] "Not installed": left out by the plan, or not reached; each line says why.
+
+### 8. Restart
+
+- [ ] If Afterwards says "Restart your computer to finish", restart once the run is over (code 3010: the run goes on).
+- [ ] If an installer starts the restart itself (code 1641), the run stops.
+- [ ] After that restart, start `winforge-gui.exe` again from the same folder.
+
+### 9. Pick up an interrupted run
+
+- [ ] Start again from the same folder.
+- [ ] If what is left matches the profile, it is covered by the profile's plan, with no banner.
+- [ ] Otherwise a banner offers "Open the plan for them" or "Not now".
+- [ ] On the command line: `winforge resume --list`, then `winforge resume`.
+- [ ] Known limit: after the administrator prompt, the pick-up mark can be lost ([details](docs/interface.md#3-progress)).
+
+### 10. Keep the selection for the next PC
+
+- [ ] On Afterwards, press "Save this selection as a profile".
+- [ ] Read the path in the banner, or press "Show the folder".
+- [ ] The file is in a WinForge folder in the current account's Documents, already named `profile.toml`.
+- [ ] Copy it next to the program for the next PC.
+- [ ] On the command line: `winforge save-profile <folder> --profile base git`.
+
+### 11. With no network
+
+- [ ] Follow [Offline archive](#offline-archive): `winforge pack D:\archive <applications>`, then `winforge install --from D:\archive` on the other PC.
+- [ ] Do not double-click the executable in the archive folder: it installs online. Use `install --from`.
+- [ ] It is all or nothing: `pack` refuses the whole archive if one application cannot be packed.
+
+### 12. Updates, later
+
+- [ ] Open Updates in the left-hand list.
+- [ ] Press "Check for updates", read the plan, then press the "Update N applications" button.
+- [ ] A result can be "Updated", "Not updated" or "Not verified" ([details](docs/interface.md#5-updates)).
+- [ ] An interrupted update cannot be picked up from the window: the banner gives the `winforge update` command.
+
 ## Offline archive
 
 For a computer with no network, fetch the installers once on one that has one:
@@ -82,8 +175,8 @@ there. The folder holds `profile.toml`, a copy of `winforge.exe` and
   before the first one runs, and refuses the whole run if one is missing, changed, not an
   installer, or no longer matches the catalog's URL. It never reaches for winget, and it
   cannot be combined with `--install-winget`.
-- **A hash proves less than it seems.** None of those 7 entries pins a digest in the
-  catalog, so the manifest hash shows that a file is unchanged since it was packed, not that
+- **A hash proves less than it seems.** 2 of those 7 entries (`git`, `epic-games-launcher`) pin a digest in
+  the catalog. For the other 5 the manifest hash shows that a file is unchanged since it was packed, not that
   it is what the vendor published, and a "latest" URL is frozen at the moment of packing.
 - **There is no offline resume.** If an installer restarts the computer, run
   `winforge install --from <folder>` again afterwards: `winforge resume` plans from the

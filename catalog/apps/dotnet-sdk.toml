@@ -4,7 +4,7 @@
 id = "dotnet-sdk"
 name = ".NET SDK"
 category = "development"
-description = "Microsoft .NET development kit (latest LTS version)"
+description = "Microsoft .NET development kit, version 10 (LTS)"
 homepage = "https://dotnet.microsoft.com/"
 priority = 100
 default_required = false
@@ -13,21 +13,21 @@ tags = [
     "dotnet",
     "microsoft",
 ]
-maintainer_notes = ["2026-12-04: detection targets SDK 9 specifically, because the winget source installs Microsoft.DotNet.SDK.9. Present means a 9.x SDK is here, not any SDK: the earlier note saying any SDK counts was wrong, since it answered present for an application whose own source would install something else. Multiple SDK versions can coexist, and winget may fail if any SDK is already present.", 'detection 2026-12-04: measured on the development machine, which holds SDKs 10.0.115 and 10.0.303 and no 9.x, so the answer here is absent. The version is not read from the file: the resource of a 9.x SDK reads like 9.0.x-servicing.<build>+<commit hash>, which is not a version to show, so read_version is false and a match answers present with no version. This replaces a command rule, which the detector never evaluated. The 9.x match itself is not measured here.']
-last_verified = "2026-01-16"
+maintainer_notes = ["2026-12-08: the entry moves from SDK 9 to SDK 10 and keeps its id, which profiles, receipts and resume states name. .NET 9 (STS) left support on 2026-11-10 and .NET 10 is LTS until 2028-11-14. The winget id is Microsoft.DotNet.SDK.10, the Chocolatey package is dotnet-10.0-sdk (the package named dotnet-sdk is a metapackage on another major version), the vendor URL is aka.ms/dotnet/10.0/dotnet-sdk-win-x64.exe and detection looks for a 10.x SDK. The silent switches /install /quiet /norestart are carried over from SDK 9 and are not re-measured on a clean virtual machine for 10. The notes below that speak of SDK 9 are the record of the earlier measurement.", "2026-12-08: no digest is pinned, by decision of the owner (option A). The URL is a moving 'latest' alias (aka.ms redirects to the current 10.0 SDK build), so a pinned hash would break every online install the day the vendor publishes, and an old pinned build would be a security problem. The offline archive proves only that the file is unchanged since it was packed. Verifying the publisher signature is a separate roadmap item that needs approval. Measured by running winforge pack on 2026-12-08: it packed only after builds.dotnet.microsoft.com was added to catalog/download-hosts.toml. See the 2026-12-08 entry of docs/decisions.md on the offline archive.", "2026-12-04: detection targets SDK 9 specifically, because the winget source installs Microsoft.DotNet.SDK.9. Present means a 9.x SDK is here, not any SDK: the earlier note saying any SDK counts was wrong, since it answered present for an application whose own source would install something else. Multiple SDK versions can coexist, and winget may fail if any SDK is already present.", 'detection 2026-12-04: measured on the development machine, which holds SDKs 10.0.115 and 10.0.303 and no 9.x, so the answer here is absent. The version is not read from the file: the resource of a 9.x SDK reads like 9.0.x-servicing.<build>+<commit hash>, which is not a version to show, so read_version is false and a match answers present with no version. This replaces a command rule, which the detector never evaluated. The 9.x match itself is not measured here.']
+last_verified = "2026-12-08"
 verified = true
 
 [[sources]]
 kind = "winget"
-id = "Microsoft.DotNet.SDK.9"
+id = "Microsoft.DotNet.SDK.10"
 
 [[sources]]
 kind = "chocolatey"
-package = "dotnet-sdk"
+package = "dotnet-10.0-sdk"
 
 [[sources]]
 kind = "direct"
-url = "https://aka.ms/dotnet/9.0/dotnet-sdk-win-x64.exe"
+url = "https://aka.ms/dotnet/10.0/dotnet-sdk-win-x64.exe"
 expected_publisher = "Microsoft Corporation"
 
 [sources.resolver]
@@ -38,7 +38,7 @@ kind = "file"
 
 [[detection.candidates]]
 root = "program_files"
-path = 'dotnet\sdk\9.*\dotnet.dll'
+path = 'dotnet\sdk\10.*\dotnet.dll'
 read_version = false
 
 [install]

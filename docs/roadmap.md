@@ -63,17 +63,25 @@ in the window that the command line cannot perform.
   application and its reason, when any selected application or required dependency has no
   vendor URL this program follows or an installer that cannot run without a window, and
   `install --from` checks every file again before it runs the first one. Measured on the
-  shipped catalog: 7 entries can be archived today, and none of them pins a digest, so the
+  shipped catalog: 7 entries can be archived today (all 7 were run through `pack` on 2026-12-08;
+  3 needed a redirect host added to the allowlist first), and 2 of them pin a digest, so for the other 5 the
   hash in the manifest proves only that a file is unchanged since it was packed. The
   reasoning, the folder layout and the manifest are in `docs/decisions.md` (entry of
   2026-12-08). The milestone stays open: the VM with its network adapter disconnected has
   not been measured.
-- **Next, for the offline archive:** pin hashes for the 7 servable direct entries and give
-  silent switches to the 8 direct entries with family unknown, each measured on the VM.
+- **Next, for the offline archive:** give silent switches to the 8 direct entries with family
+  unknown, each measured on the VM. Pins are done for `git` and `epic-games-launcher`, each
+  checked against a vendor-published or winget-published value (entry of 2026-12-08). They are
+  deliberately not pinned for `google-chrome`, `parsec`, `roboform`, `steam` and `dotnet-sdk`,
+  whose URLs are moving "latest" links (the owner's choice A: the archive proves only "unchanged
+  since packed").
   Left out of the first slice on purpose: the window, the double click path, resolvers other
   than `static`, ZIP packages, Authenticode and winget or Chocolatey caches. There is no
   offline resume either: after a restart started by an installer, `install --from` is run
   again, because `winforge resume` plans from the network.
+- **Option C for the archive, not implemented:** verify the publisher signature (Authenticode)
+  through the planned `winforge-authenticode` crate with its single documented `unsafe`
+  allowance. It needs Julien's explicit approval before any release.
 - Saving a selection as a profile. Done in both front ends: the window's Save button and
   `winforge save-profile`, which refuses to write an application the catalog does not have,
   because the file is meant to be handed to somebody else.

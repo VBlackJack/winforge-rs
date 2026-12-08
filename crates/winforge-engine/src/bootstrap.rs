@@ -24,7 +24,7 @@
 //! within one day: 4,123,955 bytes in the morning and 4,123,212 bytes the same evening of
 //! 2026-12-04. The other two URLs are "latest" aliases. A pinned digest would turn an
 //! ordinary Microsoft publication into a hard failure of this stage. For comparison, the
-//! repository pins a digest on only 2 of its 21 direct sources today.
+//! repository pins a digest on only 4 of its 21 direct sources today.
 //!
 //! A signature check on the framework executable is deliberately deferred: this engine has
 //! no Authenticode capability at all today, and `expected_publisher` is read nowhere, so
@@ -43,11 +43,11 @@
 //! Installer is a signed URL valid for about an hour, and a cached copy would be a stale
 //! credential.
 // The figures stated in the module documentation above (the "No pinned digest" section, where the
-// repository "pins a digest on only 2 of its 21 direct sources today") are locked by
+// repository "pins a digest on only 4 of its 21 direct sources today") are locked by
 // `crates/winforge-cli/tests/documented_figures.rs`. They are listed here, in one block,
 // because a `//` line does not appear in the rendered documentation. Edit the sentence and
 // these lines together.
-// figure: digest-pinned-entries = 2
+// figure: digest-pinned-entries = 4
 // figure: direct-sources = 21
 
 use std::fs;

@@ -13,7 +13,7 @@ tags = [
     "password",
     "form-filler",
 ]
-maintainer_notes = ["download-sources note: Roboform password manager installer"]
+maintainer_notes = ["2026-12-08: no digest is pinned, by decision of the owner (option A). The URL is a moving 'latest' download that always serves the current build, so a pinned hash would break every online install the day the vendor publishes, and an old pinned build would be a security problem. The offline archive proves only that the file is unchanged since it was packed. Verifying the publisher signature is a separate roadmap item that needs approval. Measured by running winforge pack on 2026-12-08: it packed only after services.roboform.com was added to catalog/download-hosts.toml. See the 2026-12-08 entry of docs/decisions.md on the offline archive.", "download-sources note: Roboform password manager installer"]
 last_verified = "2026-02-11"
 verified = true
 

@@ -17,7 +17,7 @@
 //! Version numbers as Windows actually reports them.
 //!
 //! Installed software does not publish semantic versions. The registry and file metadata
-//! of the shipped catalog's applications hold `1.0.0908.1`, `2.43.0.windows.1`,
+//! of installed applications hold values such as `1.0.0908.1`, `2.43.0.windows.1`,
 //! `126.0.6478.127`, `26.06.04` and plain `834`, so a semantic version parser would
 //! refuse most of what it is given. This type keeps the text it was handed and compares
 //! the runs of digits inside it, which is all it can honestly claim.
