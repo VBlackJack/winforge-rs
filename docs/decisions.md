@@ -3119,7 +3119,7 @@ no verdict or serialised variant was added. A window the person started elevated
 runs everything, as before.
 
 **Why the key is `requires_elevation` and not `per_user`.** No catalog entry declares
-`per_user = true`: none of them does, 0 of the entries. <!-- figure: per-user-entries = 0 -->
+`per_user = true`: none of them did, 0 of the entries on that day (5 since 2026-12-08, see the entry of that date).
 The planner already writes the user-only scope into `requires_elevation` for an update whose
 detection looks only under the user profile, and a test locks that count. Keying on `per_user`
 would have made the rule dead code. What goes wrong when such an operation runs elevated: a
@@ -3385,11 +3385,11 @@ installation that reached only the account running the installer would leave eve
 user without the software, and only the technician's profile would have it. Machine scope is
 therefore the default, and a profile is finalized last, after this rule.
 
-**What the code already does.** No catalog entry declares `per_user = true`: 0 of the entries.
-<!-- figure: per-user-entries = 0 --> So every winget installation passes `--scope machine` and
-is elevated. A direct MSI runs `/qn /norestart`, an Inno or NSIS installer takes its family's
-switches, a Chocolatey package script chooses for itself, and a Store application is
-per-account by nature.
+**What the code already does.** No catalog entry declared `per_user = true` when this was
+written: 0 of the entries. So every winget installation passed `--scope machine` and was
+elevated; the entry below this one changes that for five applications. A direct MSI runs
+`/qn /norestart`, an Inno or NSIS installer takes its family's switches, a Chocolatey package
+script chooses for itself, and a Store application is per-account by nature.
 
 **How this amends the 2026-12-02 entry, without superseding it.** `per_user = true` remains
 only for an installer that is offered at user scope alone. It is never a default. Such an
@@ -3408,6 +3408,57 @@ and it is meant to be run from the account that owns that installation.
   in the roadmap, not a change made here.
 - A direct MSI is not given `ALLUSERS=1` today. That is a known gap, stated here, not a
   change.
+
+---
+
+## 2026-12-08 - Applications that cannot be installed machine-wide, and detection that missed a machine install
+
+**Decided** by the owner, applying the rule of the entry above (software is installed for every
+user of the computer). An application that offers only an installer for one account is
+installed for the current account only, and only when someone selects it: the plan says so
+("installs only for the account running WinForge, so other users of this computer will not
+have it", and in the window "Installed only for the account running WinForge"), and no shipped
+profile ticks it. This is the `per_user = true` case the entry above reserved.
+
+**Measured the same day** (winget metadata on the development machine; installs in the probe
+virtual machine, `--scope machine --silent`, from the snapshot taken after winget was
+bootstrapped).
+
+- Five applications have no machine installer: `winget show --scope machine` answers that no
+  installer applies. They were `per_user = false`, so WinForge asked for `--scope machine` and
+  the installation failed. Now `per_user = true`: Discord, Signal Desktop, Insomnia, Postman,
+  balenaEtcher. A per-user entry is never elevated, and `winget install` receives
+  `--scope user`. Discord is also recorded as a Squirrel installer, which detaches after
+  launching. Polling detection after a detaching installer applies to a direct source
+  (`executor.rs`), which is unsupported for Discord today, so the family has no effect on the
+  winget path.
+- Two applications install machine-wide into Program Files and the old detection looked only
+  in the user profile, so after a successful install the verdict was "not installed" and a
+  second run reinstalled. Obsidian (`Obsidian\Obsidian.exe`) and Tabby (`Tabby\Tabby.exe`)
+  gain a Program Files candidate first, and keep the per-user one. Zoom was measured too and
+  its first candidate already hits.
+
+**What changed.** The five `per_user` flags, the Discord family, the two candidates, and a
+dated maintainer note on each of the seven entries. Two shipped profiles ticked an application
+that is now per-user, which the rule forbids: Discord left `gaming` and Signal Desktop left
+`office`. They stay in the catalog and can be selected by hand.
+
+**Locked figures.** Entries with `per_user = true`: 0 becomes 5.
+<!-- figure: per-user-entries = 5 --> Entries declaring `per_user = false` whose detection
+looks only under the user profile: 43 becomes 37, four leaving by the flag (balenaEtcher
+already looked in Program Files) and two by the new candidate.
+<!-- figure: per-user-false-with-user-profile-detection = 37 -->
+
+**Not done, and why.** Bitwarden, Notion and Slack install as MSIX packages provisioned for
+all users (package family names `8bitSolutionsLLC.bitwardendesktop_jhp7wx9v9pf64`,
+`com.notion.app.desktop.notion_87smfmv0eebam`, `com.tinyspeck.slackdesktop_8yrtsj140pw4g`),
+so their per-user file detection misses them and a second run reinstalls. A detection holds a
+single rule kind, and the `store_app` kind is parsed but not evaluated: it answers
+unsupported, and it names the package for the registered user, which a provisioned package is
+not. Switching would trade a false absent for an unsupported verdict. That is a detection
+decision and is left open. Slack's winget run exited 1 although the package was provisioned;
+the cause was not found. The per-user install path of balenaEtcher is not established, so
+its detection candidate is unchanged.
 
 ---
 

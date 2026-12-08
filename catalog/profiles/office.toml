@@ -14,10 +14,6 @@ app_id = "pdf-xchange-editor"
 selected = true
 
 [[applications]]
-app_id = "signal-desktop"
-selected = true
-
-[[applications]]
 app_id = "whatsapp-desktop"
 selected = false
 

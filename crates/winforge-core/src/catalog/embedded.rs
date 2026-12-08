@@ -210,6 +210,27 @@ mod tests {
         );
     }
 
+    /// The owner rule of 2026-12-08: an application that installs for one account only is
+    /// never ticked by a shipped profile, inheritance included.
+    #[test]
+    fn no_shipped_profile_ticks_a_per_user_only_application() {
+        let catalog = shipped_catalog().unwrap();
+        let mut offenders = Vec::new();
+        for profile in catalog.profiles() {
+            let resolved = catalog.resolve_profile(&profile.name).unwrap();
+            for entry in resolved.selected() {
+                let application = catalog.application(&entry.app_id).unwrap();
+                if application.install.per_user {
+                    offenders.push(format!("{}: {}", profile.name, entry.app_id));
+                }
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "shipped profiles tick per-user applications (set `selected = false` or remove them): {offenders:?}"
+        );
+    }
+
     #[test]
     fn the_replacement_for_the_dropped_process_viewer_is_in_the_base_profile() {
         let catalog = shipped_catalog().unwrap();

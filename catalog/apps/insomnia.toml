@@ -14,6 +14,7 @@ tags = [
     "rest",
     "graphql",
 ]
+maintainer_notes = ["2026-12-08: winget has no machine-scope installer for Insomnia.Insomnia (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The user-profile detection stays."]
 last_verified = "2026-01-15"
 verified = true
 
@@ -44,4 +45,4 @@ read_version = true
 [install]
 family = "unknown"
 requires_elevation = true
-per_user = false
+per_user = true

@@ -17,6 +17,7 @@ tags = [
 maintainer_notes = [
     "DirectUrl intentionally uses Discord's stable latest endpoint; installer freshness is dynamic, so Authenticode ExpectedPublisher is enforced instead of a pinned SHA256.",
     "download-sources note: Always downloads latest stable version",
+    "2026-12-08: winget has no machine-scope installer for Discord.Discord (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The family is Squirrel, which detaches after launching: polling detection after a detaching installer applies to a direct source (executor.rs), which is unsupported for Discord today, and the family has no effect on the winget path. The explicit -s argument is kept. per_user zeroes requires_elevation, so the chocolatey source would run unelevated and would likely fail; winget is first in the source order. Detection looks under the user profile, where a per-user Squirrel install lands.",
 ]
 last_verified = "2025-10-03"
 verified = true
@@ -48,7 +49,7 @@ path = 'Discord\app-*\Discord.exe'
 read_version = true
 
 [install]
-family = "unknown"
+family = "squirrel"
 arguments = ["-s"]
 requires_elevation = true
-per_user = false
+per_user = true

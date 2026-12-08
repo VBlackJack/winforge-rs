@@ -14,6 +14,7 @@ tags = [
     "ssh",
     "open-source",
 ]
+maintainer_notes = ['2026-12-08: a machine-scope winget install (--scope machine --silent, exit 0, probe VM) lands in C:\Program Files\Tabby\Tabby.exe with an HKLM uninstall entry, which the per-user candidate alone missed, so a second run reinstalled. The Program Files candidate is first; the per-user one stays for an install made earlier. Any candidate is enough, so a per-user copy left in the LocalAppData\Programs folder of the elevating account would read as present and the machine-wide install would be skipped.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -35,6 +36,11 @@ kind = "static"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Tabby\Tabby.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"
