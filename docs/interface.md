@@ -19,6 +19,12 @@ So: when a `profile.toml` sits next to the executable, the window opens **on the
 with that selection already loaded and one primary button. Choosing applications is a
 different entry point, not a step on the way.
 
+A `profile.toml` that cannot be used is not half loaded. It is refused with a banner that
+says why: it cannot be read, it inherits from a profile that is not there, it ticks nothing,
+or it ticks an application the catalog does not have (one the person could not untick,
+since it has no row, and which would fail every plan). The same rule applies to the saved
+profiles, which are then left out of the chooser.
+
 ## Four places, in a left-hand list
 
 ### 1. Applications
