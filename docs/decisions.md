@@ -3064,7 +3064,7 @@ written; it was removed the next day (entry of 2026-12-08).
 
 **What this settles.** The entry of 2026-12-05 about the truncation guard called a file sink
 "a product decision and not a missing call". It is decided. The reason it had been held back
-was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:197` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
+was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:284` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
 program and all its arguments to a file under the user's profile on each run, so a log that
 names applications adds nothing the machine does not already hold.
 
@@ -3783,3 +3783,33 @@ spawn. It does not close it.
 - The race up to `CreateProcess` remains. A follow-up could hold the file open with a read-only
   share mode from the re-hash to the spawn.
 - The winget bootstrap packages are not re-hashed before they are deployed.
+
+---
+
+## 2026-12-08 - Programs are resolved before spawn
+
+**The flaw.** On Windows, `std::process::Command` searches the directory of the running
+application before the `PATH`. A `msiexec.exe` or `winget.exe` planted next to `winforge.exe`
+would therefore have run with the rights of this program, which is elevated for installations.
+The worst case is the bootstrap, where winget is absent and a planted copy is the only match.
+
+**The decision.** The runner resolves the program itself, before any spawn:
+
+- `msiexec` and `msiexec.exe` are pinned to the system directory, which is asked of the
+  operating system and not read from the environment.
+- Any other bare name is searched only in the absolute entries of the `PATH`. The application
+  directory, the current directory and relative `PATH` entries are never searched. A name with
+  a dot is tried as it is, a name without one only with `.exe` appended, and a directory does
+  not count as a match. Existence is tested without following the file, so the zero-byte
+  `WindowsApps` alias of winget is found. Not yet measured with the resolver of this entry.
+- A name that carries a directory is used only when it is absolute.
+- A name found nowhere is never handed to `Command`, since its own search would reach the
+  application directory. The runner answers "not found" by itself, so a missing tool is still
+  reported as a missing tool and the bootstrap still sees winget as absent.
+
+The specs built by the drivers keep their bare names: the resolution happens at spawn time.
+
+**Where this comes from.** The audit of 2026-12-08 (findings A-03, A-06). An unquoted
+published uninstall command whose first word has no extension (a path with spaces) is now cut
+after the first `.exe` followed by white space or the end; a first word that already has an
+extension keeps the first-space split.
