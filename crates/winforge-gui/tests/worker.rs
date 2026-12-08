@@ -176,7 +176,7 @@ fn cancel_stops_after_the_installation_in_progress_and_keeps_the_receipt_whole()
             .all(|entry| matches!(entry.outcome, OperationOutcome::Installed { .. }))
     );
     assert_eq!(end.remaining, vec![app_id("three")]);
-    assert!(end.receipt.finished_at.is_some());
+    assert!(end.receipt.finished_at.is_none());
 
     let on_disk = winforge_engine::receipts::read_receipt(&end.receipt_path).unwrap();
     assert_eq!(

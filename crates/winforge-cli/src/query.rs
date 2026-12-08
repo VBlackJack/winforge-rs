@@ -31,7 +31,7 @@ use crate::exit::Exit;
 use crate::render::{
     detection_text, table, update_check_error_text, update_not_checked_text, update_text,
 };
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// One application in a listing, as `--json` prints it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,7 +214,7 @@ impl<I: Inventory> Session<'_, I> {
 
     fn print_listing(&mut self, entries: &[ListEntry]) -> Result<(), CliError> {
         if self.options.json {
-            return self.json(&entries);
+            return self.json(JsonShape::Applications, &entries);
         }
         if entries.is_empty() {
             let text = fl!(self.loader, "list-none");
@@ -316,7 +316,7 @@ impl<I: Inventory> Session<'_, I> {
             Exit::Success
         };
         if self.options.json {
-            self.json(&entries)?;
+            self.json(JsonShape::Status, &entries)?;
             return Ok(exit);
         }
         let with_updates = !matches!(check, UpdateCheck::NotAsked);

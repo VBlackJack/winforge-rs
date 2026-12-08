@@ -39,7 +39,7 @@ use crate::query::parse_app_id;
 use crate::render::{
     engine_cause_text, receipt_report, receipt_row, removal_blocker_text, table, update_command_ids,
 };
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// How a removal ended, as `--json` prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +53,15 @@ pub enum RemovalStatus {
     ByHand,
     /// Nothing was run: the receipt records it as removed already.
     AlreadyRemoved,
+}
+
+/// What `--json` prints for a removal: what happened to each application reached, and the
+/// ones a stop left untouched. The absence of `not_attempted` means nothing was left.
+#[derive(Debug, Serialize)]
+struct RemovalsPayload<'a> {
+    reports: &'a [RemovalReport],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_attempted: Vec<&'a AppId>,
 }
 
 /// One application's removal, as `--json` prints it.
@@ -102,7 +111,7 @@ impl<I: Inventory> Session<'_, I> {
             }
         }
         if self.options.json {
-            self.json(&readable)?;
+            self.json(JsonShape::Receipts, &readable)?;
             return Ok(Exit::Success);
         }
         if readable.is_empty() {
@@ -140,7 +149,7 @@ impl<I: Inventory> Session<'_, I> {
         }
         let receipt = read_receipt(&path)?;
         if self.options.json {
-            self.json(&receipt)?;
+            self.json(JsonShape::Receipt, &receipt)?;
         } else {
             let report = receipt_report(&self.loader, &receipt);
             self.term.data(&report)?;
@@ -245,16 +254,20 @@ impl<I: Inventory> Session<'_, I> {
             .stop
             .arm(fl!(self.loader, "uninstall-stop-requested"));
         let reports = self.remove_entries(&entries, stop.as_ref())?;
-        if let Some(left) = entries.get(reports.len()..).filter(|left| !left.is_empty()) {
+        let left = entries.get(reports.len()..).unwrap_or_default();
+        if !left.is_empty() {
             let line = self.not_attempted_line(left);
             self.term.say(&line)?;
         }
         if self.options.json {
-            self.json(&reports)?;
+            let payload = RemovalsPayload {
+                reports: &reports,
+                not_attempted: left.iter().map(|(_, entry)| &entry.app_id).collect(),
+            };
+            self.json(JsonShape::Removals, &payload)?;
         }
-        // A stopped run exits like one that finished: whether a stop is a failure, a manual step
-        // or neither is the open item on what a stopped run is, and the install verbs end
-        // through the same rule, so it is not decided for the removal alone.
+        // A failure is never masked. A stop leaves entries unattempted, and that says more than
+        // a manual step, because removing what is left presents the manual step again.
         let failed = reports
             .iter()
             .any(|report| report.status == RemovalStatus::Failed);
@@ -263,6 +276,8 @@ impl<I: Inventory> Session<'_, I> {
             .any(|report| report.status == RemovalStatus::ByHand);
         Ok(if failed {
             Exit::Failure
+        } else if !left.is_empty() {
+            Exit::Unfinished
         } else if by_hand {
             Exit::ManualStep
         } else {

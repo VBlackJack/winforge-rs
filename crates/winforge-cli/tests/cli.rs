@@ -97,6 +97,10 @@ struct FakeInventory {
     after: AfterUpdate,
     /// Set by the fake winget when it runs an update.
     upgraded: Arc<AtomicBool>,
+    /// The applications that are absent until the recording winget has installed something.
+    appears: BTreeSet<&'static str>,
+    /// Set by the recording winget when it installs.
+    installed: Arc<AtomicBool>,
 }
 
 impl Default for FakeInventory {
@@ -106,6 +110,8 @@ impl Default for FakeInventory {
             before: Some("24.8"),
             after: AfterUpdate::Unchanged,
             upgraded: Arc::new(AtomicBool::new(false)),
+            appears: BTreeSet::new(),
+            installed: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -119,9 +125,11 @@ impl FakeInventory {
     /// one of the needles, with the version the fake is set to read at this moment.
     fn answer(&self, paths: &[&str]) -> DetectionOutcome {
         let upgraded = self.upgraded.load(Ordering::SeqCst);
+        let installed = self.installed.load(Ordering::SeqCst);
         let hit = self
             .present
             .iter()
+            .chain(self.appears.iter().filter(|_| installed))
             .any(|needle| paths.iter().any(|path| path.contains(needle)));
         if !hit || (matches!(self.after, AfterUpdate::Vanishes) && upgraded) {
             return DetectionOutcome::Absent;
@@ -241,6 +249,8 @@ impl ToolProbe for FakeTools {
 #[derive(Clone, Default)]
 struct RecordingWinget {
     installs: Arc<Mutex<Vec<String>>>,
+    /// Set once an install ran, for an inventory that finds what was installed.
+    installed: Arc<AtomicBool>,
 }
 
 impl InstallDriver for RecordingWinget {
@@ -253,6 +263,7 @@ impl InstallDriver for RecordingWinget {
             .lock()
             .unwrap()
             .push(request.operation.app_id.to_string());
+        self.installed.store(true, Ordering::SeqCst);
         Ok(DriverReport::from_exit(
             WhatRan::Winget,
             0,
@@ -270,6 +281,8 @@ impl InstallDriver for RecordingWinget {
 #[derive(Clone, Default)]
 struct RemovingWinget {
     removals: Arc<Mutex<Vec<String>>>,
+    /// Whether the removal ends as a failure instead of a success.
+    failing: bool,
 }
 
 impl InstallDriver for RemovingWinget {
@@ -289,11 +302,12 @@ impl InstallDriver for RemovingWinget {
             .lock()
             .unwrap()
             .push(request.identifier.to_owned());
-        Ok(DriverReport::from_exit(
-            WhatRan::Winget,
-            0,
-            ExitClass::Reported,
-        ))
+        let (code, class) = if self.failing {
+            (1, ExitClass::Failed)
+        } else {
+            (0, ExitClass::Reported)
+        };
+        Ok(DriverReport::from_exit(WhatRan::Winget, code, class))
     }
 }
 
@@ -472,6 +486,8 @@ struct Harness {
     tools: FakeTools,
     /// A winget that records installs, when the run is allowed to reach the driver.
     installer: Option<RecordingWinget>,
+    /// The applications the inventory finds once the recording winget installed something.
+    appears_after_install: BTreeSet<&'static str>,
     /// What `install --install-winget` does to the computer, which here is nothing.
     bootstrap: FakeBootstrap,
     /// The fake winget, when the run is allowed to carry out an update.
@@ -496,6 +512,7 @@ impl Harness {
             updates: None,
             tools: FakeTools::default(),
             installer: None,
+            appears_after_install: BTreeSet::new(),
             bootstrap: FakeBootstrap::new(work_root),
             winget: None,
             before: Some("24.8"),
@@ -571,6 +588,13 @@ impl Harness {
                 before: self.before,
                 after: self.after,
                 upgraded,
+                appears: self.appears_after_install.clone(),
+                installed: self
+                    .installer
+                    .as_ref()
+                    .map_or_else(Default::default, |installer| {
+                        Arc::clone(&installer.installed)
+                    }),
             },
             drivers,
             updates: match &self.updates {
@@ -641,6 +665,26 @@ fn id(text: &str) -> AppId {
     AppId::new(text).unwrap()
 }
 
+/// Parses one `--json` output, checks that it is an object of exactly two keys, that it
+/// declares the format of its payload shape as a number, and returns the payload found under
+/// `key`.
+fn envelope_payload(out: &str, key: &str) -> serde_json::Value {
+    let envelope: serde_json::Value = serde_json::from_str(out).unwrap();
+    let object = envelope.as_object().unwrap();
+    assert_eq!(object.len(), 2, "{out}");
+    // Every shape is at format 1 but `removals`, whose payload became an object.
+    let expected = if key == "removals" { 2 } else { 1 };
+    assert_eq!(
+        object.get("format").and_then(serde_json::Value::as_u64),
+        Some(expected),
+        "{out}"
+    );
+    object
+        .get(key)
+        .unwrap_or_else(|| panic!("no `{key}` in {out}"))
+        .clone()
+}
+
 /// A receipt as an earlier run would have left it, for an application that can only be
 /// removed by running a command that opens a window.
 fn manual_receipt() -> Receipt {
@@ -679,6 +723,63 @@ fn manual_receipt() -> Receipt {
             removed_at: None,
         }],
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// The --json envelope
+// ---------------------------------------------------------------------------------------
+
+/// Ten of the twelve payload shapes, each through a command the harness reaches without a
+/// fixture of its own. The `import` shape of `catalog import` has no test here, and the `run`
+/// shape is covered by the install and update tests that read it.
+#[test]
+fn ten_of_the_twelve_json_shapes_declare_their_format_first_and_name_their_payload() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T090000Z", "2026-12-03T09:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    let saved = harness.root.path().join("envelope.toml");
+    let saved = arg(&saved);
+    let cases: [(&[&str], &str); 10] = [
+        (&["plan", "openai-codex"], "plan"),
+        (&["catalog", "validate"], "validation"),
+        (&["profiles"], "profiles"),
+        (&["list"], "applications"),
+        (&["search", "zip"], "applications"),
+        (&["status", "7-zip"], "status"),
+        (&["receipts"], "receipts"),
+        (&["receipts", "show", "20261203T101500Z"], "receipt"),
+        (&["resume", "--list"], "states"),
+        (&["save-profile", saved, "--profile", "base"], "profile"),
+    ];
+    for (arguments, key) in cases {
+        let mut full = vec!["--json"];
+        full.extend_from_slice(arguments);
+        let outcome = harness.run(&full, "");
+        assert_eq!(outcome.exit, Exit::Success, "{full:?}: {}", outcome.err);
+        let first = outcome.out.trim_start().strip_prefix('{').unwrap_or("");
+        assert!(
+            first.trim_start().starts_with("\"format\""),
+            "{full:?}: {}",
+            outcome.out
+        );
+        envelope_payload(&outcome.out, key);
+    }
+    // The removal changes the receipts, so it runs last.
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "--yes"], "");
+    assert!(
+        outcome.out.trim_start().starts_with("{\n  \"format\": 2,"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        envelope_payload(&outcome.out, "removals")["reports"].is_array(),
+        "{}",
+        outcome.out
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -829,7 +930,7 @@ fn the_json_plan_parses_back_into_the_plan_type() {
     );
 
     assert_eq!(outcome.exit, Exit::Success);
-    let plan: Plan = serde_json::from_str(&outcome.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&outcome.out, "plan")).unwrap();
     assert!(
         plan.operations
             .iter()
@@ -935,7 +1036,7 @@ fn the_json_of_a_skip_reason_names_the_cause_and_not_a_sentence() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "plan", "openai-codex"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let value = envelope_payload(&outcome.out, "plan");
     let skipped = value["skipped"].as_array().unwrap();
     let entry = skipped
         .iter()
@@ -1771,6 +1872,38 @@ fn a_plan_that_needs_winget_runs_as_before_when_winget_is_present() {
 }
 
 #[test]
+fn an_install_asked_to_stop_after_the_first_entry_is_unfinished_and_names_what_is_left() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    harness.appears_after_install.extend(["7-Zip", "VLC"]);
+    // The executor reads the signal once between two operations, so the first read asks.
+    harness.stop = FakeStop::after_reads(0);
+
+    let outcome = harness.run(&["--json", "install", "7-zip", "vlc", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Unfinished,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(*installer.installs.lock().unwrap(), ["vlc"]);
+    let run = envelope_payload(&outcome.out, "run");
+    let resume = &run["resume"];
+    assert_eq!(
+        resume["remaining"],
+        serde_json::json!(["7-zip"]),
+        "{}",
+        outcome.out
+    );
+    assert!(run["receipt"]["finished_at"].is_null(), "{}", outcome.out);
+    let notices = harness.stop.notices.lock().unwrap();
+    assert_eq!(notices.len(), 1);
+}
+
+#[test]
 fn a_plan_of_direct_downloads_is_not_refused_when_winget_is_absent() {
     let mut harness = Harness::new();
     harness.tools.absent = vec![SourceKind::Winget, SourceKind::Store];
@@ -2497,7 +2630,7 @@ fn a_receipt_shows_the_command_for_what_cannot_be_removed_silently_and_never_run
     assert!(show.out.contains(MANUAL_COMMAND), "{}", show.out);
 
     let json = harness.run(&["--json", "receipts", "show", "20261203T101500Z"], "");
-    let receipt: Receipt = serde_json::from_str(&json.out).unwrap();
+    let receipt: Receipt = serde_json::from_value(envelope_payload(&json.out, "receipt")).unwrap();
     assert_eq!(receipt, manual_receipt_with_times(&receipt));
 }
 
@@ -2595,13 +2728,17 @@ fn a_removal_asked_to_stop_after_the_first_entry_attempts_one_and_names_the_rest
         "{}",
         outcome.err
     );
-    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
-    let reports = reports.as_array().unwrap();
+    let payload = envelope_payload(&outcome.out, "removals");
+    let reports = payload["reports"].as_array().unwrap();
     assert_eq!(reports.len(), 1, "{}", outcome.out);
     assert_eq!(reports[0]["app_id"], "7-zip");
-    // A stop is neither a failure nor a manual step of its own: the exit is still worked out
-    // from the reports, and the one report here is a removal left to the person.
-    assert_eq!(outcome.exit, Exit::ManualStep);
+    assert_eq!(
+        payload["not_attempted"],
+        serde_json::json!(["vlc", "git"]),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(outcome.exit, Exit::Unfinished);
     assert_eq!(harness.stop.reads.load(Ordering::SeqCst), 2);
     // The sentence a first Ctrl+C prints is the removal's own, not the installation's.
     let notices = harness.stop.notices.lock().unwrap();
@@ -2610,6 +2747,39 @@ fn a_removal_asked_to_stop_after_the_first_entry_attempts_one_and_names_the_rest
         notices[0].starts_with("Stop requested. The removal in progress will finish"),
         "{}",
         notices[0]
+    );
+}
+
+#[test]
+fn a_failed_removal_is_not_masked_by_the_entries_a_stop_left_unattempted() {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget {
+        failing: true,
+        ..RemovingWinget::default()
+    });
+    harness.stop = FakeStop::after_reads(1);
+    write_receipt(
+        &harness.receipts_dir(),
+        &winget_receipt_of(&[("7-zip", "7-Zip"), ("vlc", "VLC")]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "vlc", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let payload = envelope_payload(&outcome.out, "removals");
+    assert_eq!(payload["reports"][0]["status"], "failed", "{}", outcome.out);
+    assert_eq!(
+        payload["not_attempted"],
+        serde_json::json!(["vlc"]),
+        "{}",
+        outcome.out
     );
 }
 
@@ -2648,10 +2818,16 @@ fn a_stop_after_a_real_removal_leaves_that_entry_stamped_and_the_skipped_one_uns
 
     assert_eq!(
         outcome.exit,
-        Exit::Success,
+        Exit::Unfinished,
         "{}{}",
         outcome.out,
         outcome.err
+    );
+    assert_eq!(
+        envelope_payload(&outcome.out, "removals")["not_attempted"],
+        serde_json::json!(["vlc"]),
+        "{}",
+        outcome.out
     );
     let removals = harness.remover.as_ref().unwrap().removals.lock().unwrap();
     assert_eq!(removals.as_slice(), ["Test.7-zip"]);
@@ -2687,8 +2863,14 @@ fn a_removal_whose_signal_never_asks_removes_every_entry() {
         assert!(outcome.err.contains(line), "{line}: {}", outcome.err);
     }
     assert!(!outcome.err.contains("not attempted"), "{}", outcome.err);
-    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
-    assert_eq!(reports.as_array().unwrap().len(), 3, "{}", outcome.out);
+    let reports = envelope_payload(&outcome.out, "removals");
+    assert_eq!(
+        reports["reports"].as_array().unwrap().len(),
+        3,
+        "{}",
+        outcome.out
+    );
+    assert!(reports.get("not_attempted").is_none(), "{}", outcome.out);
     assert_eq!(outcome.exit, Exit::ManualStep);
 }
 
@@ -2712,9 +2894,19 @@ fn a_stop_already_asked_before_the_first_entry_attempts_none_and_names_them_all(
         "{}",
         outcome.err
     );
-    let reports: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
-    assert!(reports.as_array().unwrap().is_empty(), "{}", outcome.out);
-    assert_eq!(outcome.exit, Exit::Success);
+    let reports = envelope_payload(&outcome.out, "removals");
+    assert!(
+        reports["reports"].as_array().unwrap().is_empty(),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(
+        reports["not_attempted"],
+        serde_json::json!(["7-zip", "vlc", "git"]),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(outcome.exit, Exit::Unfinished);
 }
 
 #[test]
@@ -2767,7 +2959,8 @@ fn status_in_json_parses_back_and_names_an_unknown_application() {
     harness.present.insert("7-Zip");
     let outcome = harness.run(&["--json", "status", "7-zip", "vlc", "nothing-like-it"], "");
     assert_eq!(outcome.exit, Exit::Success);
-    let entries: Vec<StatusEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "status")).unwrap();
     assert_eq!(entries.len(), 3);
     assert!(
         entries[0]
@@ -2828,7 +3021,8 @@ fn a_failed_lookup_in_status_is_typed_by_the_inventory_that_reported_it() {
     let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut input);
 
     assert_eq!(exit, Exit::Success, "{}", String::from_utf8_lossy(&err));
-    let entries: Vec<StatusEntry> = serde_json::from_slice(&out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&String::from_utf8_lossy(&out), "status")).unwrap();
     let [entry] = entries.as_slice() else {
         panic!("expected one entry");
     };
@@ -2875,7 +3069,8 @@ fn status_updates_in_json_carries_winget_versions_and_the_outcome() {
     let harness = harness_offering_7zip();
     let outcome = harness.run(&["--json", "status", "--updates", "7-zip", "vlc"], "");
     assert_eq!(outcome.exit, Exit::Success);
-    let entries: Vec<StatusEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "status")).unwrap();
     assert_eq!(entries[0].winget_installed.as_deref(), Some("26.01"));
     assert_eq!(entries[0].winget_available.as_deref(), Some("26.06"));
     assert!(matches!(
@@ -2884,7 +3079,7 @@ fn status_updates_in_json_carries_winget_versions_and_the_outcome() {
     ));
     assert_eq!(entries[1].update, Some(UpdateOutcome::NotListed));
     assert_eq!(entries[1].winget_installed, None);
-    // The narration goes to the error stream in this mode, so the array stands alone.
+    // The narration goes to the error stream in this mode, so the object stands alone.
     assert!(outcome.err.contains("twenty seconds"), "{}", outcome.err);
 }
 
@@ -2976,7 +3171,8 @@ fn a_check_that_cannot_run_is_explained_once_and_every_row_says_not_checked() {
         outcome.out
     );
     let json = harness.run(&["--json", "status", "--updates", "7-zip"], "");
-    let entries: Vec<StatusEntry> = serde_json::from_str(&json.out).unwrap();
+    let entries: Vec<StatusEntry> =
+        serde_json::from_value(envelope_payload(&json.out, "status")).unwrap();
     assert_eq!(entries[0].update_check_failed, Some(true));
     assert_eq!(entries[0].update, None);
 }
@@ -3068,7 +3264,7 @@ fn update_with_a_failed_check_fails_and_says_it_is_not_an_answer() {
 
     let json = harness.run(&["--json", "update", "7-zip"], "");
     assert_eq!(json.exit, Exit::Failure);
-    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&json.out, "plan")).unwrap();
     assert!(plan.operations.is_empty());
     assert_eq!(plan.skipped.len(), 1);
     assert_eq!(
@@ -3094,7 +3290,7 @@ fn update_never_turns_an_absent_application_into_an_install() {
         outcome.out
     );
     let json = harness.run(&["--json", "update", "7-zip"], "");
-    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&json.out, "plan")).unwrap();
     assert!(plan.operations.is_empty(), "{}", json.out);
     assert_eq!(plan.skipped[0].reason, SkipReason::NotInstalled);
 }
@@ -3127,7 +3323,7 @@ fn update_reports_a_disagreement_about_presence_instead_of_settling_it() {
     assert!(!outcome.out.contains("no newer version"), "{}", outcome.out);
     assert!(!harness.receipts_dir().exists());
     let json = harness.run(&["--json", "update", "7-zip"], "");
-    let plan: Plan = serde_json::from_str(&json.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&json.out, "plan")).unwrap();
     assert!(plan.operations.is_empty(), "{}", json.out);
     assert_eq!(
         plan.skipped[0].reason,
@@ -3216,7 +3412,7 @@ fn update_in_json_is_the_plan_with_its_kind_and_winget_pair() {
         "{}",
         outcome.out
     );
-    let plan: Plan = serde_json::from_str(&outcome.out).unwrap();
+    let plan: Plan = serde_json::from_value(envelope_payload(&outcome.out, "plan")).unwrap();
     let [operation] = plan.operations.as_slice() else {
         panic!("expected one operation: {}", outcome.out);
     };
@@ -3603,14 +3799,16 @@ fn an_update_that_failed_ends_as_a_failure() {
 }
 
 #[test]
-fn a_real_update_in_json_is_the_receipt() {
+fn a_real_update_in_json_carries_its_receipt_under_the_run() {
     let mut harness = harness_offering_7zip();
     harness.with_winget(Some("26.06"));
 
     let outcome = harness.run(&["--json", "update", "--yes", "7-zip"], "");
 
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let receipt: Receipt = serde_json::from_str(&outcome.out).unwrap();
+    let run = envelope_payload(&outcome.out, "run");
+    assert!(run.get("resume").is_none(), "{}", outcome.out);
+    let receipt: Receipt = serde_json::from_value(run["receipt"].clone()).unwrap();
     let [entry] = receipt.entries.as_slice() else {
         panic!("expected one entry: {}", outcome.out);
     };
@@ -3699,7 +3897,7 @@ fn resume_refuses_a_saved_update_run_and_leaves_it_where_it_is() {
 
         assert_eq!(
             outcome.exit,
-            Exit::ManualStep,
+            Exit::Unfinished,
             "{arguments:?}: {}",
             outcome.err
         );
@@ -3724,7 +3922,7 @@ fn resume_refuses_a_saved_update_run_and_leaves_it_where_it_is() {
     assert!(again.out.contains("20261203T100000Z"), "{}", again.out);
 
     let in_french = harness.run_in("fr", &["resume"], "");
-    assert_eq!(in_french.exit, Exit::ManualStep);
+    assert_eq!(in_french.exit, Exit::Unfinished);
     assert!(
         in_french
             .out
@@ -3848,7 +4046,7 @@ fn validate_in_json_carries_the_same_numbers() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "catalog", "validate"], "");
     assert_eq!(outcome.exit, Exit::Success);
-    let value: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let value = envelope_payload(&outcome.out, "validation");
     assert_eq!(value["applications"], 210);
     assert_eq!(value["gaps"]["affected_applications"], 28);
     assert_eq!(
@@ -4083,7 +4281,8 @@ fn profiles_in_json_parses_back_and_counts_what_each_profile_ticks() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "profiles"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let entries: Vec<ProfileListEntry> = serde_json::from_str(&outcome.out).unwrap();
+    let entries: Vec<ProfileListEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "profiles")).unwrap();
     let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     assert_eq!(names, SHIPPED_PROFILES);
     for entry in &entries {
@@ -4427,7 +4626,8 @@ fn save_profile_in_json_names_the_file_the_profile_and_the_count() {
         "",
     );
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
-    let saved: SavedProfile = serde_json::from_str(&outcome.out).unwrap();
+    let saved: SavedProfile =
+        serde_json::from_value(envelope_payload(&outcome.out, "profile")).unwrap();
     assert_eq!(saved.path, file);
     assert_eq!(saved.name.as_str(), "base");
     assert_eq!(saved.applications, ticked_by("base").len());
