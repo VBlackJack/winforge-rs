@@ -1968,7 +1968,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1089`, `winforge-engine/src/planner.rs:313` and `:399`,
+  `winforge-engine/src/executor.rs:1092`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
@@ -2762,7 +2762,7 @@ they land.
   are the superseded resume state, and freezing them would forbid the repair this item asks for,
   which is to make the marker distinguishable from a waiting resume state.
   Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
-  renamed destination under the download folder (`download.rs:462`, `:489`), and
+  renamed destination under the download folder (`download.rs:464`, `:491`), and
   `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
   (`crates/winforge-engine/src/updates.rs:325`). <!-- cite: crates/winforge-engine/src/updates.rs = "winforge-upgrade-{}-{nanos}-{serial}.log" -->
   Found on 2026-12-06 by a reader census, after a writer census had answered four. Three
