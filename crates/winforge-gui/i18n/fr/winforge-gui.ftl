@@ -94,17 +94,17 @@ plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Ajoutée parce que { $by } en a besoin : { $reason }
 plan-left-for-unelevated =
     { $count ->
-        [one] Laissée pour une exécution sans élévation : cette copie a l'autorisation administrateur, et celle-ci n'en a pas besoin.
-       *[other] Laissées pour une exécution sans élévation : cette copie a l'autorisation administrateur, et ces { $count } applications n'en ont pas besoin.
+        [one] Laissée pour une exécution sans élévation : cette copie a l'autorisation administrateur, et celle-ci n'en a pas besoin. C'est la mise à jour d'une application installée pour un seul compte, à lancer depuis ce compte.
+       *[other] Laissées pour une exécution sans élévation : cette copie a l'autorisation administrateur, et ces { $count } applications n'en ont pas besoin. Ce sont des mises à jour d'applications installées pour un seul compte, à lancer depuis ce compte.
     }
 plan-will-leave-for-unelevated =
     { $count ->
-        [one] Sera laissée pour une exécution sans élévation : la copie administrateur ne l'exécutera pas, car elle n'a pas besoin de l'autorisation administrateur.
-       *[other] Seront laissées pour une exécution sans élévation : la copie administrateur n'exécutera pas ces { $count } applications, qui n'ont pas besoin de l'autorisation administrateur.
+        [one] Sera laissée pour une exécution sans élévation : la copie administrateur ne l'exécutera pas, car elle n'a pas besoin de l'autorisation administrateur. C'est la mise à jour d'une application installée pour un seul compte, à lancer depuis ce compte.
+       *[other] Seront laissées pour une exécution sans élévation : la copie administrateur n'exécutera pas ces { $count } applications, qui n'ont pas besoin de l'autorisation administrateur. Ce sont des mises à jour d'applications installées pour un seul compte, à lancer depuis ce compte.
     }
 plan-op-left-out = Laissée pour une exécution sans élévation.
 plan-op-will-be-left-out = Sera laissée pour une exécution sans élévation.
-plan-op-per-user = Installée pour votre compte seulement, sans autorisation administrateur.
+plan-op-per-user = Installé uniquement pour le compte qui exécute WinForge : les autres utilisateurs de cet ordinateur ne l'auront pas.
 plan-op-needs-admin = Demande l'autorisation administrateur.
 
 # Pourquoi une application est laissée de côté dans un plan.
@@ -242,7 +242,7 @@ after-left-for-unelevated =
         [one] Laissée pour une exécution sans élévation :
        *[other] Laissées pour une exécution sans élévation ({ $count }) :
     }
-after-left-for-unelevated-reason = Non exécutée ici : elle n'a pas besoin de l'autorisation administrateur, et cette copie l'a.
+after-left-for-unelevated-reason = Non exécutée ici : elle n'a pas besoin de l'autorisation administrateur, et cette copie l'a. Elle met à jour une application installée pour un seul compte : à lancer depuis ce compte.
 after-not-attempted = Non tentée : l'exécution s'est arrêtée avant.
 after-group-failed = En échec ({ $count })
 after-group-installed = Installées ({ $count })

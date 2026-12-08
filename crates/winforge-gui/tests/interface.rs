@@ -473,7 +473,7 @@ fn a_plan_that_needs_no_permission_says_so() {
     ));
     assert!(shows(
         &mut ui,
-        "Installed for your account only, without administrator permission."
+        "Installed only for the account running WinForge: other users of this computer will not have it."
     ));
 }
 
