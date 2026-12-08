@@ -49,7 +49,9 @@ These are deliberate limits, written down so nobody has to discover them.
 ## How it works
 
 1. The catalog is one file per application under `catalog/apps`, compiled into the
-   executable, with your own additions read from disk next to it.
+   executable, with your own additions read by the `winforge` command from
+   `%APPDATA%\WinForge\config\catalog` (or from the folder named by `--catalog`). The window
+   uses the shipped catalog only and ignores that folder.
 2. A plan is built and shown first: what will be installed, in what order, and
    everything that will be skipped with the reason.
 3. Downloads run at the same time; installations run one at a time, because a second
@@ -57,8 +59,10 @@ These are deliberate limits, written down so nobody has to discover them.
 4. Each application is checked again afterwards. The run writes one receipt holding what
    happened and how each application could be taken off again.
 
-Sources are tried in a configured order, winget first and the vendor installer as the
-fallback. The shipped catalog reaches 201 of its 210 applications through winget and 21
+The source of each application is chosen when the plan is built, in a configured order:
+winget first, then the vendor installer. If the tool the plan chose is missing, the run does not start (exit code 6); if it
+disappears during the run, that operation fails. Neither falls back to the other source. The
+shipped catalog reaches 201 of its 210 applications through winget and 21
 through a vendor URL, so the other way round would mean maintaining a resolver per vendor
 for the whole catalog.
 
@@ -85,9 +89,9 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 ### 3. Choose what to install
 
 - [ ] Open Applications in the left-hand list.
-- [ ] Either: open the "Profile:" list and take `base`, `office`, `gaming`, `enterprise` or `personnel`.
+- [ ] Either: in the "Profile:" row of buttons, press `base`, `office`, `gaming`, `enterprise` or `personnel`.
 - [ ] Or: type in "Search applications" and tick applications one by one.
-- [ ] A profile from the folder shows "(from this folder)"; "Nothing" ticks nothing.
+- [ ] A profile from the folder shows "(from this folder)"; "None (untick all)" unticks everything.
 - [ ] Press "Review the plan".
 
 ### 4. Read the plan
@@ -99,7 +103,8 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 ### 5. Administrator permission and winget
 
 - [ ] If the plan says "This run will ask for administrator permission once, before it starts.", accept the Windows prompt. There is one per run ([details](docs/interface.md#administrator-permission)).
-- [ ] If the prompt is refused, the banner says "Nothing was installed.": start again.
+- [ ] If this account is not an administrator, Windows asks for the password of an administrator account.
+- [ ] If the prompt is refused, the banner says "Nothing was installed.": press the install button again and answer "Yes".
 - [ ] winget is checked when you press "Install N applications". If it is missing, a banner says so.
 - [ ] Press "Open the winget installation page", install it, then come back and press "Install N applications" again.
 - [ ] WinForge asks winget for an install for all accounts, but that is not guaranteed: some applications (Microsoft Store, Electron, direct MSI) stay per account. A plan line marks the applications known to stay per account.
@@ -110,18 +115,19 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 - [ ] Watch Progress: several downloads at once, but only one installation at a time.
 - [ ] For the detail: "Show the log".
 - [ ] To stop: "Stop after the current installation". The running installer is not cut off.
-- [ ] At the end: "See what it left".
+- [ ] At the end: "See the result".
 
 ### 7. Read the result
 
-- [ ] Open Afterwards.
+- [ ] Open Result.
 - [ ] The groups are "Installed", "Already present", "Failed", "Not installed".
 - [ ] A "Failed" application gives its reason. The exit code alone decides nothing: detection does.
 - [ ] "Not installed": left out by the plan, or not reached; each line says why.
+- [ ] "Left for a run without administrator permission" lists the applications that install for one account only; under "Not installed" each one says "Not installed here". Start WinForge again normally (not with "Run as administrator"), tick them again and install them.
 
 ### 8. Restart
 
-- [ ] If Afterwards says "Restart your computer to finish", restart once the run is over (code 3010: the run goes on).
+- [ ] If Result says "Restart your computer to finish", restart once the run is over (code 3010: the run goes on).
 - [ ] If an installer starts the restart itself (code 1641), the run stops.
 - [ ] After that restart, start `winforge-gui.exe` again from the same folder.
 
@@ -135,7 +141,7 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 
 ### 10. Keep the selection for the next PC
 
-- [ ] On Afterwards, press "Save this selection as a profile".
+- [ ] On Result, press "Save this selection as a profile".
 - [ ] Read the path in the banner, or press "Show the folder".
 - [ ] The file is in a WinForge folder in the current account's Documents, already named `profile.toml`.
 - [ ] Copy it next to the program for the next PC.
@@ -151,8 +157,8 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 
 - [ ] Open Updates in the left-hand list.
 - [ ] Press "Check for updates", read the plan, then press the "Update N applications" button.
-- [ ] A result can be "Updated", "Not updated" or "Not verified" ([details](docs/interface.md#5-updates)).
-- [ ] An interrupted update cannot be picked up from the window: the banner gives the `winforge update` command.
+- [ ] A result can be "Updated", "Version unchanged" or "Not verified" ([details](docs/interface.md#5-updates)).
+- [ ] An interrupted update cannot be continued from the window: open Updates and press "Check for updates", or use the `winforge update` command the banner gives.
 
 ## Offline archive
 
@@ -181,6 +187,23 @@ there. The folder holds `profile.toml`, a copy of `winforge.exe` and
 - **There is no offline resume.** If an installer restarts the computer, run
   `winforge install --from <folder>` again afterwards: `winforge resume` plans from the
   network.
+
+## Exit codes
+
+For scripts: the `winforge` command ends with one of these codes.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The command did what was asked. |
+| 1 | The command failed, or an installation or a removal ended as a problem. |
+| 2 | The command line was not understood. |
+| 3 | The plan needs administrator rights and this run does not have them. |
+| 4 | Something is left for you to do by hand, such as an uninstall command to run. |
+| 5 | You were asked to confirm and did not. |
+| 6 | The plan needs a program this computer does not have, such as winget. |
+| 7 | The run did not attempt everything it was asked to: an installation or an update that left a resume state with work in it, or a removal that left entries unattempted. A second Ctrl+C ends the process at once with this code. |
+
+A failure is never masked: when several apply, 1 wins over 7, and 7 over 4.
 
 ## Building
 
