@@ -114,7 +114,8 @@ pub struct ProfileChoice {
 pub enum ProfileProblem {
     /// The file could not be read or is not a profile.
     Unreadable(CoreCause),
-    /// Its inheritance names a profile that is not there, or loops.
+    /// Its inheritance names a profile that is not there, or loops, or it ticks an application
+    /// the catalog does not have.
     Unresolvable(CoreCause),
     /// It ticks nothing.
     Empty,
@@ -196,6 +197,17 @@ pub fn read_profile_file(
         .map_err(|error| ProfileProblem::Unresolvable(error.cause()))?;
     if choice.selection.is_empty() {
         return Err(ProfileProblem::Empty);
+    }
+    // An id the catalog lacks has no row on the Applications page, so it could never be
+    // unticked and would fail every plan built from the selection.
+    if let Some(unknown) = choice
+        .selection
+        .iter()
+        .find(|id| catalog.application(id).is_none())
+    {
+        return Err(ProfileProblem::Unresolvable(
+            CoreError::UnknownApplication(unknown.clone()).cause(),
+        ));
     }
     Ok(choice)
 }

@@ -18,6 +18,12 @@ Donc : quand un `profile.toml` se trouve à côté de l'exécutable, la fenêtre
 plan**, avec cette sélection déjà chargée et un seul bouton principal. Choisir les
 applications est un autre point d'entrée, pas une étape du chemin.
 
+Un `profile.toml` inutilisable n'est pas chargé à moitié. Il est refusé par un bandeau qui dit
+pourquoi : il ne peut pas être lu, il hérite d'un profil qui n'existe pas, il ne coche rien,
+ou il coche une application que le catalogue n'a pas (que la personne ne pourrait pas
+décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
+profils enregistrés, qui sont alors absents du sélecteur.
+
 ## Quatre endroits, dans une liste à gauche
 
 ### 1. Applications
