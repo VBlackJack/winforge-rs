@@ -17,8 +17,9 @@ tags = [
 maintainer_notes = [
     'install 2026-12-04: family measured as Inno Setup on a clean Windows 11 virtual machine. The downloaded installer carries the Inno Setup marker, and running it with the family defaults /VERYSILENT /SUPPRESSMSGBOXES /NORESTART installed it in 29 seconds with no window, after which C:\Program Files\Git\cmd\git.exe reads 2.43.0.windows.1. It was recorded as unknown before, which left the entry unable to fall back to its vendor URL.',
     'detection 2026-12-04: measured at C:\Program Files\Git\cmd\git.exe, which reads 2.49.0.windows.1. A Git placed elsewhere (a per-user or portable install, Scoop) answers absent: the rule names the Git for Windows location and nothing else. This replaces a command rule, which the detector never evaluated.',
+    'pin 2026-12-08: the vendor URL moved from Git for Windows 2.43.0 to 2.56.1.2 and now pins its SHA256, 4666c082...09bd8b1f, which three sources give alike: the release notes of v2.56.1.windows.2 on github.com/git-for-windows/git, the digest GitHub computes for the asset, and InstallerSha256 of Git.Git 2.56.1.2 in microsoft/winget-pkgs. The install measurement of 2026-12-04 above was made on 2.43.0 and has not been re-run on 2.56.1.2: the Inno Setup marker and the silent switches of the new build are assumed from the same family, not measured.',
 ]
-last_verified = "2025-10-03"
+last_verified = "2026-12-08"
 verified = true
 
 [[sources]]
@@ -31,7 +32,8 @@ package = "git"
 
 [[sources]]
 kind = "direct"
-url = "https://github.com/git-for-windows/git/releases/download/v2.43.0.windows.1/Git-2.43.0-64-bit.exe"
+url = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe"
+sha256 = "4666c08263a3d9e2b2631cc27a4b4b4fac67ce9815470b8fe10219dc09bd8b1f"
 expected_publisher = "Johannes Schindelin"
 
 [sources.resolver]

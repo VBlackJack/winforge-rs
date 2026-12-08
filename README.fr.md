@@ -88,8 +88,8 @@ chaque fichier.
   fichier avant que le premier ne s'exécute, et refuse toute l'exécution si l'un manque, a
   changé, n'est pas un installeur ou ne correspond plus à l'URL du catalogue. Il n'appelle
   jamais winget, et ne se combine pas avec `--install-winget`.
-- **Une empreinte prouve moins qu'il n'y paraît.** Aucune de ces 7 entrées ne fixe
-  d'empreinte dans le catalogue : l'empreinte du manifeste montre qu'un fichier n'a pas changé
+- **Une empreinte prouve moins qu'il n'y paraît.** 2 de ces 7 entrées (`git`, `epic-games-launcher`) fixent
+  une empreinte dans le catalogue. Pour les 5 autres, l'empreinte du manifeste montre qu'un fichier n'a pas changé
   depuis l'empaquetage, pas que c'est celui que l'éditeur a publié, et une URL "latest" est
   figée au moment de l'empaquetage.
 - **Il n'y a pas de reprise hors ligne.** Si un installeur redémarre l'ordinateur, relancez
