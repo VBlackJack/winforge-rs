@@ -30,6 +30,7 @@ use iced::widget::operation;
 use iced::{Subscription, Task, event, keyboard};
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
+use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
 use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
@@ -142,7 +143,8 @@ impl Paths {
 pub struct Config {
     /// The computer being driven.
     pub machine: Arc<dyn Machine>,
-    /// The catalog, shipped plus the user's overlay.
+    /// The catalog the window shows and plans from: in production the shipped one (lib.rs). The
+    /// window loads no overlay.
     pub catalog: Arc<Catalog>,
     /// The folders it reads and writes.
     pub paths: Paths,
@@ -1465,10 +1467,7 @@ impl App {
             catalog: Arc::clone(&self.catalog),
             plan,
             receipts_dir: self.paths.receipts.clone(),
-            download: DownloadOptions {
-                work_root: self.paths.downloads.clone(),
-                ..DownloadOptions::default()
-            },
+            download: run_download_options(&self.paths),
         };
         let machine = Arc::clone(&self.machine);
         match self.work {
@@ -1724,6 +1723,26 @@ fn shortcut(
     }
 }
 
+/// The download options of a run: the folder under `paths`, and the hosts named in the shipped
+/// download-hosts data file added to the allowed ones, as the command line does. Without them a
+/// release download that redirects to another host is refused at the redirect. A data file that
+/// cannot be read leaves only the catalog's own hosts allowed, which refuses rather than
+/// permits; the failure is logged.
+fn run_download_options(paths: &Paths) -> DownloadOptions {
+    let mut options = DownloadOptions {
+        work_root: paths.downloads.clone(),
+        ..DownloadOptions::default()
+    };
+    let hosts = shipped_download_hosts().unwrap_or_else(|error| {
+        log::error!("the shipped download hosts cannot be read: {error}");
+        Vec::new()
+    });
+    options
+        .allowed_hosts
+        .extend(hosts.into_iter().map(|host| host.name));
+    options
+}
+
 fn apply_download(run: &mut RunState, event: DownloadEvent) {
     match event {
         DownloadEvent::Started { app_id, .. } => {
@@ -1808,5 +1827,34 @@ fn apply_install(run: &mut RunState, event: ProgressEvent) {
         ProgressEvent::RunStarted { .. }
         | ProgressEvent::Stopped { .. }
         | ProgressEvent::Finished { .. } => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use winforge_core::catalog::hosts::shipped_download_hosts;
+
+    use super::{Paths, run_download_options};
+
+    #[test]
+    fn run_download_options_allow_the_hosts_of_the_shipped_data_file() {
+        let paths = Paths::under(Path::new("root"));
+
+        let options = run_download_options(&paths);
+
+        for host in shipped_download_hosts().unwrap() {
+            assert!(options.allowed_hosts.contains(&host.name), "{}", host.name);
+        }
+
+        // This host is named only in catalog/download-hosts.toml, not in any catalog entry.
+        assert!(
+            options
+                .allowed_hosts
+                .iter()
+                .any(|host| host == "release-assets.githubusercontent.com")
+        );
+        assert_eq!(options.work_root, paths.downloads);
     }
 }
