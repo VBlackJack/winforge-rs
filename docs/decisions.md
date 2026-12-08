@@ -3408,8 +3408,32 @@ and it is meant to be run from the account that owns that installation.
   detection looks only under the user profile. Whether that detection holds once they are
   installed for the machine has to be measured before any change. It is a measurement item
   in the roadmap, not a change made here.
-- A direct MSI is not given `ALLUSERS=1` today. That is a known gap, stated here, not a
-  change.
+- A direct MSI was not given `ALLUSERS=1` when this entry was written. That gap is closed
+  by the entry "Every MSI is asked to install for the machine", later the same day.
+
+---
+
+## 2026-12-08 - Every MSI is asked to install for the machine
+
+**Decided** by the owner's rule of the entry above: software installs for every user of the
+computer. This closes the gap that entry admitted for direct MSIs.
+
+**What changes.** The artifact driver appends `ALLUSERS=1` to every `msiexec.exe /i` command,
+after the catalog arguments or, when there are none, after `/qn /norestart`. It sits in the
+driver and not in the family defaults because catalog arguments replace those defaults: a
+catalog entry with its own arguments would otherwise lose it. If an argument already sets
+`ALLUSERS=` (any case), nothing is added, so the catalog stays able to choose. `MSIINSTALLPERUSER`
+is not passed. An executable installer never receives the property.
+
+**What it does not promise.** `ALLUSERS=1` on the command line normally forces a
+per-machine installation, even for a package authored per-user, and it requires elevation.
+A package may still reset it (a custom action, a launch condition) or keep per-user folders
+that resolve to the elevating account's profile. The exit code therefore says nothing about
+scope, and detection after the run stays the judge, as everywhere else.
+
+**Who is affected today.** Two direct MSIs: google-chrome, per-machine by the vendor's own
+documentation, and epic-games-launcher, probably per-machine but not measured. No behaviour
+change is expected for either.
 
 ---
 
