@@ -25,7 +25,7 @@ or it ticks an application the catalog does not have (one the person could not u
 since it has no row, and which would fail every plan). The same rule applies to the saved
 profiles, which are then left out of the chooser.
 
-## Four places, in a left-hand list
+## Five places, in a left-hand list
 
 ### 1. Applications
 
@@ -80,8 +80,35 @@ One primary button. One way back.
 - "Save this selection as a profile", which writes a `profile.toml` the user can hand on.
 - The receipt file, openable.
 
-Plus a fifth place once updates exist: what is installed, what has a newer version, and
-the same plan and progress screens reused.
+### 5. Updates
+
+- One button, "Check for updates". It asks winget once, for the whole catalog and not for what
+  is ticked, which applications have a newer version, and opens the plan with the answer. This
+  is the question `winforge status --updates` asks when no application is named.
+- The plan is the plan of installations in the words of an update: "Update N applications",
+  "N to update, M left out", and beside each row the move winget lists ("From version 1.0 to
+  version 2.0"). The words of the plan, the progress and the log are chosen by the kind of
+  plan, and an update never says it installs.
+- The plan says what it cannot know. Each update brings the application to the version winget
+  offers when the run starts, which can be newer than the one listed, so no version is part of
+  what was approved. This program cannot put the previous version back. The result is read from
+  the application afterwards and can be Updated, Not updated, an older version, not found
+  afterwards or Not verified: no text says Updated before that reading.
+- The applications that are not found on this computer, or that are not meant for this kind of
+  computer, are one count line. A disagreement (winget lists the application as installed with
+  a newer version and detection does not find it) and a detection that cannot conclude keep
+  a row of their own, because they say something.
+- A check that could not be made says "Not checked" and what failed. It never says nothing is
+  outdated. A check that was never asked, because no application of the catalog has a winget
+  source, says so. In both cases the button is disabled.
+- Opening the plan from the list on the left keeps an update plan. The button of the
+  applications asks for what is ticked, which is an installation, and replaces it. A plan of
+  updates is spent by its run: opening the plan again afterwards does not offer the same
+  updates a second time, and the check is asked again from this place.
+- Limits, for now. The window still refuses to continue a saved update run: it shows the
+  command that finishes it, and an update run started here never marks a saved update state
+  taken up. There is no listing of what is installed beside what has a newer version, no way to
+  run what an elevated copy left out, and a package that winget pins is not offered.
 
 ## Administrator permission
 
@@ -113,6 +140,14 @@ once. "The one that was approved" is checked by a digest of the plan, passed on 
 line, which a process without elevation cannot alter after the prompt. When the rebuilt plan
 differs, the copy stays on the plan, starts nothing and says so, so that it can be read again.
 A copy that was not given elevation ignores the digest and never asks again by itself.
+
+A plan of updates goes the same way with two differences. The profile handed to the copy holds
+the identifiers of the plan's operations and nothing else: not what is ticked, and not the
+catalog. And the command line carries `--update` beside `--start <digest>`, so that the copy asks
+winget again for those applications and builds a plan of updates. The flag is acted on only
+together with a profile, a digest and elevation. A copy that lost it would build the plan of
+installations of the same identifiers, whose digest is another one, so it starts nothing and
+says that the plan changed.
 
 **Before that prompt, the window checks the tools the plan needs.** When the button is pressed,
 the window asks, off its own thread, whether each tool the plan uses (winget, for the winget and

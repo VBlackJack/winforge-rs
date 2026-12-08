@@ -22,28 +22,47 @@
 use iced::widget::{Column, column, container, row, scrollable, space, text};
 use iced::{Element, Length};
 use winforge_core::ids::AppId;
-use winforge_core::plan::{Operation, OperationReason, Plan, SkippedOperation};
+use winforge_core::plan::{
+    Operation, OperationKind, OperationReason, Plan, SkipReason, SkippedOperation,
+};
 
 use crate::app::{App, Message, Place, PlanState};
 use crate::i18n::fl;
+use crate::machine::UpdateCheck;
 use crate::texts::{self, skip_reason, source_label};
 use crate::widgets::{Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, boxed, heading, note};
 
+/// The button that leaves the plan: back to choosing applications for an installation, back to
+/// the updates place for a plan of updates.
+fn back_button<'a>(kind: OperationKind) -> Element<'a, Message> {
+    match kind {
+        OperationKind::Install => action(
+            fl!("plan-back"),
+            Some(Message::Navigate(Place::Applications)),
+            Emphasis::Secondary,
+        ),
+        OperationKind::Update => action(
+            fl!("plan-back-update"),
+            Some(Message::Navigate(Place::Updates)),
+            Emphasis::Secondary,
+        ),
+    }
+}
+
 /// The whole place.
 pub fn page(app: &App) -> Element<'_, Message> {
-    let back = action(
-        fl!("plan-back"),
-        Some(Message::Navigate(Place::Applications)),
-        Emphasis::Secondary,
-    );
+    let kind = app.shown_kind();
+    let back = back_button(kind);
     match app.plan() {
-        PlanState::None | PlanState::Building => column![
-            heading(fl!("plan-heading")),
-            text(fl!("plan-building")),
-            back
-        ]
-        .spacing(SPACING)
-        .into(),
+        PlanState::None | PlanState::Building => {
+            let building = match kind {
+                OperationKind::Install => fl!("plan-building"),
+                OperationKind::Update => fl!("plan-building-update"),
+            };
+            column![heading(fl!("plan-heading")), text(building), back]
+                .spacing(SPACING)
+                .into()
+        }
         PlanState::Failed(cause) => column![
             heading(fl!("plan-heading")),
             boxed(text(fl!(
@@ -59,28 +78,30 @@ pub fn page(app: &App) -> Element<'_, Message> {
 }
 
 fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Element<'a, Message> {
-    let summary = fl!(
-        "plan-summary",
-        install = plan.operations.len(),
-        skip = plan.skipped.len()
-    );
+    let kind = app.shown_kind();
+    let (shown, folded) = split_skipped(kind, plan);
 
     let mut list: Column<'a, Message> = Column::new().spacing(SPACING).width(Length::Fill);
     for (index, operation) in plan.operations.iter().enumerate() {
-        list = list.push(operation_row(app, index, operation));
+        list = list.push(operation_row(app, kind, index, operation));
     }
-    for skipped in &plan.skipped {
+    for skipped in shown {
         list = list.push(skipped_row(app, skipped));
+    }
+    if folded > 0 {
+        list = list.push(note(fl!("plan-skipped-folded-update", count = folded)));
     }
 
     let mut header = column![
         heading(fl!("plan-heading")),
-        text(summary),
+        text(summary(kind, plan)),
         admin_line(app, plan)
     ]
     .spacing(SPACING);
     if plan.operations.is_empty() {
-        header = header.push(boxed(text(fl!("plan-nothing"))));
+        header = header.push(boxed(text(nothing_sentence(app, kind))));
+    } else if kind == OperationKind::Update {
+        header = header.push(boxed(text(fl!("plan-update-note"))));
     }
     let left_out = app.left_for_unelevated();
     if !left_out.is_empty() {
@@ -94,20 +115,81 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
         plan.operations.len()
     };
 
-    let install = action(
-        fl!("plan-install", count = runnable),
+    let label = match kind {
+        OperationKind::Install => fl!("plan-install", count = runnable),
+        OperationKind::Update => fl!("plan-start-update", count = runnable),
+    };
+    let start = action(
+        label,
         (runnable > 0 && !app.is_checking_tools()).then_some(Message::StartRun),
         Emphasis::Primary,
     );
     column![
         header,
         scrollable(container(list).padding([0, 12])).height(Length::Fill),
-        row![back, space::horizontal(), install]
+        row![back, space::horizontal(), start]
             .spacing(SPACING)
             .align_y(iced::Alignment::Center)
     ]
     .spacing(SPACING)
     .into()
+}
+
+/// The sentence that counts what the plan holds, in the vocabulary of what it does.
+fn summary(kind: OperationKind, plan: &Plan) -> String {
+    match kind {
+        OperationKind::Install => fl!(
+            "plan-summary",
+            install = plan.operations.len(),
+            skip = plan.skipped.len()
+        ),
+        OperationKind::Update => fl!(
+            "plan-summary-update",
+            update = plan.operations.len(),
+            skip = plan.skipped.len()
+        ),
+    }
+}
+
+/// What to say when the plan holds no operation.
+///
+/// For an update plan this depends on what the check came to: a plan with nothing in it reads
+/// the same when nothing is outdated, when nothing could be asked and when the question
+/// failed, and only the first may be said as "nothing to update". A check that failed says
+/// "not checked" and nothing else.
+fn nothing_sentence(app: &App, kind: OperationKind) -> String {
+    match kind {
+        OperationKind::Install => fl!("plan-nothing"),
+        OperationKind::Update => match app.update_check() {
+            Some(UpdateCheck::Failed(error)) => fl!(
+                "plan-update-not-checked",
+                detail = texts::update_check_failure(error)
+            ),
+            Some(UpdateCheck::NothingToAsk) => fl!("plan-update-not-asked"),
+            Some(UpdateCheck::Answered) | None => fl!("plan-nothing-update"),
+        },
+    }
+}
+
+/// The applications of the plan that get a row of their own, and how many were folded into
+/// the one count line.
+///
+/// Only an update plan folds, and only the two reasons that say nothing about an application
+/// that is there: it was not found on this computer, or it is not meant for this kind of
+/// computer. The catalog holds hundreds of applications and an update plan asks about all of
+/// them, so one line per absent one would bury the rest. A disagreement, a detection that
+/// could not conclude and every other reason keep their row: they say something.
+fn split_skipped(kind: OperationKind, plan: &Plan) -> (Vec<&SkippedOperation>, usize) {
+    if kind == OperationKind::Install {
+        return (plan.skipped.iter().collect(), 0);
+    }
+    let (folded, shown): (Vec<_>, Vec<_>) = plan.skipped.iter().partition(|skipped| {
+        matches!(
+            skipped.reason,
+            SkipReason::NotInstalled | SkipReason::ExcludedInEnvironment { .. }
+        )
+    });
+    (shown, folded.len())
 }
 
 /// The sentence naming what is left for an unelevated run, then one name per line.
@@ -146,7 +228,12 @@ fn name_of(app: &App, id: &AppId) -> String {
         .map_or_else(|| id.to_string(), |application| application.name.clone())
 }
 
-fn operation_row<'a>(app: &App, index: usize, operation: &Operation) -> Element<'a, Message> {
+fn operation_row<'a>(
+    app: &App,
+    kind: OperationKind,
+    index: usize,
+    operation: &Operation,
+) -> Element<'a, Message> {
     let title = fl!(
         "plan-op-title",
         index = (index + 1),
@@ -154,6 +241,13 @@ fn operation_row<'a>(app: &App, index: usize, operation: &Operation) -> Element<
         source = source_label(operation.source)
     );
     let mut lines: Column<'a, Message> = column![text(title)].spacing(2);
+    if let Some(offered) = &operation.offered {
+        lines = lines.push(note(fl!(
+            "plan-op-offered-update",
+            from = texts::version_text(&offered.installed),
+            to = texts::version_text(&offered.available)
+        )));
+    }
     if let OperationReason::RequiredBy { app_id, reason } = &operation.reason {
         lines = lines.push(note(fl!(
             "plan-op-required-by",
@@ -169,12 +263,19 @@ fn operation_row<'a>(app: &App, index: usize, operation: &Operation) -> Element<
         }));
     }
     if operation.per_user {
-        lines = lines.push(note(fl!("plan-op-per-user")));
+        lines = lines.push(note(match kind {
+            OperationKind::Install => fl!("plan-op-per-user"),
+            OperationKind::Update => fl!("plan-op-per-user-update"),
+        }));
     } else if operation.requires_elevation {
         lines = lines.push(note(fl!("plan-op-needs-admin")));
     }
+    let word = match kind {
+        OperationKind::Install => fl!("plan-word-install"),
+        OperationKind::Update => fl!("plan-word-update"),
+    };
     row![
-        container(text(fl!("plan-word-install")).size(SMALL_TEXT)).width(STATE_WIDTH / 2.0),
+        container(text(word).size(SMALL_TEXT)).width(STATE_WIDTH / 2.0),
         lines
     ]
     .spacing(SPACING)

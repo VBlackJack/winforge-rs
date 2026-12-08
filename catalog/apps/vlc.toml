@@ -17,6 +17,7 @@ tags = [
 ]
 last_verified = "2025-10-03"
 verified = true
+maintainer_notes = ['2026-12-08: the previous rule read the value Version under HKLM\SOFTWARE\VideoLAN\VLC. Measured on the clean Windows 11 VM image (build 10.0.26200) after winget installed VLC 3.0.20 at machine scope and winforge update moved it to 3.0.24: that key held only InstallDir, so no version could be read before or after and the update was reported as not verified while winget listed 3.0.24. C:\Program Files\VideoLAN\VLC\vlc.exe carried FileVersion 3.0.24 after the update. The rule is now a file rule on vlc.exe in both program folders, reading the version resource of the file, as for 7-Zip.']
 
 [[sources]]
 kind = "winget"
@@ -31,13 +32,17 @@ kind = "store"
 product_id = "9NBLGGH4VVNH"
 
 [detection]
-kind = "registry"
-version_key = "Version"
+kind = "file"
 
-[detection.path]
-hive = "local_machine"
-path = 'SOFTWARE\VideoLAN\VLC'
-view = "both"
+[[detection.candidates]]
+root = "program_files"
+path = 'VideoLAN\VLC\vlc.exe'
+read_version = true
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'VideoLAN\VLC\vlc.exe'
+read_version = true
 
 [install]
 family = "package_managed"

@@ -456,3 +456,79 @@ cause-what-ran-chocolatey = Chocolatey
 cause-what-ran-msiexec = msiexec
 cause-what-ran-downloaded-file = the installer
 cause-what-ran-unknown = a program this version does not know
+
+# The window's update path. Every key below is the update wording of a key above: the words of a
+# run of updates are chosen by the kind of plan, and an update never says it installs. An
+# update that cannot be read afterwards is "Not verified", and no text says "Updated" before
+# the verdict is in.
+nav-updates = Updates
+updates-heading = Updates
+updates-intro = WinForge asks winget once which of the applications in its catalog have a newer version, and builds a plan from the answer. Nothing changes until you press the button on that plan.
+updates-outcomes-note = Each update is checked afterwards by reading the application's version again. The result can be Updated, Not updated or Not verified: when the version cannot be read, WinForge says so and does not claim that the update worked.
+updates-scope-note = The plan holds only applications this program found on this computer. This program cannot put the previous version back.
+updates-check = Check for updates
+update-check-failed-winget-missing = winget is not installed or cannot be started.
+update-check-failed-exit = winget ended with exit code { $code }.
+update-check-failed-run = winget could not be asked.
+plan-building-update = Asking winget what has a newer version and building the plan...
+plan-summary-update = { $update } to update, { $skip } left out
+plan-nothing-update = Nothing to update: winget lists no newer version for what this program found on this computer. That is what winget says, not proof that each application is current.
+plan-update-not-asked = Not checked: none of the applications in the catalog has a winget source, so winget was not asked. Nothing is known about what has a newer version.
+plan-update-not-checked = Not checked: { $detail } Nothing is known about what has a newer version, and this plan is empty for that reason only.
+plan-update-note = Each update brings an application to the version winget offers when it runs, which can be newer than the one listed here. This program cannot put the previous version back. When the version afterwards cannot be read, the result says Not verified and not Updated.
+plan-back-update = Back to updates
+plan-start-update =
+    Update { $count ->
+        [one] 1 application
+       *[other] { $count } applications
+    }
+plan-word-update = Update
+plan-op-offered-update = From version { $from } to version { $to }, as winget lists it now.
+plan-op-per-user-update = Updates the copy that belongs to the account running WinForge.
+plan-skipped-folded-update =
+    { $count ->
+        [one] 1 application was not found on this computer, or is not meant for this kind of computer: there is nothing to update.
+       *[other] { $count } applications were not found on this computer, or are not meant for this kind of computer: there is nothing to update.
+    }
+progress-heading-update = Updating
+progress-stages-note-update = Updates run one at a time, so at most one application shows Updating.
+progress-cancel-update = Stop after the current update
+progress-stopping-update = Stopping after the current update
+progress-stopping-left-update =
+    { $count ->
+        [0] Nothing else is waiting.
+        [one] 1 application will not be updated.
+       *[other] { $count } applications will not be updated.
+    }
+state-downloaded-update = Downloaded, waiting to update
+state-updating = Updating
+state-updating-note = winget is running the update. It gives no progress, so there is no bar.
+state-retrying-update = Waiting to try again, Windows was busy ({ $attempt } of { $of })
+state-checking-update = Reading the new version
+state-checking-note-update = Reading the version again, check { $attempt }.
+state-not-attempted-update = Not attempted
+log-updating = { $name }: updating.
+log-retrying-update = { $name }: Windows was busy, trying again ({ $attempt } of { $of }).
+log-checking-update = { $name }: reading its version again, check { $attempt }.
+log-ended-restart-update = The run stopped because an update started a restart.
+after-cancelled-update =
+    You stopped the run. { $count ->
+        [one] 1 application was
+       *[other] { $count } applications were
+    } not updated.
+after-restart-started-update =
+    An update started a restart, so the run stopped. { $count ->
+        [0] Nothing was left to do.
+        [one] 1 application is left to do.
+       *[other] { $count } applications are left to do.
+    } Start WinForge again after the restart: it shows the command that finishes them.
+after-aborted-update =
+    The run could not carry on: { $detail } { $count ->
+        [one] 1 application was
+       *[other] { $count } applications were
+    } not updated.
+banner-elevation-failed-update = Administrator permission was not given: { $detail } Nothing was updated.
+banner-elevation-not-prepared-update = The administrator prompt could not be asked for: { $detail } Nothing was updated.
+banner-tool-missing-update = { $tool } is not installed on this computer, or Windows cannot find it for your account. It is needed for: { $applications }. Nothing was updated.
+banner-tool-missing-winget-update = To add it, press the button below to open the page that shows how to install it, then check for updates again.
+banner-plan-changed-since-approval-update = The plan changed between the moment it was approved and the moment this administrator copy rebuilt it. Nothing was updated. Read it again and press the button if it is still what you want.
