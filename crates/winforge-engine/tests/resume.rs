@@ -281,7 +281,11 @@ fn a_state_taken_up_is_not_offered_again_and_marking_twice_is_harmless() {
     mark_resume_taken_up(directory.path(), &saved.plan_id).unwrap();
     assert_eq!(offered(directory.path()), None);
     assert_eq!(find_resume(directory.path(), &saved.plan_id).unwrap(), None);
-    assert!(!resume_path(directory.path(), &saved.plan_id).exists());
+    assert!(
+        !resume_path(directory.path(), &saved.plan_id)
+            .unwrap()
+            .exists()
+    );
     mark_resume_taken_up(directory.path(), &saved.plan_id).unwrap();
 
     let kept: Vec<String> = std::fs::read_dir(directory.path())

@@ -1700,6 +1700,35 @@ fn an_entry_whose_recorded_method_is_none_is_listed_as_having_no_command_to_show
 }
 
 #[test]
+fn a_receipt_with_a_tampered_plan_id_never_reaches_an_uninstaller() {
+    let harness = Harness::new();
+    let mut value = serde_json::to_value(registered_receipt()).unwrap();
+    value["plan_id"] = serde_json::Value::from("..\\x");
+    let directory = harness.receipts_dir();
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("tampered.json"),
+        serde_json::to_string_pretty(&value).unwrap(),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_ne!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        !outcome.out.contains("Asked to remove:"),
+        "a tampered receipt must not be acted on: {}",
+        outcome.out
+    );
+}
+
+#[test]
 fn an_entry_with_no_uninstall_record_is_listed_as_having_no_command_to_show() {
     let harness = Harness::new();
     let mut receipt = manual_receipt();
@@ -2834,7 +2863,7 @@ fn a_stop_after_a_real_removal_leaves_that_entry_stamped_and_the_skipped_one_uns
     assert_eq!(removals.as_slice(), ["Test.7-zip"]);
     // The stop was read before the first entry and again before the second, which it refused.
     assert_eq!(harness.stop.reads.load(Ordering::SeqCst), 2);
-    let stored = read_receipt(&receipt_path(&harness.receipts_dir(), &plan_id)).unwrap();
+    let stored = read_receipt(&receipt_path(&harness.receipts_dir(), &plan_id).unwrap()).unwrap();
     assert!(
         stored.entry(&id("7-zip")).unwrap().removed_at.is_some(),
         "the removed application must be written down"
@@ -4920,7 +4949,10 @@ fn the_receipts_listing_ignores_a_stale_temporary_file_and_a_taken_up_marker() {
                     .is_some_and(|extension| extension != "json")
         })
         .expect("marking a resume state taken up leaves a marker");
-    assert_ne!(taken_up_marker, receipt_path(&directory, &taken_plan));
+    assert_ne!(
+        taken_up_marker,
+        receipt_path(&directory, &taken_plan).unwrap()
+    );
 
     let listing = harness.run(&["receipts"], "");
     assert_eq!(listing.exit, Exit::Success, "{}", listing.err);
