@@ -107,6 +107,7 @@ fn profile_label(profile: &ProfileChoice) -> String {
         ProfileOrigin::Shipped => name,
         ProfileOrigin::User => fl!("profile-origin-user", name = name),
         ProfileOrigin::Portable => fl!("profile-origin-portable", name = name),
+        ProfileOrigin::Handoff => fl!("profile-origin-handoff", name = name),
     }
 }
 

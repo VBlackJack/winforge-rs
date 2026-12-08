@@ -94,6 +94,9 @@ pub enum ProfileOrigin {
     User,
     /// The `profile.toml` beside the executable.
     Portable,
+    /// The selection the window that asked for elevation handed to this elevated copy, in a
+    /// temporary file: neither shipped, nor saved by the person, nor a folder they were given.
+    Handoff,
 }
 
 /// A profile on offer in the chooser, already flattened.

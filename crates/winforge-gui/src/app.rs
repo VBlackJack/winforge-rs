@@ -644,6 +644,11 @@ impl App {
                 if profile_given && app.machine.is_elevated() {
                     app.elevated_copy = approved_digest.is_some();
                     app.start_when_ready = approved_digest;
+                    if app.elevated_copy {
+                        // The handoff profile is a temporary file, not a folder the person
+                        // was given: it has an origin of its own.
+                        app.profiles[0].origin = ProfileOrigin::Handoff;
+                    }
                 }
                 // The copy started by the elevation handoff touches no saved state: the
                 // window that asked for the elevation already looked at them.
@@ -736,6 +741,19 @@ impl App {
             ..(**plan).clone()
         };
         (Arc::new(carried), names)
+    }
+
+    /// Whether this process is the elevated copy started by the window's own relaunch.
+    #[must_use]
+    pub const fn is_elevated_copy(&self) -> bool {
+        self.elevated_copy
+    }
+
+    /// Whether the plan being built is the one approved in the window that asked for
+    /// elevation, which starts by itself when it comes out the same.
+    #[must_use]
+    pub const fn rebuilds_approved_plan(&self) -> bool {
+        self.start_when_ready.is_some()
     }
 
     /// Whether the pre-flight question about the tools a plan needs is being answered.
@@ -1087,7 +1105,11 @@ impl App {
             }
             Message::Escape => {
                 if self.place == Place::Plan {
-                    return self.navigate(Place::Applications);
+                    let back = match self.shown_kind() {
+                        OperationKind::Install => Place::Applications,
+                        OperationKind::Update => Place::Updates,
+                    };
+                    return self.navigate(back);
                 }
                 Task::none()
             }
