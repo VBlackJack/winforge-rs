@@ -31,14 +31,15 @@ use winforge_core::error::CoreCause;
 use winforge_core::ids::{Category, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{
-    AcquisitionRefusal, FailureCause, IoFailureKind, OperationOutcome, PostRunDetection,
-    SkipReason, StartRefusal, WhatRan,
+    AcquisitionRefusal, FailureCause, IoFailureKind, OperationKind, OperationOutcome,
+    PostRunDetection, SkipReason, StartRefusal, WhatRan,
 };
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
-    EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UrlRefusal,
+    EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool, UpdateCheckError,
+    UrlRefusal,
 };
 
 use crate::app::{LogLine, RowState};
@@ -578,8 +579,26 @@ fn failure_class(class: ExitClass) -> String {
 }
 
 /// How the run shows one application's state: a word, never a colour alone.
+///
+/// The words of an installation. A run of updates is worded by [`state_word_for`].
 #[must_use]
 pub fn state_word(state: &RowState) -> String {
+    state_word_for(OperationKind::Install, state)
+}
+
+/// How the run shows one application's state, in the vocabulary of what the run does.
+///
+/// One match per kind, each exhaustive over the states: a state added later has to choose its
+/// words for an update as well, and cannot fall back to the installation's by default.
+#[must_use]
+pub fn state_word_for(kind: OperationKind, state: &RowState) -> String {
+    match kind {
+        OperationKind::Install => install_state_word(state),
+        OperationKind::Update => update_state_word(state),
+    }
+}
+
+fn install_state_word(state: &RowState) -> String {
     match state {
         RowState::Waiting => fl!("state-waiting"),
         RowState::Downloading { .. } => fl!("state-downloading"),
@@ -592,6 +611,40 @@ pub fn state_word(state: &RowState) -> String {
         RowState::Finished(outcome) => outcome_word(outcome),
         RowState::DownloadFailed(_) => fl!("state-download-failed"),
         RowState::NotAttempted => fl!("state-not-attempted"),
+    }
+}
+
+fn update_state_word(state: &RowState) -> String {
+    match state {
+        RowState::Waiting => fl!("state-waiting"),
+        RowState::Downloading { .. } => fl!("state-downloading"),
+        RowState::Downloaded => fl!("state-downloaded-update"),
+        RowState::Installing => fl!("state-updating"),
+        RowState::Retrying { attempt, of } => {
+            fl!("state-retrying-update", attempt = (*attempt), of = (*of))
+        }
+        RowState::Checking { .. } => fl!("state-checking-update"),
+        RowState::Finished(outcome) => outcome_word(outcome),
+        RowState::DownloadFailed(_) => fl!("state-download-failed"),
+        RowState::NotAttempted => fl!("state-not-attempted-update"),
+    }
+}
+
+/// The note under the row that is running: what is running, and that it gives no bar.
+#[must_use]
+pub fn running_note(kind: OperationKind) -> String {
+    match kind {
+        OperationKind::Install => fl!("state-installing-note"),
+        OperationKind::Update => fl!("state-updating-note"),
+    }
+}
+
+/// The note under the row whose result is being read again.
+#[must_use]
+pub fn checking_note(kind: OperationKind, attempt: u32) -> String {
+    match kind {
+        OperationKind::Install => fl!("state-checking-note", attempt = attempt),
+        OperationKind::Update => fl!("state-checking-note-update", attempt = attempt),
     }
 }
 
@@ -647,9 +700,16 @@ pub fn download_progress(done: u64, total: Option<u64>) -> String {
     }
 }
 
-/// A line of the log, written in the language shown.
+/// A line of the log, written in the language shown, in the words of an installation.
+/// A run of updates is worded by [`log_line_for`].
 #[must_use]
 pub fn log_line(line: &LogLine) -> String {
+    log_line_for(OperationKind::Install, line)
+}
+
+/// A line of the log, in the vocabulary of what the run does.
+#[must_use]
+pub fn log_line_for(kind: OperationKind, line: &LogLine) -> String {
     match line {
         LogLine::Started { total } => fl!("log-started", total = (*total)),
         LogLine::DownloadStarted { name } => fl!("log-download-started", name = name.as_str()),
@@ -663,16 +723,36 @@ pub fn log_line(line: &LogLine) -> String {
             name = name.as_str(),
             detail = engine_cause(cause)
         ),
-        LogLine::Installing { name } => fl!("log-installing", name = name.as_str()),
-        LogLine::Retrying { name, attempt, of } => fl!(
-            "log-retrying",
-            name = name.as_str(),
-            attempt = (*attempt),
-            of = (*of)
-        ),
-        LogLine::Checking { name, attempt } => {
-            fl!("log-checking", name = name.as_str(), attempt = (*attempt))
-        }
+        LogLine::Installing { name } => match kind {
+            OperationKind::Install => fl!("log-installing", name = name.as_str()),
+            OperationKind::Update => fl!("log-updating", name = name.as_str()),
+        },
+        LogLine::Retrying { name, attempt, of } => match kind {
+            OperationKind::Install => fl!(
+                "log-retrying",
+                name = name.as_str(),
+                attempt = (*attempt),
+                of = (*of)
+            ),
+            OperationKind::Update => fl!(
+                "log-retrying-update",
+                name = name.as_str(),
+                attempt = (*attempt),
+                of = (*of)
+            ),
+        },
+        LogLine::Checking { name, attempt } => match kind {
+            OperationKind::Install => {
+                fl!("log-checking", name = name.as_str(), attempt = (*attempt))
+            }
+            OperationKind::Update => {
+                fl!(
+                    "log-checking-update",
+                    name = name.as_str(),
+                    attempt = (*attempt)
+                )
+            }
+        },
         LogLine::Notice { name, message } => {
             fl!(
                 "log-notice",
@@ -689,10 +769,13 @@ pub fn log_line(line: &LogLine) -> String {
                 detail = detail
             )
         }
-        LogLine::Ended(kind) => match kind {
+        LogLine::Ended(end) => match end {
             EndKind::Completed => fl!("log-ended-completed"),
             EndKind::Cancelled => fl!("log-ended-cancelled"),
-            EndKind::RestartStarted { .. } => fl!("log-ended-restart"),
+            EndKind::RestartStarted { .. } => match kind {
+                OperationKind::Install => fl!("log-ended-restart"),
+                OperationKind::Update => fl!("log-ended-restart-update"),
+            },
             EndKind::Aborted(cause) => fl!("log-ended-aborted", detail = abort_cause(cause)),
         },
     }
@@ -1244,4 +1327,19 @@ pub fn elevation_failure(failure: &ElevationFailure) -> String {
         ElevationFailure::Shell(cause) => shell_failure(cause),
     };
     sentence_end(&clause)
+}
+
+/// Why the check for updates could not be made, as a sentence.
+///
+/// The engine's own `detail` of a call that could not finish is its English for the logs and
+/// is not shown: the sentence says only that the question could not be put.
+#[must_use]
+pub fn update_check_failure(error: &UpdateCheckError) -> String {
+    match error {
+        UpdateCheckError::WingetMissing => fl!("update-check-failed-winget-missing"),
+        UpdateCheckError::SourceFailed { exit_code } => {
+            fl!("update-check-failed-exit", code = (*exit_code))
+        }
+        UpdateCheckError::Run { .. } => fl!("update-check-failed-run"),
+    }
 }

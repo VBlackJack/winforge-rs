@@ -16,7 +16,7 @@
 
 //! The `WinForge` window: choose applications, read the plan, watch it run, see what it left.
 //!
-//! The window is one `iced` application with four places in a list on the left. When a
+//! The window is one `iced` application with five places in a list on the left. When a
 //! `profile.toml` sits beside the executable it opens on the plan instead, which is the
 //! gesture the product is sold on: receive a folder, double click, see what is about to be
 //! installed, press one button.
@@ -37,6 +37,7 @@ pub mod view_afterwards;
 pub mod view_applications;
 pub mod view_plan;
 pub mod view_progress;
+pub mod view_updates;
 pub mod widgets;
 pub mod worker;
 
@@ -49,6 +50,7 @@ use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_engine::diagnostics;
 
 use crate::app::{App, Config, Paths, Work};
+use crate::launch::update_requested;
 use crate::machine::SystemMachine;
 use crate::system::{PROFILE_OPTION, START_OPTION};
 
@@ -127,6 +129,7 @@ pub fn run() -> iced::Result {
         executable_dir,
         profile_argument: profile_argument(std::env::args_os().skip(1)),
         approved_digest: start_argument(std::env::args_os().skip(1)),
+        update: update_requested(std::env::args_os().skip(1)),
         work: Work::Background,
     };
 

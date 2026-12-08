@@ -458,7 +458,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:312`, `resume.rs:80` and `update.rs:76`, and the window answers the same
-  from `crates/winforge-gui/src/machine.rs:163`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
+  from `crates/winforge-gui/src/machine.rs:208`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
   what a reader accepts, not what a writer emits. Citations read on 2026-12-06.
@@ -1581,18 +1581,23 @@ drifted into the cited line rather than on the construct the sentence names, so 
   A file that omits the field is not known to be of this format, and reading it as such is the
   program stating a conclusion it did not reach. The repair is to give the field no default and
   to say plainly that the file does not declare a format.
-- **The window has no update path, so its plan, progress and state vocabulary is still written
-  for an installation only.** This is a stated boundary of the update increment and not an
-  oversight: the arbitration deliberately gave the window nothing but a refusal to continue a
-  saved update run, so none of these texts is reachable with an update today. Only the page
-  shown afterwards can be reached with an update outcome, and it is already swept and guarded
-  (`tests/update_after_page.rs`). When the window gets an update path, these keys must be swept
-  in both languages, and the list is here so that the sweep starts from a list and not from a
-  memory: `plan-summary`, `plan-nothing`, `plan-word-install`, `plan-op-per-user`,
-  `progress-stages-note`, `progress-cancel`, `progress-stopping`, `state-installing`,
-  `state-installing-note`, `state-checking`, `state-not-attempted` and `state-downloaded`. The
-  same test then grows a plan page and a progress page, and a word list that covers them,
-  because the leak that survived two sweeps survived for want of exactly such a test.
+- **Closed on 2026-12-08: the window had no update path, so its plan, progress and state
+  vocabulary was still written for an installation only.** The window now has a fifth place,
+  "Updates", and its plan, progress, state, log and banner texts are chosen by the kind of plan,
+  in both languages, by an exhaustive match, so that a state added later has to choose its words
+  for an update. The keys the earlier list named were swept: `plan-summary`, `plan-nothing`,
+  `plan-word-install`, `plan-op-per-user`, `progress-stages-note`, `progress-cancel`,
+  `progress-stopping`, `state-installing`, `state-installing-note`, `state-checking`,
+  `state-not-attempted` and `state-downloaded`, and with them the eight the list had missed:
+  `plan-install`, `plan-building`, `state-retrying`, `state-checking-note`, `log-installing`,
+  `log-retrying`, `log-checking` and `log-ended-restart`. The same sweep also reached
+  `progress-heading`, `progress-stopping-left`, the three sentences of a run that did not get
+  through its plan and the four banners that say what did not happen. The guard grew as the item
+  asked: `tests/update_after_page.rs` draws the plan page, the progress page with its log open
+  and the afterwards page of a run that was cancelled, restarted or aborted, in both languages,
+  against the installation words and the stem every one of them starts with. Left as it was: the
+  sentence of a failed operation that names its class (`failure-class-error` says "The installer
+  reported an error"), which `outcome_detail` words without knowing the kind of the run.
 
 - **The engine starts `winget` by a name the unelevated user can redirect, inside the elevated
   process.** Measured 2026-12-04, and found while refusing detection by command rather than by
@@ -2164,7 +2169,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1474`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1643`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2597,7 +2602,7 @@ they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1464` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1633` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2654,7 +2659,7 @@ they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from two call sites (`crates/winforge-cli/src/save.rs:199` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1487`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1655`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:341`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2788,9 +2793,9 @@ they land.
   sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
   after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
-  two directory names the command line declares. `crates/winforge-gui/src/app.rs:108`, `:109` and <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
-  `:116` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:119` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
-  `:130` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:110`, `:111` and <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
+  `:118` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:121` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
+  `:132` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
   line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
   tests: the two interfaces are free to drift apart, which would leave one writing receipts where
   the other cannot find them. One shared constant is the repair, and it changes no serialised
@@ -2992,7 +2997,7 @@ they land.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:774`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1137`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1221`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the

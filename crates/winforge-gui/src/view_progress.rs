@@ -23,11 +23,13 @@
 
 use iced::widget::{Column, column, container, progress_bar, row, scrollable, space, text};
 use iced::{Element, Length};
+use winforge_core::plan::OperationKind;
 
 use crate::app::{App, Message, Place, Row, RowState, RunState};
 use crate::i18n::fl;
 use crate::texts::{
-    download_progress, engine_cause, log_line, outcome_detail, source_label, state_word,
+    checking_note, download_progress, engine_cause, log_line_for, outcome_detail, running_note,
+    source_label, state_word_for,
 };
 use crate::widgets::{
     Emphasis, LOG_TEXT, SMALL_TEXT, SPACING, STATE_WIDTH, action, boxed, heading, note,
@@ -46,23 +48,24 @@ pub fn page(app: &App) -> Element<'_, Message> {
         .spacing(SPACING)
         .into();
     };
+    let kind = run.kind();
     column![
-        header(run),
+        header(run, kind),
         scrollable(
-            Column::with_children(run.rows.iter().map(row_view))
+            Column::with_children(run.rows.iter().map(|row| row_view(row, kind)))
                 .spacing(SPACING)
                 .width(Length::Fill)
                 .padding([0, 12])
         )
         .height(Length::Fill),
-        log_pane(run),
+        log_pane(run, kind),
     ]
     .spacing(SPACING)
     .into()
 }
 
 /// The sentence and the bar that say how far the run is, and the one way to stop it.
-fn header(run: &RunState) -> Element<'_, Message> {
+fn header(run: &RunState, kind: OperationKind) -> Element<'_, Message> {
     let total = run.rows.len();
     let failed = run.failed();
     let sentence = if failed == 0 {
@@ -108,33 +111,41 @@ fn header(run: &RunState) -> Element<'_, Message> {
                 )
             })
             .count();
-        column![
-            action(fl!("progress-stopping"), None, Emphasis::Secondary),
-            note(fl!("progress-stopping-left", count = left)),
-        ]
-        .spacing(SPACING)
-        .into()
+        let (stopping, remaining) = match kind {
+            OperationKind::Install => (
+                fl!("progress-stopping"),
+                fl!("progress-stopping-left", count = left),
+            ),
+            OperationKind::Update => (
+                fl!("progress-stopping-update"),
+                fl!("progress-stopping-left-update", count = left),
+            ),
+        };
+        column![action(stopping, None, Emphasis::Secondary), note(remaining),]
+            .spacing(SPACING)
+            .into()
     } else {
-        action(
-            fl!("progress-cancel"),
-            Some(Message::Cancel),
-            Emphasis::Secondary,
-        )
+        let cancel = match kind {
+            OperationKind::Install => fl!("progress-cancel"),
+            OperationKind::Update => fl!("progress-cancel-update"),
+        };
+        action(cancel, Some(Message::Cancel), Emphasis::Secondary)
     };
 
-    column![
-        heading(fl!("progress-heading")),
-        text(sentence),
-        bar,
-        note(fl!("progress-stages-note")),
-        control,
-    ]
-    .spacing(SPACING)
-    .into()
+    let (title, stages) = match kind {
+        OperationKind::Install => (fl!("progress-heading"), fl!("progress-stages-note")),
+        OperationKind::Update => (
+            fl!("progress-heading-update"),
+            fl!("progress-stages-note-update"),
+        ),
+    };
+    column![heading(title), text(sentence), bar, note(stages), control]
+        .spacing(SPACING)
+        .into()
 }
 
 /// One application: how it is called, what it is doing, and what can be measured of it.
-fn row_view(row: &Row) -> Element<'_, Message> {
+fn row_view(row: &Row, kind: OperationKind) -> Element<'_, Message> {
     let title = fl!(
         "progress-row-title",
         name = row.name.as_str(),
@@ -154,10 +165,10 @@ fn row_view(row: &Row) -> Element<'_, Message> {
             lines = lines.push(note(download_progress(*done, *total)));
         }
         RowState::Installing => {
-            lines = lines.push(note(fl!("state-installing-note")));
+            lines = lines.push(note(running_note(kind)));
         }
         RowState::Checking { attempt } => {
-            lines = lines.push(note(fl!("state-checking-note", attempt = (*attempt))));
+            lines = lines.push(note(checking_note(kind, *attempt)));
         }
         RowState::Finished(outcome) => {
             if let Some(detail) = outcome_detail(outcome) {
@@ -173,7 +184,7 @@ fn row_view(row: &Row) -> Element<'_, Message> {
         | RowState::NotAttempted => {}
     }
     let content = row![
-        container(text(state_word(&row.state)).size(SMALL_TEXT)).width(STATE_WIDTH),
+        container(text(state_word_for(kind, &row.state)).size(SMALL_TEXT)).width(STATE_WIDTH),
         lines
     ]
     .spacing(SPACING);
@@ -189,7 +200,7 @@ fn row_view(row: &Row) -> Element<'_, Message> {
 }
 
 /// The log, collapsed until it is opened, and opening it stops nothing.
-fn log_pane(run: &RunState) -> Element<'_, Message> {
+fn log_pane(run: &RunState, kind: OperationKind) -> Element<'_, Message> {
     let label = if run.log_open {
         fl!("progress-log-hide")
     } else {
@@ -202,7 +213,7 @@ fn log_pane(run: &RunState) -> Element<'_, Message> {
     let lines = Column::with_children(
         run.log
             .iter()
-            .map(|line| text(log_line(line)).size(LOG_TEXT).into()),
+            .map(|line| text(log_line_for(kind, line)).size(LOG_TEXT).into()),
     )
     .spacing(2);
     column![

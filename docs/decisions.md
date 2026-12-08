@@ -3435,3 +3435,67 @@ on the applications left needs neither.
 **Remaining limit.** The saved order is not used here, the profile's plan is built in
 catalog order. A run resumed across the elevation handoff still loses its marker (the
 roadmap item stands): the elevated copy does not carry it.
+
+---
+
+## 2026-12-08 - The window updates what winget says is outdated, and the decline of 2026-12-04 is reversed for the measured case
+
+**Decision.** The window gets a fifth place, "Updates", with one button, "Check for updates".
+It asks winget once for the whole catalog, builds a plan of updates and opens the plan screen,
+whose button reads "Update N applications". The plan, the progress, the log and the banners are
+worded by the kind of the plan, and an update never says it installs.
+
+**What this reverses.** The arbitration of 2026-12-04 declined an update path in the window "for
+this increment": giving the interface one was left for later, and the window only refused to
+continue a saved update run. Later is now. The reason is a measurement and not a preference. On
+2026-12-08, on the probe virtual machine and from an administrator prompt, `winforge update 7-zip
+vlc --yes` planned two updates and carried them out through the executor. 7-Zip went from 24.09
+to 26.06, read afterwards from the application, and the verdict was Updated. VLC was updated to
+3.0.24, and the run reported it as not verified: the detection rule of its catalog entry read a
+registry value the key does not hold, so the version afterwards could not be read. That is a
+defect of the entry, repaired separately by a file rule on `vlc.exe` (PR #14), and it is also the
+behaviour the design asked for: an update that cannot be read afterwards is "not verified", not
+"updated". The exit codes were 0 and the receipt held both entries. winget updating through the
+executor is therefore measured, and an interface that could only refuse the command that does it
+was withholding something that works.
+
+**Two named rules for selection.** "Check for updates" asks about the whole catalog, as `status`
+with no application named does, and not about what is ticked: the question is what is outdated
+here. "Update N applications" runs the operations of the plan on screen. The command line asks
+for named applications and fails on an empty selection, so the two interfaces keep two rules for
+one verb, each stated where it is used.
+
+**What the elevated copy is handed.** The profile of the relaunch holds the identifiers of the
+plan's operations and nothing else: not the catalog, and not what is ticked, which an update plan
+never read. The command line carries `--update` beside `--start <digest>`, and the flag is acted on
+only with a profile, a digest and elevation. A copy that lost it builds the installation plan of
+the same identifiers, whose digest is another one, so it starts nothing and says the plan changed.
+Every catalog entry declares `requires_elevation = true`, so without the relaunch the button
+would be unreachable for anybody who did not start the window elevated: the flag belongs to this
+slice and not to a later one.
+
+**No version in the approval.** `winget upgrade` is given no `--version`, so what runs is what
+winget offers when it runs. The digest already leaves the offered version out and the plan page
+says so: "the version winget offers when it runs", and that this program cannot put the previous
+version back. The digest is not persisted, so nothing on disk claims a version was approved.
+
+**A check that failed is not "up to date".** The plan carries what the check came to: answered,
+not asked because no application of the catalog has a winget source, or failed with why. An empty
+plan is worded from that, never from its emptiness, and a failed check says "Not checked".
+
+**Rejected, and left out.**
+
+- Continuing a saved update run in the window. It still refuses, with the banner and the command,
+  and an update run started here never marks a saved update state taken up. The failure mode of
+  building that planner is the silent loss of work on a short network cut, and it is not in this
+  slice.
+- A listing of what is installed beside what has a newer version.
+- A gesture that runs what an unelevated copy left out; pinned packages; a version in the digest;
+  any change of a receipt, a resume state or a profile file. The profile written for the copy
+  just lists fewer applications.
+
+**Cost, not measured.** An update plan folds the applications that are not found, or not meant
+for this computer, into one line, but every other reason keeps its row: an installed application
+with nothing on offer is one row each, so a computer with many applications has a long plan page.
+The plan is spent by its run and the check is asked again from the updates place, which can take
+tens of seconds.

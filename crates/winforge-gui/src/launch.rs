@@ -31,6 +31,7 @@
 //! [`crate::system::PROFILE_OPTION`] takes the same road, which is how the copy of the program
 //! restarted with administrator permission receives the selection.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use winforge_core::catalog::Catalog;
@@ -42,6 +43,7 @@ use crate::machine::ShellFailure;
 use crate::model::{
     PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, SaveFailure, read_profile_file,
 };
+use crate::system::{PROFILE_OPTION, START_OPTION, UPDATE_OPTION};
 
 /// What there was to open on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +77,40 @@ impl Launch {
             Err(problem) => Self::Rejected(Banner::ProfileRejected { path, problem }),
         }
     }
+}
+
+/// Whether `--update` is on the command line.
+///
+/// The flag has no value, and the value of `--profile` or `--start` is never the flag: a file
+/// or a digest that reads like it is skipped, as the other two readers skip each other's.
+#[must_use]
+pub fn update_requested(arguments: impl IntoIterator<Item = OsString>) -> bool {
+    let mut arguments = arguments.into_iter();
+    while let Some(argument) = arguments.next() {
+        if argument == PROFILE_OPTION || argument == START_OPTION {
+            arguments.next();
+        } else if argument == UPDATE_OPTION {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether the update flag is acted on.
+///
+/// Only the elevated copy the relaunch started is told to build a plan of updates: it was
+/// given a profile and the digest of the approved plan, and it holds elevation. Anything else
+/// that carries the flag (a hand-typed command, a copy that did not obtain elevation) is
+/// opened as a window always is, on the applications or on the profile's installation plan, so
+/// that the flag alone can neither start a run nor ask for the administrator prompt again.
+#[must_use]
+pub const fn update_honoured(
+    requested: bool,
+    profile: Option<&Path>,
+    digest: Option<&str>,
+    elevated: bool,
+) -> bool {
+    requested && profile.is_some() && digest.is_some() && elevated
 }
 
 /// A message above the page, which stays until the person leaves the place it concerns.
@@ -156,4 +192,54 @@ pub enum ElevationFailure {
     NotWritten(SaveFailure),
     /// The shell could not start the new copy.
     Shell(ShellFailure),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+    use std::path::Path;
+
+    use super::{update_honoured, update_requested};
+
+    fn read(arguments: &[&str]) -> bool {
+        update_requested(arguments.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn the_flag_is_read_wherever_it_stands_among_the_options() {
+        assert!(read(&["--profile", "a.toml", "--start", "abc", "--update"]));
+        assert!(read(&["--update", "--profile", "a.toml", "--start", "abc"]));
+        assert!(!read(&["--profile", "a.toml", "--start", "abc"]));
+        assert!(!read(&[]));
+    }
+
+    #[test]
+    fn the_flag_given_as_a_value_is_that_value() {
+        assert!(!read(&["--profile", "--update"]));
+        assert!(!read(&["--start", "--update"]));
+        assert!(read(&["--profile", "--update", "--update"]));
+    }
+
+    #[test]
+    fn update_without_start_or_unelevated_is_ignored() {
+        let profile = Some(Path::new("selection.toml"));
+        let digest = Some("abc");
+        assert!(update_honoured(true, profile, digest, true));
+        assert!(
+            !update_honoured(true, profile, None, true),
+            "without --start the flag is ignored"
+        );
+        assert!(
+            !update_honoured(true, None, digest, true),
+            "without a profile there is nothing to update from"
+        );
+        assert!(
+            !update_honoured(true, profile, digest, false),
+            "a copy that did not obtain elevation ignores it"
+        );
+        assert!(
+            !update_honoured(false, profile, digest, true),
+            "and nothing is asked when it was not given"
+        );
+    }
 }

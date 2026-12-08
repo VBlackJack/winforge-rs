@@ -24,7 +24,7 @@ ou il coche une application que le catalogue n'a pas (que la personne ne pourrai
 décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
 profils enregistrés, qui sont alors absents du sélecteur.
 
-## Quatre endroits, dans une liste à gauche
+## Cinq endroits, dans une liste à gauche
 
 ### 1. Applications
 
@@ -86,8 +86,40 @@ Un bouton principal. Un seul retour.
   peut transmettre.
 - Le fichier de reçu, ouvrable.
 
-Plus un cinquième endroit une fois les mises à jour en place : ce qui est installé, ce qui a
-une version plus récente, et les mêmes écrans de plan et de progression, réutilisés.
+### 5. Mises à jour
+
+- Un seul bouton, "Chercher les mises à jour". Il demande une fois à winget, pour tout le
+  catalogue et non pour ce qui est coché, quelles applications ont une version plus récente, et
+  ouvre le plan avec la réponse. C'est la question que pose `winforge status --updates` quand
+  aucune application n'est nommée.
+- Le plan est celui des installations, avec les mots d'une mise à jour : "Mettre à jour N
+  applications", "N à mettre à jour, M laissées de côté", et à côté de chaque ligne le
+  changement que winget liste ("De la version 1.0 à la version 2.0"). Les mots du plan, de la
+  progression et du journal sont choisis par le genre du plan, et une mise à jour ne dit jamais
+  qu'elle installe.
+- Le plan dit ce qu'il ne peut pas savoir. Chaque mise à jour amène l'application à la version
+  que winget propose au lancement de l'exécution, qui peut être plus récente que celle listée :
+  aucune version ne fait donc partie de ce qui a été approuvé. Ce programme ne sait pas remettre
+  la version précédente. Le résultat est lu dans l'application ensuite et peut être Mise à jour
+  effectuée, Version inchangée, version plus ancienne, introuvable ensuite ou Non vérifiée :
+  aucun texte ne dit Mise à jour effectuée avant cette lecture.
+- Les applications qui ne sont pas trouvées sur cet ordinateur, ou qui ne sont pas prévues pour
+  ce type d'ordinateur, tiennent en une seule ligne de compte. Un désaccord (winget liste
+  l'application comme installée avec une version plus récente et la détection ne la trouve pas)
+  et une détection qui ne peut pas conclure gardent leur propre ligne, parce qu'elles disent
+  quelque chose.
+- Un contrôle qui n'a pas pu être fait dit "Non vérifié" et ce qui a échoué. Il ne dit jamais
+  que rien n'est périmé. Un contrôle jamais demandé, parce qu'aucune application du catalogue
+  n'a de source winget, le dit. Dans les deux cas le bouton est désactivé.
+- Ouvrir le plan depuis la liste de gauche garde un plan de mises à jour. Le bouton des
+  applications demande ce qui est coché, c'est-à-dire une installation, et le remplace. Un plan
+  de mises à jour est consommé par son exécution : rouvrir le plan ensuite ne propose pas une
+  seconde fois les mêmes mises à jour, et le contrôle se redemande depuis cet endroit.
+- Limites, pour l'instant. La fenêtre refuse toujours de continuer une exécution de mise à
+  jour enregistrée : elle affiche la commande qui la termine, et une exécution de mise à jour
+  lancée ici ne marque jamais un état de mise à jour enregistré comme repris. Il n'y a ni
+  liste de ce qui est installé à côté de ce qui a une version plus récente, ni moyen d'exécuter
+  ce qu'une copie élevée a laissé de côté, et un paquet que winget épingle n'est pas proposé.
 
 ## Droits d'administrateur
 
@@ -122,6 +154,14 @@ ligne de commande, qu'un processus sans élévation ne peut plus modifier après
 le plan reconstruit diffère, la copie reste sur le plan, ne lance rien et le dit, pour qu'on le
 relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais
 l'invite d'elle-même.
+
+Un plan de mises à jour suit le même chemin avec deux différences. Le profil remis à la copie
+contient les identifiants des opérations du plan et rien d'autre : ni ce qui est coché, ni le
+catalogue. Et la ligne de commande porte `--update` à côté de `--start <empreinte>`, pour que la
+copie redemande à winget ces applications et construise un plan de mises à jour. L'option n'est
+suivie qu'avec un profil, une empreinte et l'élévation. Une copie qui l'aurait perdue
+construirait le plan d'installation des mêmes identifiants, dont l'empreinte est une autre, donc
+elle ne lance rien et dit que le plan a changé.
 
 **Avant cette invite, la fenêtre vérifie les outils dont le plan a besoin.** Quand on appuie sur
 le bouton, la fenêtre demande, hors de son propre fil, si chaque outil que le plan utilise
