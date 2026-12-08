@@ -28,7 +28,7 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
 use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
-use winforge_engine::receipts::{mark_removed, read_receipt, receipt_path};
+use winforge_engine::receipts::{is_plain_plan_id, mark_removed, read_receipt, receipt_path};
 use winforge_engine::{RemovalOutcome, StopSignal, remove_entry};
 
 use crate::cli::UninstallArgs;
@@ -87,10 +87,7 @@ pub struct RemovalReport {
 /// Whether a plan identifier is safe to turn into a file name. Plan identifiers are
 /// timestamps, so anything that could climb out of the receipts folder is not one.
 fn is_plain_identifier(text: &str) -> bool {
-    !text.is_empty()
-        && text
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    is_plain_plan_id(text)
 }
 
 impl<I: Inventory> Session<'_, I> {
@@ -143,7 +140,7 @@ impl<I: Inventory> Session<'_, I> {
         let path = receipt_path(
             &self.services.locations.receipts,
             &PlanId::from_text(plan_id),
-        );
+        )?;
         if !path.is_file() {
             return Err(CliError::ReceiptNotFound(plan_id.to_owned()));
         }
@@ -212,6 +209,9 @@ impl<I: Inventory> Session<'_, I> {
                 .iter()
                 .rev()
                 .filter_map(|item| item.receipt.as_ref().ok())
+                // A receipt whose plan identifier is not a plain file name was tampered
+                // with: it must never decide what an uninstaller runs.
+                .filter(|receipt| is_plain_plan_id(receipt.plan_id.as_str()))
                 .find_map(|receipt| {
                     receipt
                         .entry(id)

@@ -49,7 +49,7 @@ use winforge_engine::EngineCause;
 use winforge_engine::download::{DownloadEvent, DownloadSet, download_plan};
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::{Executor, ExecutorOptions, ProgressEvent};
-use winforge_engine::receipts::{receipt_path, write_receipt, write_resume};
+use winforge_engine::receipts::{write_receipt, write_resume};
 
 use crate::machine::{Machine, RunJob};
 
@@ -237,11 +237,11 @@ pub fn execute<I: Inventory>(
     if got_through {
         receipt.finished_at = Some(jiff::Timestamp::now());
     }
-    save(&job.receipts_dir, &receipt, &mut warnings);
+    let receipt_path = save(&job.receipts_dir, &receipt, &mut warnings);
     RunEnd {
         kind,
         receipt,
-        receipt_path: receipt_path(&job.receipts_dir, &plan.id),
+        receipt_path,
         remaining,
         warnings,
     }
@@ -339,14 +339,19 @@ fn forward(event: &ProgressEvent, index: usize, total: usize, emit: &(dyn Fn(Run
     emit(RunEvent::Install(mapped));
 }
 
-fn save(directory: &std::path::Path, receipt: &Receipt, warnings: &mut Vec<RunWarning>) {
-    if let Err(error) = write_receipt(directory, receipt) {
-        log::warn!("cannot write the receipt: {error}");
-        let warning = RunWarning::ReceiptNotSaved {
-            cause: error.cause(),
-        };
-        if !warnings.contains(&warning) {
-            warnings.push(warning);
+/// Writes the receipt and returns where it went, or the folder when it could not be written.
+fn save(directory: &std::path::Path, receipt: &Receipt, warnings: &mut Vec<RunWarning>) -> PathBuf {
+    match write_receipt(directory, receipt) {
+        Ok(path) => path,
+        Err(error) => {
+            log::warn!("cannot write the receipt: {error}");
+            let warning = RunWarning::ReceiptNotSaved {
+                cause: error.cause(),
+            };
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+            directory.to_path_buf()
         }
     }
 }
