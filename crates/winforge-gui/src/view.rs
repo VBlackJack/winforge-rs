@@ -20,7 +20,8 @@ use std::path::Path;
 
 use iced::widget::{column, container, row, rule, text};
 use iced::{Element, Length, Theme};
-use winforge_engine::EngineCause;
+use winforge_core::source::SourceKind;
+use winforge_engine::{EngineCause, MissingTool, tool_name};
 
 use crate::app::{App, Message, Place};
 use crate::i18n::fl;
@@ -213,6 +214,7 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             None,
         ),
         Banner::PlanChangedSinceApproval => (fl!("banner-plan-changed-since-approval"), None),
+        Banner::ToolsMissing { missing, ids } => (tools_missing(missing, ids), None),
         Banner::ElevationFailed(failure) => {
             let detail = texts::elevation_failure(failure);
             // Only the shell ever raises the prompt: when the selection could not be written
@@ -237,4 +239,32 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
 #[must_use]
 pub const fn theme(_app: &App) -> Theme {
     Theme::Light
+}
+
+/// The sentences for the tools a plan needs and this computer lacks: which tool, which
+/// applications need it, and what to do about it.
+///
+/// Only the tool the command line can install gets that remedy, and the command is built from
+/// the plan's own applications, because `winforge install` with nothing to install does
+/// nothing. It is passed as an argument so that it is written once.
+fn tools_missing(missing: &[MissingTool], ids: &str) -> String {
+    let bootstrapped = tool_name(SourceKind::Winget);
+    missing
+        .iter()
+        .map(|entry| {
+            let intro = fl!(
+                "banner-tool-missing",
+                tool = entry.tool,
+                applications = entry.applications.join(", ")
+            );
+            let remedy = if Some(entry.tool) == bootstrapped {
+                let command = format!("winforge install --install-winget {ids}");
+                fl!("banner-tool-missing-winget", command = command)
+            } else {
+                fl!("banner-tool-missing-other", tool = entry.tool)
+            };
+            format!("{intro} {remedy}")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

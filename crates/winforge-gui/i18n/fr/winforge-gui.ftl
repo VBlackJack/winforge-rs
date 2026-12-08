@@ -285,6 +285,9 @@ banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }
 banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été installé.
+banner-tool-missing = { $tool } n'est pas installé sur cet ordinateur, ou Windows ne le trouve pas pour votre compte. Il est nécessaire pour : { $applications }. Rien n'a été installé.
+banner-tool-missing-winget = Pour l'ajouter, tapez "{ $command }" dans un terminal ouvert en tant qu'administrateur, puis revenez appuyer à nouveau sur le bouton.
+banner-tool-missing-other = Installez { $tool }, puis revenez appuyer à nouveau sur le bouton.
 banner-plan-changed-since-approval = Le plan a changé entre le moment où il a été approuvé et celui où cette copie administrateur l'a reconstruit. Rien n'a été installé. Relisez-le et appuyez sur le bouton s'il correspond toujours à ce que vous voulez.
 banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demandée : { $detail } Rien n'a été installé.
 

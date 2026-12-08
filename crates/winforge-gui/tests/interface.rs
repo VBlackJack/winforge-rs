@@ -920,7 +920,129 @@ fn a_matching_plan_delivered_by_hand_starts_the_run() {
             result: Ok(plan_of_portable_selection(&machine)),
         }],
     );
+    // The tools are asked about off the window thread first: its answer is delivered by hand,
+    // as the plan is.
+    feed(
+        &mut app,
+        [Message::ToolsChecked {
+            generation: 1,
+            missing: Vec::new(),
+        }],
+    );
     assert!(app.run().is_some(), "the run was started");
+}
+
+// ---- The tools a plan needs, asked about before anything else ---------------------------
+
+#[test]
+fn a_missing_tool_stops_the_run_before_the_administrator_prompt() {
+    let dir = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    let machine = Arc::new(machine);
+    machine.lack_tool("winget");
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("beta"), true), Message::ReviewPlan],
+    );
+    feed(&mut app, [Message::StartRun]);
+
+    assert!(app.run().is_none(), "nothing was started");
+    assert!(
+        machine.relaunched.lock().unwrap().is_empty(),
+        "no administrator prompt was asked for"
+    );
+    assert_eq!(app.place(), Place::Plan);
+    let Some(Banner::ToolsMissing { missing, ids }) = app.notice() else {
+        panic!("a banner names the tool: {:?}", app.notice());
+    };
+    assert_eq!(missing.len(), 1);
+    assert_eq!(missing[0].tool, "winget");
+    assert_eq!(missing[0].applications, ["Beta"]);
+    assert_eq!(ids, "beta");
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        text_containing_any(&mut ui, &["winget is not installed on this computer"]).is_some(),
+        "the banner names the tool"
+    );
+    assert!(
+        text_containing_any(&mut ui, &["winforge install --install-winget beta"]).is_some(),
+        "and the way to add it, with what to install"
+    );
+    assert!(
+        text_containing_any(&mut ui, &["opened as administrator"]).is_some(),
+        "from a terminal that can deploy it"
+    );
+    assert!(
+        text_containing_any(&mut ui, &["needed for:"]).is_some_and(|text| text.contains("Beta")),
+        "and what needs it"
+    );
+}
+
+#[test]
+fn every_tool_present_runs_as_before_and_asks_once() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("beta"), true), Message::ReviewPlan],
+    );
+    feed(&mut app, [Message::StartRun]);
+    assert_eq!(installed_count(&app), 1);
+    assert!(app.notice().is_none());
+    assert_eq!(*machine.tool_asks.lock().unwrap(), 1);
+}
+
+#[test]
+fn the_button_cannot_start_the_tool_question_twice() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Background);
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("beta"), true), Message::ReviewPlan],
+    );
+    let plan = {
+        let catalog = small_catalog();
+        machine.build_plan(&catalog, &[app_id("beta")]).unwrap()
+    };
+    feed(
+        &mut app,
+        [Message::PlanBuilt {
+            generation: 1,
+            result: Ok(plan),
+        }],
+    );
+    // The question runs on a thread of its own: its answer has not been delivered yet.
+    let _task = app.update(Message::StartRun);
+    let _task = app.update(Message::StartRun);
+    assert!(app.is_checking_tools());
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        shows(&mut ui, "Install 1 application"),
+        "the button is still drawn"
+    );
+    drop(ui);
+    assert!(app.run().is_none());
+}
+
+#[test]
+fn the_administrator_copy_with_a_missing_tool_shows_the_banner_and_starts_nothing() {
+    let state = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let digest = digest_of_portable_plan(&machine);
+    machine.lack_tool("winget");
+    let app = administrator_copy(&machine, &state, true, &digest);
+    assert_eq!(app.place(), Place::Plan);
+    assert!(app.run().is_none(), "nothing was started");
+    assert!(
+        matches!(app.notice(), Some(Banner::ToolsMissing { missing, .. }) if missing[0].tool == "winget"),
+        "{:?}",
+        app.notice()
+    );
 }
 
 #[test]

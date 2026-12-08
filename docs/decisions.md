@@ -3260,3 +3260,33 @@ most verbose level named anywhere.
 That fallback is what was built. The dependency had been added on 2026-12-02 pending the owner and
 is gone with its own dependencies (`humantime` no longer appears in the graph); `jiff` stays, as
 a direct dependency of the core, engine, command line and window crates.
+
+---
+
+## 2026-12-08 - The window checks the tools a plan needs before asking for elevation
+
+**Decided.** The window now answers the question the command line already answers, and it
+follows the same precedent: "the missing tool is checked once, in the pre-flight". When the
+person presses the run button, before the elevation check and before any relaunch, the window
+asks `Machine::missing_tools` which tools the plan needs and this computer lacks. The grouping
+(one entry per tool, winget and the Store sharing one, with the applications that need it) moved
+into the engine as `missing_tools`, and the command line uses it too. The question runs off the
+window thread, because the probe may start winget and take seconds, and the button cannot be
+pressed twice while it runs.
+
+**What a missing tool does.** It starts no run and no relaunch, so no administrator prompt is
+spent on a run that cannot work, and the answer concerns the person's own account. A banner on
+the plan page names the tool, the applications that need it and, for winget, the command to type
+in a terminal opened as administrator: `winforge install --install-winget` followed by the plan's
+application identifiers, because the command installs nothing without them. The window builds it
+from the plan, not from a profile path, since the selection can be edited after a profile is
+chosen. The elevated copy started with an approved digest asks the
+same question before it starts by itself and shows the same banner instead.
+
+**What this deliberately does not do.** The bootstrap is not added to the window. That is the
+owner's decision, for three reasons already measured: the download is large, the PowerShell
+exception is scoped to an act "asked for by the person" on a computer with no package manager,
+and elevating with another account would register winget for the wrong account. The rows are
+unchanged: a greyed-out row is still exactly what the plan would skip, computed from the catalog
+alone, so the window says nothing about an absent tool until the button is pressed. Nothing on
+disk changes: receipts, resume states and `--json` outputs are identical.

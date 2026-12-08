@@ -21,6 +21,7 @@
 
 use std::sync::OnceLock;
 
+use winforge_core::plan::Plan;
 use winforge_core::source::SourceKind;
 
 use crate::drivers::winget::is_winget_absent;
@@ -90,6 +91,55 @@ impl ToolProbe for SystemTools {
     fn is_present(&self, kind: SourceKind) -> bool {
         self.is_present_with(kind, || !is_winget_absent())
     }
+}
+
+/// A tool a plan needs and this computer lacks, with the applications that need it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingTool {
+    /// The tool's name, as [`tool_name`] gives it.
+    pub tool: &'static str,
+    /// The names of the applications whose operations need the tool, in plan order.
+    pub applications: Vec<String>,
+}
+
+/// Asks `probe` about each distinct source `plan` uses, once per kind, and returns for every
+/// tool that is absent the names of the applications that need it.
+///
+/// Winget and the Store share one tool: one entry per tool, not per kind. A plan that needs
+/// no tool, or whose tools are all present, answers an empty list.
+pub fn missing_tools<P: ToolProbe + ?Sized>(probe: &P, plan: &Plan) -> Vec<MissingTool> {
+    let mut kinds: Vec<SourceKind> = Vec::new();
+    for operation in &plan.operations {
+        if !kinds.contains(&operation.source) {
+            kinds.push(operation.source);
+        }
+    }
+    let mut missing: Vec<MissingTool> = Vec::new();
+    for kind in kinds {
+        let Some(tool) = tool_name(kind) else {
+            continue;
+        };
+        if probe.is_present(kind) {
+            continue;
+        }
+        let index = missing
+            .iter()
+            .position(|entry| entry.tool == tool)
+            .unwrap_or_else(|| {
+                missing.push(MissingTool {
+                    tool,
+                    applications: Vec::new(),
+                });
+                missing.len() - 1
+            });
+        let apps = &mut missing[index].applications;
+        for operation in plan.operations.iter().filter(|op| op.source == kind) {
+            if !apps.contains(&operation.app_name) {
+                apps.push(operation.app_name.clone());
+            }
+        }
+    }
+    missing
 }
 
 #[cfg(test)]

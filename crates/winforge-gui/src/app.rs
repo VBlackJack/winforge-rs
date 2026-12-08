@@ -38,7 +38,7 @@ use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
-use winforge_engine::{EngineCause, IoAction, plan_digest};
+use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest};
 
 use crate::launch::{Banner, ElevationFailure, Launch};
 use crate::machine::{Machine, Presence, RunJob};
@@ -391,6 +391,13 @@ pub enum Message {
     Detected(BTreeMap<AppId, Presence>),
     /// The one primary button of the plan.
     StartRun,
+    /// The machine answered which tools the plan needs and this computer lacks.
+    ToolsChecked {
+        /// The plan generation the question was asked for.
+        generation: u64,
+        /// What is missing, empty when the plan can run.
+        missing: Vec<MissingTool>,
+    },
     /// The run reported.
     Run(RunEvent),
     /// The run's thread ended, whether it said so or not.
@@ -460,6 +467,9 @@ pub struct App {
     left_for_unelevated: Vec<String>,
     pub(crate) plan: PlanState,
     plan_generation: u64,
+    /// Whether the pre-flight question about the tools is being asked, so that the button
+    /// cannot start it twice.
+    checking_tools: bool,
     pub(crate) run: Option<RunState>,
     pub(crate) scale: f32,
 }
@@ -514,6 +524,7 @@ impl App {
             left_for_unelevated: Vec::new(),
             plan: PlanState::None,
             plan_generation: 0,
+            checking_tools: false,
             run: None,
             scale: 1.0,
         };
@@ -628,6 +639,12 @@ impl App {
             ..(**plan).clone()
         };
         (Arc::new(carried), names)
+    }
+
+    /// Whether the pre-flight question about the tools a plan needs is being answered.
+    #[must_use]
+    pub const fn is_checking_tools(&self) -> bool {
+        self.checking_tools
     }
 
     /// The place on show.
@@ -839,6 +856,30 @@ impl App {
                 Task::none()
             }
             Message::StartRun => self.start_run(),
+            Message::ToolsChecked {
+                generation,
+                missing,
+            } => {
+                self.checking_tools = false;
+                if generation != self.plan_generation {
+                    return Task::none();
+                }
+                if missing.is_empty() {
+                    self.begin_run()
+                } else {
+                    let ids = match &self.plan {
+                        PlanState::Ready(plan) => plan
+                            .operations
+                            .iter()
+                            .map(|operation| operation.app_id.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        _ => String::new(),
+                    };
+                    self.notice = Some(Banner::ToolsMissing { missing, ids });
+                    Task::none()
+                }
+            }
             Message::Run(event) => {
                 self.apply(event);
                 Task::none()
@@ -1104,6 +1145,33 @@ impl App {
     }
 
     fn start_run(&mut self) -> Task<Message> {
+        let PlanState::Ready(plan) = &self.plan else {
+            return Task::none();
+        };
+        let plan = Arc::clone(plan);
+        if plan.operations.is_empty() || self.run.as_ref().is_some_and(RunState::is_running) {
+            return Task::none();
+        }
+        if self.checking_tools {
+            return Task::none();
+        }
+        // Before the administrator prompt, so that none is wasted on a run that cannot work,
+        // and as the person's own account, which is the one whose tools the run will use.
+        self.checking_tools = true;
+        let generation = self.plan_generation;
+        let machine = Arc::clone(&self.machine);
+        self.background(
+            move || machine.missing_tools(&plan),
+            move |missing| Message::ToolsChecked {
+                generation,
+                missing,
+            },
+        )
+    }
+
+    /// Goes on with a run whose tools are all present: asks for elevation when it is needed,
+    /// then starts.
+    fn begin_run(&mut self) -> Task<Message> {
         let PlanState::Ready(plan) = &self.plan else {
             return Task::none();
         };

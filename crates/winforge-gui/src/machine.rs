@@ -38,11 +38,11 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::version::Version;
 use winforge_detect::WindowsInventory;
-use winforge_engine::EngineCause;
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::ExecutorOptions;
 use winforge_engine::planner::{PlanOptions, build_plan};
+use winforge_engine::{EngineCause, MissingTool, SystemTools, missing_tools};
 
 use crate::worker::{self, RunEnd, RunEvent};
 
@@ -121,6 +121,12 @@ pub trait Machine: Send + Sync + 'static {
     /// loop.
     fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause>;
 
+    /// Asks which tools `plan` needs and this computer lacks, for each with the applications
+    /// that need it. Blocking: the probe may start winget.
+    ///
+    /// Empty when the plan needs no tool or every tool is present.
+    fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool>;
+
     /// Carries a plan out, one installation at a time, reporting through `emit`. Blocking.
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd;
 
@@ -165,6 +171,10 @@ impl Machine for SystemMachine {
             &WindowsInventory::new(),
             self.environment(),
         )
+    }
+
+    fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
+        missing_tools(&SystemTools::new(), plan)
     }
 
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
