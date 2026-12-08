@@ -97,7 +97,7 @@ const IN_SCOPE_PREFIXES: [&str; 2] = ["crates/", "xtask/"];
 /// from one document to the other changes a number and fails the guard, so a citation cannot
 /// silently leave it. Raise a number on purpose when a citation is newly marked.
 const EXPECTED_ROADMAP_MARKERS: usize = 61;
-const EXPECTED_DECISIONS_MARKERS: usize = 1;
+const EXPECTED_DECISIONS_MARKERS: usize = 2;
 
 /// The repository root: from `crates/winforge-cli`, two levels up.
 fn repository_root() -> PathBuf {
