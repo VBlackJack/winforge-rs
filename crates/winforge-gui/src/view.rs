@@ -214,7 +214,19 @@ fn banner_view(banner: &Banner) -> Element<'_, Message> {
             None,
         ),
         Banner::PlanChangedSinceApproval => (fl!("banner-plan-changed-since-approval"), None),
-        Banner::ToolsMissing { missing, ids } => (tools_missing(missing, ids), None),
+        Banner::ToolsMissing { missing, ids } => {
+            let page = missing
+                .iter()
+                .any(|entry| Some(entry.tool) == tool_name(SourceKind::Winget))
+                .then(|| {
+                    action(
+                        fl!("banner-tool-missing-winget-page"),
+                        Some(Message::OpenWingetPage),
+                        Emphasis::Secondary,
+                    )
+                });
+            (tools_missing(missing, ids), page)
+        }
         Banner::ElevationFailed(failure) => {
             let detail = texts::elevation_failure(failure);
             // Only the shell ever raises the prompt: when the selection could not be written

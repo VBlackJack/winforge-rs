@@ -105,8 +105,10 @@ the button cannot be pressed twice meanwhile. A missing tool starts no run and s
 a banner on the plan page names the tool, the applications that need it and, for winget, the
 command to type in a terminal opened as administrator: `winforge install --install-winget`
 followed by the plan's application identifiers, since the command installs nothing without them. The elevated copy runs the same check
-before it starts by itself, and shows the same banner instead. The window does not install
-winget itself, and its rows are unchanged.
+before it starts by itself, and shows the same banner instead. When winget is missing, the banner
+also offers one button that opens Microsoft's official winget page in the default browser; the
+command line stays the alternative. The window does not download or install winget itself, and
+its rows are unchanged.
 
 ## Accessibility
 

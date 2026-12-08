@@ -412,6 +412,8 @@ pub enum Message {
     OpenReceipt,
     /// Open a file or a folder.
     OpenPath(PathBuf),
+    /// Open winget's official installation page in the browser.
+    OpenWingetPage,
     /// Go back to choosing, keeping the selection, and forget the run.
     StartOver,
     /// Open the plan for what an interrupted run left.
@@ -914,6 +916,12 @@ impl App {
                 path.map_or_else(Task::none, |path| self.open(&path))
             }
             Message::OpenPath(path) => self.open(&path),
+            Message::OpenWingetPage => {
+                if let Err(failure) = self.machine.open_url(crate::system::WINGET_INSTALL_PAGE) {
+                    self.notice = Some(Banner::OpenFailed(failure));
+                }
+                Task::none()
+            }
             Message::OpenResume => self.open_resume(),
             Message::DismissNotice => {
                 self.notice = None;

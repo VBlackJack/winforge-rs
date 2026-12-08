@@ -113,8 +113,10 @@ outil absent ne lance aucune exécution et n'affiche aucune invite : un bandeau 
 plan nomme l'outil, les applications qui en ont besoin et, pour winget, la commande à taper dans un
 terminal ouvert en tant qu'administrateur : `winforge install --install-winget` suivi des
 identifiants des applications du plan, car la commande n'installe rien sans eux. La copie élevée fait la même
-vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. La fenêtre
-n'installe pas winget elle-même, et ses lignes ne changent pas.
+vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. Quand winget
+est absent, le bandeau propose aussi un bouton qui ouvre la page officielle de winget chez
+Microsoft dans le navigateur par défaut ; la ligne de commande reste l'alternative. La fenêtre
+ne télécharge ni n'installe winget elle-même, et ses lignes ne changent pas.
 
 ## Accessibilité
 

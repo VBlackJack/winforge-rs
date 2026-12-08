@@ -43,6 +43,11 @@ pub fn relaunch_parameters(profile: &Path, digest: &str) -> String {
     )
 }
 
+/// Microsoft's official winget page, which has an "Install winget" section that points to App
+/// Installer. The window opens it, and only opens it, when winget is missing. Verified on
+/// 2026-12-08: it answered HTTP 200. Written here and nowhere else.
+pub const WINGET_INSTALL_PAGE: &str = "https://learn.microsoft.com/windows/package-manager/winget/";
+
 /// Opens `path` with the program the computer associates with it, or opens the folder.
 ///
 /// # Errors
@@ -71,6 +76,36 @@ pub fn open_path(path: &Path) -> Result<(), ShellFailure> {
 /// Always fails: there is nothing to open it with.
 #[cfg(not(windows))]
 pub fn open_path(_path: &Path) -> Result<(), ShellFailure> {
+    Err(ShellFailure::NotWindows)
+}
+
+/// Opens `url` in the default browser.
+///
+/// # Errors
+///
+/// Returns why the shell refused or no browser is associated.
+#[cfg(windows)]
+pub fn open_url(url: &str) -> Result<(), ShellFailure> {
+    use winsafe::{SHELLEXECUTEINFO, ShellExecuteEx, co};
+
+    ShellExecuteEx(&SHELLEXECUTEINFO {
+        verb: Some("open"),
+        file: url,
+        show: co::SW::SHOWNORMAL,
+        ..Default::default()
+    })
+    .map_err(|error| ShellFailure::Refused {
+        detail: error.to_string(),
+    })
+}
+
+/// Opens `url`. Only Windows has a shell this program drives.
+///
+/// # Errors
+///
+/// Always fails: there is nothing to open it with.
+#[cfg(not(windows))]
+pub fn open_url(_url: &str) -> Result<(), ShellFailure> {
     Err(ShellFailure::NotWindows)
 }
 
