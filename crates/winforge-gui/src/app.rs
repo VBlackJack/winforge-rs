@@ -41,7 +41,7 @@ use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, sc
 use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest};
 
 use crate::launch::{Banner, ElevationFailure, Launch};
-use crate::machine::{Machine, Presence, RunJob};
+use crate::machine::{Machine, Presence, RunJob, ShellFailure};
 use crate::model::{
     Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, SaveFailure, availability,
     io_failure, save_failure, shipped_profiles, user_profiles,
@@ -436,6 +436,50 @@ pub enum Message {
     Escape,
 }
 
+mod notice {
+    use crate::launch::Banner;
+    use crate::machine::ShellFailure;
+
+    /// What the window says above the page: a banner, and beside it the failure of the last
+    /// attempt to open something from it. A failed open is said beside the banner and never in
+    /// its place, so that trying to reach a file cannot take away the offer or the command the
+    /// banner carries. The fields are private to this module and a banner can only be put in by
+    /// building a new notice, so no failure outlives the banner it was said beside.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Notice {
+        banner: Banner,
+        open_failure: Option<ShellFailure>,
+    }
+
+    impl Notice {
+        /// The message itself.
+        pub(crate) const fn banner(&self) -> &Banner {
+            &self.banner
+        }
+
+        /// Why the last attempt to open something from the banner failed, if it did.
+        pub(crate) const fn open_failure(&self) -> Option<&ShellFailure> {
+            self.open_failure.as_ref()
+        }
+
+        /// Says that the last attempt to open something from the banner failed.
+        pub(crate) fn fail_to_open(&mut self, failure: ShellFailure) {
+            self.open_failure = Some(failure);
+        }
+    }
+
+    impl From<Banner> for Notice {
+        fn from(banner: Banner) -> Self {
+            Self {
+                banner,
+                open_failure: None,
+            }
+        }
+    }
+}
+
+pub(crate) use notice::Notice;
+
 /// The whole window.
 pub struct App {
     pub(crate) machine: Arc<dyn Machine>,
@@ -451,7 +495,7 @@ pub struct App {
     pub(crate) detecting: bool,
     pub(crate) availability: BTreeMap<AppId, Availability>,
     pub(crate) profiles: Vec<ProfileChoice>,
-    pub(crate) notice: Option<Banner>,
+    pub(crate) notice: Option<Notice>,
     /// The interrupted run the banner offers, until it is opened.
     resume: Option<ResumeState>,
     /// The interrupted run whose plan is on screen, so that it is taken up when the run
@@ -540,7 +584,7 @@ impl App {
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Rejected(banner) => {
-                app.notice = Some(banner);
+                app.notice = Some(banner.into());
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Portable(choice) => {
@@ -676,7 +720,10 @@ impl App {
     /// What the window is telling the person above the page, if anything.
     #[must_use]
     pub const fn notice(&self) -> Option<&Banner> {
-        self.notice.as_ref()
+        match &self.notice {
+            Some(notice) => Some(notice.banner()),
+            None => None,
+        }
     }
 
     /// The profiles on offer, in the order the chooser shows them.
@@ -840,7 +887,7 @@ impl App {
                             if !plan.operations.is_empty() && plan_digest(&plan) == digest {
                                 start = true;
                             } else {
-                                self.notice = Some(Banner::PlanChangedSinceApproval);
+                                self.notice = Some(Banner::PlanChangedSinceApproval.into());
                             }
                         }
                         self.plan = PlanState::Ready(Arc::new(plan));
@@ -878,7 +925,7 @@ impl App {
                             .join(" "),
                         _ => String::new(),
                     };
-                    self.notice = Some(Banner::ToolsMissing { missing, ids });
+                    self.notice = Some(Banner::ToolsMissing { missing, ids }.into());
                     Task::none()
                 }
             }
@@ -915,11 +962,10 @@ impl App {
                     .map(|end| end.receipt_path.clone());
                 path.map_or_else(Task::none, |path| self.open(&path))
             }
-            Message::OpenPath(path) => self.open(&path),
+            Message::OpenPath(path) => self.open_from_banner(&path),
             Message::OpenWingetPage => {
-                if let Err(failure) = self.machine.open_url(crate::system::WINGET_INSTALL_PAGE) {
-                    self.notice = Some(Banner::OpenFailed(failure));
-                }
+                let opened = self.machine.open_url(crate::system::WINGET_INSTALL_PAGE);
+                self.say_open_failure(opened);
                 Task::none()
             }
             Message::OpenResume => self.open_resume(),
@@ -1054,7 +1100,7 @@ impl App {
     }
 
     /// The notice for a saved update run, which this window does not continue.
-    fn update_resume_notice(state: &ResumeState, damaged: usize) -> Banner {
+    fn update_resume_notice(state: &ResumeState, damaged: usize, folder: PathBuf) -> Banner {
         Banner::UpdateResumeUnsupported {
             plan_id: state.plan_id.clone(),
             ids: state
@@ -1065,6 +1111,7 @@ impl App {
                 .join(" "),
             count: state.remaining.len(),
             damaged,
+            folder,
         }
     }
 
@@ -1073,22 +1120,29 @@ impl App {
         match scan_resumes(&self.paths.receipts) {
             Ok(scan) => {
                 if let Some(state) = scan.newest_pending() {
-                    self.notice = Some(if state.kind == OperationKind::Update {
-                        Self::update_resume_notice(state, scan.unreadable.len())
+                    let folder = self.paths.receipts.clone();
+                    let damaged = scan.unreadable.len();
+                    let banner = if state.kind == OperationKind::Update {
+                        Self::update_resume_notice(state, damaged, folder)
                     } else {
                         Banner::ResumeAvailable {
                             plan_id: state.plan_id.clone(),
                             count: state.remaining.len(),
-                            damaged: scan.unreadable.len(),
+                            damaged,
+                            folder,
                         }
-                    });
+                    };
+                    self.notice = Some(banner.into());
                     self.resume = Some(state.clone());
                 } else if let Some(first) = scan.unreadable.first() {
-                    self.notice = Some(Banner::ResumeDamaged {
-                        folder: self.paths.receipts.clone(),
-                        count: scan.unreadable.len(),
-                        cause: first.error.cause(),
-                    });
+                    self.notice = Some(
+                        Banner::ResumeDamaged {
+                            folder: self.paths.receipts.clone(),
+                            count: scan.unreadable.len(),
+                            cause: first.error.cause(),
+                        }
+                        .into(),
+                    );
                 }
             }
             Err(error) => log::warn!("cannot look for an interrupted run: {error}"),
@@ -1110,11 +1164,12 @@ impl App {
             .as_ref()
             .filter(|state| state.kind == OperationKind::Update)
         {
-            let damaged = match &self.notice {
+            let damaged = match self.notice() {
                 Some(Banner::UpdateResumeUnsupported { damaged, .. }) => *damaged,
                 _ => 0,
             };
-            self.notice = Some(Self::update_resume_notice(state, damaged));
+            let folder = self.paths.receipts.clone();
+            self.notice = Some(Self::update_resume_notice(state, damaged, folder).into());
             return Task::none();
         }
         let Some(state) = self.resume.take() else {
@@ -1271,7 +1326,7 @@ impl App {
         match outcome {
             Ok(()) => iced::exit(),
             Err(failure) => {
-                self.notice = Some(Banner::ElevationFailed(failure));
+                self.notice = Some(Banner::ElevationFailed(failure).into());
                 Task::none()
             }
         }
@@ -1344,11 +1399,31 @@ impl App {
         self.apply(RunEvent::Ended(Box::new(end)));
     }
 
+    /// Opens a file or a folder and, when the shell refuses, says so in place of the notice.
     fn open(&mut self, path: &Path) -> Task<Message> {
         if let Err(failure) = self.machine.open(path) {
-            self.notice = Some(Banner::OpenFailed(failure));
+            self.notice = Some(Banner::OpenFailed(failure).into());
         }
         Task::none()
+    }
+
+    /// Opens what a button on the banner points at. A refusal is said beside the banner, never
+    /// in its place: the offer or the command it carries must survive an attempt to reach a
+    /// file. Only a click on the banner itself comes here, so the failure is always about it.
+    fn open_from_banner(&mut self, path: &Path) -> Task<Message> {
+        let opened = self.machine.open(path);
+        self.say_open_failure(opened);
+        Task::none()
+    }
+
+    /// Says beside the banner on show that opening something from it failed, or in a banner
+    /// of its own when none is on show, so the banner that offered the gesture stays readable.
+    fn say_open_failure(&mut self, opened: Result<(), ShellFailure>) {
+        match (opened, &mut self.notice) {
+            (Err(failure), Some(notice)) => notice.fail_to_open(failure),
+            (Err(failure), None) => self.notice = Some(Banner::OpenFailed(failure).into()),
+            (Ok(()), _) => {}
+        }
     }
 
     /// Writes the selection as `<folder>/<name>/profile.toml` and returns the file.
@@ -1397,9 +1472,9 @@ impl App {
                     kept.extend(user_profiles(&self.catalog, &self.paths.profiles));
                     kept
                 };
-                self.notice = Some(Banner::ProfileSaved(file));
+                self.notice = Some(Banner::ProfileSaved(file).into());
             }
-            Err(failure) => self.notice = Some(Banner::ProfileSaveFailed(failure)),
+            Err(failure) => self.notice = Some(Banner::ProfileSaveFailed(failure).into()),
         }
     }
 

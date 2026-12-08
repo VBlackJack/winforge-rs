@@ -2164,7 +2164,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1365`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1440`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2257,11 +2257,16 @@ reach a file or a machine-readable output from the code rather than from this do
 found the list right about what it named, wrong about one count, and short by nine items.
 That is what the census found: a tenth item was found afterwards, on 2026-12-06, while
 classifying the list rather than while counting it. The list held twenty-two then and holds
-twenty-seven now: of the five added on 2026-12-07, four came from arbitrations rather than
+twenty-eight now: of the five added on 2026-12-07, four came from arbitrations rather than
 from the census, which is why the census was not wrong to miss them, and the fifth is a
-commitment this work itself created and has not answered. Thirteen of the twenty-seven are
-closed and one more is closed in part, which is the resume state: it is version checked now,
-and the verb it carries still has no fallback variant. The corrections are marked where
+commitment this work itself created and has not answered. The twenty-eighth was added already
+closed, because the work that closed a note inside another item created a defect and fixed it in
+the same breath, and a defect this work made is worth a line of its own rather than a sentence
+inside the entry that caused it. Fifteen of the twenty-eight are closed and one more is closed
+in part, which is the resume state: it is version checked now, and the verb it carries still has
+no fallback variant. That count was stale by one until 2026-12-08: the entry closed by the
+machine-readable outputs was not counted here when it closed, which is the failure mode a count
+written by hand has and a figure marker does not. The corrections are marked where
 they land.
 
 - **Closed on 2026-12-07: the resume state declared no format number, and its verb could be
@@ -2592,7 +2597,7 @@ they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1355` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1430` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2649,7 +2654,7 @@ they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from two call sites (`crates/winforge-cli/src/save.rs:199` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1378`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1453`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:341`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2987,23 +2992,50 @@ they land.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:774`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1073`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1120`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the
   neighbouring output-shape decision for the v1.0 freeze. Still open on purpose: a receipts
   folder that cannot be listed at all is still reported as nothing waiting by the window and
   by `winforge install`, the same lie about a different cause, and closing it means deciding
-  what a command does when it cannot tell whether work is waiting. Also open on purpose: the
-  offer and the update notice say that a saved state could not be read but carry no "Show the
-  folder" button, as the banner for damage alone does; adding a third button to the primary
-  offer is a decision about a shipped screen that belongs to the owner. Two more, measured on
+  what a command does when it cannot tell whether work is waiting. Two more, measured on
   2026-12-07: the window calls `offer_resume` only from its `Launch::Absent` arm, so a profile
   handed over on the command line hides the damage in every column of that matrix, and no line
   is cited here because that arm moves; and `open_resume` reads the damaged count back out
   of `self.notice` with a fallback to zero instead of out of a scan, which no production
   control can reach today because `Message::OpenResume` is drawn only for the offer banner, but
-  which is the same shape this entry removed and is covered by no test.
+  which is the same shape this entry removed and is covered by no test. What was open here and is
+  not any more, closed on 2026-12-07 by the owner's decision: the offer and the update notice
+  carry the same "Show the folder" button as the banner for damage alone, and they carry it only
+  when something beside them could not be read, which is the one case the button has a referent
+  in. Saying that a file is damaged while giving no way to reach it was the part that was not
+  tenable, and that holds on both screens rather than only on the primary offer. The entry below
+  is what that button cost.
+- **Closed on 2026-12-07: a failed open took away the banner it was clicked from.** `App::open`
+  replaced the notice with `Banner::OpenFailed`. That cost little while the only banners carrying
+  a "Show the folder" button could lose at most something a person can find again, which is where
+  the profile was saved. The resume offer is not one of those: the window scans for an interrupted run exactly once, when it starts, and the only
+  control that picks one up is drawn by the offer itself, so one failed click on the button the
+  entry above adds would have left the saved run pending, present and unreachable until the
+  window was closed and opened again. On the saved update run it would have destroyed the
+  `winforge update <ids>` command, which is that notice's whole payload. What the window holds
+  above the page is now a banner and, beside it, the failure of the last attempt to open
+  something from it, so a failure is said next to the offer rather than in its place. Writing a
+  banner starts a fresh notice, which makes "no failure outlives the banner it was said beside"
+  a fact of the type rather than a rule to remember at every assignment site. The two banners
+  that already carried the button gained the same protection for nothing: a failed open from
+  "the profile was saved" no longer loses the path that was just saved. A banner that already
+  says a failed open is replaced rather than annotated, so the sentence is not said twice. Only a
+  click on the banner annotates the banner: a control on the page below it, which is "Open the
+  receipt", still replaces the notice, because that failure is the thing the person just asked
+  about and attaching it to an unrelated banner would make its "it" point at the wrong file.
+  Found by review before the button was written, not by a person losing a run. Still open, and
+  the same class of loss, measured on 2026-12-08: an administrator prompt that is declined or
+  cannot be shown replaces the notice outright, so a resume offer on screen is lost the same way
+  by ticking an application and asking to install it. Closing that one means deciding whether
+  every failure the window reports is said beside what is already there, which is a wider
+  question than the one this entry answered.
 
 ## Not planned
 
