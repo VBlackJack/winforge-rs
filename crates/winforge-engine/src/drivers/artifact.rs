@@ -34,6 +34,10 @@ use crate::runner::{ProcessSpec, run_process};
 
 const MSIEXEC: &str = "msiexec.exe";
 const MSI_EXTENSION: &str = "msi";
+/// The property that asks Windows Installer for a machine-wide installation.
+const ALL_USERS_PROPERTY: &str = "ALLUSERS=1";
+/// The property name with its equals sign, to recognize a catalog argument that sets it.
+const ALL_USERS_NAME: &str = "ALLUSERS=";
 const OLE_SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
 /// Runs a downloaded installer.
@@ -50,7 +54,14 @@ impl ArtifactDriver {
     /// The program and arguments that install `artifact`.
     ///
     /// An `.msi` is never executed: it is handed to `msiexec /i`, with the catalog
-    /// arguments when it gives any and `/qn /norestart` otherwise.
+    /// arguments when it gives any and `/qn /norestart` otherwise. `ALLUSERS=1` is
+    /// always appended last, unless the arguments already set that property: software
+    /// is installed for the machine, and catalog arguments replace the defaults, so
+    /// only the driver can guarantee it. `ALLUSERS=1` normally forces a per-machine
+    /// installation, even for a package authored per-user, and it requires elevation.
+    /// A package may still reset it (custom action, launch condition) or keep per-user
+    /// folders that resolve to the elevating account's profile, so detection after the
+    /// run stays the judge.
     ///
     /// # Errors
     ///
@@ -76,10 +87,21 @@ impl ArtifactDriver {
             } else {
                 arguments.extend(spec.arguments.iter().cloned());
             }
+            if !arguments.iter().any(|argument| names_all_users(argument)) {
+                arguments.push(ALL_USERS_PROPERTY.to_owned());
+            }
             return Ok((MSIEXEC.to_owned(), arguments));
         }
         Ok((artifact.display().to_string(), spec.effective_arguments()))
     }
+}
+
+/// Whether `argument` is an `ALLUSERS=` property assignment, whatever its case.
+fn names_all_users(argument: &str) -> bool {
+    let argument = argument.trim_start();
+    argument
+        .get(..ALL_USERS_NAME.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(ALL_USERS_NAME))
 }
 
 /// Whether `path` is a Windows Installer package: by its extension, or by the OLE
@@ -218,7 +240,79 @@ mod tests {
         )
         .unwrap();
         assert_eq!(program, "msiexec.exe");
-        assert_eq!(arguments, ["/i", "C:\\work\\tool.msi", "/qn", "/norestart"]);
+        assert_eq!(
+            arguments,
+            [
+                "/i",
+                "C:\\work\\tool.msi",
+                "/qn",
+                "/norestart",
+                "ALLUSERS=1"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_msi_with_catalog_arguments_is_still_asked_for_all_users() {
+        let (_, arguments) = command(
+            &application(InstallerFamily::Msi, &["/quiet", "INSTALLDIR=C:\\Tool"]),
+            "C:\\work\\tool.msi",
+        )
+        .unwrap();
+        assert_eq!(
+            arguments,
+            [
+                "/i",
+                "C:\\work\\tool.msi",
+                "/quiet",
+                "INSTALLDIR=C:\\Tool",
+                "ALLUSERS=1"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_msi_that_already_sets_allusers_does_not_get_a_second_one() {
+        let (_, arguments) = command(
+            &application(InstallerFamily::Msi, &["/qn", "allusers=2"]),
+            "C:\\work\\tool.msi",
+        )
+        .unwrap();
+        assert_eq!(arguments, ["/i", "C:\\work\\tool.msi", "/qn", "allusers=2"]);
+    }
+
+    #[test]
+    fn an_msi_with_a_quoted_allusers_does_not_get_a_second_one() {
+        let (_, arguments) = command(
+            &application(InstallerFamily::Msi, &["/qn", "ALLUSERS=\"1\""]),
+            "tool.msi",
+        )
+        .unwrap();
+        assert_eq!(arguments, ["/i", "tool.msi", "/qn", "ALLUSERS=\"1\""]);
+    }
+
+    #[test]
+    fn an_executable_never_gets_allusers() {
+        let (_, arguments) = command(
+            &application(InstallerFamily::Nsis, &["/S"]),
+            "C:\\work\\setup.exe",
+        )
+        .unwrap();
+        assert!(
+            !arguments
+                .iter()
+                .any(|argument| super::names_all_users(argument))
+        );
+        let (_, defaults) = command(
+            &application(InstallerFamily::InnoSetup, &[]),
+            "C:\\work\\setup.exe",
+        )
+        .unwrap();
+        assert!(
+            !defaults
+                .iter()
+                .any(|argument| super::names_all_users(argument))
+        );
     }
 
     #[test]
