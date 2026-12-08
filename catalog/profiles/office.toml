@@ -19,7 +19,7 @@ selected = true
 
 [[applications]]
 app_id = "whatsapp-desktop"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "obs-studio"

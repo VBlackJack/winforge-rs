@@ -19,6 +19,12 @@ So: when a `profile.toml` sits next to the executable, the window opens **on the
 with that selection already loaded and one primary button. Choosing applications is a
 different entry point, not a step on the way.
 
+A `profile.toml` that cannot be used is not half loaded. It is refused with a banner that
+says why: it cannot be read, it inherits from a profile that is not there, it ticks nothing,
+or it ticks an application the catalog does not have (one the person could not untick,
+since it has no row, and which would fail every plan). The same rule applies to the saved
+profiles, which are then left out of the chooser.
+
 ## Four places, in a left-hand list
 
 ### 1. Applications
@@ -77,9 +83,38 @@ One prompt, at the start of the run, when the plan needs it. Never one per appli
 The executable itself runs as the invoking user, so the read-only screens work for
 somebody with no administrator rights at all.
 
-An installer the catalog marks as per-user runs **unelevated on purpose**, even during an
-elevated run, or it lands in the administrator profile and the person using the computer
-gets nothing.
+An operation that does not need elevation is **not run by the elevated copy**: an elevated
+`winget upgrade` of an application that lives under the user profile can install a second,
+machine-wide copy, and an installer that starts the application afterwards leaves it running
+elevated. The elevated copy started by the relaunch (the one given a profile and an approved
+digest) leaves those operations out, says which ones on the plan page and again afterwards
+("Left for an unelevated run"), and runs the others. The window that asks for elevation warns
+first, on its own plan page ("Will be left for an unelevated run"), before it relaunches. The key is the operation's
+`requires_elevation`, which the plan already sets to false for an update of an application
+detected only under the user profile. The digest is checked on the whole plan the person
+approved, before anything is left out. A window the person started elevated themselves was not
+given those arguments and runs everything, as before. There is no gesture yet to run what was
+left out; start the program again without administrator permission and select it.
+
+When the window is not elevated and the plan needs it, pressing the button hands the
+selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the
+run by itself** when that plan is the one that was approved: the person presses the button
+once. "The one that was approved" is checked by a digest of the plan, passed on the command
+line, which a process without elevation cannot alter after the prompt. When the rebuilt plan
+differs, the copy stays on the plan, starts nothing and says so, so that it can be read again.
+A copy that was not given elevation ignores the digest and never asks again by itself.
+
+**Before that prompt, the window checks the tools the plan needs.** When the button is pressed,
+the window asks, off its own thread, whether each tool the plan uses (winget, for the winget and
+Store sources) is present for the person's own account, because the answer can take seconds and
+the button cannot be pressed twice meanwhile. A missing tool starts no run and shows no prompt:
+a banner on the plan page names the tool, the applications that need it and, for winget, the
+command to type in a terminal opened as administrator: `winforge install --install-winget`
+followed by the plan's application identifiers, since the command installs nothing without them. The elevated copy runs the same check
+before it starts by itself, and shows the same banner instead. When winget is missing, the banner
+also offers one button that opens Microsoft's official winget page in the default browser; the
+command line stays the alternative. The window does not download or install winget itself, and
+its rows are unchanged.
 
 ## Accessibility
 

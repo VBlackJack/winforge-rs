@@ -31,7 +31,7 @@ use winforge_engine::receipts::{RESUME_SUFFIX, read_receipt};
 use crate::error::CliError;
 
 /// The application name the per-user folders are named after.
-const APPLICATION_DIRECTORY: &str = "WinForge";
+const APPLICATION_DIRECTORY: &str = winforge_engine::diagnostics::APPLICATION_DIRECTORY;
 /// The folder of the user's catalog entries, under the per-user configuration folder.
 const OVERLAY_DIRECTORY: &str = "catalog";
 /// The folder receipts are written to, under the per-user data folder.

@@ -82,10 +82,21 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     if plan.operations.is_empty() {
         header = header.push(boxed(text(fl!("plan-nothing"))));
     }
+    let left_out = app.left_for_unelevated();
+    if !left_out.is_empty() {
+        header = header.push(left_out_box(app, &left_out));
+    }
+    // Only the elevated copy leaves operations out of its own run: the window that asks for
+    // elevation hands the whole plan over.
+    let runnable = if app.machine.is_elevated() {
+        plan.operations.len() - left_out.len()
+    } else {
+        plan.operations.len()
+    };
 
     let install = action(
-        fl!("plan-install", count = plan.operations.len()),
-        (!plan.operations.is_empty()).then_some(Message::StartRun),
+        fl!("plan-install", count = runnable),
+        (runnable > 0 && !app.is_checking_tools()).then_some(Message::StartRun),
         Emphasis::Primary,
     );
     column![
@@ -97,6 +108,24 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     ]
     .spacing(SPACING)
     .into()
+}
+
+/// The sentence naming what is left for an unelevated run, then one name per line.
+///
+/// Worded as what will happen in the window that is about to ask for elevation, and as what
+/// is happening in the elevated copy.
+fn left_out_box<'a>(app: &App, names: &[String]) -> Element<'a, Message> {
+    let count = names.len();
+    let sentence = if app.machine.is_elevated() {
+        fl!("plan-left-for-unelevated", count = count)
+    } else {
+        fl!("plan-will-leave-for-unelevated", count = count)
+    };
+    let mut lines: Column<'a, Message> = column![text(sentence)].spacing(2);
+    for name in names {
+        lines = lines.push(note(name.clone()));
+    }
+    boxed(lines)
 }
 
 /// Whether the run will ask for administrator permission, said once, before it starts.
@@ -131,6 +160,13 @@ fn operation_row<'a>(app: &App, index: usize, operation: &Operation) -> Element<
             by = name_of(app, app_id),
             reason = reason.as_str()
         )));
+    }
+    if app.plan_leaves_out(operation) {
+        lines = lines.push(note(if app.machine.is_elevated() {
+            fl!("plan-op-left-out")
+        } else {
+            fl!("plan-op-will-be-left-out")
+        }));
     }
     if operation.per_user {
         lines = lines.push(note(fl!("plan-op-per-user")));

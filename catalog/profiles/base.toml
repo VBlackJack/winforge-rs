@@ -62,19 +62,19 @@ selected = true
 
 [[applications]]
 app_id = "quick-assist"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "windows-sandbox"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "windows-terminal"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "windows-terminal-preview"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "hwinfo64"
@@ -110,7 +110,7 @@ selected = true
 
 [[applications]]
 app_id = "wifi-analyzer"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "advanced-ip-scanner"

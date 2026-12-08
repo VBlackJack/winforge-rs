@@ -18,6 +18,12 @@ Donc : quand un `profile.toml` se trouve à côté de l'exécutable, la fenêtre
 plan**, avec cette sélection déjà chargée et un seul bouton principal. Choisir les
 applications est un autre point d'entrée, pas une étape du chemin.
 
+Un `profile.toml` inutilisable n'est pas chargé à moitié. Il est refusé par un bandeau qui dit
+pourquoi : il ne peut pas être lu, il hérite d'un profil qui n'existe pas, il ne coche rien,
+ou il coche une application que le catalogue n'a pas (que la personne ne pourrait pas
+décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
+profils enregistrés, qui sont alors absents du sélecteur.
+
 ## Quatre endroits, dans une liste à gauche
 
 ### 1. Applications
@@ -81,9 +87,42 @@ Une seule demande, au début de l'exécution, quand le plan en a besoin. Jamais 
 application. L'exécutable lui-même tourne avec le compte qui l'a lancé, donc les écrans en
 lecture seule fonctionnent pour quelqu'un qui n'a aucun droit d'administrateur.
 
-Un installeur que le catalogue marque comme par-utilisateur tourne **sans élévation, et
-c'est voulu**, même pendant une exécution élevée ; sinon il atterrit dans le profil de
-l'administrateur et la personne qui se sert de l'ordinateur n'a rien.
+Une opération qui n'a pas besoin d'élévation **n'est pas exécutée par la copie élevée** : un
+`winget upgrade` élevé d'une application installée dans le profil de l'utilisateur peut poser
+une seconde copie pour toute la machine, et un installeur qui lance l'application ensuite la
+laisse tourner avec l'élévation. La copie élevée démarrée par la relance (celle qui a reçu un
+profil et une empreinte approuvée) laisse ces opérations de côté, dit lesquelles sur la page du
+plan puis à la fin ("Laissée pour une exécution sans élévation"), et exécute les autres. La
+fenêtre qui demande l'élévation prévient d'abord, sur sa propre page du plan ("Sera laissée
+pour une exécution sans élévation"), avant de se relancer.
+La clé est le `requires_elevation` de l'opération, que le plan met déjà à faux pour la mise à
+jour d'une application détectée seulement dans le profil de l'utilisateur. L'empreinte est
+vérifiée sur le plan entier que la personne a approuvé, avant que quoi que ce soit soit laissé
+de côté. Une fenêtre que la personne a elle-même lancée avec l'élévation n'a pas reçu ces
+arguments et exécute tout, comme avant. Il n'y a pas encore de geste pour exécuter ce qui a été
+laissé de côté ; relancer le programme sans droits d'administrateur et le sélectionner.
+
+Quand la fenêtre n'est pas élevée et que le plan en a besoin, appuyer sur le bouton remet la
+sélection à une copie élevée du programme, qui s'ouvre, reconstruit le plan et **lance
+l'exécution d'elle-même** quand ce plan est celui qui a été approuvé : la personne n'appuie
+qu'une fois. "Celui qui a été approuvé" se vérifie par une empreinte du plan, passée sur la
+ligne de commande, qu'un processus sans élévation ne peut plus modifier après la demande. Quand
+le plan reconstruit diffère, la copie reste sur le plan, ne lance rien et le dit, pour qu'on le
+relise. Une copie qui n'a pas obtenu l'élévation ignore l'empreinte et ne redemande jamais
+l'invite d'elle-même.
+
+**Avant cette invite, la fenêtre vérifie les outils dont le plan a besoin.** Quand on appuie sur
+le bouton, la fenêtre demande, hors de son propre fil, si chaque outil que le plan utilise
+(winget, pour les sources winget et Store) est présent pour le compte de la personne : la réponse
+peut prendre quelques secondes, et le bouton ne peut pas être pressé deux fois entre-temps. Un
+outil absent ne lance aucune exécution et n'affiche aucune invite : un bandeau sur la page du
+plan nomme l'outil, les applications qui en ont besoin et, pour winget, la commande à taper dans un
+terminal ouvert en tant qu'administrateur : `winforge install --install-winget` suivi des
+identifiants des applications du plan, car la commande n'installe rien sans eux. La copie élevée fait la même
+vérification avant de se lancer d'elle-même, et affiche le même bandeau à la place. Quand winget
+est absent, le bandeau propose aussi un bouton qui ouvre la page officielle de winget chez
+Microsoft dans le navigateur par défaut ; la ligne de commande reste l'alternative. La fenêtre
+ne télécharge ni n'installe winget elle-même, et ses lignes ne changent pas.
 
 ## Accessibilité
 

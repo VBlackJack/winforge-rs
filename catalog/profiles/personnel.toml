@@ -59,7 +59,7 @@ selected = true
 
 [[applications]]
 app_id = "ldplayer"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "pcloud-drive"
@@ -107,4 +107,4 @@ selected = true
 
 [[applications]]
 app_id = "tvrename"
-selected = true
+selected = false

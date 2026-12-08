@@ -3045,6 +3045,107 @@ pays, which was done; the sentence is kept because it costs nothing and becomes 
 caller renders it. Repairing the embedded translations, and making that `Display` reachable, are
 each a lot of their own.
 
+## 2026-12-07 - Both front ends write a diagnostics file, one per process, and "a product decision" is settled
+
+**Decided.** The window and the command line install a file sink built on the standard
+library, in `crates/winforge-engine/src/diagnostics.rs`. Each process owns one file,
+`<data_local_dir>/logs/<front>-<UTC stamp>-<pid>.log`, created on the first record that passes
+the level. The level is `warn`, or the most verbose level named anywhere in `WINFORGE_LOG`
+(`debug`, or `winforge_engine=debug,warn`, which gives `debug`). The file keeps a record only
+when its target starts with `winforge` or its level is `error`, so that warnings from the window
+toolkit do not push out useful files. At most 20 files of a front end remain once the new one
+exists, and a deletion touches only names matching that pattern. A
+record is one line, formatted whole and handed to one `write_all`. Any I/O error is swallowed
+and the sink falls back to writing nothing. The command line keeps its error stream exactly as
+it was, only when `WINFORGE_LOG` is set. `env_logger` was still pending the owner when this was
+written; it was removed the next day (entry of 2026-12-08).
+
+**What this settles.** The entry of 2026-12-05 about the truncation guard called a file sink
+"a product decision and not a missing call". It is decided. The reason it had been held back
+was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:197` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
+program and all its arguments to a file under the user's profile on each run, so a log that
+names applications adds nothing the machine does not already hold.
+
+**Measured.** Design follows the probes of the arbitration: a rename succeeds while another
+process holds the file open and the holder keeps writing to the renamed file, so a shared
+rotated file loses lines, and a single `write_all` per record was atomic across two processes
+over 4000 lines, five runs out of five, while several calls per record tore thousands of them.
+The window relaunches itself elevated without waiting, so two live processes is the normal
+case, which is why the file is per process.
+
+**What it costs.** The bound is on the number of files (20 per front end), not on their size,
+so a very verbose `WINFORGE_LOG` can make one file large. Nothing bounds installer logs or
+receipts (item 28a of `local/open-decisions.md`), and the window has no gesture that opens the
+folder (28d). An elevated copy started under another account writes into that
+account's profile, and that was not measured.
+
+---
+
+## 2026-12-07 - The administrator copy starts the run it was asked for, checked by a digest of the plan
+
+**Decided.** When the window needs elevation, it relaunches itself with the selection and the
+SHA256 of the plan on screen (`--start <digest>`). The elevated copy builds its own plan and
+starts the run when, and only when, that plan has the same digest. Otherwise it stays on the
+plan with a banner saying the plan changed and that nothing was installed.
+
+**Why.** The double-click gesture is one press. The relaunch made it two: the elevated copy
+opened on the plan and waited for a second press.
+
+**What the digest covers.** Each operation's application, kind, source and source identifier,
+in order, length-prefixed. The plan identifier and creation time are left out because two builds
+of the same selection differ in them alone. `requires_elevation`, `per_user` and `offered` are
+left out on purpose: the first two come from the catalog compiled into this same executable, and
+`offered` is a version winget may move between the two copies while the person approved the update
+of the application.
+
+**Guards.** The option is acted on only with a profile argument and an elevated process, so a
+relaunch that did not obtain elevation cannot loop through the prompt. The approval is spent by
+the first plan built: any other rebuild path clears it.
+
+**Cost, not measured.** The digest proves the plan matches, not that the person read it in this
+copy; an attacker able to start an elevated process with arguments already holds elevation.
+
+---
+
+## 2026-12-07 - The elevated copy leaves out the operations that do not need elevation
+
+**Decided.** In the elevated copy started by the relaunch (given a profile argument and an
+approved digest, and elevated), every operation with `requires_elevation = false` is not run.
+It is reported, on the plan page and on the afterwards page, as left for an unelevated run,
+with the reason. The filtering happens in `start_run`, after the digest was checked on the plan
+the person approved and before the run, so the digest, the auto-start and the receipt format
+are untouched: the run carries the plan without those operations under the same identifier, and
+no verdict or serialised variant was added. A window the person started elevated themselves
+runs everything, as before.
+
+**Why the key is `requires_elevation` and not `per_user`.** No catalog entry declares
+`per_user = true`: none of them does, 0 of the entries. <!-- figure: per-user-entries = 0 -->
+The planner already writes the user-only scope into `requires_elevation` for an update whose
+detection looks only under the user profile, and a test locks that count. Keying on `per_user`
+would have made the rule dead code. What goes wrong when such an operation runs elevated: a
+`winget upgrade` can install a second machine-wide copy, and an Electron or Squirrel
+application launched by an elevated installer stays elevated afterwards.
+
+**Rejected (a): run those operations in the unelevated window.** The prompt would come in the
+middle of the run, when the elevated copy has finished and the window must start again, which
+contradicts "one prompt, at the start".
+
+**Rejected (c): refuse a plan that mixes both kinds.** It would turn a common selection, an
+update plan holding a machine-wide and a user-only application, into an error the person cannot
+act on, to protect against a case the left-out report already covers honestly.
+
+**Cost, not measured.** The left-out operations do not run until the person starts the program
+again without administrator permission. There is no gesture for that yet; see the roadmap.
+Nothing on disk records them: the receipt holds only the operations that ran, under the approved
+plan id, and the resume state gets the filtered plan. Once the window closes, no file says they
+were planned and left out. Accepted for now because recording them would be a format change
+during the freeze. The window that asks for elevation warns on its plan page before it
+relaunches ("Will be left for an unelevated run"), so the person decides knowing it. A mixed
+install-and-update plan could leave an install whose dependency was a skipped update; that is
+not possible today, since dependencies come from the catalog with `requires_elevation = true`.
+
+---
+
 ## 2026-12-07 - The structured outputs declare themselves, and the field that was going to be frozen turned out to need repairing rather than adding
 
 The list of what to settle before the format freezes carried an item asking for a version
@@ -3141,6 +3242,8 @@ that one did not finish and the resume state beside it says why, which costs a r
 file. Nothing in these documents has ever claimed a receipt must stand alone, which is why the
 claim is not being invented here to settle it.
 
+---
+
 ## 2026-12-07 - Damage that is reported has to be reachable, and saying so must not cost the offer
 
 **Decided.** The resume offer and the notice for a saved update run carry the same "Show the
@@ -3205,3 +3308,69 @@ that is taken when nothing was handed over on the command line, so a profile giv
 hides the damage. And the notice for a saved update run still reads its damaged count back out of
 the banner on screen, with a fallback to zero, rather than out of a scan; no production control
 reaches that fallback today, and no test covers it.
+
+---
+
+## 2026-12-08 - env_logger is removed: the diagnostics go through our own sinks
+
+**Decided.** The owner approved it on 2026-12-08, after an Opus arbitration: `env_logger` leaves
+the workspace, with no new crate. The command line's error stream is now `StderrSink` in
+`crates/winforge-engine/src/diagnostics.rs`, beside the file sink. It writes one line per record
+in the same format as the file, with one `write_all` on a locked error stream, and swallows any
+error.
+
+**What it does.** It stays off unless `WINFORGE_LOG` is set. The value is parsed by the same
+`Directives` parser the file level uses: comma-separated entries, each a level or
+`target=level`. A record passes when its target starts with a directive's target (the longest
+match wins), else the bare level, else it is off. The file keeps its fixed target filter and the
+most verbose level named anywhere.
+
+**What this settles.** Item 2 of the arbitration offered a fallback, "a small writer of our own".
+That fallback is what was built. The dependency had been added on 2026-12-02 pending the owner and
+is gone with its own dependencies (`humantime` no longer appears in the graph); `jiff` stays, as
+a direct dependency of the core, engine, command line and window crates.
+
+---
+
+## 2026-12-08 - The window checks the tools a plan needs before asking for elevation
+
+**Decided.** The window now answers the question the command line already answers, and it
+follows the same precedent: "the missing tool is checked once, in the pre-flight". When the
+person presses the run button, before the elevation check and before any relaunch, the window
+asks `Machine::missing_tools` which tools the plan needs and this computer lacks. The grouping
+(one entry per tool, winget and the Store sharing one, with the applications that need it) moved
+into the engine as `missing_tools`, and the command line uses it too. The question runs off the
+window thread, because the probe may start winget and take seconds, and the button cannot be
+pressed twice while it runs.
+
+**What a missing tool does.** It starts no run and no relaunch, so no administrator prompt is
+spent on a run that cannot work, and the answer concerns the person's own account. A banner on
+the plan page names the tool, the applications that need it and, for winget, the command to type
+in a terminal opened as administrator: `winforge install --install-winget` followed by the plan's
+application identifiers, because the command installs nothing without them. The window builds it
+from the plan, not from a profile path, since the selection can be edited after a profile is
+chosen. The elevated copy started with an approved digest asks the
+same question before it starts by itself and shows the same banner instead.
+
+**What this deliberately does not do.** The bootstrap is not added to the window. That is the
+owner's decision, for three reasons already measured: the download is large, the PowerShell
+exception is scoped to an act "asked for by the person" on a computer with no package manager,
+and elevating with another account would register winget for the wrong account. The rows are
+unchanged: a greyed-out row is still exactly what the plan would skip, computed from the catalog
+alone, so the window says nothing about an absent tool until the button is pressed. Nothing on
+disk changes: receipts, resume states and `--json` outputs are identical.
+
+---
+
+## 2026-12-08 - winget is not installed from the window: the window opens its official page instead
+
+Decided by Julien on 2026-12-08. When winget is missing, the pre-flight banner offers one button
+that opens Microsoft's official winget page in the default browser. The address lives in one
+constant (`WINGET_INSTALL_PAGE` in `crates/winforge-gui/src/system.rs`), verified on 2026-12-08:
+HTTP 200, with an "Install WinGet" section that points to App Installer.
+
+- The window downloads and deploys nothing, so the PowerShell exception is not widened.
+- `winforge install --install-winget` on the command line stays the way to bootstrap winget.
+- Signing the binary is deferred: a certificate costs money, and that is Julien's decision to
+  take later.
+- The window test on a computer with no graphics driver stays with Julien, on a real PC.

@@ -317,40 +317,15 @@ pub fn plan_for<I: Inventory>(selection: &Selection, inventory: &I) -> Result<Pl
 /// Asks the tool probe about each distinct source the plan uses, once per kind, and returns
 /// for every tool that is absent the names of the applications that need it.
 ///
-/// Winget and the Store share one tool: one entry per tool, not per kind.
+/// The grouping is the engine's, shared with the window.
 fn missing_tools<I: Inventory>(
     session: &Session<'_, I>,
     plan: &Plan,
 ) -> Vec<(&'static str, Vec<String>)> {
-    let mut kinds: Vec<SourceKind> = Vec::new();
-    for operation in &plan.operations {
-        if !kinds.contains(&operation.source) {
-            kinds.push(operation.source);
-        }
-    }
-    let mut missing: Vec<(&'static str, Vec<String>)> = Vec::new();
-    for kind in kinds {
-        let Some(tool) = tool_name(kind) else {
-            continue;
-        };
-        if session.services.tools.is_present(kind) {
-            continue;
-        }
-        let index = missing
-            .iter()
-            .position(|(name, _)| *name == tool)
-            .unwrap_or_else(|| {
-                missing.push((tool, Vec::new()));
-                missing.len() - 1
-            });
-        let apps = &mut missing[index].1;
-        for operation in plan.operations.iter().filter(|op| op.source == kind) {
-            if !apps.contains(&operation.app_name) {
-                apps.push(operation.app_name.clone());
-            }
-        }
-    }
-    missing
+    winforge_engine::missing_tools(session.services.tools.as_ref(), plan)
+        .into_iter()
+        .map(|entry| (entry.tool, entry.applications))
+        .collect()
 }
 
 /// The identifier a bootstrap artifact is reported under: its file name in lower case, which

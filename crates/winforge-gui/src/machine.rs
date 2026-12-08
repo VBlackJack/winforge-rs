@@ -38,11 +38,11 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::Plan;
 use winforge_core::version::Version;
 use winforge_detect::WindowsInventory;
-use winforge_engine::EngineCause;
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::ExecutorOptions;
 use winforge_engine::planner::{PlanOptions, build_plan};
+use winforge_engine::{EngineCause, MissingTool, SystemTools, missing_tools};
 
 use crate::worker::{self, RunEnd, RunEvent};
 
@@ -121,6 +121,12 @@ pub trait Machine: Send + Sync + 'static {
     /// loop.
     fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause>;
 
+    /// Asks which tools `plan` needs and this computer lacks, for each with the applications
+    /// that need it. Blocking: the probe may start winget.
+    ///
+    /// Empty when the plan needs no tool or every tool is present.
+    fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool>;
+
     /// Carries a plan out, one installation at a time, reporting through `emit`. Blocking.
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd;
 
@@ -131,13 +137,21 @@ pub trait Machine: Send + Sync + 'static {
     /// Returns a sentence when nothing could be started.
     fn open(&self, path: &Path) -> Result<(), ShellFailure>;
 
+    /// Opens a web address in the default browser.
+    ///
+    /// # Errors
+    ///
+    /// Returns a sentence when nothing could be started.
+    fn open_url(&self, url: &str) -> Result<(), ShellFailure>;
+
     /// Starts this program again with administrator permission, asking the computer for it
-    /// once, and gives it the profile at `profile` as its selection.
+    /// once, and gives it the profile at `profile` as its selection and `digest` as the
+    /// digest of the plan the person approved.
     ///
     /// # Errors
     ///
     /// Returns a sentence when the request was refused or could not be made.
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure>;
+    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure>;
 }
 
 /// The real computer: the registry, winget, Chocolatey, downloaded installers.
@@ -166,6 +180,10 @@ impl Machine for SystemMachine {
         )
     }
 
+    fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
+        missing_tools(&SystemTools::new(), plan)
+    }
+
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
         worker::execute(
             &WindowsInventory::new(),
@@ -181,8 +199,12 @@ impl Machine for SystemMachine {
         crate::system::open_path(path)
     }
 
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure> {
-        crate::system::relaunch_elevated(profile)
+    fn open_url(&self, url: &str) -> Result<(), ShellFailure> {
+        crate::system::open_url(url)
+    }
+
+    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
+        crate::system::relaunch_elevated(profile, digest)
     }
 }
 

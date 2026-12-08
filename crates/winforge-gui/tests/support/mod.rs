@@ -45,12 +45,12 @@ use winforge_core::install::{ExitClass, InstallSpec};
 use winforge_core::plan::{Plan, WhatRan};
 use winforge_core::source::SourceSpec;
 use winforge_core::version::Version;
-use winforge_engine::EngineCause;
 use winforge_engine::drivers::{
     DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
 };
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::ExecutorOptions;
+use winforge_engine::{EngineCause, MissingTool, ToolProbe, missing_tools};
 use winforge_gui::app::{App, Config, Message, Paths, Work};
 use winforge_gui::machine::{Machine, Presence, RunJob, ShellFailure, detect_all, plan_with};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
@@ -73,9 +73,24 @@ pub struct FakeMachine {
     computer: Arc<Mutex<Computer>>,
     failing: Mutex<HashSet<AppId>>,
     restart_on: Mutex<Option<AppId>>,
+    user_only: Mutex<HashSet<AppId>>,
     pub opened: Mutex<Vec<PathBuf>>,
-    pub relaunched: Mutex<Vec<PathBuf>>,
+    pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     pub open_error: Mutex<Option<String>>,
+    /// The web addresses the window asked to open, in order.
+    pub opened_urls: Mutex<Vec<String>>,
+    absent_tools: Mutex<HashSet<&'static str>>,
+    /// How many times the window asked about tools.
+    pub tool_asks: Mutex<usize>,
+}
+
+/// A tool probe that answers from the fake computer's list of absent tools.
+struct FakeTools(HashSet<&'static str>);
+
+impl ToolProbe for FakeTools {
+    fn is_present(&self, kind: winforge_core::source::SourceKind) -> bool {
+        winforge_engine::tool_name(kind).is_none_or(|tool| !self.0.contains(tool))
+    }
 }
 
 impl FakeMachine {
@@ -85,9 +100,13 @@ impl FakeMachine {
             computer: Arc::new(Mutex::new(Computer::default())),
             failing: Mutex::new(HashSet::new()),
             restart_on: Mutex::new(None),
+            user_only: Mutex::new(HashSet::new()),
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
             open_error: Mutex::new(None),
+            opened_urls: Mutex::new(Vec::new()),
+            absent_tools: Mutex::new(HashSet::new()),
+            tool_asks: Mutex::new(0),
         }
     }
 
@@ -99,6 +118,12 @@ impl FakeMachine {
         );
     }
 
+    /// Declares the tool named `tool` (for example "winget") absent from this computer. Every
+    /// tool is present until this is called.
+    pub fn lack_tool(&self, tool: &'static str) {
+        self.absent_tools.lock().unwrap().insert(tool);
+    }
+
     /// Makes the installer of `id` fail.
     pub fn fail(&self, id: &str) {
         self.failing.lock().unwrap().insert(app_id(id));
@@ -107,6 +132,12 @@ impl FakeMachine {
     /// Makes the installer of `id` start a restart.
     pub fn restart_on(&self, id: &str) {
         *self.restart_on.lock().unwrap() = Some(app_id(id));
+    }
+
+    /// Makes the plan built for `id` say that its operation does not need elevation, as an
+    /// update of an application that lives under the user profile does.
+    pub fn user_only(&self, id: &str) {
+        self.user_only.lock().unwrap().insert(app_id(id));
     }
 
     fn inventory(&self) -> FakeInventory {
@@ -152,7 +183,20 @@ impl Machine for FakeMachine {
     }
 
     fn build_plan(&self, catalog: &Catalog, selection: &[AppId]) -> Result<Plan, EngineCause> {
-        plan_with(catalog, selection, &self.inventory(), self.environment())
+        let mut plan = plan_with(catalog, selection, &self.inventory(), self.environment())?;
+        let user_only = self.user_only.lock().unwrap();
+        for operation in &mut plan.operations {
+            if user_only.contains(&operation.app_id) {
+                operation.requires_elevation = false;
+            }
+        }
+        drop(user_only);
+        Ok(plan)
+    }
+
+    fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
+        *self.tool_asks.lock().unwrap() += 1;
+        missing_tools(&FakeTools(self.absent_tools.lock().unwrap().clone()), plan)
     }
 
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
@@ -174,8 +218,19 @@ impl Machine for FakeMachine {
         Ok(())
     }
 
-    fn relaunch_elevated(&self, profile: &Path) -> Result<(), ShellFailure> {
-        self.relaunched.lock().unwrap().push(profile.to_path_buf());
+    fn open_url(&self, url: &str) -> Result<(), ShellFailure> {
+        if let Some(error) = self.open_error.lock().unwrap().clone() {
+            return Err(ShellFailure::Refused { detail: error });
+        }
+        self.opened_urls.lock().unwrap().push(url.to_owned());
+        Ok(())
+    }
+
+    fn relaunch_elevated(&self, profile: &Path, digest: &str) -> Result<(), ShellFailure> {
+        self.relaunched
+            .lock()
+            .unwrap()
+            .push((profile.to_path_buf(), digest.to_owned()));
         Ok(())
     }
 }
@@ -324,6 +379,7 @@ pub fn config(
         paths: Paths::under(root),
         executable_dir,
         profile_argument: None,
+        approved_digest: None,
         work,
     }
 }

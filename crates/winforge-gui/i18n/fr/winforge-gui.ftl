@@ -92,6 +92,18 @@ plan-word-install = Installer
 plan-word-skip = Ignorée
 plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Ajoutée parce que { $by } en a besoin : { $reason }
+plan-left-for-unelevated =
+    { $count ->
+        [one] Laissée pour une exécution sans élévation : cette copie a l'autorisation administrateur, et celle-ci n'en a pas besoin.
+       *[other] Laissées pour une exécution sans élévation : cette copie a l'autorisation administrateur, et ces { $count } applications n'en ont pas besoin.
+    }
+plan-will-leave-for-unelevated =
+    { $count ->
+        [one] Sera laissée pour une exécution sans élévation : la copie administrateur ne l'exécutera pas, car elle n'a pas besoin de l'autorisation administrateur.
+       *[other] Seront laissées pour une exécution sans élévation : la copie administrateur n'exécutera pas ces { $count } applications, qui n'ont pas besoin de l'autorisation administrateur.
+    }
+plan-op-left-out = Laissée pour une exécution sans élévation.
+plan-op-will-be-left-out = Sera laissée pour une exécution sans élévation.
 plan-op-per-user = Installée pour votre compte seulement, sans autorisation administrateur.
 plan-op-needs-admin = Demande l'autorisation administrateur.
 
@@ -225,6 +237,12 @@ after-aborted =
        *[other] { $count } applications n'ont pas été installées.
     }
 after-warning = Avertissement : { $detail }
+after-left-for-unelevated =
+    { $count ->
+        [one] Laissée pour une exécution sans élévation :
+       *[other] Laissées pour une exécution sans élévation ({ $count }) :
+    }
+after-left-for-unelevated-reason = Non exécutée ici : elle n'a pas besoin de l'autorisation administrateur, et cette copie l'a.
 after-not-attempted = Non tentée : l'exécution s'est arrêtée avant.
 after-group-failed = En échec ({ $count })
 after-group-installed = Installées ({ $count })
@@ -267,6 +285,11 @@ banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
 banner-open-failed = Impossible de l'ouvrir : { $detail }
 banner-elevation-failed = L'autorisation administrateur n'a pas été donnée : { $detail } Rien n'a été installé.
+banner-tool-missing = { $tool } n'est pas installé sur cet ordinateur, ou Windows ne le trouve pas pour votre compte. Il est nécessaire pour : { $applications }. Rien n'a été installé.
+banner-tool-missing-winget = Pour l'ajouter, appuyez sur le bouton ci-dessous pour ouvrir la page qui explique comment l'installer, puis revenez appuyer à nouveau sur le bouton d'installation. Ou tapez "{ $command }" dans un terminal ouvert en tant qu'administrateur.
+banner-tool-missing-winget-page = Ouvrir la page d'installation de winget
+banner-tool-missing-other = Installez { $tool }, puis revenez appuyer à nouveau sur le bouton.
+banner-plan-changed-since-approval = Le plan a changé entre le moment où il a été approuvé et celui où cette copie administrateur l'a reconstruit. Rien n'a été installé. Relisez-le et appuyez sur le bouton s'il correspond toujours à ce que vous voulez.
 banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demandée : { $detail } Rien n'a été installé.
 
 # Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,

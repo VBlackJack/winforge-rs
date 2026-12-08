@@ -19,4 +19,4 @@ selected = true
 
 [[applications]]
 app_id = "battle-net"
-selected = true
+selected = false

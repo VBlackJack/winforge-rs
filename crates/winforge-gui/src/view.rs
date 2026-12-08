@@ -20,7 +20,8 @@ use std::path::Path;
 
 use iced::widget::{column, container, row, rule, text};
 use iced::{Element, Length, Theme};
-use winforge_engine::EngineCause;
+use winforge_core::source::SourceKind;
+use winforge_engine::{EngineCause, MissingTool, tool_name};
 
 use crate::app::{App, Message, Notice, Place};
 use crate::i18n::fl;
@@ -242,18 +243,9 @@ fn banner_view(notice: &Notice) -> Element<'_, Message> {
             fl!("banner-open-failed", detail = texts::shell_failure(failure)),
             None,
         ),
-        Banner::ElevationFailed(failure) => {
-            let detail = texts::elevation_failure(failure);
-            // Only the shell ever raises the prompt: when the selection could not be written
-            // the prompt was never asked for, and the banner must not say it was refused.
-            let sentence = match failure {
-                ElevationFailure::Shell(_) => fl!("banner-elevation-failed", detail = detail),
-                ElevationFailure::NotWritten(_) => {
-                    fl!("banner-elevation-not-prepared", detail = detail)
-                }
-            };
-            (sentence, None)
-        }
+        Banner::PlanChangedSinceApproval => (fl!("banner-plan-changed-since-approval"), None),
+        Banner::ToolsMissing { missing, ids } => tools_missing_banner(missing, ids),
+        Banner::ElevationFailed(failure) => (elevation_failed(failure), None),
     };
     let sentence = with_open_failure(sentence, notice.open_failure());
     let mut body = column![text(sentence)].spacing(SPACING);
@@ -263,8 +255,66 @@ fn banner_view(notice: &Notice) -> Element<'_, Message> {
     boxed(body)
 }
 
+/// The sentences for the tools that are missing and, when winget is one of them, the button
+/// that opens its page.
+fn tools_missing_banner<'a>(
+    missing: &[MissingTool],
+    ids: &str,
+) -> (String, Option<Element<'a, Message>>) {
+    let page = missing
+        .iter()
+        .any(|entry| Some(entry.tool) == tool_name(SourceKind::Winget))
+        .then(|| {
+            action(
+                fl!("banner-tool-missing-winget-page"),
+                Some(Message::OpenWingetPage),
+                Emphasis::Secondary,
+            )
+        });
+    (tools_missing(missing, ids), page)
+}
+
+/// The sentence for an elevation that did not happen.
+fn elevation_failed(failure: &ElevationFailure) -> String {
+    let detail = texts::elevation_failure(failure);
+    // Only the shell ever raises the prompt: when the selection could not be written the
+    // prompt was never asked for, and the banner must not say it was refused.
+    match failure {
+        ElevationFailure::Shell(_) => fl!("banner-elevation-failed", detail = detail),
+        ElevationFailure::NotWritten(_) => fl!("banner-elevation-not-prepared", detail = detail),
+    }
+}
+
 /// The theme the window is drawn in: light, with the strong contrast the focus ring needs.
 #[must_use]
 pub const fn theme(_app: &App) -> Theme {
     Theme::Light
+}
+
+/// The sentences for the tools a plan needs and this computer lacks: which tool, which
+/// applications need it, and what to do about it.
+///
+/// Only the tool the command line can install gets that remedy, and the command is built from
+/// the plan's own applications, because `winforge install` with nothing to install does
+/// nothing. It is passed as an argument so that it is written once.
+fn tools_missing(missing: &[MissingTool], ids: &str) -> String {
+    let bootstrapped = tool_name(SourceKind::Winget);
+    missing
+        .iter()
+        .map(|entry| {
+            let intro = fl!(
+                "banner-tool-missing",
+                tool = entry.tool,
+                applications = entry.applications.join(", ")
+            );
+            let remedy = if Some(entry.tool) == bootstrapped {
+                let command = format!("winforge install --install-winget {ids}");
+                fl!("banner-tool-missing-winget", command = command)
+            } else {
+                fl!("banner-tool-missing-other", tool = entry.tool)
+            };
+            format!("{intro} {remedy}")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

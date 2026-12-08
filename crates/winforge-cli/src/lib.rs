@@ -59,6 +59,7 @@ use std::io::{self, BufRead, Write};
 use clap::FromArgMatches;
 use i18n_embed_fl::fl;
 use winforge_core::detection::Inventory;
+use winforge_engine::diagnostics;
 
 use crate::cli::Cli;
 use crate::exit::Exit;
@@ -67,16 +68,31 @@ use crate::render::error_text;
 use crate::session::{Options, Services, Session};
 
 /// The environment variable that turns the diagnostics log on. It is off unless set.
-pub const LOG_VARIABLE: &str = "WINFORGE_LOG";
+pub const LOG_VARIABLE: &str = diagnostics::LOG_VARIABLE;
 
-/// Starts the diagnostics log on the error stream, at the level `WINFORGE_LOG` names and
-/// not at all when it is unset.
+/// The front-end name the command line's diagnostics files carry.
+const LOG_FRONT: &str = "winforge";
+
+/// Starts the diagnostics log: a file under the user's data folder at `warn` or the most
+/// verbose level `WINFORGE_LOG` names, and the error stream only when `WINFORGE_LOG` is set.
 pub fn init_logging() {
+    let variable = std::env::var(LOG_VARIABLE).ok();
+    let stderr = diagnostics::StderrSink::new(variable.as_deref());
+    let stderr_max = stderr.max_level();
+    let level = diagnostics::file_level(variable.as_deref());
+    let project = directories::ProjectDirs::from("", "", diagnostics::APPLICATION_DIRECTORY);
+    let folder = diagnostics::log_folder(
+        project
+            .as_ref()
+            .map(directories::ProjectDirs::data_local_dir),
+    );
     // A second call, as a test makes, finds the logger already set and changes nothing.
-    let _ = env_logger::Builder::new()
-        .filter_level(log::LevelFilter::Off)
-        .parse_env(LOG_VARIABLE)
-        .try_init();
+    diagnostics::install(
+        &folder,
+        LOG_FRONT,
+        level,
+        Some((Box::new(stderr), stderr_max)),
+    );
 }
 
 /// Runs the command line `args` (the program name first) and returns how it ended.
@@ -149,5 +165,41 @@ pub fn run_system(args: &[OsString]) -> Exit {
             let _ = writeln!(err, "{}", error_text(&loader, &error));
             Exit::Failure
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use log::{Level, LevelFilter, Log, Metadata};
+    use winforge_engine::diagnostics::{CompositeLogger, FileSink, StderrSink};
+
+    use super::diagnostics;
+
+    fn enabled(logger: &dyn Log, target: &str, level: Level) -> bool {
+        logger.enabled(&Metadata::builder().level(level).target(target).build())
+    }
+
+    #[test]
+    fn the_error_stream_keeps_its_own_filter_through_the_composite() {
+        let stderr = StderrSink::new(Some("winforge_engine=debug,warn"));
+        assert_eq!(stderr.max_level(), LevelFilter::Debug);
+        let directory = tempfile::tempdir().unwrap();
+        // The file sink is off, so only the error stream's own directives can enable a record.
+        let composite = CompositeLogger::new(
+            FileSink::new(directory.path(), "winforge", LevelFilter::Off),
+            Some(Box::new(stderr)),
+        );
+        assert!(enabled(&composite, "winforge_engine::runner", Level::Debug));
+        assert!(!enabled(
+            &composite,
+            "winforge_engine::runner",
+            Level::Trace
+        ));
+        assert!(enabled(&composite, "iced", Level::Warn));
+        assert!(!enabled(&composite, "iced", Level::Info));
+        assert_eq!(
+            diagnostics::global_max_level(LevelFilter::Warn, Some(LevelFilter::Debug)),
+            LevelFilter::Debug
+        );
     }
 }

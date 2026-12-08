@@ -35,8 +35,10 @@
 //! application the catalog names stay without it. Downloads are `std::thread` workers over
 //! a blocking HTTP client, and installers are started with [`std::process::Command`].
 
+pub mod approval;
 pub mod bootstrap;
 pub mod deploy;
+pub mod diagnostics;
 pub mod download;
 pub mod drivers;
 pub mod elevation;
@@ -50,6 +52,7 @@ pub mod tools;
 pub mod updates;
 pub mod verify;
 
+pub use approval::plan_digest;
 pub use bootstrap::{
     ArtifactFetcher, BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapCause, BootstrapFailure,
     BootstrapFiles, HttpFetcher, bootstrap_options, download_bootstrap,
@@ -77,7 +80,7 @@ pub use receipts::{
     mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
 pub use stop::{RunsToTheEnd, StopSignal};
-pub use tools::{SystemTools, ToolProbe, tool_name};
+pub use tools::{MissingTool, SystemTools, ToolProbe, missing_tools, tool_name};
 pub use updates::{
     NoUpdateSource, Offer, Offers, UpdateCheckError, UpdateOutcome, UpdateSource,
     WingetUpdateSource, outcome_for, parse_offers, winget_identifier,

@@ -38,8 +38,8 @@ What makes this a product rather than a tool. Specified in `docs/interface.md`.
 - The four places: applications, plan, progress, afterwards.
 - A `profile.toml` beside the executable opens the window on the plan, with one button.
   That is the gesture the whole product is sold on.
-- One administrator prompt per run, never one per application, and per-user installers run
-  unelevated on purpose.
+- One administrator prompt per run, never one per application, and operations that do not need it
+  are left out of the elevated copy and reported.
 - The software renderer enabled and the window proved to open on a machine with no
   graphics driver, which is exactly the machine this is for.
 - Driven with a screen reader, and the result written down including what does not work.
@@ -401,8 +401,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   2026-12-07 as a diagnostic improvement. The wrong-sentence defect that once belonged here is
   repaired: a refusal after two or more redirects used to say the declared address redirected to
   the refused one, and now names the hop that did. The value of the ordered vector depends on a
-  log that someone reads: the command line builds its logger with the level off unless
-  `WINFORGE_LOG` is set, and the window installs no logger at all.
+  log that someone reads: the command line writes to the error stream only when
+  `WINFORGE_LOG` is set, and since 2026-12-07 both front ends also write a diagnostics file
+  at `warn` by default (see the item on the window's log below).
 - **The bootstrap refusals discard where a refused address came from.**
   `BootstrapCause::NotHttps` is a unit variant worded as a link that is not HTTPS and prints no
   address, and `BootstrapCause::RefusedHost` keeps the host and drops the redirect origin the
@@ -457,7 +458,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   The assumption is one constant: `crates/winforge-cli/src/install.rs:69` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:312`, `resume.rs:80` and `update.rs:76`, and the window answers the same
-  from `crates/winforge-gui/src/machine.rs:149`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
+  from `crates/winforge-gui/src/machine.rs:163`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
   what a reader accepts, not what a writer emits. Citations read on 2026-12-06.
@@ -1122,17 +1123,22 @@ drifted into the cited line rather than on the construct the sentence names, so 
   all of it. One extra key open per root is not a cost worth paying tests for, and a disagreement
   between a walk and a count is the kind of thing that is cheap to keep watching and expensive
   to re-derive once the code that produced it is gone. This is no longer an open arbitration.
-- **Nothing the window logs can be read, and that bounds every warning in the detector.**
-  `winforge-gui` never initialises a logger. `init_logging` lives in `winforge-cli` and is
-  called only from its `main`, so in the window every `log::` call is a no-op: the `log` crate
-  discards a record when no logger is set. Counted on 2026-12-05, 24 call sites are reachable
-  from the window, 11 in the GUI itself and 13 in the crates it pulls in, and none of them can
-  produce a line. The release binary is built with `windows_subsystem = "windows"`, so it has
-  no console to write to either, which is why this is a design question and not a missing call:
-  the error stream is no sink for a program people double click, so the answer is a file under
-  the user's profile with a size bound and a way to reach it from the window. Written down
-  while building the truncation guard above, whose warning is for this reason visible only from
-  the command line and only when `WINFORGE_LOG` is set.
+- **The window and the command line write a diagnostics file (built 2026-12-07).** Each
+  process writes its own file, `<data_local_dir>/logs/<front>-<UTC stamp>-<pid>.log`, with
+  front `winforge` or `winforge-gui`. The file is created on the first record that passes the
+  level, so a process that logs nothing leaves none. The level is `warn`, or the most verbose
+  level named anywhere in `WINFORGE_LOG` (`winforge_engine=debug,warn` gives `debug`). The file
+  keeps a record only when its target starts with `winforge` or its level is `error`. At most
+  20 files of a front end are kept, the new one included, and only files matching that name
+  pattern are ever deleted. Every record is one line written
+  with one `write_all`, and any I/O error in the sink is swallowed. The command line keeps its
+  error stream, still only when `WINFORGE_LOG` is set. The code is
+  `crates/winforge-engine/src/diagnostics.rs`. Still open: the bound is on the number of files
+  (20 per front end), not on their size, so a very verbose `WINFORGE_LOG` can make one file
+  large; no gesture in the window opens the folder (item 28d of `local/open-decisions.md`);
+  installer logs and receipts have no retention (item 28a of the same file); and an
+  elevated copy run under another account writes into that account's profile, which is not
+  measured. The `env_logger` dependency was removed on 2026-12-08; the command line's error stream is our own sink.
 - **`InstallDate` was proposed as a per-candidate corroboration on 2026-12-05 and refused.**
   Recorded so it is not proposed again. The argument that settles it is not about cost: a
   containment match is only ever attempted over the created set, and when both sweeps are
@@ -1388,6 +1394,16 @@ drifted into the cited line rather than on the construct the sentence names, so 
   different administrator account, per-user records belong to that account and a per-user
   install reads as absent. Reasoned from the code on 2026-12-03 and not measured; which
   elevation path the command line actually takes was not established.
+- **A run resumed after a restart loses its resume identity across the elevation handoff.**
+  `ask_for_elevation` writes only the selection, so the elevated copy builds in catalog order,
+  never marks the resume taken up, and the next unelevated launch offers it again. Existed
+  before the elevated copy started the run by itself; found while building that, 2026-12-07.
+  The visible consequence now: the resumed plan is built in saved order but the elevated copy
+  rebuilds in catalog order, so when the two differ the digest differs and the elevated copy
+  shows "the plan changed" although nobody changed anything.
+- **The elevated copy starts the run while its own detection pass may still be running.** The
+  Applications page can then show presence read before the installs. Found while building the
+  automatic start, 2026-12-07.
 
 - **Three rules are blind to a per-user install, and the hive is the wrong tool for them.**
   `mozilla-firefox`, `thunderbird` and `vlc` name a vendor path, which the same vendors also
@@ -1912,7 +1928,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
   `winforge-engine/src/executor.rs:1068`, `winforge-engine/src/planner.rs:313` and `:399`,
-  `winforge-gui/src/machine.rs:197`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
+  `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
   the number to watch as zero, is the current state; this one contradicted it in the same file.
@@ -2148,7 +2164,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1225`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1440`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2198,6 +2214,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
   number and no location, it moves on most documentation edits, and raising it while lowering
   the other is indistinguishable from the escape it would exist to block. Only the marker count
   per document is pinned, which is what the figure guard already does.
+
+- **No gesture runs what the elevated copy left out.** The elevated copy started by the
+  relaunch does not run an operation that does not need elevation and says so on the plan and
+  afterwards. Nothing yet offers to run those operations in an unelevated window once the run
+  ends: the person starts the program again without administrator permission and selects them.
+  Decided 2026-12-07 in `docs/decisions.md`; the follow-up is a button on the afterwards page
+  that relaunches without elevation with that selection.
 
 ## Before the first release freezes the on-disk format
 
@@ -2559,7 +2582,7 @@ they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1215` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1430` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2616,7 +2639,7 @@ they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from two call sites (`crates/winforge-cli/src/save.rs:199` and <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1238`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1453`). So `Profile` is the one type with two shapes, and that <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:341`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2952,9 +2975,9 @@ they land.
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:799`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:774`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:952`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1120`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the
