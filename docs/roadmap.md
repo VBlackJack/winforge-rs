@@ -401,8 +401,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   2026-12-07 as a diagnostic improvement. The wrong-sentence defect that once belonged here is
   repaired: a refusal after two or more redirects used to say the declared address redirected to
   the refused one, and now names the hop that did. The value of the ordered vector depends on a
-  log that someone reads: the command line builds its logger with the level off unless
-  `WINFORGE_LOG` is set, and the window installs no logger at all.
+  log that someone reads: the command line writes to the error stream only when
+  `WINFORGE_LOG` is set, and since 2026-12-07 both front ends also write a diagnostics file
+  at `warn` by default (see the item on the window's log below).
 - **The bootstrap refusals discard where a refused address came from.**
   `BootstrapCause::NotHttps` is a unit variant worded as a link that is not HTTPS and prints no
   address, and `BootstrapCause::RefusedHost` keeps the host and drops the redirect origin the
@@ -1122,17 +1123,22 @@ drifted into the cited line rather than on the construct the sentence names, so 
   all of it. One extra key open per root is not a cost worth paying tests for, and a disagreement
   between a walk and a count is the kind of thing that is cheap to keep watching and expensive
   to re-derive once the code that produced it is gone. This is no longer an open arbitration.
-- **Nothing the window logs can be read, and that bounds every warning in the detector.**
-  `winforge-gui` never initialises a logger. `init_logging` lives in `winforge-cli` and is
-  called only from its `main`, so in the window every `log::` call is a no-op: the `log` crate
-  discards a record when no logger is set. Counted on 2026-12-05, 24 call sites are reachable
-  from the window, 11 in the GUI itself and 13 in the crates it pulls in, and none of them can
-  produce a line. The release binary is built with `windows_subsystem = "windows"`, so it has
-  no console to write to either, which is why this is a design question and not a missing call:
-  the error stream is no sink for a program people double click, so the answer is a file under
-  the user's profile with a size bound and a way to reach it from the window. Written down
-  while building the truncation guard above, whose warning is for this reason visible only from
-  the command line and only when `WINFORGE_LOG` is set.
+- **The window and the command line write a diagnostics file (built 2026-12-07).** Each
+  process writes its own file, `<data_local_dir>/logs/<front>-<UTC stamp>-<pid>.log`, with
+  front `winforge` or `winforge-gui`. The file is created on the first record that passes the
+  level, so a process that logs nothing leaves none. The level is `warn`, or the most verbose
+  level named anywhere in `WINFORGE_LOG` (`winforge_engine=debug,warn` gives `debug`). The file
+  keeps a record only when its target starts with `winforge` or its level is `error`. At most
+  20 files of a front end are kept, the new one included, and only files matching that name
+  pattern are ever deleted. Every record is one line written
+  with one `write_all`, and any I/O error in the sink is swallowed. The command line keeps its
+  error stream, still only when `WINFORGE_LOG` is set. The code is
+  `crates/winforge-engine/src/diagnostics.rs`. Still open: the bound is on the number of files
+  (20 per front end), not on their size, so a very verbose `WINFORGE_LOG` can make one file
+  large; no gesture in the window opens the folder (item 28d of `local/open-decisions.md`);
+  installer logs and receipts have no retention (item 28a of the same file); and an
+  elevated copy run under another account writes into that account's profile, which is not
+  measured. The `env_logger` dependency was removed on 2026-12-08; the command line's error stream is our own sink.
 - **`InstallDate` was proposed as a per-candidate corroboration on 2026-12-05 and refused.**
   Recorded so it is not proposed again. The argument that settles it is not about cost: a
   containment match is only ever attempted over the created set, and when both sweeps are

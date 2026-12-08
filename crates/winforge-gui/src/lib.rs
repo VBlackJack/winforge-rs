@@ -46,10 +46,14 @@ use std::sync::Arc;
 
 use iced::{Size, window};
 use winforge_core::catalog::embedded::shipped_catalog;
+use winforge_engine::diagnostics;
 
 use crate::app::{App, Config, Paths, Work};
 use crate::machine::SystemMachine;
 use crate::system::{PROFILE_OPTION, START_OPTION};
+
+/// The front-end name the window's diagnostics files carry.
+const LOG_FRONT: &str = "winforge-gui";
 
 /// How large the window opens, in logical pixels.
 const WINDOW_SIZE: Size = Size::new(1100.0, 760.0);
@@ -97,6 +101,15 @@ pub fn start_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<S
 ///
 /// Returns an error when the shipped catalog cannot be read or the window cannot be shown.
 pub fn run() -> iced::Result {
+    // First, so that nothing below logs into the void.
+    let level = diagnostics::file_level(std::env::var(diagnostics::LOG_VARIABLE).ok().as_deref());
+    let project = directories::ProjectDirs::from("", "", diagnostics::APPLICATION_DIRECTORY);
+    let folder = diagnostics::log_folder(
+        project
+            .as_ref()
+            .map(directories::ProjectDirs::data_local_dir),
+    );
+    diagnostics::install(&folder, LOG_FRONT, level, None);
     i18n::init();
     let catalog = shipped_catalog().map_err(|error| {
         log::error!("the shipped catalog cannot be read: {error}");

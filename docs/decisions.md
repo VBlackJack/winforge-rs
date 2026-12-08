@@ -3045,6 +3045,40 @@ pays, which was done; the sentence is kept because it costs nothing and becomes 
 caller renders it. Repairing the embedded translations, and making that `Display` reachable, are
 each a lot of their own.
 
+## 2026-12-07 - Both front ends write a diagnostics file, one per process, and "a product decision" is settled
+
+**Decided.** The window and the command line install a file sink built on the standard
+library, in `crates/winforge-engine/src/diagnostics.rs`. Each process owns one file,
+`<data_local_dir>/logs/<front>-<UTC stamp>-<pid>.log`, created on the first record that passes
+the level. The level is `warn`, or the most verbose level named anywhere in `WINFORGE_LOG`
+(`debug`, or `winforge_engine=debug,warn`, which gives `debug`). The file keeps a record only
+when its target starts with `winforge` or its level is `error`, so that warnings from the window
+toolkit do not push out useful files. At most 20 files of a front end remain once the new one
+exists, and a deletion touches only names matching that pattern. A
+record is one line, formatted whole and handed to one `write_all`. Any I/O error is swallowed
+and the sink falls back to writing nothing. The command line keeps its error stream exactly as
+it was, only when `WINFORGE_LOG` is set. `env_logger` was still pending the owner when this was
+written; it was removed the next day (entry of 2026-12-08).
+
+**What this settles.** The entry of 2026-12-05 about the truncation guard called a file sink
+"a product decision and not a missing call". It is decided. The reason it had been held back
+was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:197` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
+program and all its arguments to a file under the user's profile on each run, so a log that
+names applications adds nothing the machine does not already hold.
+
+**Measured.** Design follows the probes of the arbitration: a rename succeeds while another
+process holds the file open and the holder keeps writing to the renamed file, so a shared
+rotated file loses lines, and a single `write_all` per record was atomic across two processes
+over 4000 lines, five runs out of five, while several calls per record tore thousands of them.
+The window relaunches itself elevated without waiting, so two live processes is the normal
+case, which is why the file is per process.
+
+**What it costs.** The bound is on the number of files (20 per front end), not on their size,
+so a very verbose `WINFORGE_LOG` can make one file large. Nothing bounds installer logs or
+receipts (item 28a of `local/open-decisions.md`), and the window has no gesture that opens the
+folder (28d). An elevated copy started under another account writes into that
+account's profile, and that was not measured.
+
 ---
 
 ## 2026-12-07 - The administrator copy starts the run it was asked for, checked by a digest of the plan
@@ -3207,3 +3241,22 @@ receipt on its own must be able to say *why* a run stopped. Today its absent `fi
 that one did not finish and the resume state beside it says why, which costs a reader a second
 file. Nothing in these documents has ever claimed a receipt must stand alone, which is why the
 claim is not being invented here to settle it.
+
+## 2026-12-08 - env_logger is removed: the diagnostics go through our own sinks
+
+**Decided.** The owner approved it on 2026-12-08, after an Opus arbitration: `env_logger` leaves
+the workspace, with no new crate. The command line's error stream is now `StderrSink` in
+`crates/winforge-engine/src/diagnostics.rs`, beside the file sink. It writes one line per record
+in the same format as the file, with one `write_all` on a locked error stream, and swallows any
+error.
+
+**What it does.** It stays off unless `WINFORGE_LOG` is set. The value is parsed by the same
+`Directives` parser the file level uses: comma-separated entries, each a level or
+`target=level`. A record passes when its target starts with a directive's target (the longest
+match wins), else the bare level, else it is off. The file keeps its fixed target filter and the
+most verbose level named anywhere.
+
+**What this settles.** Item 2 of the arbitration offered a fallback, "a small writer of our own".
+That fallback is what was built. The dependency had been added on 2026-12-02 pending the owner and
+is gone with its own dependencies (`humantime` no longer appears in the graph); `jiff` stays, as
+a direct dependency of the core, engine, command line and window crates.
