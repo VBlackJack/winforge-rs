@@ -18,8 +18,9 @@
 //!
 //! Two runs writing the same receipts folder would race on resume states, and two installers
 //! would fight over the Windows Installer mutex. A run takes this lock before it downloads or
-//! executes anything and holds it until it ends. The operating system releases it when the
-//! holder exits, however it exits, so a crashed run never leaves a stale lock behind.
+//! executes anything and holds it until it ends. Windows releases it when the holder
+//! exits, however it exits, though it may take a moment to do so, so a crashed run does not
+//! leave a stale lock behind.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
@@ -31,7 +32,9 @@ pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// The lock of a run, released when this value is dropped.
 #[derive(Debug)]
-pub struct RunLock(#[allow(dead_code)] File);
+pub struct RunLock(
+    #[expect(dead_code, reason = "held only for its Drop, which releases the lock")] File,
+);
 
 /// Why the run lock could not be taken.
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +106,17 @@ mod tests {
         let nested = root.path().join("a").join("b");
         let _lock = acquire_run_lock(&nested).unwrap();
         assert!(nested.join(RUN_LOCK_FILE).is_file());
+    }
+
+    #[test]
+    fn a_receipts_folder_that_is_a_file_is_an_engine_error() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("not-a-folder");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(matches!(
+            acquire_run_lock(&file),
+            Err(RunLockError::Engine(_))
+        ));
     }
 
     #[test]

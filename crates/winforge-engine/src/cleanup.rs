@@ -24,6 +24,7 @@ use std::path::Path;
 
 use winforge_core::plan::PlanId;
 
+use crate::archive::is_reparse_point;
 use crate::error::{EngineError, IoAction, Result};
 
 /// Removes the download folder of `plan_id` under `work_root`.
@@ -39,7 +40,7 @@ pub fn discard_plan_downloads(work_root: &Path, plan_id: &PlanId) -> Result<bool
     let folder = work_root.join(plan_id.as_str());
     if !PlanId::is_plain(plan_id.as_str()) {
         return Err(EngineError::io(
-            IoAction::Create,
+            IoAction::Write,
             &folder,
             std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -47,39 +48,33 @@ pub fn discard_plan_downloads(work_root: &Path, plan_id: &PlanId) -> Result<bool
             ),
         ));
     }
-    let metadata = match std::fs::symlink_metadata(&folder) {
-        Ok(metadata) => metadata,
+    match is_reparse_point(&folder) {
+        Ok(false) => {}
+        Ok(true) => {
+            return Err(EngineError::io(
+                IoAction::Write,
+                &folder,
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "the download folder is a link and is not followed",
+                ),
+            ));
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(EngineError::io(IoAction::Read, &folder, error)),
-    };
-    if is_link(&metadata) {
-        return Err(EngineError::io(
-            IoAction::Read,
-            &folder,
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "the download folder is a link and is not followed",
-            ),
-        ));
     }
     std::fs::remove_dir_all(&folder)
         .map_err(|error| EngineError::io(IoAction::Write, &folder, error))?;
     Ok(true)
 }
 
-/// Whether `metadata` describes a symbolic link or a junction.
-fn is_link(metadata: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    metadata.file_type().is_symlink()
-        || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
 #[cfg(test)]
 mod tests {
-    use winforge_core::plan::PlanId;
+    use winforge_core::app::Environment;
+    use winforge_core::plan::{Plan, PlanId};
 
     use super::discard_plan_downloads;
+    use crate::download::DownloadOptions;
 
     #[test]
     fn the_plan_folder_is_removed_and_its_neighbours_are_not() {
@@ -95,6 +90,26 @@ mod tests {
         assert!(!mine.exists());
         assert!(other.is_dir());
         assert!(root.path().is_dir());
+    }
+
+    #[test]
+    fn the_folder_the_download_stage_uses_is_the_one_discarded() {
+        let root = tempfile::tempdir().unwrap();
+        let options = DownloadOptions {
+            work_root: root.path().join("work"),
+            ..DownloadOptions::default()
+        };
+        let plan = Plan {
+            id: PlanId::from_time("2026-12-09T10:10:10.123Z".parse().unwrap()),
+            created_at: "2026-12-09T10:10:10.123Z".parse().unwrap(),
+            environment: Environment::PhysicalMachine,
+            operations: Vec::new(),
+            skipped: Vec::new(),
+        };
+        let folder = options.plan_directory(&plan);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(discard_plan_downloads(&options.work_root, &plan.id).unwrap());
+        assert!(!folder.exists());
     }
 
     #[test]
