@@ -869,14 +869,23 @@ mod tests {
 
     #[test]
     fn the_root_help_lists_every_exit_code_in_both_languages() {
-        for (language, heading) in [
-            (Language::En, "Exit codes"),
-            (Language::Fr, "Codes de sortie"),
+        for (language, heading, precedence) in [
+            (
+                Language::En,
+                "Exit codes",
+                "A failure is never masked: when several apply, 1 wins over 7, and 7 over 4.",
+            ),
+            (
+                Language::Fr,
+                "Codes de sortie",
+                "Un échec n'est jamais masqué : quand plusieurs cas s'appliquent, 1 l'emporte sur 7, et 7 sur 4.",
+            ),
         ] {
             let help = command(&build_loader(Some(language)))
                 .render_help()
                 .to_string();
             assert!(help.contains(heading), "{language:?}: {help}");
+            assert!(help.contains(precedence), "{language:?}: {help}");
             for code in 0..=7 {
                 assert!(
                     help.lines()
@@ -905,13 +914,19 @@ mod tests {
     fn an_unknown_option_is_reported_in_the_chosen_language() {
         let error = refused(&["list", "--bogus-flag"]);
         let french = usage_error_text(&build_loader(Some(Language::Fr)), &error);
-        assert!(french.contains("--bogus-flag"), "{french}");
+        assert!(
+            french.contains("--bogus-flag n'est pas attendu ici"),
+            "{french}"
+        );
         assert!(french.contains("Utilisation"), "{french}");
         for clap_word in ["error:", "unexpected", "Usage:"] {
             assert!(!french.contains(clap_word), "{french}");
         }
         let english = usage_error_text(&build_loader(Some(Language::En)), &error);
-        assert!(english.contains("--bogus-flag"), "{english}");
+        assert!(
+            english.contains("--bogus-flag was not expected here"),
+            "{english}"
+        );
         assert!(english.contains("Usage:"), "{english}");
         assert!(!english.contains("unexpected"), "{english}");
         assert_ne!(english, french);
@@ -920,9 +935,12 @@ mod tests {
     #[test]
     fn an_unknown_command_and_a_close_one_are_reported_in_both_languages() {
         let error = refused(&["instal"]);
-        for language in [Language::En, Language::Fr] {
+        for (language, fixed) in [
+            (Language::En, "the command instal is not known"),
+            (Language::Fr, "la commande instal n'est pas connue"),
+        ] {
             let text = usage_error_text(&build_loader(Some(language)), &error);
-            assert!(text.contains("instal"), "{language:?}: {text}");
+            assert!(text.contains(fixed), "{language:?}: {text}");
             assert!(!text.contains("error:"), "{language:?}: {text}");
             assert!(!text.contains("unrecognized"), "{language:?}: {text}");
         }
@@ -949,9 +967,21 @@ mod tests {
     fn a_missing_argument_and_a_conflict_are_reported_in_both_languages() {
         let missing = refused(&["receipts", "show"]);
         let conflict = refused(&["install", "vlc", "--yes", "--dry-run"]);
-        for language in [Language::En, Language::Fr] {
+        for (language, missing_fixed, conflict_fixed) in [
+            (
+                Language::En,
+                "missing from the command line:",
+                "cannot be used together with",
+            ),
+            (
+                Language::Fr,
+                "il manque sur la ligne de commande :",
+                "ne peut pas être utilisé avec",
+            ),
+        ] {
             let loader = build_loader(Some(language));
             let text = usage_error_text(&loader, &missing);
+            assert!(text.contains(missing_fixed), "{language:?}: {text}");
             assert!(text.contains("PLAN_ID") || text.contains("plan"), "{text}");
             assert!(!text.contains("required arguments"), "{language:?}: {text}");
             let text = usage_error_text(&loader, &conflict);
@@ -959,10 +989,7 @@ mod tests {
                 text.contains("--yes") && text.contains("--dry-run"),
                 "{text}"
             );
-            assert!(
-                !text.contains("cannot be used with"),
-                "{language:?}: {text}"
-            );
+            assert!(text.contains(conflict_fixed), "{language:?}: {text}");
         }
     }
 }

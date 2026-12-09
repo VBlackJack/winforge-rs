@@ -770,11 +770,11 @@ cli-help-exit-codes =
 
     A failure is never masked: when several apply, 1 wins over 7, and 7 over 4.
 cli-usage-error = Error: { $message }
-cli-usage-unknown-argument = the option { $argument } is not known
+cli-usage-unknown-argument = { $argument } was not expected here
 cli-usage-unknown-command = the command { $command } is not known
-cli-usage-invalid-value = the value { $value } is not valid for { $argument }
+cli-usage-invalid-value = the value "{ $value }" is not valid for { $argument }
 cli-usage-accepted-values = accepted values: { $values }
-cli-usage-missing = these arguments are missing: { $arguments }
+cli-usage-missing = missing from the command line: { $arguments }
 cli-usage-conflict = { $argument } cannot be used together with { $other }
 cli-usage-suggestion = Did you mean { $suggestion }?
 cli-usage-other = the command line was not understood

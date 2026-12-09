@@ -457,7 +457,11 @@ fn deploy_with_directory(
             BootstrapArtifact::Index => &files.index,
             BootstrapArtifact::AppInstaller => &files.app_installer,
         };
-        if check(file).is_err() {
+        if let Err(error) = check(file) {
+            log::warn!(
+                "{} is refused before its step: {error}",
+                file.path.display()
+            );
             return Err(fail(DeployCause::FileChanged));
         }
         match runner.run(&spec) {
