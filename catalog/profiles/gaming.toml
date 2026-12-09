@@ -2,8 +2,8 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "gaming"
-description = "Office, plus gaming platforms."
-inherits = ["office"]
+description = "Base, plus the Steam and Epic Games launchers; other game stores and video recording are offered."
+inherits = ["base"]
 
 [[applications]]
 app_id = "steam"
@@ -14,5 +14,13 @@ app_id = "epic-games-launcher"
 selected = true
 
 [[applications]]
-app_id = "battle-net"
+app_id = "ea-app"
+selected = false
+
+[[applications]]
+app_id = "gog-galaxy"
+selected = false
+
+[[applications]]
+app_id = "obs-studio"
 selected = false

@@ -2,18 +2,10 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "base"
-description = "The tools every computer needs, plus a set of diagnostics."
+description = "The essentials of a family PC: one browser, a media player and an archiver, with diagnostic tools offered but not ticked."
 
 [[applications]]
 app_id = "google-chrome"
-selected = true
-
-[[applications]]
-app_id = "mozilla-firefox"
-selected = true
-
-[[applications]]
-app_id = "brave-browser"
 selected = true
 
 [[applications]]
@@ -21,105 +13,69 @@ app_id = "vlc"
 selected = true
 
 [[applications]]
-app_id = "mpc-hc"
-selected = true
-
-[[applications]]
-app_id = "faststone-viewer"
-selected = true
-
-[[applications]]
-app_id = "paint-dot-net"
-selected = true
-
-[[applications]]
-app_id = "sharex"
-selected = true
-
-[[applications]]
 app_id = "7-zip"
 selected = true
 
 [[applications]]
+app_id = "mozilla-firefox"
+selected = false
+
+[[applications]]
+app_id = "bitwarden"
+selected = false
+
+[[applications]]
+app_id = "keepassxc"
+selected = false
+
+[[applications]]
+app_id = "malwarebytes"
+selected = false
+
+[[applications]]
+app_id = "paint-dot-net"
+selected = false
+
+[[applications]]
+app_id = "faststone-viewer"
+selected = false
+
+[[applications]]
+app_id = "sharex"
+selected = false
+
+[[applications]]
 app_id = "notepad-plus-plus"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "powertoys"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "everything"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "wiztree"
-selected = true
-
-[[applications]]
-app_id = "lockhunter"
-selected = true
-
-[[applications]]
-app_id = "quick-assist"
-selected = false
-
-[[applications]]
-app_id = "windows-sandbox"
-selected = false
-
-[[applications]]
-app_id = "windows-terminal"
-selected = false
-
-[[applications]]
-app_id = "windows-terminal-preview"
 selected = false
 
 [[applications]]
 app_id = "hwinfo64"
-selected = true
-
-[[applications]]
-app_id = "crystal-disk-info"
-selected = true
-
-[[applications]]
-app_id = "system-informer"
-selected = true
-
-[[applications]]
-app_id = "autoruns"
-selected = true
-
-[[applications]]
-app_id = "bluescreenview"
-selected = true
-
-[[applications]]
-app_id = "windows-firewall-control"
-selected = true
-
-[[applications]]
-app_id = "keepassxc"
-selected = true
-
-[[applications]]
-app_id = "malwarebytes"
-selected = true
-
-[[applications]]
-app_id = "wifi-analyzer"
 selected = false
 
 [[applications]]
-app_id = "advanced-ip-scanner"
-selected = true
+app_id = "crystal-disk-info"
+selected = false
 
 [[applications]]
-app_id = "recuva"
-selected = true
+app_id = "system-informer"
+selected = false
 
 [[applications]]
-app_id = "winaero-tweaker"
-selected = true
+app_id = "autoruns"
+selected = false
+
+[[applications]]
+app_id = "bluescreenview"
+selected = false

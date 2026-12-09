@@ -2,21 +2,29 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "office"
-description = "Base, plus office and collaboration tools."
+description = "Base, plus a free office suite and a PDF tool; Microsoft 365 is offered for households that have a subscription."
 inherits = ["base"]
 
 [[applications]]
-app_id = "office365"
+app_id = "libreoffice"
 selected = true
 
 [[applications]]
-app_id = "pdf-xchange-editor"
+app_id = "pdf24"
 selected = true
+
+[[applications]]
+app_id = "office365"
+selected = false
+
+[[applications]]
+app_id = "thunderbird"
+selected = false
+
+[[applications]]
+app_id = "pdf-xchange-editor"
+selected = false
 
 [[applications]]
 app_id = "whatsapp-desktop"
 selected = false
-
-[[applications]]
-app_id = "obs-studio"
-selected = true
