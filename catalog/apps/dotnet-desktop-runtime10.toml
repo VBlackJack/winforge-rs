@@ -1,0 +1,38 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "dotnet-desktop-runtime10"
+name = ".NET Desktop Runtime 10"
+category = "system"
+description = "Microsoft .NET 10 Desktop Runtime (LTS) - required for modern .NET applications"
+homepage = "https://dotnet.microsoft.com/download/dotnet/10.0"
+priority = 6
+default_required = true
+tags = [
+    "system",
+    "runtime",
+    "microsoft",
+    "dotnet",
+    "essential",
+    "prerequisite",
+]
+maintainer_notes = ['2026-12-09: measured on the development machine: `winget show Microsoft.DotNet.DesktopRuntime.10` answers version 10.0.16 (burn installer), and C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App holds 10.0.11, 10.0.13 and 10.0.15. .NET 10 is the LTS supported to November 2028.']
+last_verified = "2026-12-09"
+verified = true
+
+[[sources]]
+kind = "winget"
+id = "Microsoft.DotNet.DesktopRuntime.10"
+
+[detection]
+kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'dotnet\shared\Microsoft.WindowsDesktop.App\10.*\PresentationFramework.dll'
+read_version = false
+
+[install]
+family = "package_managed"
+requires_elevation = true
+per_user = false

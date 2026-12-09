@@ -44,7 +44,7 @@
 // catalog detects") are locked by `crates/winforge-cli/tests/documented_figures.rs`. They
 // are listed here, in one block, because a `//` line does not appear in the rendered
 // documentation. Edit the sentence and these lines together.
-// figure: detection-file-rules = 172
+// figure: detection-file-rules = 173
 // figure: detection-registry-rules = 17
 // figure: detection-store-app-rules = 18
 // figure: detection-command-rules = 1

@@ -4124,7 +4124,7 @@ fn list_filters_by_category_and_by_whether_it_is_installed() {
     harness.present.insert("7-Zip");
 
     let all = harness.run(&["list"], "");
-    assert!(all.out.contains("208 applications."), "{}", all.out);
+    assert!(all.out.contains("209 applications."), "{}", all.out);
 
     let installed = harness.run(&["list", "--installed"], "");
     assert!(installed.out.contains("7-zip"), "{}", installed.out);
@@ -4163,7 +4163,7 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
 
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     let text = &outcome.out;
-    assert!(text.contains("208 applications"), "{text}");
+    assert!(text.contains("209 applications"), "{text}");
     assert!(
         text.contains("No source this program can install from (3)"),
         "{text}"
@@ -4195,7 +4195,7 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // keeps a rule that cannot be evaluated at all.
     assert!(text.contains("cannot be checked (1)"), "{text}");
     assert!(text.contains("cannot run without a window (12)"), "{text}");
-    assert!(text.contains("15 of 208 applications"), "{text}");
+    assert!(text.contains("15 of 209 applications"), "{text}");
 }
 
 #[test]
@@ -4204,7 +4204,7 @@ fn validate_in_json_carries_the_same_numbers() {
     let outcome = harness.run(&["--json", "catalog", "validate"], "");
     assert_eq!(outcome.exit, Exit::Success);
     let value = envelope_payload(&outcome.out, "validation");
-    assert_eq!(value["applications"], 208);
+    assert_eq!(value["applications"], 209);
     assert_eq!(value["gaps"]["affected_applications"], 15);
     assert_eq!(
         value["gaps"]["no_supported_source"]
@@ -4440,16 +4440,16 @@ fn profiles_shows_the_translated_description_of_a_shipped_profile() {
     assert_eq!(french.exit, Exit::Success, "{}", french.err);
     assert!(
         french.out.contains(
-            "L'essentiel d'un PC familial : un navigateur, un lecteur multimédia et un outil d'archivage"
+            "Le minimum pour tout PC : les runtimes Visual C++ et .NET, Java, un navigateur"
         ),
         "{}",
         french.out
     );
     let english = harness.run(&["profiles"], "");
     assert!(
-        english
-            .out
-            .contains("The essentials of a family PC: one browser, a media player and an archiver"),
+        english.out.contains(
+            "The minimum for every PC: the Visual C++ and .NET runtimes, Java, a browser"
+        ),
         "{}",
         english.out
     );
@@ -4461,9 +4461,9 @@ fn profiles_in_json_keeps_the_data_text_in_every_language() {
     let outcome = harness.run_in("fr", &["--json", "profiles"], "");
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     assert!(
-        outcome
-            .out
-            .contains("The essentials of a family PC: one browser, a media player and an archiver"),
+        outcome.out.contains(
+            "The minimum for every PC: the Visual C++ and .NET runtimes, Java, a browser"
+        ),
         "{}",
         outcome.out
     );

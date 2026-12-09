@@ -2,11 +2,27 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "personnel"
-description = "Base, plus utilities for a confident user (search, screenshots, text editing, hardware monitoring); development tools are offered."
+description = "Geek, development and AI: Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything and LM Studio ticked; containers, AI assistants and network and diagnostic tools are offered."
 inherits = ["base"]
 
 [[applications]]
-app_id = "powertoys"
+app_id = "git"
+selected = true
+
+[[applications]]
+app_id = "vscode"
+selected = true
+
+[[applications]]
+app_id = "python3"
+selected = true
+
+[[applications]]
+app_id = "nodejs"
+selected = true
+
+[[applications]]
+app_id = "powershell7"
 selected = true
 
 [[applications]]
@@ -14,39 +30,15 @@ app_id = "everything"
 selected = true
 
 [[applications]]
-app_id = "notepad-plus-plus"
+app_id = "lm-studio"
 selected = true
 
 [[applications]]
-app_id = "sharex"
-selected = true
-
-[[applications]]
-app_id = "wiztree"
-selected = true
-
-[[applications]]
-app_id = "hwinfo64"
-selected = true
-
-[[applications]]
-app_id = "crystal-disk-info"
-selected = true
-
-[[applications]]
-app_id = "vscode"
+app_id = "wsl2"
 selected = false
 
 [[applications]]
-app_id = "git"
-selected = false
-
-[[applications]]
-app_id = "python3"
-selected = false
-
-[[applications]]
-app_id = "nodejs"
+app_id = "docker-desktop"
 selected = false
 
 [[applications]]
@@ -54,7 +46,47 @@ app_id = "dotnet-sdk"
 selected = false
 
 [[applications]]
-app_id = "wsl2"
+app_id = "claude-desktop"
+selected = false
+
+[[applications]]
+app_id = "claude-code"
+selected = false
+
+[[applications]]
+app_id = "openai-codex"
+selected = false
+
+[[applications]]
+app_id = "cherry-studio"
+selected = false
+
+[[applications]]
+app_id = "microsoft-ai-shell"
+selected = false
+
+[[applications]]
+app_id = "cursor"
+selected = false
+
+[[applications]]
+app_id = "ollama"
+selected = false
+
+[[applications]]
+app_id = "sharex"
+selected = false
+
+[[applications]]
+app_id = "wiztree"
+selected = false
+
+[[applications]]
+app_id = "hwinfo64"
+selected = false
+
+[[applications]]
+app_id = "crystal-disk-info"
 selected = false
 
 [[applications]]
@@ -74,27 +106,15 @@ app_id = "wireshark"
 selected = false
 
 [[applications]]
+app_id = "winmerge"
+selected = false
+
+[[applications]]
+app_id = "dbeaver"
+selected = false
+
+[[applications]]
 app_id = "sandboxie-plus"
-selected = false
-
-[[applications]]
-app_id = "google-drive"
-selected = false
-
-[[applications]]
-app_id = "pcloud-drive"
-selected = false
-
-[[applications]]
-app_id = "proton-vpn"
-selected = false
-
-[[applications]]
-app_id = "proton-pass"
-selected = false
-
-[[applications]]
-app_id = "mp3tag"
 selected = false
 
 [[applications]]

@@ -37,7 +37,7 @@ profils enregistrés, qui sont alors absents du sélecteur.
   les yeux de quelqu'un qui réinstalle.
 - Un sélecteur de profil en haut : les profils livrés, ceux de l'utilisateur, et "Aucun (tout
   décocher)". Il remplit les cases ; il ne les verrouille pas. Un profil livré montre un nom et
-  une description traduits (en français "Utilisateur avancé" pour `personnel`) ; son identifiant
+  une description traduits (en français "Geek / Dev / IA" pour `personnel`, "Geek / Dev / AI" en anglais) ; son identifiant
   ne change pas.
 - Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
   raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.

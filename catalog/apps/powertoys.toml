@@ -14,7 +14,7 @@ tags = [
     "microsoft",
     "essential",
 ]
-maintainer_notes = ["Detection via StoreApp supports both Winget and Store installations."]
+maintainer_notes = ["Detection is a file rule on Program Files, so it sees the winget installation; a Store installation is not detected by it."]
 last_verified = "2026-01-16"
 verified = true
 
