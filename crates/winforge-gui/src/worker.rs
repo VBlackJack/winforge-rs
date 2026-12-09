@@ -28,12 +28,12 @@
 //!
 //! The window promises that Cancel stops *after the current installation*. [`execute`] runs the
 //! plan one operation at a time, each as a one-operation plan with the plan's own identifier,
-//! looks at the cancel flag between two of them, and keeps the receipt whole by writing the
-//! merged receipt itself after each. The flag is also passed to the engine as its stop signal,
-//! which the engine never looks at before the first operation of a plan, so with one-operation
-//! plans the check here is the one that decides. Downloads are the exception: the engine's download stage is one
-//! blocking call, so a cancellation asked during it takes effect when it ends, before the
-//! first installation.
+//! looks at the cancel flag between two of them, and keeps the receipt whole by handing the
+//! receipt so far to the engine, which writes the merged receipt after each. The flag is also
+//! passed to the engine as its stop signal, which the engine never looks at before the first
+//! operation of a plan, so with one-operation plans the check here is the one that decides.
+//! Downloads are the exception: the engine's download stage is one blocking call, so a
+//! cancellation asked during it takes effect when it ends, before the first installation.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -191,7 +191,7 @@ pub fn execute<I: Inventory>(
             &job.receipts_dir,
             options.clone(),
         );
-        let outcome = executor.run(&single, turn, cancel, &mut |event| {
+        let outcome = executor.run_onto(&single, receipt.clone(), turn, cancel, &mut |event| {
             forward(event, index, total, emit);
         });
         let report = match outcome {
@@ -204,12 +204,17 @@ pub fn execute<I: Inventory>(
         };
         warnings.extend(engine_warnings(report.warnings));
         let restarted = report.resume.is_some();
+        // The engine's receipt holds what was there before; only the new entries count.
         let unconfirmed = report
             .receipt
             .entries
             .iter()
+            .skip(receipt.entries.len())
             .any(|entry| !entry.outcome.is_success());
-        receipt.entries.extend(report.receipt.entries);
+        // The engine wrote this merged receipt after the operation; it only finishes a run
+        // that got through, which the window decides below.
+        receipt = report.receipt;
+        receipt.finished_at = None;
         save(&job.receipts_dir, &receipt, &mut warnings);
 
         if restarted {

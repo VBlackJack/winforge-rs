@@ -2316,3 +2316,170 @@ fn an_installer_deleted_after_it_was_downloaded_is_refused_and_not_spawned() {
     }
     assert!(log.installs.borrow().is_empty());
 }
+
+/// What happens to the saved installer while the first attempt runs.
+#[derive(Clone, Copy)]
+enum Swap {
+    Keep,
+    Overwrite,
+    Delete,
+}
+
+/// A direct installer whose first answer is "another transaction is in progress", then
+/// success, with `swap` run by the driver on its first call only.
+fn retried_direct_run(swap: Swap) -> (Run, usize) {
+    let folder = TempDir::new().unwrap();
+    let mut vendor = with_family(application("vendor-app", 50), InstallerFamily::Msi);
+    vendor.sources = vec![direct_source("https://example.com/setup.msi")];
+    let catalog = catalog_of(vec![vendor.clone()]);
+    let plan = plan_of(vec![operation(&vendor, SourceKind::Direct)]);
+    let inventory = FakeInventory::new();
+    inventory.script("vendor-app", vec![DetectionOutcome::Absent, present("1.0")]);
+    let (mut driver, log) = FakeDriver::new(&[SourceKind::Direct]);
+    driver.reply(
+        "vendor-app",
+        vec![
+            Ok(report(1618, ExitClass::AlreadyRunning)),
+            Ok(report(0, ExitClass::Reported)),
+        ],
+    );
+    let calls = std::cell::Cell::new(0_usize);
+    driver.react(move |request| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            match swap {
+                Swap::Overwrite => {
+                    std::fs::write(request.artifact.unwrap(), b"MZ another installer").unwrap();
+                }
+                Swap::Delete => std::fs::remove_file(request.artifact.unwrap()).unwrap(),
+                Swap::Keep => {}
+            }
+        }
+    });
+    let mut downloads = DownloadSet::empty();
+    downloads.insert(app_id("vendor-app"), Ok(artifact(&folder, true)));
+
+    let run = execute(&catalog, &plan, &inventory, driver, downloads, options());
+    let installs = log.installs.borrow().len();
+    (run, installs)
+}
+
+#[test]
+fn an_installer_changed_between_two_attempts_is_not_run_again() {
+    let (run, installs) = retried_direct_run(Swap::Overwrite);
+
+    assert_eq!(installs, 1);
+    let retries = run
+        .events
+        .iter()
+        .filter(|event| matches!(event, ProgressEvent::Retrying { .. }))
+        .count();
+    assert_eq!(retries, 1);
+    assert_eq!(
+        cause_of(outcome_of(&run, "vendor-app")),
+        &FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::DigestMismatch
+        }
+    );
+    let entry = run.report.receipt.entry(&app_id("vendor-app")).unwrap();
+    let log =
+        std::fs::read_to_string(run.receipts.path().join(entry.log.as_ref().unwrap())).unwrap();
+    assert!(log.contains("changed after it was saved"), "{log}");
+    assert_eq!(
+        entry.artifact_sha256.as_deref(),
+        Some(installer_digest().to_string().as_str()),
+        "the first attempt ran that file"
+    );
+}
+
+#[test]
+fn an_installer_deleted_between_two_attempts_is_refused_as_not_saved() {
+    let (run, installs) = retried_direct_run(Swap::Delete);
+
+    assert_eq!(installs, 1);
+    assert!(matches!(
+        cause_of(outcome_of(&run, "vendor-app")),
+        FailureCause::InstallerNotObtained {
+            refusal: AcquisitionRefusal::NotSaved { .. }
+        }
+    ));
+}
+
+#[test]
+fn an_unchanged_installer_is_retried_after_1618() {
+    let (run, installs) = retried_direct_run(Swap::Keep);
+
+    assert_eq!(installs, 2);
+    assert!(matches!(
+        outcome_of(&run, "vendor-app"),
+        OperationOutcome::Installed { .. }
+    ));
+}
+
+#[test]
+fn run_onto_keeps_the_entries_it_was_given_in_every_write() {
+    let a = application("a", 10);
+    let b = application("b", 20);
+    let c = application("c", 30);
+    let catalog = catalog_of(vec![a.clone(), b.clone(), c.clone()]);
+    let inventory = FakeInventory::new();
+    inventory.script("a", vec![DetectionOutcome::Absent, present("1.0")]);
+    inventory.script("b", vec![DetectionOutcome::Absent, present("2.0")]);
+    inventory.script("c", vec![DetectionOutcome::Absent, present("3.0")]);
+    let (driver, _) = winget_driver();
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
+
+    let first = executor
+        .run(
+            &plan_of(vec![operation(&a, SourceKind::Winget)]),
+            DownloadSet::empty(),
+            &RunsToTheEnd,
+            &mut |_| {},
+        )
+        .unwrap();
+    let so_far = first.receipt;
+    let started_at = so_far.started_at;
+    let second_plan = plan_of(vec![
+        operation(&b, SourceKind::Winget),
+        operation(&c, SourceKind::Winget),
+    ]);
+    let path = winforge_engine::receipts::receipt_path(receipts.path(), &second_plan.id).unwrap();
+    let seen = std::cell::RefCell::new(Vec::new());
+
+    let report = executor
+        .run_onto(
+            &second_plan,
+            so_far,
+            DownloadSet::empty(),
+            &RunsToTheEnd,
+            &mut |event| match event {
+                ProgressEvent::OperationStarted { index: 1, .. }
+                | ProgressEvent::Finished { .. } => {
+                    seen.borrow_mut().push(read_receipt(&path).unwrap());
+                }
+                _ => {}
+            },
+        )
+        .unwrap();
+
+    let seen = seen.into_inner();
+    assert_eq!(seen.len(), 2);
+    let ids = |receipt: &winforge_core::receipt::Receipt| -> Vec<String> {
+        receipt
+            .entries
+            .iter()
+            .map(|entry| entry.app_id.to_string())
+            .collect()
+    };
+    assert_eq!(ids(&seen[0]), ["a", "b"], "between the two operations");
+    assert_eq!(ids(&seen[1]), ["a", "b", "c"], "at the end");
+    for on_disk in &seen {
+        assert_eq!(on_disk.started_at, started_at);
+        assert_eq!(on_disk.plan_id, second_plan.id);
+    }
+    assert_eq!(report.receipt.entries.len(), 3);
+    assert_eq!(report.receipt.started_at, started_at);
+}

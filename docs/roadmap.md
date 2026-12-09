@@ -1341,8 +1341,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:234` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and line 236 skips the prompt entirely when `--yes` was passed. So for exactly the
+  `crates/winforge-cli/src/receipts.rs:253` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and line 255 skips the prompt entirely when `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
@@ -1983,7 +1983,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1092`, `winforge-engine/src/planner.rs:313` and `:399`,
+  `winforge-engine/src/executor.rs:1161`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
@@ -2004,7 +2004,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   An earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
-  `winforge-cli/tests/cli.rs:4425` and `winforge-gui/tests/i18n.rs:40` each read
+  `winforge-cli/tests/cli.rs:4775` and `winforge-gui/tests/i18n.rs:40` each read
   `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
   `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
   crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
@@ -2016,8 +2016,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   It said that nothing asserts these sentences are translated rather than merely present, that
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
-  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:265`);
-  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3195`) walks it and asserts
+  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:298`);
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3311`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
   (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
@@ -2026,7 +2026,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3046`, 27 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3162`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
   blind. The window's list (`winforge-gui/tests/engine_causes.rs:301`, 33 entries) is matched as
@@ -2579,7 +2579,10 @@ they land.
   are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
   `%Y%m%dT%H%M%SZ` string that is also the name of the receipt file, of the resume file and
   of the log folder, and the resume scan keys off that suffix, so it is a file-naming
-  contract as well as a field. `AppId`, `Category` and `ProfileName` validate on the way in
+  contract as well as a field. Since 2026-12-09 it is also validated when read, with the
+  charset rule only (ASCII letters and digits, `-` and `_`, not empty), so that a later build
+  that adds milliseconds as digits (no dot) or a `-N` suffix still reads; a wider rule would have to raise the
+  receipt and resume formats. `AppId`, `Category` and `ProfileName` validate on the way in
   (64 bytes, lower-case ASCII, digits, `-` and `.`, no separator at an edge) and `Priority`
   is a hard range of 1 to 1000, so a file written by a build with looser rules is a parse
   error in an older one, which is the failure the fallback item exists to prevent.
@@ -2728,7 +2731,7 @@ they land.
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
   file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:80`, used from
-  `crates/winforge-engine/src/executor.rs:444`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
+  `crates/winforge-engine/src/executor.rs:482`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
   part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:32` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->

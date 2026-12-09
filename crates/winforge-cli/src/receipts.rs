@@ -25,6 +25,7 @@ use i18n_embed_fl::fl;
 use serde::{Deserialize, Serialize};
 use winforge_core::detection::{Inventory, UninstallMethod};
 use winforge_core::ids::AppId;
+use winforge_core::plan::OperationOutcome;
 use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
 use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
@@ -32,7 +33,7 @@ use winforge_engine::receipts::{is_plain_plan_id, mark_removed, read_receipt, re
 use winforge_engine::{RemovalOutcome, StopSignal, remove_entry};
 
 use crate::cli::UninstallArgs;
-use crate::data::read_receipts;
+use crate::data::{StoredReceipt, read_receipts};
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::query::parse_app_id;
@@ -82,6 +83,41 @@ pub struct RemovalReport {
     /// Whether the computer has to restart for the removal to finish.
     #[serde(default)]
     pub restart_pending: bool,
+}
+
+/// The receipt entry that says how to remove `id`: the newest successful install that the
+/// product itself carried out, and only when there is none, the newest one that merely found
+/// the application present. A later "already present" entry records no method of its own, so
+/// it must not hide the installation that holds one.
+fn removal_source(stored: &[StoredReceipt], id: &AppId) -> Option<(PlanId, ReceiptEntry)> {
+    let newest = |accept: &dyn Fn(&ReceiptEntry) -> bool| {
+        stored
+            .iter()
+            .rev()
+            .filter_map(|item| item.receipt.as_ref().ok())
+            // A receipt whose plan identifier is not a plain file name was tampered
+            // with: it must never decide what an uninstaller runs.
+            .filter(|receipt| is_plain_plan_id(receipt.plan_id.as_str()))
+            .find_map(|receipt| {
+                receipt
+                    .entry(id)
+                    .filter(|entry| accept(entry))
+                    .map(|entry| (receipt.plan_id.clone(), entry.clone()))
+            })
+    };
+    // An update entry is not a claim of ownership: it must never hide the install entry
+    // that holds the removal method.
+    let installed = |entry: &ReceiptEntry| {
+        entry.kind == winforge_core::plan::OperationKind::Install && entry.outcome.is_success()
+    };
+    // An installation already removed no longer says how to remove anything: the first pass
+    // skips it, and the fallback keeps today's rule unchanged.
+    newest(&|entry| {
+        installed(entry)
+            && entry.removed_at.is_none()
+            && !matches!(entry.outcome, OperationOutcome::AlreadyPresent { .. })
+    })
+    .or_else(|| newest(&installed))
 }
 
 /// Whether a plan identifier is safe to turn into a file name. Plan identifiers are
@@ -205,24 +241,7 @@ impl<I: Inventory> Session<'_, I> {
         // so one unknown name stops the run instead of half of it.
         let mut entries: Vec<(PlanId, ReceiptEntry)> = Vec::new();
         for id in &ids {
-            let found = stored
-                .iter()
-                .rev()
-                .filter_map(|item| item.receipt.as_ref().ok())
-                // A receipt whose plan identifier is not a plain file name was tampered
-                // with: it must never decide what an uninstaller runs.
-                .filter(|receipt| is_plain_plan_id(receipt.plan_id.as_str()))
-                .find_map(|receipt| {
-                    receipt
-                        .entry(id)
-                        // An update entry is not a claim of ownership: it must never hide the
-                        // install entry that holds the removal method.
-                        .filter(|entry| {
-                            entry.kind == winforge_core::plan::OperationKind::Install
-                                && entry.outcome.is_success()
-                        })
-                        .map(|entry| (receipt.plan_id.clone(), entry))
-                });
+            let found = removal_source(&stored, id);
             match found {
                 Some((plan_id, entry)) => entries.push((plan_id, entry.clone())),
                 None => return Err(CliError::NoReceiptFor(id.to_string())),

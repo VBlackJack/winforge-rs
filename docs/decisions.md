@@ -2009,7 +2009,7 @@ Written on 2026-12-05, correcting this repository and one commit message of the 
 Three documents here said that a French Fluent key absent from a translation falls back to
 English in silence, so that the per-family sweeps were the only thing standing between a
 forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
-assert it over the whole file: `winforge-cli/tests/cli.rs:4425` and `winforge-gui/tests/i18n.rs:40`
+assert it over the whole file: `winforge-cli/tests/cli.rs:4775` and `winforge-gui/tests/i18n.rs:40`
 each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
 `plan-skipped-` keys fails the suite, and the failure names all six.
 
@@ -3801,6 +3801,9 @@ spawn. It does not close it.
   share mode from the re-hash to the spawn.
 - The winget bootstrap packages are not re-hashed before they are deployed.
 
+Amended on 2026-12-09: the 1618 retry loop and the winget bootstrap packages are now re-hashed
+too; see the entry of that date.
+
 ---
 
 ## 2026-12-08 - Store package detection is answered by the package API
@@ -3940,3 +3943,103 @@ before v1.0.
 - Signing `winforge.exe` stays deferred and is not a condition of a pre-release.
 - Option C of the offline archive (Authenticode verification of archived installers, roadmap)
   gates that feature only. It is not a condition of any release.
+
+---
+
+## 2026-12-09 - An installer is hashed again before every 1618 retry, and each bootstrap package before its step
+
+**Decided.** The loop that runs an installer again after error 1618 checks the saved file
+again after the wait and right before each retry, never before the first attempt (the check
+before the spawn already covers it). If the bytes changed or the file has gone, the retry does
+not run: the run log records the refusal and the operation fails as `InstallerNotObtained`
+(`DigestMismatch` for a changed file, `NotSaved` for a missing one). The receipt keeps the
+digest of the file the first attempt ran. A `Retrying` event can still be announced for a retry
+that then does not happen, because it is emitted before the wait.
+
+The winget bootstrap does the same for each package, right before the step that runs it: a
+package that changed stops the sequence at that step and nothing after it runs
+(`DeployCause::FileChanged`).
+
+**What it costs.** One more sequential read of the installer per retry, and of each package.
+
+**Still open, and the owner's.** The gap between the last check and `CreateProcess` remains.
+Holding the file open with a read-only share mode from the check to the spawn is not decided:
+whether Windows lets an installer start from a file held that way has to be measured on the
+VM first.
+
+**Where this comes from.** The audit of 2026-12-08, finding A-04, parts b and d. It completes
+the "Deferred to Julien" list of the entry of 2026-12-08 on the executor, apart from the race.
+
+---
+
+## 2026-12-09 - A plan identifier read from a file is held to the file-name rule, and only that rule
+
+**Decided.** A `PlanId` that is read (a receipt, a resume state) must be one plain file name:
+ASCII letters and digits, `-` and `_`, not empty. Anything else is a parse error, so a
+tampered file is reported as unreadable and is never offered. The engine and the type share
+one rule (`PlanId::is_plain`).
+
+**Why the charset and nothing narrower.** Serialization is unchanged: the identifier is still
+written as the same string. A narrower rule, such as the 16-character form written today,
+would make this build refuse a file written by a later build that adds milliseconds as digits
+(no dot) or a `-N` suffix to keep two plans of the same second apart (the open finding A-10).
+The rule only has to keep a path out of a file name. If a wider change to the identifier is ever made, it must raise
+the receipt and resume formats, so that an older reader refuses by version rather than by
+accident.
+
+**Where this comes from.** The audit of 2026-12-08, finding A-23, and the backlog line of #25
+about a tampered resume state, which this closes.
+
+---
+
+## 2026-12-09 - The window's receipt is merged by the engine, and removal looks past an entry that is not an installation
+
+**Decided.** The window runs a plan one operation at a time, so that Cancel can stop between
+two. It no longer merges the receipt itself: it hands the receipt so far to the
+engine (`Executor::run_onto`), which keeps the entries it was given and its start time, and
+writes the merged receipt after each operation. A crash between two writes can therefore no
+longer leave a receipt with fewer entries than were finished. The window still decides when a
+run is finished, so after each call it clears the finish time and writes the receipt again,
+with the same entries. A crash between the engine's write and the window's leaves a receipt
+marked finished for an unfinished run, as before this change. No entry is lost.
+
+**Removal.** The entry that says how to remove an application is, first, the newest successful
+installation that the product carried out and that was not already removed. Only when there is
+none does the older rule apply (the newest successful installation, including one that merely
+found the application present). An "already present" entry, which records no removal method of
+its own, no longer hides an older real installation, and an installation already removed does
+not send the answer to "already removed" when a newer entry still names the application.
+
+**Where this comes from.** The audit of 2026-12-08, findings A-11 and A-12 part a. Part b, the
+wording of the totals, is the owner's.
+
+---
+
+## 2026-12-09 - Usage errors and the exit codes follow the chosen language
+
+**Decided.** The root help lists the exit codes 0 to 7, with the rule that 1 wins over 7 and 7
+over 4, in the language the program speaks. A usage error (unknown argument or command, invalid
+value, missing required argument, conflicting arguments; any other kind gets a general
+translated message) is written from the translated texts too, naming the argument where there
+is one, instead of the English text of the parser. Help and version output keep the parser's
+rendering. The exit code of a usage error stays 2.
+
+**Where this comes from.** The audit of 2026-12-08, finding U-22 parts a and b. Part c, the
+console that closes at once after a double click, is the owner's.
+
+---
+
+## 2026-12-09 - What the administrator copy leaves out is updates and per-user installations
+
+**Decided.** This completes the entry of 2026-12-07, "The elevated copy leaves out the
+operations that do not need elevation". Only two kinds of operation are left out by a copy
+started as administrator: updates of an application whose detection looks only under the user
+profile, and installations the catalog marks as per-user. Per-user entries are never elevated
+since 2026-12-08 (they run unelevated on purpose, because the installer follows the token), so
+the `requires_elevation` filter leaves them out of the elevated copy. They are left for an
+unelevated run that the person starts by hand (no gesture does it yet, see the roadmap): the
+original window exits after the relaunch. Every text that speaks of the left-out operations
+says installation or update according to the plan.
+
+**Where this comes from.** The interface audit of 2026-12-08, finding U-01 and its optional
+follow-up in the checklist.
