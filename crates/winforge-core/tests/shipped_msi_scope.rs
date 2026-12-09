@@ -14,15 +14,16 @@
  * limitations under the License.
  */
 
-//! A direct MSI is installed with `ALLUSERS=1`, which needs elevation and means a
-//! machine-wide installation. An entry that says otherwise contradicts the command.
+//! A direct MSI that is not per-user is installed with `ALLUSERS=1`, which needs elevation and
+//! means a machine-wide installation. An entry that says otherwise contradicts the command. A
+//! per-user direct MSI never gets that property, so it must not ask for elevation.
 
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::install::InstallerFamily;
 use winforge_core::source::SourceSpec;
 
 #[test]
-fn every_direct_msi_entry_is_elevated_and_not_per_user() {
+fn every_direct_msi_entry_has_a_coherent_scope() {
     let catalog = match shipped_catalog() {
         Ok(catalog) => catalog,
         Err(error) => panic!("the shipped catalog does not load: {error}"),
@@ -37,16 +38,19 @@ fn every_direct_msi_entry_is_elevated_and_not_per_user() {
             continue;
         }
         checked += 1;
-        assert!(
-            application.install.requires_elevation,
-            "{}: a direct MSI is installed with ALLUSERS=1, so requires_elevation must be true",
-            application.id
-        );
-        assert!(
-            !application.install.per_user,
-            "{}: a direct MSI is installed with ALLUSERS=1, so per_user must be false",
-            application.id
-        );
+        if application.install.per_user {
+            assert!(
+                !application.install.requires_elevation,
+                "{}: a per-user direct MSI has no ALLUSERS=1, so requires_elevation must be false",
+                application.id
+            );
+        } else {
+            assert!(
+                application.install.requires_elevation,
+                "{}: a machine-wide direct MSI gets ALLUSERS=1, so requires_elevation must be true",
+                application.id
+            );
+        }
     }
     assert!(checked > 0, "no direct MSI entry was found to check");
 }

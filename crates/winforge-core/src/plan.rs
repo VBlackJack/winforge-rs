@@ -51,10 +51,16 @@ pub struct PlanId(String);
 pub struct PlanIdError;
 
 impl PlanId {
-    /// Builds the identifier of a plan created at `moment`.
+    /// Builds the identifier of a plan created at `moment`: the date and time to the
+    /// millisecond, as `YYYYMMDDTHHMMSSmmmZ`. Two plans built within the same second get
+    /// different identifiers, and identifiers still sort in creation order.
     #[must_use]
     pub fn from_time(moment: Timestamp) -> Self {
-        Self(moment.strftime("%Y%m%dT%H%M%SZ").to_string())
+        Self(format!(
+            "{}{:03}Z",
+            moment.strftime("%Y%m%dT%H%M%S"),
+            moment.subsec_millisecond()
+        ))
     }
 
     /// Keeps an identifier read back from a file.
@@ -883,6 +889,45 @@ mod tests {
     use jiff::Timestamp;
 
     #[test]
+    fn a_plan_id_carries_the_milliseconds() {
+        let id = PlanId::from_time("2026-12-09T10:10:10.123456Z".parse().unwrap());
+        assert_eq!(id.as_str(), "20261209T101010123Z");
+    }
+
+    #[test]
+    fn a_whole_second_ends_in_three_zeros() {
+        let id = PlanId::from_time("2026-12-09T10:10:10Z".parse().unwrap());
+        assert_eq!(id.as_str(), "20261209T101010000Z");
+    }
+
+    #[test]
+    fn plans_one_millisecond_apart_get_different_ids() {
+        let first = PlanId::from_time("2026-12-09T10:10:10.123Z".parse().unwrap());
+        let second = PlanId::from_time("2026-12-09T10:10:10.124Z".parse().unwrap());
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn plan_ids_sort_in_creation_order_across_a_second_boundary() {
+        let late = PlanId::from_time("2026-12-09T10:10:10.999Z".parse().unwrap());
+        let next = PlanId::from_time("2026-12-09T10:10:11.000Z".parse().unwrap());
+        assert!(late < next);
+    }
+
+    #[test]
+    fn every_generated_plan_id_is_a_plain_file_name() {
+        for text in [
+            "2026-12-09T10:10:10Z",
+            "2026-12-09T10:10:10.001Z",
+            "2026-12-09T23:59:59.999999999Z",
+        ] {
+            let id = PlanId::from_time(text.parse().unwrap());
+            assert!(PlanId::is_plain(id.as_str()), "{id}");
+            assert_eq!(id.as_str().len(), 19);
+        }
+    }
+
+    #[test]
     fn an_unknown_skip_reason_reads_as_the_fallback_variant() {
         let future = r#"{"kind":"a_future_reason","detail":"x","extra":{"nested":[1,2]}}"#;
         assert_eq!(
@@ -945,7 +990,7 @@ mod tests {
     #[test]
     fn a_plan_identifier_is_the_moment_it_was_built() {
         let plan = empty_plan();
-        assert_eq!(plan.id.as_str(), "20261202T210000Z");
+        assert_eq!(plan.id.as_str(), "20261202T210000000Z");
         assert!(plan.is_empty());
         assert!(!plan.needs_elevation());
     }

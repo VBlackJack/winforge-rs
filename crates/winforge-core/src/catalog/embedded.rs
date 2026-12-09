@@ -434,4 +434,14 @@ selected = true
             matches!(error, CoreError::EmbeddedCatalogEmpty(directory) if directory == "profiles")
         );
     }
+
+    #[test]
+    fn battle_net_does_not_force_a_language() {
+        let catalog = shipped_catalog().unwrap();
+        let application = catalog
+            .applications()
+            .find(|application| application.id.as_str() == "battle-net")
+            .unwrap();
+        assert_eq!(application.install.arguments, ["--headless"]);
+    }
 }
