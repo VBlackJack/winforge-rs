@@ -15,7 +15,7 @@ tags = [
     "productivity",
     "search",
 ]
-maintainer_notes = ['2026-12-09: the winget id Perplexity.Perplexity no longer exists (winget show --id Perplexity.Perplexity --exact answers no package matches, measured on the development machine), and winget search finds no replacement id. The winget source is kept: the catalog accepts an entry without a source, but dropping it would move many locked figures for no gain, and the install fails with the winget error message. No replacement id is invented here; the entry needs a new source or its removal from the catalog.']
+maintainer_notes = ['2026-12-09: the winget id Perplexity.Perplexity no longer exists (winget show --id Perplexity.Perplexity --exact answers no package matches, measured on the development machine), and winget search finds no replacement id. The winget source is kept: this change is limited to measurement, and removing the source or the entry is left to the owner (an entry without a source is written sources = []). What happens meanwhile: unelevated, the install is refused as needing elevation; elevated, winget exits 0x8A150014 (-1978335212), which is classed as a failure, and the winget sentence is only in the operation log. It does not hang. No replacement id is invented here; the entry needs a new source or its removal from the catalog.']
 last_verified = "2026-05-29"
 verified = true
 

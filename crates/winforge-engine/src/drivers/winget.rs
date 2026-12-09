@@ -84,7 +84,8 @@ impl WingetDriver {
     /// back for symmetry with [`WingetDriver::install_arguments`]:
     ///
     /// - No `--scope`: on `upgrade` it filters which installed package is matched, not which
-    ///   installer runs, and 2 catalog entries (34 until 2026-12-09) declare a scope their detection contradicts.
+    ///   installer runs, and 2 catalog entries (34 until 2026-12-09) declare a scope their
+    ///   detection contradicts.
     ///   A package installed twice is caught earlier as `UpdateGap::SeveralInstalls`.
     /// - No `--include-pinned`: a pin is the user's deliberate act. The flag only overrides a
     ///   non-blocking pin anyway; a blocking one yields only to `winget pin remove`.

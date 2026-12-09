@@ -338,8 +338,8 @@ fn update_operation(
         priority: application.priority,
         // Copied from the catalog, except when detection looks only under the user profile.
         // Whether the install spec is right for an update was an open question: 2 catalog
-        // entries (34 until 2026-12-09) declare `per_user = false` while their detection looks only under the user
-        // profile. Every one of the 210 catalog entries declares `requires_elevation = true`,
+        // entries (34 until 2026-12-09) declare `per_user = false` while their detection looks
+        // only under the user profile. Every one of the 210 catalog entries declares `requires_elevation = true`,
         // so any update operation copied from the catalog declares elevation, which this
         // program never relaunches itself to obtain; on the development machine that was 49
         // would-be update operations, a figure about that machine and not about the catalog. Run

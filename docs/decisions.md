@@ -3489,7 +3489,8 @@ that is now per-user, which the rule forbids: Discord left `gaming` and Signal D
 <!-- figure: per-user-entries = 14 --> Entries declaring `per_user = false` whose detection
 looks only under the user profile: 43 becomes 37, four leaving by the flag (balenaEtcher
 already looked in Program Files) and two by the new candidate, and 34 since 2026-12-08, when
-bitwarden, notion and slack moved to package detection, then 2 since 2026-12-09 (see the entry of that date).
+bitwarden, notion and slack moved to package detection, then 2 since 2026-12-09 (see the entry
+of that date).
 <!-- figure: per-user-false-with-user-profile-detection = 2 -->
 
 **Not done, and why.** Bitwarden, Notion and Slack install as MSIX packages provisioned for
@@ -4051,8 +4052,8 @@ follow-up in the checklist.
 **Decided.** The 34 entries that declared `per_user = false` while their detection looked only
 under the user profile are settled one by one, on evidence. Either the machine install fails
 (no machine installer exists) or it succeeds where detection never looked, so a successful
-install was reported as not confirmed and a second run installed again. Scope is still never
-derived from detection in code.
+install was reported as not confirmed and a second run installed again. `per_user` is never
+derived from detection in code, but update elevation is.
 
 **Measured the same day.** Winget metadata on the development machine
 (`winget show --id <id> --exact --scope machine`), and installs in the probe virtual machine
@@ -4069,10 +4070,12 @@ driver uses: `--scope machine --silent --disable-interactivity`).
 - **Two ids no longer exist**: Codeium.Windsurf and Perplexity.Perplexity (no package matches).
   `winget search` finds no replacement (Perplexity's application is only in the msstore source
   under another identifier, and Comet is a different product). No id is invented. The winget
-  source is kept: the catalog accepts an entry without a source, but dropping it would move
-  many locked figures for no gain. These two are the remaining entries of the figure, with a
-  note saying so; they need a new source or removal from the catalog, which is the owner's
-  call.
+  source is kept: this change is limited to measurement, and removing the source or the entry
+  is the owner's call (an entry without a source is written `sources = []`). Meanwhile, an
+  unelevated install is refused as needing elevation; an elevated one makes winget exit
+  0x8A150014 (-1978335212), classed as a failure, with winget's sentence only in the operation
+  log, and nothing hangs. These two are the remaining entries of the figure, with a note
+  saying so.
 - **Twenty-three have a machine installer, and winget puts the program where the old detection
   never looked.** Measured in the virtual machine: Cursor, LM Studio, Heroic, Azure Data
   Studio, Opera and Cherry Studio under Program Files; Evernote under Program Files (x86);
@@ -4090,7 +4093,12 @@ driver uses: `--scope machine --silent --disable-interactivity`).
   former installer. Detection becomes `store_app` with `family_name = "Claude"`, the package
   name as for Bitwarden, Notion and Slack. The store rule is evaluated now (the entry of
   2026-12-08 said it was not; the package API detector arrived since), and without elevation
-  the provisioned list can be unreadable, which answers unsupported and never absent.
+  the provisioned list can be unreadable, which answers unsupported and never absent. The rule
+  matches the package name only, not the publisher hash. The development machine read on
+  2026-12-09: MSIX `Claude`, family `Claude_pzs8sxrjxfjjc`, version 18.35363.2.0, no
+  `AnthropicClaude` path. A machine still carrying the old `%LOCALAPPDATA%\AnthropicClaude`
+  install reads absent when both package lists can be read, and the plan then installs the
+  MSIX next to it.
 
 **Locked figures after this entry.** Entries declaring `per_user = false` whose detection looks
 only under the user profile: 34 becomes 2 (the two dead ids), and the figure now stands at the
@@ -4099,6 +4107,14 @@ only under the user profile: 34 becomes 2 (the two dead ids), and the figure now
 becomes 27 and publisher-hash wildcards: 15 becomes 17 (Claude Code, Telegram), wildcard parent
 directories: 12 becomes 13, and Program Files (x86) candidates: 22 becomes 23 (Evernote). Each
 is amended where it is stated, and the guard test checks them.
+
+**Updates now ask for elevation.** Updates of the 23 entries with a machine path (the 22 with a
+candidate added, plus Claude Desktop) now run elevated: `looks_user_profile_only` is false for
+them, so they are no longer left out of the administrator copy (see the entry of 2026-12-09 on
+what that copy leaves out). This is accepted for the reason given in the entry on mixed candidate
+lists ("A mixed candidate list puts these entries on the elevated branch, and that is
+accepted"). Whether a standard user can read `Program Files\WinGet\Packages` was not measured;
+if they cannot, the candidate gives a skip, not a false absent.
 
 **Not done, and why.** Nothing was measured per user for the nine, so their candidates are
 unchanged. The Windsurf and Perplexity entries are not removed.

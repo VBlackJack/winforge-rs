@@ -714,7 +714,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   and for a name with the version embedded in the remaining 7, `app-*`, `Blender*`,
   `Python3*`, `jdk-21*`, `UltiMaker Cura*`, `Creality Print*` and the executable name under
   Antigravity's own directory. This line said 17 for the middle group until 2026-12-05, which
-  is the number of entries that look under the winget package directory at all. Two of those
+  was at that time the number of entries that look under the winget package directory at all. Two of those
   17 are not publisher-hash wildcards: `microsoft-ai-shell` writes the hash out literally and
   carries no wildcard at all, so it is not one of the 27, and `google-antigravity-cli` <!-- figure: wildcard-entries = 27 -->
   wildcards the executable name with the hash literal. 3 plus 17 plus the 5 examples this line
