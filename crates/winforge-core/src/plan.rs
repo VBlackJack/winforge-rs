@@ -39,6 +39,8 @@ use crate::version::Version;
 ///
 /// Reading one back from a file refuses anything that is not one plain file name, because the
 /// identifier names files inside the receipts folder and anybody can edit what it is read from.
+/// A later build that widens this rule must raise the receipt and resume formats, so that this
+/// build refuses its files by number rather than as damaged.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
 pub struct PlanId(String);

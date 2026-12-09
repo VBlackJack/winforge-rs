@@ -69,16 +69,16 @@ pub const TAKEN_UP_SUFFIX: &str = ".resume.json.done";
 #[must_use]
 pub fn is_plain_plan_id(id: &str) -> bool {
     // The rule lives on the type, which refuses the same text when it is read
-    // from a file. One definition means the two can never disagree.
-    //
+    // from a file. One definition means the two can never disagree. The command
+    // line reaches it through its own `is_plain_identifier` wrapper.
     PlanId::is_plain(id)
 }
 
 /// The file name of a plan's file: the identifier and `suffix`, once the identifier is known
 /// to be one plain file name.
 ///
-/// A plan identifier is read back from a file that anybody can edit; the type refuses a bad one
-/// on read, and this check stays for one built by hand. Joined to a folder as it stands, a parent reference, a relative path or a
+/// An identifier read from a file is refused on read when it is not plain; this check covers
+/// one built by hand. Joined to a folder, a parent reference, a relative path or a
 /// drive-relative name would name a file outside the receipts folder. The refusal reports the
 /// `action` of the caller, so that the message says what was being attempted.
 fn plan_file_name(
@@ -1540,6 +1540,7 @@ mod tests {
         let scan = scan_resumes(folder.path()).unwrap();
         assert!(scan.pending.is_empty());
         assert_eq!(scan.unreadable.len(), 1);
+        assert!(matches!(scan.unreadable[0].error, EngineError::Json { .. }));
         assert!(scan.newest_pending().is_none());
     }
 
