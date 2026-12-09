@@ -319,3 +319,99 @@ fn a_failed_lookup_in_the_window_is_typed_by_the_inventory_that_reported_it() {
         }))
     );
 }
+
+/// An installer that, while it installs `watch`, reads the receipt file as it is on disk at
+/// that moment and keeps the application identifiers it holds.
+struct ReceiptReadingDriver {
+    done: Arc<Mutex<HashSet<String>>>,
+    watch: &'static str,
+    receipt_file: std::path::PathBuf,
+    seen: Arc<Mutex<Option<Vec<String>>>>,
+}
+
+impl InstallDriver for ReceiptReadingDriver {
+    fn handles(&self, _source: winforge_core::source::SourceKind) -> bool {
+        true
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        if request.operation.app_id.to_string() == self.watch {
+            let on_disk = winforge_engine::receipts::read_receipt(&self.receipt_file).unwrap();
+            let ids = on_disk
+                .entries
+                .iter()
+                .map(|entry| entry.app_id.to_string())
+                .collect();
+            *self.seen.lock().unwrap() = Some(ids);
+        }
+        self.done
+            .lock()
+            .unwrap()
+            .insert(key_of(&request.application.detection));
+        Ok(DriverReport {
+            exit_code: 0,
+            class: ExitClass::Reported,
+            what_ran: WhatRan::DownloadedInstaller,
+        })
+    }
+
+    fn uninstall(&self, _request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        Err(winforge_engine::EngineError::Inventory(
+            "not used here".to_owned(),
+        ))
+    }
+}
+
+#[test]
+fn the_receipt_on_disk_never_holds_fewer_entries_than_were_finished() {
+    let catalog = Arc::new(catalog_of(vec![
+        application("one", "One", "utility", 10),
+        application("two", "Two", "utility", 20),
+    ]));
+    let done = Arc::new(Mutex::new(HashSet::new()));
+    let inventory = Ledger {
+        done: Arc::clone(&done),
+    };
+    let plan = build_plan(
+        &catalog,
+        &[app_id("one"), app_id("two")],
+        &inventory,
+        winforge_core::app::Environment::PhysicalMachine,
+        &PlanOptions::default(),
+    )
+    .unwrap();
+    let receipts = TempDir::new().unwrap();
+    let receipt_file = winforge_engine::receipts::receipt_path(receipts.path(), &plan.id).unwrap();
+    let seen = Arc::new(Mutex::new(None));
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(ReceiptReadingDriver {
+        done,
+        watch: "two",
+        receipt_file,
+        seen: Arc::clone(&seen),
+    }));
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+    };
+
+    let end = execute(
+        &inventory,
+        &drivers,
+        &options(),
+        &job,
+        &AtomicBool::new(false),
+        &|_event| {},
+    );
+
+    assert_eq!(end.kind, EndKind::Completed);
+    assert_eq!(
+        seen.lock().unwrap().as_deref(),
+        Some(["one".to_owned()].as_slice()),
+        "while the second installed, the first was already on disk"
+    );
+    assert_eq!(end.receipt.entries.len(), 2);
+    assert!(end.receipt.finished_at.is_some());
+}

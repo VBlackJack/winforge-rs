@@ -224,6 +224,14 @@ pub struct Executor<'a, I: Inventory> {
     options: ExecutorOptions,
 }
 
+/// How a driver call and its retries ended.
+enum Ran {
+    /// The last attempt ran and this is what it answered.
+    Report(Result<DriverReport>),
+    /// The installer changed on disk before a retry, which therefore did not run.
+    Changed(EngineError),
+}
+
 /// What one operation left behind.
 struct Executed {
     entry: ReceiptEntry,
@@ -321,6 +329,35 @@ impl<'a, I: Inventory> Executor<'a, I> {
     pub fn run(
         &self,
         plan: &Plan,
+        downloads: DownloadSet,
+        stop: &dyn StopSignal,
+        observer: &mut dyn FnMut(&ProgressEvent),
+    ) -> Result<RunReport> {
+        let fresh = Receipt {
+            format: RECEIPT_FORMAT,
+            plan_id: plan.id.clone(),
+            started_at: jiff::Timestamp::now(),
+            finished_at: None,
+            entries: Vec::new(),
+        };
+        self.run_onto(plan, fresh, downloads, stop, observer)
+    }
+
+    /// [`Self::run`] on top of a receipt that already holds entries, which is how a caller
+    /// that runs one plan in several calls keeps every write of the receipt whole.
+    ///
+    /// `so_far` keeps its entries and its `started_at`; its plan identifier and format are
+    /// set to the plan's and the current ones. Every receipt written during the call, and the
+    /// one in the report, holds `so_far`'s entries followed by the new ones. `finished_at`
+    /// follows the rule of [`Self::run`].
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::run`].
+    pub fn run_onto(
+        &self,
+        plan: &Plan,
+        so_far: Receipt,
         mut downloads: DownloadSet,
         stop: &dyn StopSignal,
         observer: &mut dyn FnMut(&ProgressEvent),
@@ -334,9 +371,8 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let mut receipt = Receipt {
             format: RECEIPT_FORMAT,
             plan_id: plan.id.clone(),
-            started_at: jiff::Timestamp::now(),
             finished_at: None,
-            entries: Vec::new(),
+            ..so_far
         };
         let mut warnings = Vec::new();
         let mut resume = None;
@@ -606,20 +642,26 @@ impl<'a, I: Inventory> Executor<'a, I> {
         *digest = artifact
             .as_ref()
             .map(|found| (found.sha256.to_string(), found.digest_verified));
-        let artifact = artifact.map(|found| found.path);
 
         let before_packages = snapshot(self.inventory);
         let request = InstallRequest {
             operation,
             application,
-            artifact: artifact.as_deref(),
+            artifact: artifact.as_ref().map(|found| found.path.as_path()),
             log_path: Some(log_path),
             timeout: self.options.install_timeout,
         };
-        let report = self.run_with_retries(operation, observer, || driver.install(&request));
-        let report = match report {
-            Ok(report) => report,
-            Err(error) => {
+        // The first attempt ran what `take_artifact` just checked; every later one is
+        // checked again, because the wait before a retry is the window for a swap.
+        let recheck = || {
+            artifact
+                .as_ref()
+                .map_or(Ok(()), DownloadedArtifact::verify_unchanged)
+        };
+        let ran = self.run_with_retries(operation, observer, || driver.install(&request), &recheck);
+        let report = match ran {
+            Ran::Report(Ok(report)) => report,
+            Ran::Report(Err(error)) => {
                 return Settled::failed(
                     error.to_string(),
                     FailureCause::DriverCouldNotStart {
@@ -627,10 +669,22 @@ impl<'a, I: Inventory> Executor<'a, I> {
                     },
                 );
             }
+            Ran::Changed(error) => return Self::installer_changed(&error, log_path),
         };
 
         let after = self.confirm(operation, application, &report, None, observer);
         self.settle(operation, application, &report, &after, &before_packages)
+    }
+
+    /// The failure for an installer that changed on disk between two attempts.
+    fn installer_changed(error: &EngineError, log_path: &Path) -> Settled {
+        append_note(log_path, &error.to_string());
+        Settled::failed(
+            error.to_string(),
+            FailureCause::InstallerNotObtained {
+                refusal: acquisition_refusal(error),
+            },
+        )
     }
 
     /// The refusal for an operation that needs an elevated process when this one is not.
@@ -649,12 +703,16 @@ impl<'a, I: Inventory> Executor<'a, I> {
 
     /// Runs `call`, again while the driver says another transaction is in progress and the
     /// bounded number of retries is not used up.
+    ///
+    /// `recheck` runs after the wait and right before each retry, never before the first
+    /// attempt: an installer that changed on disk since it was saved is not run again.
     fn run_with_retries(
         &self,
         operation: &Operation,
         observer: &mut dyn FnMut(&ProgressEvent),
         call: impl Fn() -> Result<DriverReport>,
-    ) -> Result<DriverReport> {
+        recheck: &dyn Fn() -> Result<()>,
+    ) -> Ran {
         let mut attempt = 0;
         loop {
             match call() {
@@ -669,8 +727,11 @@ impl<'a, I: Inventory> Executor<'a, I> {
                         of: self.options.already_running_retries,
                     });
                     std::thread::sleep(self.options.already_running_delay);
+                    if let Err(error) = recheck() {
+                        break Ran::Changed(error);
+                    }
                 }
-                other => break other,
+                other => break Ran::Report(other),
             }
         }
     }
@@ -706,10 +767,13 @@ impl<'a, I: Inventory> Executor<'a, I> {
             log_path: Some(log_path),
             timeout: self.options.install_timeout,
         };
-        let report = self.run_with_retries(operation, observer, || driver.upgrade(&request));
-        let report = match report {
-            Ok(report) => report,
-            Err(error) => {
+        let ran =
+            self.run_with_retries(operation, observer, || driver.upgrade(&request), &|| Ok(()));
+        let report = match ran {
+            Ran::Report(Ok(report)) => report,
+            // An update checks nothing, so this arm only keeps the match total.
+            Ran::Changed(error) => return Self::installer_changed(&error, log_path),
+            Ran::Report(Err(error)) => {
                 return Settled::failed(
                     error.to_string(),
                     FailureCause::DriverCouldNotStart {

@@ -1523,6 +1523,75 @@ fn uninstalling_names_the_windows_entry_it_will_remove_before_asking() {
     );
 }
 
+/// A later receipt whose only entry for 7-Zip says it was already there, and which holds no
+/// removal method of its own.
+fn already_present_receipt(registered: bool) -> Receipt {
+    let mut receipt = if registered {
+        registered_receipt()
+    } else {
+        manual_receipt()
+    };
+    receipt.plan_id = PlanId::from_text("20261204T101500Z");
+    receipt.entries[0].outcome = OperationOutcome::AlreadyPresent {
+        version: Some(Version::parse("24.8")),
+    };
+    if !registered {
+        receipt.entries[0].uninstall = None;
+    }
+    receipt
+}
+
+#[test]
+fn an_already_present_entry_does_not_hide_an_older_installation_from_removal() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+    write_receipt(&harness.receipts_dir(), &already_present_receipt(false)).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("7-Zip 24.8 (x64 edition)"),
+        "the older installation's method was chosen: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_application_only_ever_found_present_resolves_as_before() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &already_present_receipt(true)).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("7-Zip 24.8 (x64 edition)"),
+        "{}",
+        outcome.out
+    );
+}
+
 #[test]
 fn uninstalling_an_entry_with_no_recorded_registration_claims_none() {
     let harness = Harness::new();
