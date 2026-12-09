@@ -16,7 +16,7 @@ tags = [
     "proton",
     "privacy",
 ]
-maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation.", "2026-12-03: the rule named an uninstall key called Proton Drive, which does not exist. The product registers two MSI ProductCode GUIDs, per-machine and per-user, and a ProductCode changes with every version, so the install path is the only stable key."]
+maintainer_notes = ["DirectUrl unavailable: Proton uses dynamic signed download URLs. Use Winget for installation.", "2026-12-03: the rule named an uninstall key called Proton Drive, which does not exist. The product registers two MSI ProductCode GUIDs, per-machine and per-user, and a ProductCode changes with every version, so the install path is the only stable key.", '2026-12-09: winget has no machine-scope installer for Proton.ProtonDrive (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The user-profile detection stays.']
 last_verified = "2026-12-03"
 verified = true
 
@@ -35,4 +35,4 @@ read_version = true
 [install]
 family = "package_managed"
 requires_elevation = true
-per_user = false
+per_user = true

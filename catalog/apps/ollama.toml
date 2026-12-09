@@ -14,7 +14,7 @@ tags = [
     "local-ai",
     "open-source",
 ]
-maintainer_notes = ["detection 2026-12-04: a registry rule because the installed files give no usable version: ollama.exe carries no version resource. The key is the Inno Setup AppId, a vendor constant, in HKCU; measured DisplayVersion is 0.40.16. Trap for the next reader: unins000.exe in the same folder reads FileVersion 51.1054.0.0, which is Inno Setup's own version, not Ollama's. This replaces a command rule, which the detector never evaluated."]
+maintainer_notes = ["detection 2026-12-04: a registry rule because the installed files give no usable version: ollama.exe carries no version resource. The key is the Inno Setup AppId, a vendor constant, in HKCU; measured DisplayVersion is 0.40.16. Trap for the next reader: unins000.exe in the same folder reads FileVersion 51.1054.0.0, which is Inno Setup's own version, not Ollama's. This replaces a command rule, which the detector never evaluated.", '2026-12-09: winget has no machine-scope installer for Ollama.Ollama (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The user-profile detection stays.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -34,4 +34,4 @@ view = "both"
 [install]
 family = "package_managed"
 requires_elevation = true
-per_user = false
+per_user = true

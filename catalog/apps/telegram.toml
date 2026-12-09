@@ -14,6 +14,7 @@ tags = [
     "privacy",
     "popular",
 ]
+maintainer_notes = ['2026-12-09: winget installs it for the machine (--scope machine, measured on a Windows 11 VM) under Program Files\WinGet\Packages\Telegram.TelegramDesktop_Microsoft.Winget.Source_*\Telegram\Telegram.exe (portable zip); that candidate is added, the user-profile one is kept for an install made per user.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -31,6 +32,11 @@ product_id = "9NZTWSQNTD0S"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinGet\Packages\Telegram.TelegramDesktop_Microsoft.Winget.Source_*\Telegram\Telegram.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_roaming"

@@ -605,7 +605,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 25 entries that use a wildcard, not by all 175 file rules as <!-- figure: wildcard-entries = 25 --> <!-- figure: detection-file-rules = 175 -->
+  install. It was reached by the 27 entries that use a wildcard (25 until 2026-12-09), not by all 174 file rules (175 until 2026-12-09) as <!-- figure: wildcard-entries = 27 --> <!-- figure: detection-file-rules = 174 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -653,7 +653,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 175 of the 210 entries <!-- figure: detection-file-rules = 175 --> <!-- figure: catalog-applications = 210 -->
+  unknown to winget, or known but unmatched to any installed entry. 174 of the 210 entries <!-- figure: detection-file-rules = 174 --> <!-- figure: catalog-applications = 210 -->
   are detected by file, and all but the fifteen added on 2026-12-06 register nothing for
   winget to match, so for most of the catalog "no row" is not evidence of anything. The
   command therefore reports "winget offers X", "not listed by winget" and the named reasons,
@@ -708,17 +708,17 @@ drifted into the cited line rather than on the construct the sentence names, so 
   mean is in the matched folder's name and the resource inside the file reads a sixty-character
   servicing string. Returning the matched folder's version, which the wildcard
   branch already computes and discards, would answer those two exactly. **It is not the free
-  change this entry first implied, measured 2026-12-04.** Of the 25 entries whose file rule <!-- figure: wildcard-entries = 25 -->
+  change this entry first implied, measured 2026-12-04.** Of the 27 entries whose file rule <!-- figure: wildcard-entries = 27 -->
   carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
-  In the other 22 it is not: the wildcard stands for a winget publisher hash in 15 of them, <!-- figure: publisher-hash-wildcard-entries = 15 -->
+  In the other 24 it is not: the wildcard stands for a winget publisher hash in 17 of them, <!-- figure: publisher-hash-wildcard-entries = 17 -->
   and for a name with the version embedded in the remaining 7, `app-*`, `Blender*`,
   `Python3*`, `jdk-21*`, `UltiMaker Cura*`, `Creality Print*` and the executable name under
   Antigravity's own directory. This line said 17 for the middle group until 2026-12-05, which
   is the number of entries that look under the winget package directory at all. Two of those
   17 are not publisher-hash wildcards: `microsoft-ai-shell` writes the hash out literally and
-  carries no wildcard at all, so it is not one of the 25, and `google-antigravity-cli` <!-- figure: wildcard-entries = 25 -->
+  carries no wildcard at all, so it is not one of the 27, and `google-antigravity-cli` <!-- figure: wildcard-entries = 27 -->
   wildcards the executable name with the hash literal. 3 plus 17 plus the 5 examples this line
-  used to name came to 25 by coincidence; the true split is 3 plus 15 plus 7, and <!-- figure: publisher-hash-wildcard-entries = 15 -->
+  used to name came to 25 by coincidence; the true split was 3 plus 15 plus 7, and 3 plus 17 plus 7 since 2026-12-09, when claude-code and telegram gained a machine-scope winget candidate, and <!-- figure: publisher-hash-wildcard-entries = 17 -->
   `creality-print` belonged to no named group. The version the branch
   computes is therefore sound as an ordering key, which is all it is used for, and unsound as
   an answer. Reporting it would need a new per-entry field in the catalog format saying that
@@ -734,7 +734,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 175 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 175 -->
+  resources wins would touch all 174 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 174 -->
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashed in this machine's graphics driver, and the tests now
   draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
@@ -1727,7 +1727,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   why 7-zip became a file rule. `DetectionRule::File` already takes a list of candidates; the
   registry rule does not, and the asymmetry is the defect. Found on 2026-12-04.
 - ~~**There is no `ProgramFilesX86` path root.**~~ Withdrawn on 2026-12-05: the root exists
-  (`winforge-core/src/detection.rs:148`) and 22 catalog candidates name it, 7-zip's second <!-- figure: program-files-x86-candidates = 22 -->
+  (`winforge-core/src/detection.rs:148`) and 23 catalog candidates name it (22 until 2026-12-09), 7-zip's second <!-- figure: program-files-x86-candidates = 23 -->
   candidate among them. This line was written on 2026-12-04 alongside the registry-alternative
   defect above, which is real, and was never checked against the enum. It is kept struck
   through rather than deleted because it is the clearest case in this file of a gap asserted

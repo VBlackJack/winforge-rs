@@ -337,8 +337,8 @@ fn update_operation(
         source_identifier: identifier.to_owned(),
         priority: application.priority,
         // Copied from the catalog, except when detection looks only under the user profile.
-        // Whether the install spec is right for an update was an open question: 34 catalog
-        // entries declare `per_user = false` while their detection looks only under the user
+        // Whether the install spec is right for an update was an open question: 2 catalog
+        // entries (34 until 2026-12-09) declare `per_user = false` while their detection looks only under the user
         // profile. Every one of the 210 catalog entries declares `requires_elevation = true`,
         // so any update operation copied from the catalog declares elevation, which this
         // program never relaunches itself to obtain; on the development machine that was 49
@@ -350,12 +350,12 @@ fn update_operation(
         // update derives from it. The asymmetry decides the direction: an unelevated upgrade
         // of something machine-wide fails with a clear winget error, while an elevated
         // upgrade of something user-only can install a second copy.
-        // The 34 above (catalog entries declaring `per_user = false` whose detection looks only
+        // The 2 above (catalog entries declaring `per_user = false` whose detection looks only
         // under the user profile) is locked by `crates/winforge-cli/tests/documented_figures.rs`.
         // The 210 entries that declare elevation are locked the same way. The 49 is a
         // measurement of one machine's winget offers, cannot be computed from the catalog, and
         // is not locked. Edit the sentence and these lines together.
-        // figure: per-user-false-with-user-profile-detection = 34
+        // figure: per-user-false-with-user-profile-detection = 2
         // figure: elevation-required-entries = 210
         requires_elevation: if user_profile_only {
             false

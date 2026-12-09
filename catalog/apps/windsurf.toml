@@ -16,6 +16,7 @@ tags = [
     "editor",
     "ide",
 ]
+maintainer_notes = ['2026-12-09: the winget id Codeium.Windsurf no longer exists (winget show --id Codeium.Windsurf --exact answers no package matches, measured on the development machine), and winget search finds no replacement id. The winget source is kept: the catalog accepts an entry without a source, but dropping it would move many locked figures for no gain, and the install fails with the winget error message. No replacement id is invented here; the entry needs a new source or its removal from the catalog.']
 last_verified = "2026-05-29"
 verified = true
 
