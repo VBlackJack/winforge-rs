@@ -27,6 +27,15 @@ use crate::exit::Exit;
 use crate::render::table;
 use crate::session::{JsonShape, Session};
 
+/// The message that words each shipped profile, by profile name.
+const ABOUT_KEYS: [(&str, &str); 5] = [
+    ("base", "profile-about-base"),
+    ("office", "profile-about-office"),
+    ("gaming", "profile-about-gaming"),
+    ("enterprise", "profile-about-enterprise"),
+    ("personnel", "profile-about-personnel"),
+];
+
 /// One profile in the listing, as `--json` prints it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileListEntry {
@@ -40,6 +49,25 @@ pub struct ProfileListEntry {
 }
 
 impl<I: Inventory> Session<'_, I> {
+    /// The description to show for `entry`: the translated text of a shipped profile whose
+    /// description is still the shipped one, the data text otherwise.
+    fn describe(
+        &self,
+        shipped: Option<&winforge_core::catalog::Catalog>,
+        entry: &ProfileListEntry,
+    ) -> String {
+        let key = ABOUT_KEYS
+            .iter()
+            .find_map(|(name, key)| (*name == entry.name.as_str()).then_some(*key));
+        let is_shipped_text = shipped
+            .and_then(|catalog| catalog.profile(&entry.name))
+            .is_some_and(|profile| profile.description == entry.description);
+        match key {
+            Some(key) if is_shipped_text && self.loader.has(key) => self.loader.get(key),
+            _ => entry.description.clone(),
+        }
+    }
+
     pub(crate) fn profiles(&mut self) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
         let catalog = &loaded.catalog;
@@ -69,10 +97,13 @@ impl<I: Inventory> Session<'_, I> {
             fl!(self.loader, "table-header-description"),
             fl!(self.loader, "table-header-applications"),
         ]];
+        // A shipped profile reads in the language of the person; a profile of the data that
+        // happens to bear a shipped name but says something else keeps its own text.
+        let shipped = winforge_core::catalog::embedded::shipped_catalog().ok();
         for entry in &entries {
             rows.push(vec![
                 entry.name.to_string(),
-                entry.description.clone(),
+                self.describe(shipped.as_ref(), entry),
                 entry.applications.to_string(),
             ]);
         }

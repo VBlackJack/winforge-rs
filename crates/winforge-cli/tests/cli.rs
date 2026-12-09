@@ -4434,6 +4434,76 @@ fn profiles_lists_the_five_shipped_profiles_with_their_counts() {
 }
 
 #[test]
+fn profiles_shows_the_translated_description_of_a_shipped_profile() {
+    let harness = Harness::new();
+    let french = harness.run_in("fr", &["profiles"], "");
+    assert_eq!(french.exit, Exit::Success, "{}", french.err);
+    assert!(
+        french.out.contains(
+            "Les outils dont tout ordinateur a besoin, plus une série d'outils de diagnostic."
+        ),
+        "{}",
+        french.out
+    );
+    let english = harness.run(&["profiles"], "");
+    assert!(
+        english
+            .out
+            .contains("The tools every computer needs, plus a set of diagnostics."),
+        "{}",
+        english.out
+    );
+}
+
+#[test]
+fn profiles_in_json_keeps_the_data_text_in_every_language() {
+    let harness = Harness::new();
+    let outcome = harness.run_in("fr", &["--json", "profiles"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("The tools every computer needs, plus a set of diagnostics."),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("Les outils dont"), "{}", outcome.out);
+}
+
+#[test]
+fn an_overlay_profile_named_like_a_shipped_one_shows_its_own_description() {
+    let harness = Harness::new();
+    let overlay = harness.root.path().join("profile-overlay");
+    fs::create_dir_all(overlay.join("profiles")).unwrap();
+    fs::write(
+        overlay.join("profiles").join("base.toml"),
+        "name = \"base\"
+description = \"Our own base\"
+
+[[applications]]
+app_id = \"7-zip\"
+",
+    )
+    .unwrap();
+
+    let outcome = harness.run_in(
+        "fr",
+        &["--catalog", overlay.to_str().unwrap(), "profiles"],
+        "",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.out.contains("Our own base"), "{}", outcome.out);
+    assert!(!outcome.out.contains("Les outils dont"), "{}", outcome.out);
+}
+
+#[test]
 fn profiles_in_json_parses_back_and_counts_what_each_profile_ticks() {
     let harness = Harness::new();
     let outcome = harness.run(&["--json", "profiles"], "");
@@ -5560,6 +5630,11 @@ fn the_archive_refusal_is_worded_in_french_with_the_french_language() {
         outcome.err
     );
     assert!(outcome.err.contains(" install --from "), "{}", outcome.err);
+    assert!(
+        outcome.err.contains("Dans PowerShell : & \""),
+        "{}",
+        outcome.err
+    );
 }
 
 #[test]
@@ -5590,7 +5665,7 @@ fn a_console_that_a_person_is_at_waits_for_enter_when_no_command_was_given() {
 
     assert_eq!(outcome.exit, Exit::Usage, "{}{}", outcome.out, outcome.err);
     assert!(
-        outcome.out.contains("Press Enter to finish."),
+        outcome.out.contains("Press Enter to close this window."),
         "{}",
         outcome.out
     );
@@ -5598,7 +5673,9 @@ fn a_console_that_a_person_is_at_waits_for_enter_when_no_command_was_given() {
     let french = harness.run_tty("fr", &[], "\n");
     assert_eq!(french.exit, Exit::Usage);
     assert!(
-        french.out.contains("Appuyez sur Entrée pour terminer."),
+        french
+            .out
+            .contains("Appuyez sur Entrée pour fermer cette fenêtre."),
         "{}",
         french.out
     );
@@ -5614,7 +5691,7 @@ fn the_console_waits_after_the_archive_refusal_and_keeps_the_exit_code() {
 
     assert_eq!(outcome.exit, Exit::Usage);
     assert!(
-        outcome.out.contains("Press Enter to finish."),
+        outcome.out.contains("Press Enter to close this window."),
         "{}",
         outcome.out
     );
@@ -5628,16 +5705,20 @@ fn the_console_never_waits_for_a_script_for_json_or_for_a_command() {
 
     let script = harness.run(&[], "");
     assert!(
-        !script.out.contains("Press Enter to finish."),
+        !script.out.contains("Press Enter to close this window."),
         "{}",
         script.out
     );
 
     let json = harness.run_tty("en", &["--json"], "");
-    assert!(!json.out.contains("Press Enter to finish."), "{}", json.out);
+    assert!(
+        !json.out.contains("Press Enter to close this window."),
+        "{}",
+        json.out
+    );
     let command = harness.run_tty("en", &["list"], "");
     assert!(
-        !command.out.contains("Press Enter to finish."),
+        !command.out.contains("Press Enter to close this window."),
         "{}",
         command.out
     );

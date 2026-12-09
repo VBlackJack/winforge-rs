@@ -59,8 +59,15 @@ pub fn refuse_archive(
         program = quoted_text(&program_in(folder)),
         folder = quoted_text(folder)
     );
+    let powershell = fl!(
+        loader,
+        "portable-archive-command-powershell",
+        program = quoted_text(&program_in(folder)),
+        folder = quoted_text(folder)
+    );
     writeln!(err, "{text}")?;
-    writeln!(err, "{command}")
+    writeln!(err, "{command}")?;
+    writeln!(err, "{powershell}")
 }
 
 /// The program to name in the command: the running executable when it is in `folder`, and the
@@ -96,7 +103,7 @@ pub fn hold_console(
     if !interactive || json {
         return;
     }
-    let prompt = fl!(loader, "console-press-enter");
+    let prompt = fl!(loader, "portable-press-enter");
     // Best effort: a closed stream means nobody is there to read or to answer.
     let _ = writeln!(out, "{prompt}");
     let _ = out.flush();
