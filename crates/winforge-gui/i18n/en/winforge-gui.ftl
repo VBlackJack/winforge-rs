@@ -568,3 +568,37 @@ profile-about-office = Base, plus open source office tools: LibreOffice and Thun
 profile-about-gaming = Base, plus the Steam and Epic Games launchers; other game stores and video recording are offered.
 profile-about-enterprise = Base, plus compliance tools, a hardened configuration and IT management utilities.
 profile-about-personnel = Geek, development and AI: Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything and LM Studio ticked; containers, AI assistants and network and diagnostic tools are offered.
+
+## Saved profiles: changing them from the applications page
+apps-profile-update = Update profile
+apps-profile-save-as = Save as
+apps-profile-rename = Rename
+apps-profile-delete = Delete
+apps-profile-confirm = Confirm
+apps-profile-cancel = Cancel
+apps-profile-name-label = Name:
+apps-profile-name-rule = Lower case letters, digits, hyphens and dots only.
+apps-profile-shipped-note = A profile that ships with WinForge is never changed. Save a copy under another name to adapt it.
+apps-profile-nothing-ticked = Tick at least one application to save or update a profile.
+apps-profile-unchanged = The ticks are the ones of the profile: there is nothing to update.
+apps-profile-delete-ask = Delete the profile { $name }? Its file will be removed and this cannot be undone.
+apps-profile-problem = The saved profile { $path } cannot be used: { $detail }
+apps-profile-problem-empty = The saved profile { $path } ticks no application.
+apps-row-per-user = Installed only for the account running WinForge: other users of this computer will not have it.
+banner-profile-updated = The profile { $name } was updated.
+banner-profile-renamed = The profile { $from } is now called { $to }.
+banner-profile-deleted = The profile { $name } was deleted.
+banner-profile-store-failed = The profile could not be changed: { $detail }
+
+## Why a saved profile could not be written, one sentence each
+store-invalid-name = This name cannot be used: { $reason }.
+store-reserved = { $name } is a reserved Windows name and cannot be used.
+store-taken-shipped = The name { $name } belongs to a profile that ships with WinForge. Choose another one.
+store-taken-overlay = The name { $name } belongs to a profile of the catalog overlay. Choose another one.
+store-taken-user = The name { $name } is already used by the saved profile { $path }. Choose another one.
+store-folder-exists = The folder { $path } already exists, so nothing was written there.
+store-not-found = No saved profile is named { $name }.
+store-ambiguous = { $count } saved profiles are named { $name }.
+store-changed = The file { $path } changed since WinForge read it. The list was read again: check the profile, then try again.
+store-empty = Tick at least one application first: a profile cannot be empty.
+store-serialize = The profile could not be turned into a TOML file: { $detail }

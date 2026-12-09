@@ -25,15 +25,23 @@ use iced::{Element, Length};
 use winforge_core::app::Application;
 use winforge_core::ids::AppId;
 
-use crate::app::{APPLICATIONS_LIST, App, Message, SEARCH_FIELD};
+use crate::app::{
+    APPLICATIONS_LIST, App, EditMode, Message, PROFILE_CANCEL_BUTTON, PROFILE_CHOOSER,
+    PROFILE_NAME_FIELD, ProfileEdit, SEARCH_FIELD,
+};
 use crate::focus::focusable;
 use crate::i18n::fl;
 use crate::model::{Availability, ProfileChoice, ProfileOrigin};
 use crate::texts::{
-    application_name, category_label, presence_sentence, shipped_profile_about,
-    shipped_profile_name, unavailable_reason,
+    application_name, category_label, presence_sentence, profile_problem, shipped_profile_about,
+    shipped_profile_name, store_failure, unavailable_reason,
 };
-use crate::widgets::{CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, boxed, note};
+use crate::widgets::{
+    CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, action_with_id, boxed, note,
+};
+
+/// The width of the field a profile name is typed in.
+const NAME_FIELD_WIDTH: f32 = 280.0;
 
 /// The id of the row of one application, which the window focuses when the arrow keys move.
 #[must_use]
@@ -49,6 +57,9 @@ pub fn page(app: &App) -> Element<'_, Message> {
         .padding(8);
 
     let mut top = column![search, profile_chooser(app)].spacing(SPACING);
+    for entry in profile_controls(app) {
+        top = top.push(entry);
+    }
     if app.is_detecting() {
         top = top.push(note(fl!("apps-detecting")));
     }
@@ -65,12 +76,29 @@ pub fn page(app: &App) -> Element<'_, Message> {
 fn profile_chooser(app: &App) -> Element<'_, Message> {
     let mut choices: Vec<Element<'_, Message>> = vec![text(fl!("apps-profile-label")).into()];
     let nothing = app.selection().is_empty();
-    choices.push(choice_button(
-        fl!("apps-profile-nothing"),
-        nothing,
-        Message::ProfileChosen(None),
-    ));
+    // The first button is where focus returns to when an edit of a profile ends.
+    choices.push(if nothing {
+        action_with_id(
+            fl!("chooser-current", label = fl!("apps-profile-nothing")),
+            Some(Message::ProfileChosen(None)),
+            Emphasis::Primary,
+            PROFILE_CHOOSER,
+        )
+    } else {
+        action_with_id(
+            fl!("apps-profile-nothing"),
+            Some(Message::ProfileChosen(None)),
+            Emphasis::Secondary,
+            PROFILE_CHOOSER,
+        )
+    });
     for (index, profile) in app.profiles().iter().enumerate() {
+        if profile.problem.is_some() {
+            // Listed, so that it is seen, but never chosen: it is greyed, its reason is
+            // written under the chooser and the only thing it offers is to be deleted.
+            choices.push(action(profile_label(profile), None, Emphasis::Secondary));
+            continue;
+        }
         let current = !nothing && is_current(app, profile);
         let button = choice_button(
             profile_label(profile),
@@ -102,6 +130,185 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
         .align_y(iced::Alignment::Center)
         .wrap()
         .into()
+}
+
+/// What can be done to the profiles: the chosen one, and each saved one that cannot be used.
+/// Nothing is offered where the saved profiles may not be edited.
+fn profile_controls(app: &App) -> Vec<Element<'_, Message>> {
+    let mut controls: Vec<Element<'_, Message>> = Vec::new();
+    if !app.can_edit_profiles() {
+        return controls;
+    }
+    if let Some(index) = app.chosen_profile
+        && let Some(profile) = app.profiles().get(index)
+        && profile.origin != ProfileOrigin::Handoff
+    {
+        controls.push(match app.profile_edit() {
+            Some(edit) if edit.index == index => edit_form(profile, edit),
+            _ => chosen_actions(app, index, profile),
+        });
+    }
+    for (index, profile) in app.profiles().iter().enumerate() {
+        let (Some(problem), Some(stored)) = (&profile.problem, &profile.stored) else {
+            continue;
+        };
+        let reason = text(profile_problem(problem, &stored.file)).size(SMALL_TEXT);
+        controls.push(match app.profile_edit() {
+            Some(edit) if edit.index == index => column![reason, edit_form(profile, edit)]
+                .spacing(SPACING / 2.0)
+                .into(),
+            _ => column![
+                reason,
+                buttons([action(
+                    fl!("apps-profile-delete"),
+                    Some(Message::ProfileEditOpen {
+                        index,
+                        mode: EditMode::ConfirmDelete,
+                    }),
+                    Emphasis::Secondary,
+                )])
+            ]
+            .spacing(SPACING / 2.0)
+            .into(),
+        });
+    }
+    controls
+}
+
+/// Buttons in a row that wraps: three or more of them, with French labels, do not fit the
+/// window at its minimum size.
+fn buttons<'a>(entries: impl IntoIterator<Item = Element<'a, Message>>) -> Element<'a, Message> {
+    Row::with_children(entries)
+        .spacing(SPACING)
+        .align_y(iced::Alignment::Center)
+        .wrap()
+        .into()
+}
+
+/// The buttons that apply to the chosen profile, and the sentences that say why one that
+/// applies is not offered.
+fn chosen_actions<'a>(
+    app: &'a App,
+    index: usize,
+    profile: &'a ProfileChoice,
+) -> Element<'a, Message> {
+    let ticked = !app.selection().is_empty();
+    let open = |mode: EditMode| ticked.then_some(Message::ProfileEditOpen { index, mode });
+    let mut entries: Vec<Element<'a, Message>> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    match profile.origin {
+        ProfileOrigin::User => {
+            let changed = app.profile_changed();
+            entries.push(action(
+                fl!("apps-profile-update"),
+                (changed && ticked).then_some(Message::ProfileUpdate),
+                Emphasis::Secondary,
+            ));
+            entries.push(action(
+                fl!("apps-profile-save-as"),
+                open(EditMode::SaveAs),
+                Emphasis::Secondary,
+            ));
+            entries.push(action(
+                fl!("apps-profile-rename"),
+                Some(Message::ProfileEditOpen {
+                    index,
+                    mode: EditMode::Rename,
+                }),
+                Emphasis::Secondary,
+            ));
+            entries.push(action(
+                fl!("apps-profile-delete"),
+                Some(Message::ProfileEditOpen {
+                    index,
+                    mode: EditMode::ConfirmDelete,
+                }),
+                Emphasis::Secondary,
+            ));
+            if !ticked {
+                lines.push(fl!("apps-profile-nothing-ticked"));
+            } else if !changed {
+                lines.push(fl!("apps-profile-unchanged"));
+            }
+        }
+        ProfileOrigin::Shipped | ProfileOrigin::Portable => {
+            entries.push(action(
+                fl!("apps-profile-save-as"),
+                open(EditMode::SaveAs),
+                Emphasis::Secondary,
+            ));
+            if profile.origin == ProfileOrigin::Shipped {
+                lines.push(fl!("apps-profile-shipped-note"));
+            }
+            if !ticked {
+                lines.push(fl!("apps-profile-nothing-ticked"));
+            }
+        }
+        ProfileOrigin::Handoff => {}
+    }
+    let mut block = column![buttons(entries)].spacing(SPACING / 2.0);
+    for line in lines {
+        block = block.push(note(line));
+    }
+    block.into()
+}
+
+/// The name field of a save as or a rename, or the question of a delete.
+fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'a, Message> {
+    match edit.mode {
+        EditMode::ConfirmDelete => column![
+            text(fl!(
+                "apps-profile-delete-ask",
+                name = profile.name.to_string()
+            )),
+            buttons([
+                action(
+                    fl!("apps-profile-delete"),
+                    Some(Message::ProfileDeleteConfirmed),
+                    Emphasis::Secondary,
+                ),
+                action_with_id(
+                    fl!("apps-profile-cancel"),
+                    Some(Message::ProfileEditCancel),
+                    Emphasis::Primary,
+                    PROFILE_CANCEL_BUTTON,
+                ),
+            ])
+        ]
+        .spacing(SPACING / 2.0)
+        .into(),
+        EditMode::SaveAs | EditMode::Rename => {
+            let field = text_input("", &edit.field)
+                .id(PROFILE_NAME_FIELD)
+                .on_input(Message::ProfileEditInput)
+                .on_submit(Message::ProfileEditSubmit)
+                .padding(8)
+                .width(NAME_FIELD_WIDTH);
+            let mut form = column![
+                buttons([
+                    text(fl!("apps-profile-name-label")).into(),
+                    field.into(),
+                    action(
+                        fl!("apps-profile-confirm"),
+                        Some(Message::ProfileEditSubmit),
+                        Emphasis::Primary,
+                    ),
+                    action_with_id(
+                        fl!("apps-profile-cancel"),
+                        Some(Message::ProfileEditCancel),
+                        Emphasis::Secondary,
+                        PROFILE_CANCEL_BUTTON,
+                    ),
+                ]),
+                note(fl!("apps-profile-name-rule")),
+            ]
+            .spacing(SPACING / 2.0);
+            if let Some(failure) = &edit.error {
+                form = form.push(boxed(text(store_failure(failure))));
+            }
+            form.into()
+        }
+    }
 }
 
 fn is_current(app: &App, profile: &ProfileChoice) -> bool {
@@ -230,6 +437,12 @@ fn application_row<'a>(app: &'a App, application: &'a Application) -> Element<'a
         .collect::<Vec<_>>();
     for sentence in status {
         lines = lines.push(container(text(sentence).size(SMALL_TEXT)).padding([0, 28]));
+    }
+    // Said on the row itself, at the moment of ticking, and not only in the plan: it is the
+    // one fact about an application that changes who gets it.
+    if ticked && application.install.per_user {
+        lines =
+            lines.push(container(text(fl!("apps-row-per-user")).size(SMALL_TEXT)).padding([0, 28]));
     }
 
     let spoken = application_name(application, app.presence_of(id), &availability, ticked);

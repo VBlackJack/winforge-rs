@@ -605,3 +605,37 @@ profile-about-office = Base, plus des outils bureautiques open source : LibreOff
 profile-about-gaming = Base, plus les lanceurs Steam et Epic Games ; les autres boutiques de jeux et l'enregistrement vidéo sont proposés.
 profile-about-enterprise = Base, plus des outils de conformité, une configuration renforcée et des utilitaires de gestion informatique.
 profile-about-personnel = Geek, développement et IA : Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything et LM Studio cochés ; les conteneurs, les assistants IA et les outils réseau et de diagnostic sont proposés.
+
+## Profils enregistrés : les modifier depuis la page des applications
+apps-profile-update = Mettre à jour le profil
+apps-profile-save-as = Enregistrer sous
+apps-profile-rename = Renommer
+apps-profile-delete = Supprimer
+apps-profile-confirm = Valider
+apps-profile-cancel = Annuler
+apps-profile-name-label = Nom :
+apps-profile-name-rule = Lettres minuscules, chiffres, traits d'union et points uniquement.
+apps-profile-shipped-note = Un profil fourni avec WinForge n'est jamais modifié. Enregistrez-en une copie sous un autre nom pour l'adapter.
+apps-profile-nothing-ticked = Cochez au moins une application pour enregistrer ou mettre à jour un profil.
+apps-profile-unchanged = Les cases cochées sont celles du profil : il n'y a rien à mettre à jour.
+apps-profile-delete-ask = Supprimer le profil { $name } ? Son fichier sera effacé et cette action est irréversible.
+apps-profile-problem = Le profil enregistré { $path } est inutilisable : { $detail }
+apps-profile-problem-empty = Le profil enregistré { $path } ne coche aucune application.
+apps-row-per-user = Installée uniquement pour le compte qui lance WinForge : les autres comptes de cet ordinateur ne l'auront pas.
+banner-profile-updated = Le profil { $name } a été mis à jour.
+banner-profile-renamed = Le profil { $from } s'appelle maintenant { $to }.
+banner-profile-deleted = Le profil { $name } a été supprimé.
+banner-profile-store-failed = Le profil n'a pas pu être modifié : { $detail }
+
+## Pourquoi un profil enregistré n'a pas pu être écrit, une phrase chacun
+store-invalid-name = Ce nom est inutilisable : { $reason }.
+store-reserved = { $name } est un nom réservé de Windows et ne peut pas servir.
+store-taken-shipped = Le nom { $name } appartient à un profil fourni avec WinForge. Choisissez-en un autre.
+store-taken-overlay = Le nom { $name } appartient à un profil de la surcouche du catalogue. Choisissez-en un autre.
+store-taken-user = Le nom { $name } est déjà pris par le profil enregistré { $path }. Choisissez-en un autre.
+store-folder-exists = Le dossier { $path } existe déjà : rien n'y a été écrit.
+store-not-found = Aucun profil enregistré ne s'appelle { $name }.
+store-ambiguous = { $count } profils enregistrés s'appellent { $name }.
+store-changed = Le fichier { $path } a changé depuis que WinForge l'a lu. La liste a été relue : vérifiez le profil, puis réessayez.
+store-empty = Cochez d'abord au moins une application : un profil ne peut pas être vide.
+store-serialize = Le profil n'a pas pu être transformé en fichier TOML : { $detail }

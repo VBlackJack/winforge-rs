@@ -172,7 +172,10 @@ impl<'a, I: Inventory> Session<'a, I> {
             Some(Command::List(args)) => self.list(args),
             Some(Command::Search(args)) => self.search(args),
             Some(Command::Status(args)) => self.status(args),
-            Some(Command::Profiles) => self.profiles(),
+            Some(Command::Profiles(args)) => match &args.action {
+                None => self.profiles(),
+                Some(action) => self.profiles_action(action),
+            },
             Some(Command::SaveProfile(args)) => self.save_profile(args),
             Some(Command::Plan(args)) => self.plan(args),
             Some(Command::Install(args)) => self.install(args),

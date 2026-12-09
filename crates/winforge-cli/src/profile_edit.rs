@@ -1,0 +1,301 @@
+/*
+ * Copyright 2026 Julien Bombled
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+//! The `profiles save`, `profiles rename` and `profiles delete` commands: the text form of
+//! the window's "save as", "update", "rename" and "delete" on the profiles a person saved.
+//!
+//! The profiles live in one store shared with the window. A name that ships with the program
+//! is never reused by a saved profile, so a `--profile` name means one thing.
+
+use std::path::Path;
+
+use i18n_embed_fl::fl;
+use winforge_core::catalog::Catalog;
+use winforge_core::catalog::embedded::shipped_catalog;
+use winforge_core::catalog::toml_io::read_profile;
+use winforge_core::detection::Inventory;
+use winforge_core::ids::{AppId, ProfileName};
+use winforge_engine::profile_store::{
+    ProfileStore, StoreError, StoredProfile, StoredState, Taken, flat_profile,
+};
+
+use crate::cli::{ProfilesAction, ProfilesDeleteArgs, ProfilesSaveArgs};
+use crate::error::CliError;
+use crate::exit::Exit;
+use crate::install::{ProfileSource, RealFiles, Selection, resolve_profile_source_in, select_in};
+use crate::profiles::listing_name;
+use crate::query::parse_app_id;
+use crate::save::{SavedProfile, unknown_applications};
+use crate::session::{JsonShape, Session};
+
+/// A profile name typed on the command line.
+fn profile_name(value: &str) -> Result<ProfileName, CliError> {
+    ProfileName::new(value.trim().to_ascii_lowercase()).map_err(|source| {
+        CliError::ProfileNameInvalid {
+            value: value.to_owned(),
+            source,
+        }
+    })
+}
+
+/// Who already has a name that a saved profile may not take: a profile that ships with the
+/// program, or one only the loaded catalog has.
+fn taken_by<'a>(
+    shipped: Option<&'a Catalog>,
+    loaded: &'a Catalog,
+) -> impl Fn(&ProfileName) -> Option<Taken> + 'a {
+    move |wanted| {
+        if shipped.is_some_and(|shipped| shipped.profile(wanted).is_some()) {
+            Some(Taken::Shipped)
+        } else if loaded.profile(wanted).is_some() {
+            Some(Taken::Overlay)
+        } else {
+            None
+        }
+    }
+}
+
+/// The stored profile a name designates for deletion: the one that declares it, or, when
+/// none does, the unreadable one whose folder bears that name, since a file that cannot be
+/// read declares nothing and could never be deleted otherwise.
+fn find_for_delete(store: &ProfileStore, name: &ProfileName) -> Result<StoredProfile, CliError> {
+    match store.find(name) {
+        Ok(stored) => Ok(stored),
+        Err(StoreError::NotFound(missing)) => {
+            let mut folders: Vec<StoredProfile> = store
+                .list()
+                .into_iter()
+                .filter(|stored| {
+                    matches!(stored.state, StoredState::Unreadable(_))
+                        && stored
+                            .folder
+                            .file_name()
+                            .is_some_and(|folder| listing_name(&folder.to_string_lossy()) == *name)
+                })
+                .collect();
+            if folders.len() == 1 {
+                Ok(folders.remove(0))
+            } else {
+                Err(CliError::Store(StoreError::NotFound(missing)))
+            }
+        }
+        Err(other) => Err(CliError::Store(other)),
+    }
+}
+
+/// The description of the profile a `--from` value designates.
+fn source_description(
+    catalog: &Catalog,
+    store: &ProfileStore,
+    value: &Path,
+) -> Result<String, CliError> {
+    Ok(
+        match resolve_profile_source_in(catalog, Some(store), value, &RealFiles)? {
+            ProfileSource::Shipped(name) => catalog
+                .profile(&name)
+                .map(|profile| profile.description.clone())
+                .unwrap_or_default(),
+            ProfileSource::File(path) | ProfileSource::User(path) => {
+                read_profile(&path)
+                    .map_err(|source| CliError::Profile {
+                        path: path.clone(),
+                        source,
+                    })?
+                    .description
+            }
+        },
+    )
+}
+
+impl<I: Inventory> Session<'_, I> {
+    /// The store of the profiles this person saved.
+    pub(crate) fn store(&self) -> ProfileStore {
+        ProfileStore::new(self.services.locations.saved_profiles.clone())
+    }
+
+    /// Turns a profile and application names into a selection, a saved profile name being
+    /// one of the things the profile can be.
+    pub(crate) fn select(
+        &self,
+        base: &Catalog,
+        profile: Option<&Path>,
+        applications: &[String],
+    ) -> Result<Selection, CliError> {
+        select_in(base, Some(&self.store()), profile, applications)
+    }
+
+    pub(crate) fn profiles_action(&mut self, action: &ProfilesAction) -> Result<Exit, CliError> {
+        match action {
+            ProfilesAction::Save(args) => self.profiles_save(args),
+            ProfilesAction::Rename { old, new } => self.profiles_rename(old, new),
+            ProfilesAction::Delete(args) => self.profiles_delete(args),
+        }
+    }
+
+    fn profiles_save(&mut self, args: &ProfilesSaveArgs) -> Result<Exit, CliError> {
+        let loaded = self.load_catalog()?;
+        let catalog = &loaded.catalog;
+        let name = profile_name(&args.name)?;
+        let unknown = unknown_applications(catalog, &args.apps)?;
+        if !unknown.is_empty() {
+            return Err(CliError::ApplicationsNotInCatalog(unknown));
+        }
+        let removed: Vec<AppId> = args
+            .without
+            .iter()
+            .map(|text| parse_app_id(text))
+            .collect::<Result<_, _>>()?;
+        let store = self.store();
+        // An update with no --from starts from what the saved profile already ticks.
+        let existing = if args.update {
+            Some(store.find(&name)?)
+        } else {
+            None
+        };
+        // Nothing new to name is fine for an update: it only removes or keeps what is ticked.
+        let named: Vec<AppId> = if args.update && args.source.is_none() && args.apps.is_empty() {
+            Vec::new()
+        } else {
+            self.select(catalog, args.source.as_deref(), &args.apps)?
+                .ids
+        };
+        let mut chosen: Vec<AppId> = match (&existing, &args.source) {
+            (Some(stored), None) => match &stored.state {
+                StoredState::Usable(profile) => profile
+                    .applications
+                    .iter()
+                    .filter(|entry| entry.selected)
+                    .map(|entry| entry.app_id.clone())
+                    .collect(),
+                StoredState::Unreadable(_) => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        for id in &named {
+            if !chosen.contains(id) {
+                chosen.push(id.clone());
+            }
+        }
+        let ids: Vec<AppId> = chosen
+            .into_iter()
+            .filter(|id| !removed.contains(id))
+            .collect();
+        if ids.is_empty() {
+            return Err(CliError::NothingSelected);
+        }
+
+        let shipped = shipped_catalog().ok();
+        let taken = taken_by(shipped.as_ref(), catalog);
+        let path = if let Some(stored) = existing {
+            let description = match (&args.description, &stored.state) {
+                (Some(text), _) => text.clone(),
+                (None, StoredState::Usable(profile)) => profile.description.clone(),
+                (None, StoredState::Unreadable(_)) => String::new(),
+            };
+            store.update(&stored, &flat_profile(name.clone(), description, &ids))?;
+            stored.file
+        } else {
+            let description = match (&args.description, args.source.as_deref()) {
+                (Some(text), _) => text.clone(),
+                (None, Some(source)) => source_description(catalog, &store, source)?,
+                (None, None) => String::new(),
+            };
+            store.create(&flat_profile(name.clone(), description, &ids), &taken)?
+        };
+
+        let saved = SavedProfile {
+            path,
+            name,
+            applications: ids.len(),
+        };
+        if self.options.json {
+            self.json(JsonShape::Profile, &saved)?;
+        } else {
+            let text = fl!(
+                self.loader,
+                "profiles-saved",
+                path = saved.path.display().to_string(),
+                name = saved.name.to_string(),
+                count = saved.applications
+            );
+            self.term.say(&text)?;
+        }
+        for id in &ids {
+            if let Some(application) = catalog.application(id)
+                && application.install.per_user
+            {
+                let line = fl!(
+                    self.loader,
+                    "profiles-saved-per-user",
+                    app = application.name.clone()
+                );
+                self.term.say(&line)?;
+            }
+        }
+        Ok(Exit::Success)
+    }
+
+    fn profiles_rename(&mut self, old: &str, new: &str) -> Result<Exit, CliError> {
+        let loaded = self.load_catalog()?;
+        let old = profile_name(old)?;
+        let new = profile_name(new)?;
+        let store = self.store();
+        let stored = store.find(&old)?;
+        let shipped = shipped_catalog().ok();
+        let taken = taken_by(shipped.as_ref(), &loaded.catalog);
+        let path = store
+            .rename(&stored, &new, &taken)
+            .map_err(CliError::StoreRename)?;
+        let text = fl!(
+            self.loader,
+            "profiles-renamed",
+            old = old.to_string(),
+            new = new.to_string(),
+            path = path.display().to_string()
+        );
+        self.term.say(&text)?;
+        Ok(Exit::Success)
+    }
+
+    fn profiles_delete(&mut self, args: &ProfilesDeleteArgs) -> Result<Exit, CliError> {
+        let name = profile_name(&args.name)?;
+        let store = self.store();
+        let stored = find_for_delete(&store, &name)?;
+        if !args.yes {
+            let prompt = fl!(
+                self.loader,
+                "profiles-delete-confirm",
+                name = name.to_string(),
+                path = stored.file.display().to_string(),
+                hint = fl!(self.loader, "prompt-hint")
+            );
+            if !self.ask_yes(&prompt)? {
+                let text = fl!(self.loader, "profiles-delete-declined");
+                self.term.say(&text)?;
+                return Ok(Exit::Declined);
+            }
+        }
+        store.delete(&stored)?;
+        let text = fl!(
+            self.loader,
+            "profiles-deleted",
+            name = name.to_string(),
+            path = stored.file.display().to_string()
+        );
+        self.term.say(&text)?;
+        Ok(Exit::Success)
+    }
+}

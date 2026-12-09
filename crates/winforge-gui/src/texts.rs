@@ -25,6 +25,8 @@
 //! operation failed) each have a message of their own, and no code path turns one into a
 //! sentence by formatting it.
 
+use std::path::Path;
+
 use winforge_core::app::Application;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::error::CoreCause;
@@ -36,6 +38,7 @@ use winforge_core::plan::{
 };
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
+use winforge_engine::profile_store::Taken;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
     ArtifactChange, EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool,
@@ -46,7 +49,7 @@ use crate::app::{LogLine, RowState};
 use crate::i18n::{LOADER, fl};
 use crate::launch::ElevationFailure;
 use crate::machine::{Presence, ShellFailure};
-use crate::model::{Availability, SaveFailure};
+use crate::model::{Availability, ProfileProblem, SaveFailure, StoreFailure};
 use crate::worker::{AbortCause, EndKind, RunWarning};
 
 /// How a category is called: the translation when there is one, else its identifier read as
@@ -1347,6 +1350,52 @@ pub fn save_failure(failure: &SaveFailure) -> String {
         SaveFailure::Serialize { detail } => {
             sentence_end(&fl!("cause-save-serialize", detail = detail.as_str()))
         }
+    }
+}
+
+/// Why something done to a saved profile was refused or failed, as a sentence.
+#[must_use]
+pub fn store_failure(failure: &StoreFailure) -> String {
+    match failure {
+        StoreFailure::InvalidName(reason) => fl!(
+            "store-invalid-name",
+            reason = identifier_refusal_cause(*reason)
+        ),
+        StoreFailure::Reserved(name) => fl!("store-reserved", name = name.as_str()),
+        StoreFailure::Taken { name, by } => match by {
+            Taken::Shipped => fl!("store-taken-shipped", name = name.as_str()),
+            Taken::Overlay => fl!("store-taken-overlay", name = name.as_str()),
+            Taken::User(path) => fl!(
+                "store-taken-user",
+                name = name.as_str(),
+                path = path.display().to_string()
+            ),
+        },
+        StoreFailure::FolderExists(path) => {
+            fl!("store-folder-exists", path = path.display().to_string())
+        }
+        StoreFailure::NotFound(name) => fl!("store-not-found", name = name.as_str()),
+        StoreFailure::Ambiguous { name, count } => {
+            fl!("store-ambiguous", name = name.as_str(), count = (*count))
+        }
+        StoreFailure::Changed(path) => fl!("store-changed", path = path.display().to_string()),
+        StoreFailure::Empty => fl!("store-empty"),
+        StoreFailure::Io(cause) => engine_cause(cause),
+        StoreFailure::Serialize { detail } => fl!("store-serialize", detail = detail.as_str()),
+    }
+}
+
+/// Why a saved profile that cannot be used is not on offer, as a sentence that names its file.
+#[must_use]
+pub fn profile_problem(problem: &ProfileProblem, file: &Path) -> String {
+    let path = file.display().to_string();
+    match problem {
+        ProfileProblem::Unreadable(cause) | ProfileProblem::Unresolvable(cause) => fl!(
+            "apps-profile-problem",
+            path = path,
+            detail = core_cause(cause)
+        ),
+        ProfileProblem::Empty => fl!("apps-profile-problem-empty", path = path),
     }
 }
 

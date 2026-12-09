@@ -50,6 +50,7 @@ use winforge_core::plan::{
 use winforge_core::receipt::{Receipt, ReceiptEntry};
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
+use winforge_engine::profile_store::{StoreError, Taken};
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
     ArchiveError, ArtifactChange, DownloadEvent, EngineCause, InstallerRefusal, IoAction,
@@ -2336,6 +2337,64 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
     }
 }
 
+/// What a user is told when the store of saved profiles refuses or fails.
+fn store_error_text(loader: &FluentLanguageLoader, error: &StoreError, renaming: bool) -> String {
+    match error {
+        StoreError::ReservedName(name) => {
+            fl!(loader, "error-store-reserved", name = name.clone())
+        }
+        StoreError::NameTaken { name, by } => match by {
+            Taken::Shipped => fl!(loader, "error-store-taken-shipped", name = name.to_string()),
+            Taken::Overlay => fl!(loader, "error-store-taken-overlay", name = name.to_string()),
+            Taken::User(path) if renaming => fl!(
+                loader,
+                "error-store-taken-user-rename",
+                name = name.to_string(),
+                path = path.display().to_string()
+            ),
+            Taken::User(path) => fl!(
+                loader,
+                "error-store-taken-user",
+                name = name.to_string(),
+                path = path.display().to_string()
+            ),
+        },
+        StoreError::FolderExists(path) => fl!(
+            loader,
+            "error-store-folder-exists",
+            path = path.display().to_string()
+        ),
+        StoreError::NotFound(name) => {
+            fl!(loader, "error-store-not-found", name = name.to_string())
+        }
+        StoreError::Ambiguous { name, files } => fl!(
+            loader,
+            "error-store-ambiguous",
+            name = name.to_string(),
+            files = files
+                .iter()
+                .map(|file| file.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        StoreError::Changed(path) => fl!(
+            loader,
+            "error-store-changed",
+            path = path.display().to_string()
+        ),
+        StoreError::Empty => fl!(loader, "error-store-empty"),
+        StoreError::Io { path, detail, .. } => fl!(
+            loader,
+            "error-store-io",
+            path = path.display().to_string(),
+            detail = detail.clone()
+        ),
+        StoreError::Serialize { detail } => {
+            fl!(loader, "error-store-serialize", detail = detail.clone())
+        }
+    }
+}
+
 /// What a user is told when a command fails.
 #[must_use]
 pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
@@ -2368,6 +2427,14 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             path = path.display().to_string()
         ),
         CliError::ProfileNameMissing => fl!(loader, "error-profile-name-missing"),
+        CliError::Store(source) => store_error_text(loader, source, false),
+        CliError::StoreRename(source) => store_error_text(loader, source, true),
+        CliError::ProfileNameInBoth { name, path } => fl!(
+            loader,
+            "error-profile-in-both",
+            name = name.clone(),
+            path = path.display().to_string()
+        ),
         CliError::ProfileNameInvalid { value, source } => fl!(
             loader,
             "error-profile-name-invalid",

@@ -38,7 +38,7 @@ use winforge_engine::planner::build_update_plan;
 use crate::cli::UpdateArgs;
 use crate::error::CliError;
 use crate::exit::Exit;
-use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, select};
+use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer};
 use crate::query::UpdateCheck;
 use crate::render::{UpdateCheckState, update_plan_report};
 use crate::session::{JsonShape, Session};
@@ -47,7 +47,7 @@ impl<I: Inventory> Session<'_, I> {
     pub(crate) fn update(&mut self, args: &UpdateArgs) -> Result<Exit, CliError> {
         self.warn_about_waiting_resume()?;
         let loaded = self.load_catalog()?;
-        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
 
         let applications: Vec<&Application> = selection
             .ids

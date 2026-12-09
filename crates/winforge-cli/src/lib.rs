@@ -26,7 +26,7 @@
 //! - [`bootstrap`] is what `install --install-winget` does to the computer;
 //! - [`cli`] declares the commands and applies the Fluent text to the parser;
 //! - [`session`] holds what a run depends on and dispatches to a command;
-//! - [`query`], [`profiles`], [`save`], [`install`], [`archive`], [`update`], [`resume`],
+//! - [`query`], [`profiles`], [`profile_edit`], [`save`], [`install`], [`archive`], [`update`], [`resume`],
 //!   [`receipts`] and [`maintenance`] are the commands;
 //! - [`render`] turns data into text and is pure;
 //! - [`progress`], [`terminal`], [`data`], [`portable`], [`locale`], [`exit`] and [`error`]
@@ -44,6 +44,7 @@ pub mod launch;
 pub mod locale;
 pub mod maintenance;
 pub mod portable;
+pub mod profile_edit;
 pub mod profiles;
 pub mod progress;
 pub mod query;

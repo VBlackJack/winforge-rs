@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
+use winforge_engine::profile_store::ProfileStore;
 use winforge_gui::model::user_profiles;
 
 const FIXTURE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/user-profiles");
@@ -75,7 +76,7 @@ fn saved_profiles_are_found_one_folder_each() {
     // A saved profile is only used when every application it ticks is in the catalog, so the
     // shipped catalog is the one these fixtures are read against.
     let catalog = shipped_catalog().expect("the shipped catalog parses");
-    let found = user_profiles(&catalog, Path::new(FIXTURE_ROOT));
+    let found = user_profiles(&catalog, &ProfileStore::new(FIXTURE_ROOT));
 
     let found_names: Vec<String> = found.iter().map(|choice| choice.name.to_string()).collect();
     assert_eq!(

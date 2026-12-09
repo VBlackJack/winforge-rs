@@ -20,7 +20,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use directories::ProjectDirs;
+use directories::{ProjectDirs, UserDirs};
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::hosts::{DownloadHost, shipped_download_hosts};
@@ -36,6 +36,8 @@ const APPLICATION_DIRECTORY: &str = winforge_engine::diagnostics::APPLICATION_DI
 const OVERLAY_DIRECTORY: &str = "catalog";
 /// The folder receipts are written to, under the per-user data folder.
 const RECEIPTS_DIRECTORY: &str = "receipts";
+/// The folder of the saved profiles, under the root a test gives.
+const SAVED_PROFILES_DIRECTORY: &str = "profiles";
 /// The extension of a receipt file.
 const RECEIPT_EXTENSION: &str = "json";
 
@@ -46,6 +48,8 @@ pub struct Locations {
     pub overlay_catalog: PathBuf,
     /// Where receipts are written and read.
     pub receipts: PathBuf,
+    /// Where the profiles a person saved live, shared with the window.
+    pub saved_profiles: PathBuf,
 }
 
 impl Locations {
@@ -60,6 +64,10 @@ impl Locations {
         Ok(Self {
             overlay_catalog: directories.config_dir().join(OVERLAY_DIRECTORY),
             receipts: directories.data_local_dir().join(RECEIPTS_DIRECTORY),
+            saved_profiles: winforge_engine::profile_store::default_location(
+                UserDirs::new().as_ref().and_then(UserDirs::document_dir),
+                directories.data_local_dir(),
+            ),
         })
     }
 
@@ -69,6 +77,7 @@ impl Locations {
         Self {
             overlay_catalog: root.join(OVERLAY_DIRECTORY),
             receipts: root.join(RECEIPTS_DIRECTORY),
+            saved_profiles: root.join(SAVED_PROFILES_DIRECTORY),
         }
     }
 }

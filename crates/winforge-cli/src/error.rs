@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use winforge_core::CoreError;
 use winforge_core::catalog::legacy::ImportError;
 use winforge_core::catalog::toml_io::CatalogWriteError;
+use winforge_engine::profile_store::StoreError;
 use winforge_engine::{ArchiveError, EngineError};
 
 /// Anything that ends a command without it having done its work.
@@ -61,6 +62,22 @@ pub enum CliError {
         value: String,
         /// The profiles the catalog has, to name in the message.
         known: Vec<String>,
+    },
+    /// The store of saved profiles refused a request or failed.
+    #[error("saved profiles error")]
+    Store(#[source] StoreError),
+    /// The store refused a rename: the same errors, worded without the `--update` hint that
+    /// only `profiles save` can act on.
+    #[error("saved profiles error while renaming")]
+    StoreRename(#[source] StoreError),
+    /// A `--profile` name is both a profile of the catalog and a saved one, so which one
+    /// is meant cannot be told.
+    #[error("profile name in the catalog and in the store: {name:?}")]
+    ProfileNameInBoth {
+        /// The name.
+        name: String,
+        /// The saved file that declares it.
+        path: PathBuf,
     },
     /// `save-profile` was asked to write a file that is already there, without `--force`.
     #[error("profile file exists: {0:?}")]
@@ -157,6 +174,12 @@ pub enum CliError {
 impl From<CoreError> for CliError {
     fn from(error: CoreError) -> Self {
         Self::Catalog(error)
+    }
+}
+
+impl From<StoreError> for CliError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
     }
 }
 

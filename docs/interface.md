@@ -39,6 +39,22 @@ profiles, which are then left out of the chooser.
   description (in French "Geek / Dev / IA" for `personnel`, shown in English as "Geek / Dev / AI"); its identifier is unchanged.
 - An application that cannot be installed on this computer is shown greyed with the
   reason on hover and in its accessible name. It is never silently absent.
+- Under the chooser, once a profile is chosen, the buttons that edit it. A saved profile
+  offers "Update profile" (enabled when the ticks differ from it), "Save as", "Rename" and
+  "Delete", which asks first, with Cancel focused. A shipped profile is never changed: it
+  offers only "Save as", with `<name>-2` suggested, and says why. A profile beside the
+  executable offers only "Save as". The elevated copy offers no edit at all, nor the save on
+  Result, because it may run as another account whose Documents are not the person's.
+- A profile name holds lower case letters, digits, hyphens and dots; it may not be the name of
+  a shipped profile, nor a Windows device name such as `con` or `nul`. A refusal is written
+  beside the field.
+- A saved profile that cannot be used (unreadable, naming an application the catalog no longer
+  has, ticking nothing) stays in the chooser, greyed, with its reason, and can be deleted.
+- Saved profiles live in a `WinForge` folder in the account's Documents, one folder each
+  holding a `profile.toml`, the same place `winforge profiles` reads. An update refuses to write
+  over a file that changed since the window read it.
+- A ticked application that installs only for the account running WinForge says so under its
+  row, as the plan does.
 - The count of what is ticked is always visible, next to the button that leaves for the
   plan.
 
@@ -223,6 +239,8 @@ window can do, `winforge` has to be able to do**, or the accessible path is a sm
 product rather than a different one. That is now a test obligation, not a sentence. The
 first thing it caught: the window lists the shipped profiles and lets you pick one, and the
 command line could only be handed a file path.
+Editing profiles follows the same rule: `winforge profiles save`, `profiles save --update`,
+`profiles rename` and `profiles delete` do what the window's buttons do, on the same folder.
 
 Also measured and not yet addressed: the theme is fixed light, there is no high-contrast
 mode, and text does not follow the system text size (Ctrl+plus and Ctrl+minus zoom).

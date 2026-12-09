@@ -155,6 +155,16 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Le copier à côté du programme pour le PC suivant.
 - [ ] En ligne de commande : `winforge save-profile <dossier> --profile base git`.
 
+### 10b. Modifier un profil
+
+- [ ] Sur Applications, appuyer sur un profil de la ligne "Profil :", puis cocher ou décocher des applications.
+- [ ] Un profil fourni n'est jamais modifié : appuyer sur "Enregistrer sous", taper un nom (lettres minuscules, chiffres, traits d'union, points), appuyer sur "Valider".
+- [ ] Un profil enregistré : "Mettre à jour le profil" garde les nouvelles cases, "Renommer" change son nom, "Supprimer" l'efface (après confirmation).
+- [ ] Une application cochée qui ne s'installe que pour le compte qui lance WinForge le dit sous sa ligne : les autres comptes du PC ne l'auront pas.
+- [ ] En ligne de commande : `winforge profiles save famille --from office vlc`, puis `winforge profiles save famille git --update`.
+- [ ] Et : `winforge profiles rename famille maison`, `winforge profiles delete maison`.
+- [ ] `winforge profiles` liste les profils fournis et enregistrés, avec leur origine.
+
 ### 11. Sans réseau
 
 - [ ] Suivre [Archive hors ligne](#archive-hors-ligne) : `winforge pack D:\archive <applications>`, puis `winforge install --from D:\archive` sur l'autre PC.

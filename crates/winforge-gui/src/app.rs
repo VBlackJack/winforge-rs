@@ -33,20 +33,22 @@ use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
 use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
-use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
+use winforge_engine::profile_store::{
+    ProfileStore, StoreError, StoredState, Taken, default_location, flat_profile,
+};
 use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
-use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest, plan_kind};
+use winforge_engine::{EngineCause, MissingTool, plan_digest, plan_kind};
 
 use crate::close::Closing;
 use crate::launch::{Banner, ElevationFailure, Launch, update_honoured};
 use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
-    Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, SaveFailure, availability,
-    io_failure, save_failure, shipped_profiles, user_profiles,
+    Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, save_failure_of,
+    shipped_profiles, user_profiles,
 };
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
@@ -55,6 +57,20 @@ pub const SEARCH_FIELD: &str = "applications-search";
 
 /// The name of the scrolling list of applications, so that the window can scroll it.
 pub const APPLICATIONS_LIST: &str = "applications-list";
+
+/// The name of the field a profile name is typed in, so that the window can focus it.
+pub const PROFILE_NAME_FIELD: &str = "profile-name";
+
+/// The name of the button that cancels a profile edit, which is where focus goes when a delete
+/// is asked for: the safe answer is the one under the keyboard.
+pub const PROFILE_CANCEL_BUTTON: &str = "profile-edit-cancel";
+
+/// The name of the first button of the profile chooser, where focus returns to when an edit
+/// ends and the control that opened it is gone.
+pub const PROFILE_CHOOSER: &str = "profile-chooser";
+
+/// The number that makes the suggested name of a copy: `<name>-2`.
+const COPY_SUFFIX: &str = "-2";
 
 /// How far one zoom step changes the scale of the window.
 pub const ZOOM_STEP: f32 = 0.1;
@@ -113,12 +129,11 @@ impl Paths {
             || std::env::temp_dir().join("WinForge"),
             |dirs| dirs.data_local_dir().to_path_buf(),
         );
-        let profiles = directories::UserDirs::new()
-            .and_then(|dirs| dirs.document_dir().map(Path::to_path_buf))
-            .map_or_else(
-                || data.join("profiles"),
-                |documents| documents.join("WinForge"),
-            );
+        // The command line computes the same place through the same function, so the two
+        // programs cannot disagree about where the saved profiles are.
+        let documents = directories::UserDirs::new()
+            .and_then(|dirs| dirs.document_dir().map(Path::to_path_buf));
+        let profiles = default_location(documents.as_deref(), &data);
         Self {
             receipts: data.join("receipts"),
             profiles,
@@ -375,6 +390,30 @@ impl RunState {
     }
 }
 
+/// What a person is doing to a saved profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditMode {
+    /// Saving the ticks under a new name.
+    SaveAs,
+    /// Giving a saved profile another name.
+    Rename,
+    /// Being asked whether to delete a saved profile.
+    ConfirmDelete,
+}
+
+/// A profile edit in progress on the Applications page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileEdit {
+    /// The profile it is about, by its place in the chooser.
+    pub index: usize,
+    /// What is being done.
+    pub mode: EditMode,
+    /// The name typed so far. Empty for a delete.
+    pub field: String,
+    /// Why the last attempt was refused, shown beside the field.
+    pub error: Option<StoreFailure>,
+}
+
 /// What the window can be told.
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -395,6 +434,24 @@ pub enum Message {
     Toggled(AppId, bool),
     /// A profile was chosen, by its place in the chooser, or nothing.
     ProfileChosen(Option<usize>),
+    /// Open the name field of a save as or a rename, or the question of a delete, for the
+    /// profile at `index` of the chooser.
+    ProfileEditOpen {
+        /// The profile, by its place in the chooser.
+        index: usize,
+        /// What to do to it.
+        mode: EditMode,
+    },
+    /// The name typed in the field changed.
+    ProfileEditInput(String),
+    /// Carry out the save as or the rename that is open (Enter in the field).
+    ProfileEditSubmit,
+    /// Close the edit that is open without doing anything.
+    ProfileEditCancel,
+    /// Write the ticks into the profile that is chosen.
+    ProfileUpdate,
+    /// The delete that was asked about was confirmed.
+    ProfileDeleteConfirmed,
     /// The button that leaves for the plan.
     ReviewPlan,
     /// The planner answered. A stale generation is ignored.
@@ -523,6 +580,12 @@ pub struct App {
     pub(crate) detecting: bool,
     pub(crate) availability: BTreeMap<AppId, Availability>,
     pub(crate) profiles: Vec<ProfileChoice>,
+    /// The profile the ticks were last filled from, by its place in the chooser.
+    pub(crate) chosen_profile: Option<usize>,
+    /// The save as, the rename or the delete in progress.
+    pub(crate) profile_edit: Option<ProfileEdit>,
+    /// The control the window last asked the toolkit to focus by name.
+    focus_requested: Option<&'static str>,
     pub(crate) notice: Option<Notice>,
     /// The interrupted run the banner offers, until it is opened.
     resume: Option<ResumeState>,
@@ -575,7 +638,10 @@ impl App {
             })
             .collect();
         let mut profiles = shipped_profiles(&config.catalog);
-        profiles.extend(user_profiles(&config.catalog, &config.paths.profiles));
+        profiles.extend(user_profiles(
+            &config.catalog,
+            &ProfileStore::new(config.paths.profiles.clone()),
+        ));
 
         let launch = Launch::read(
             config.executable_dir.as_deref(),
@@ -604,6 +670,9 @@ impl App {
             detecting: true,
             availability,
             profiles,
+            chosen_profile: None,
+            profile_edit: None,
+            focus_requested: None,
             notice: None,
             resume: None,
             resuming: None,
@@ -635,6 +704,7 @@ impl App {
             Launch::Portable(choice) => {
                 app.selection = choice.selection.iter().cloned().collect();
                 app.profiles.insert(0, choice);
+                app.chosen_profile = Some(0);
                 app.place = Place::Plan;
                 // The profile of an update copy holds the identifiers of the operations the
                 // person approved, and nothing else: they are asked about again, not installed.
@@ -832,6 +902,42 @@ impl App {
         &self.profiles
     }
 
+    /// The profile the ticks were last filled from, when there is one.
+    #[must_use]
+    pub fn chosen_profile(&self) -> Option<&ProfileChoice> {
+        self.chosen_profile
+            .and_then(|index| self.profiles.get(index))
+    }
+
+    /// The save as, the rename or the delete in progress.
+    #[must_use]
+    pub const fn profile_edit(&self) -> Option<&ProfileEdit> {
+        self.profile_edit.as_ref()
+    }
+
+    /// Whether the ticks differ, as sets, from what the chosen profile ticks.
+    #[must_use]
+    pub fn profile_changed(&self) -> bool {
+        self.chosen_profile().is_some_and(|profile| {
+            let chosen: BTreeSet<&AppId> = profile.selection.iter().collect();
+            chosen != self.selection.iter().collect::<BTreeSet<_>>()
+        })
+    }
+
+    /// Whether the saved profiles may be edited from this window. The elevated copy started by
+    /// the relaunch may run as another account, whose documents folder is not the one the
+    /// person's saved profiles are in, so it edits and saves nothing.
+    #[must_use]
+    pub const fn can_edit_profiles(&self) -> bool {
+        !self.elevated_copy
+    }
+
+    /// The control the window last asked the toolkit to focus by name.
+    #[must_use]
+    pub const fn last_focus_request(&self) -> Option<&'static str> {
+        self.focus_requested
+    }
+
     /// The search text.
     #[must_use]
     pub fn search(&self) -> &str {
@@ -977,6 +1083,18 @@ impl App {
                 self.choose_profile(choice);
                 Task::none()
             }
+            Message::ProfileEditOpen { index, mode } => self.open_profile_edit(index, mode),
+            Message::ProfileEditInput(text) => {
+                if let Some(edit) = &mut self.profile_edit {
+                    edit.field = text;
+                    edit.error = None;
+                }
+                Task::none()
+            }
+            Message::ProfileEditSubmit => self.submit_profile_edit(),
+            Message::ProfileEditCancel => self.cancel_profile_edit(),
+            Message::ProfileUpdate => self.update_chosen_profile(),
+            Message::ProfileDeleteConfirmed => self.delete_profile(),
             Message::ReviewPlan => {
                 // The button of the applications asks for what is ticked, which is an
                 // installation, whatever plan was on screen before.
@@ -1110,6 +1228,10 @@ impl App {
                 Task::none()
             }
             Message::Escape => {
+                // An edit that is open is closed before Escape means what it usually does.
+                if self.place == Place::Applications && self.profile_edit.is_some() {
+                    return self.cancel_profile_edit();
+                }
                 if self.place == Place::Plan {
                     let back = match self.shown_kind() {
                         OperationKind::Install => Place::Applications,
@@ -1183,14 +1305,270 @@ impl App {
     }
 
     fn choose_profile(&mut self, choice: Option<usize>) {
+        self.profile_edit = None;
         match choice {
-            None => self.selection.clear(),
+            None => {
+                self.chosen_profile = None;
+                self.selection.clear();
+            }
             Some(index) => {
-                if let Some(profile) = self.profiles.get(index) {
+                // A profile that cannot be used ticks nothing and is never chosen.
+                if let Some(profile) = self
+                    .profiles
+                    .get(index)
+                    .filter(|profile| profile.problem.is_none())
+                {
                     self.selection = profile.selection.iter().cloned().collect();
+                    self.chosen_profile = Some(index);
                 }
             }
         }
+    }
+
+    /// Asks the toolkit to focus the control called `id`, and remembers that it was asked.
+    fn focus(&mut self, id: &'static str) -> Task<Message> {
+        self.focus_requested = Some(id);
+        operation::focus(id)
+    }
+
+    fn store(&self) -> ProfileStore {
+        ProfileStore::new(self.paths.profiles.clone())
+    }
+
+    /// Reads the saved profiles again from the store, keeping the shipped and the portable
+    /// ones as they are. The profile chosen stays chosen when it is a saved one that is still
+    /// there, found by its file, or is `prefer` when that is given. An edit in progress is
+    /// closed: its place in the chooser may have moved.
+    fn reload_user_profiles(&mut self, prefer: Option<PathBuf>) {
+        let chosen_file = self
+            .chosen_profile()
+            .filter(|profile| profile.origin == ProfileOrigin::User)
+            .and_then(|profile| profile.stored.as_ref())
+            .map(|stored| stored.file.clone());
+        let user_chosen = chosen_file.is_some();
+        let mut kept: Vec<ProfileChoice> = self
+            .profiles
+            .iter()
+            .filter(|choice| choice.origin != ProfileOrigin::User)
+            .cloned()
+            .collect();
+        kept.extend(user_profiles(&self.catalog, &self.store()));
+        self.profiles = kept;
+        self.profile_edit = None;
+        if user_chosen || prefer.is_some() {
+            let target = prefer.or(chosen_file);
+            self.chosen_profile = target.and_then(|file| {
+                self.profiles.iter().position(|profile| {
+                    profile.problem.is_none()
+                        && profile
+                            .stored
+                            .as_ref()
+                            .is_some_and(|stored| stored.file == file)
+                })
+            });
+        }
+    }
+
+    fn open_profile_edit(&mut self, index: usize, mode: EditMode) -> Task<Message> {
+        if !self.can_edit_profiles() {
+            return Task::none();
+        }
+        let Some(profile) = self.profiles.get(index) else {
+            return Task::none();
+        };
+        let saved = profile.origin == ProfileOrigin::User && profile.stored.is_some();
+        let usable = profile.problem.is_none();
+        let field = match mode {
+            EditMode::SaveAs
+                if usable
+                    && profile.origin != ProfileOrigin::Handoff
+                    && !self.selection.is_empty() =>
+            {
+                format!("{}{COPY_SUFFIX}", profile.name)
+            }
+            EditMode::Rename if saved && usable => profile.name.to_string(),
+            EditMode::ConfirmDelete if saved => String::new(),
+            _ => return Task::none(),
+        };
+        self.profile_edit = Some(ProfileEdit {
+            index,
+            mode,
+            field,
+            error: None,
+        });
+        match mode {
+            EditMode::ConfirmDelete => self.focus(PROFILE_CANCEL_BUTTON),
+            EditMode::SaveAs | EditMode::Rename => self.focus(PROFILE_NAME_FIELD),
+        }
+    }
+
+    fn cancel_profile_edit(&mut self) -> Task<Message> {
+        if self.profile_edit.take().is_some() {
+            return self.focus(PROFILE_CHOOSER);
+        }
+        Task::none()
+    }
+
+    /// Carries out the save as or the rename that is open.
+    fn submit_profile_edit(&mut self) -> Task<Message> {
+        let Some(edit) = self.profile_edit.clone() else {
+            return Task::none();
+        };
+        if edit.mode == EditMode::ConfirmDelete {
+            return self.delete_profile();
+        }
+        let name = match ProfileName::new(edit.field.trim()) {
+            Ok(name) => name,
+            Err(error) => {
+                let failure = match error.cause() {
+                    winforge_core::error::CoreCause::InvalidIdentifier { reason, .. } => {
+                        StoreFailure::InvalidName(reason)
+                    }
+                    other => StoreFailure::Serialize {
+                        detail: format!("{other:?}"),
+                    },
+                };
+                return self.refuse_profile_edit(failure);
+            }
+        };
+        let store = self.store();
+        // A shipped profile is not overwritten and not shadowed: a saved profile may never
+        // take the name of one. The window loads no overlay.
+        let catalog = Arc::clone(&self.catalog);
+        let taken = move |name: &ProfileName| {
+            catalog
+                .profiles()
+                .any(|profile| profile.name == *name)
+                .then_some(Taken::Shipped)
+        };
+        let Some(profile) = self.profiles.get(edit.index).cloned() else {
+            return Task::none();
+        };
+        let outcome = match edit.mode {
+            EditMode::SaveAs => {
+                let description = if profile.origin == ProfileOrigin::User {
+                    profile.description.clone()
+                } else {
+                    saved_description()
+                };
+                let ids: Vec<AppId> = self.selection.iter().cloned().collect();
+                store
+                    .create(&flat_profile(name.clone(), description, &ids), &taken)
+                    .map(|file| {
+                        let banner = Banner::ProfileSaved(file.clone());
+                        (file, banner)
+                    })
+            }
+            EditMode::Rename => match profile.stored {
+                Some(stored) => {
+                    let from = profile.name.to_string();
+                    store.rename(&stored, &name, &taken).map(|file| {
+                        let banner = Banner::ProfileRenamed {
+                            from,
+                            to: name.to_string(),
+                        };
+                        (file, banner)
+                    })
+                }
+                None => return Task::none(),
+            },
+            EditMode::ConfirmDelete => return Task::none(),
+        };
+        match outcome {
+            Ok((file, banner)) => {
+                self.reload_user_profiles(Some(file));
+                self.notice = Some(banner.into());
+                self.focus(PROFILE_CHOOSER)
+            }
+            Err(StoreError::Changed(path)) => self.profile_changed_on_disk(path),
+            Err(error) => self.refuse_profile_edit(error.into()),
+        }
+    }
+
+    /// Keeps the edit open and says beside its field why it was refused.
+    fn refuse_profile_edit(&mut self, failure: StoreFailure) -> Task<Message> {
+        if let Some(edit) = &mut self.profile_edit {
+            edit.error = Some(failure);
+        }
+        self.focus(PROFILE_NAME_FIELD)
+    }
+
+    /// The file of a saved profile is not what the window opened: the list is read again, so
+    /// that what is shown is what is there, and the person is told.
+    fn profile_changed_on_disk(&mut self, path: PathBuf) -> Task<Message> {
+        self.reload_user_profiles(None);
+        self.notice = Some(Banner::ProfileStoreFailed(StoreFailure::Changed(path)).into());
+        self.focus(PROFILE_CHOOSER)
+    }
+
+    /// Writes the ticks into the chosen saved profile, keeping its name and description.
+    fn update_chosen_profile(&mut self) -> Task<Message> {
+        if !self.can_edit_profiles() || !self.profile_changed() {
+            return Task::none();
+        }
+        let Some(profile) = self.chosen_profile().cloned() else {
+            return Task::none();
+        };
+        let Some(stored) = profile
+            .stored
+            .filter(|_| profile.origin == ProfileOrigin::User)
+        else {
+            return Task::none();
+        };
+        let StoredState::Usable(current) = &stored.state else {
+            return Task::none();
+        };
+        let ids: Vec<AppId> = self.selection.iter().cloned().collect();
+        let new = flat_profile(current.name.clone(), current.description.clone(), &ids);
+        match self.store().update(&stored, &new) {
+            Ok(()) => {
+                self.reload_user_profiles(Some(stored.file.clone()));
+                self.notice = Some(Banner::ProfileUpdated(profile.name.to_string()).into());
+                Task::none()
+            }
+            Err(StoreError::Changed(path)) => self.profile_changed_on_disk(path),
+            Err(error) => {
+                self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());
+                Task::none()
+            }
+        }
+    }
+
+    /// Deletes the saved profile the open question is about.
+    fn delete_profile(&mut self) -> Task<Message> {
+        let Some(edit) = self
+            .profile_edit
+            .clone()
+            .filter(|edit| edit.mode == EditMode::ConfirmDelete)
+        else {
+            return Task::none();
+        };
+        let Some(profile) = self.profiles.get(edit.index).cloned() else {
+            return Task::none();
+        };
+        let Some(stored) = profile
+            .stored
+            .filter(|_| profile.origin == ProfileOrigin::User)
+        else {
+            return Task::none();
+        };
+        let outcome = self.store().delete(&stored);
+        let chosen_gone = self.chosen_profile == Some(edit.index);
+        match outcome {
+            Ok(()) => {
+                self.reload_user_profiles(None);
+                if chosen_gone {
+                    self.chosen_profile = None;
+                }
+                self.notice = Some(Banner::ProfileDeleted(profile.name.to_string()).into());
+            }
+            Err(StoreError::Changed(path)) => return self.profile_changed_on_disk(path),
+            Err(error) => {
+                self.reload_user_profiles(None);
+                self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());
+            }
+        }
+        self.focus(PROFILE_CHOOSER)
     }
 
     /// Runs `job` off the window thread and turns what it returns into a message.
@@ -1543,8 +1921,9 @@ impl App {
                 .map(|operation| operation.app_id.clone())
                 .collect(),
         };
-        let outcome = Self::write_profile(&self.paths.scratch, &ids)
-            .map_err(ElevationFailure::NotWritten)
+        let outcome = ProfileStore::new(self.paths.scratch.clone())
+            .create_timestamped(&ids, saved_description(), jiff::Timestamp::now())
+            .map_err(|error| ElevationFailure::NotWritten(save_failure_of(error)))
             .and_then(|file| {
                 self.machine
                     .relaunch_elevated(&file, &digest, kind)
@@ -1648,79 +2027,26 @@ impl App {
         }
     }
 
-    /// Writes `ids` as `<folder>/<name>/profile.toml` and returns the file. The name carries
-    /// the moment to the millisecond.
-    fn write_profile(folder: &Path, ids: &[AppId]) -> Result<PathBuf, SaveFailure> {
-        let now = jiff::Timestamp::now();
-        let moment = format!(
-            "{}{:03}",
-            now.strftime("%Y%m%d-%H%M%S"),
-            now.subsec_millisecond()
-        );
-        Self::write_profile_named(folder, &format!("selection-{moment}"), ids)
-    }
-
-    /// Writes `ids` as `<folder>/<name>/profile.toml`. A folder of that name that already
-    /// exists is never written into: the collision is reported.
-    fn write_profile_named(
-        folder: &Path,
-        name: &str,
-        ids: &[AppId],
-    ) -> Result<PathBuf, SaveFailure> {
-        let name = ProfileName::new(name).map_err(|error| {
-            SaveFailure::Cause(EngineCause::Core {
-                cause: error.cause(),
-            })
-        })?;
-        let profile = Profile {
-            format: Some(PROFILE_FORMAT),
-            name: name.clone(),
-            description: crate::i18n::fl!("profile-saved-description"),
-            inherits: Vec::new(),
-            applications: ids
-                .iter()
-                .map(|id| ProfileEntry {
-                    app_id: id.clone(),
-                    selected: true,
-                    priority: None,
-                })
-                .collect(),
-        };
-        let text =
-            winforge_core::catalog::toml_io::profile_to_toml(&profile).map_err(save_failure)?;
-        let directory = folder.join(name.as_str());
-        std::fs::create_dir_all(folder)
-            .map_err(|error| io_failure(IoAction::Create, folder, &error))?;
-        std::fs::create_dir(&directory)
-            .map_err(|error| io_failure(IoAction::Create, &directory, &error))?;
-        let file = directory.join(PROFILE_FILE);
-        let mut handle = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&file)
-            .map_err(|error| io_failure(IoAction::Create, &file, &error))?;
-        std::io::Write::write_all(&mut handle, text.as_bytes())
-            .map_err(|error| io_failure(IoAction::Write, &file, &error))?;
-        Ok(file)
-    }
-
     fn save_profile(&mut self) {
+        // The elevated copy may run as another account, whose documents folder is not the
+        // person's: it saves nothing, and the button is not shown.
+        if !self.can_edit_profiles() {
+            return;
+        }
         let selection: Vec<AppId> = self.selection.iter().cloned().collect();
-        match Self::write_profile(&self.paths.profiles, &selection) {
+        let saved = self.store().create_timestamped(
+            &selection,
+            saved_description(),
+            jiff::Timestamp::now(),
+        );
+        match saved {
             Ok(file) => {
-                self.profiles = {
-                    let mut kept: Vec<ProfileChoice> = self
-                        .profiles
-                        .iter()
-                        .filter(|choice| choice.origin != ProfileOrigin::User)
-                        .cloned()
-                        .collect();
-                    kept.extend(user_profiles(&self.catalog, &self.paths.profiles));
-                    kept
-                };
+                self.reload_user_profiles(None);
                 self.notice = Some(Banner::ProfileSaved(file).into());
             }
-            Err(failure) => self.notice = Some(Banner::ProfileSaveFailed(failure).into()),
+            Err(error) => {
+                self.notice = Some(Banner::ProfileSaveFailed(save_failure_of(error)).into());
+            }
         }
     }
 
@@ -1768,6 +2094,11 @@ fn shortcut(
         },
         _ => None,
     }
+}
+
+/// The description given to a profile saved from the window without one of its own.
+fn saved_description() -> String {
+    crate::i18n::fl!("profile-saved-description")
 }
 
 /// The download options of a run: the folder under `paths`, and the hosts named in the shipped
@@ -1883,7 +2214,9 @@ mod tests {
 
     use winforge_core::catalog::hosts::shipped_download_hosts;
 
-    use super::{App, Paths, run_download_options};
+    use winforge_engine::profile_store::ProfileStore;
+
+    use super::{Paths, run_download_options};
 
     #[test]
     fn run_download_options_allow_the_hosts_of_the_shipped_data_file() {
@@ -1909,7 +2242,9 @@ mod tests {
     fn a_saved_profile_is_named_to_the_millisecond() {
         let folder = tempfile::tempdir().unwrap();
 
-        let file = App::write_profile(folder.path(), &[]).unwrap();
+        let file = ProfileStore::new(folder.path())
+            .create_timestamped(&[], String::new(), jiff::Timestamp::now())
+            .unwrap();
 
         let name = file
             .parent()
@@ -1930,11 +2265,18 @@ mod tests {
     #[test]
     fn a_folder_of_the_same_name_is_left_alone_and_the_save_reports_a_failure() {
         let folder = tempfile::tempdir().unwrap();
-        let taken = folder.path().join("selection-20261209-120000123");
+        let moment = jiff::Timestamp::from_millisecond(1_796_817_600_123).unwrap();
+        let name = format!(
+            "selection-{}{:03}",
+            moment.strftime("%Y%m%d-%H%M%S"),
+            moment.subsec_millisecond()
+        );
+        let taken = folder.path().join(name);
         std::fs::create_dir_all(&taken).unwrap();
         std::fs::write(taken.join("profile.toml"), "mine").unwrap();
 
-        let outcome = App::write_profile_named(folder.path(), "selection-20261209-120000123", &[]);
+        let outcome =
+            ProfileStore::new(folder.path()).create_timestamped(&[], String::new(), moment);
 
         assert!(outcome.is_err());
         assert_eq!(

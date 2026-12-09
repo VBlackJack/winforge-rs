@@ -29,7 +29,7 @@ cli-arg-catalog = A folder of catalog entries that adds to and overrides the shi
 cli-command-list = List the applications in the catalog.
 cli-command-search = Search the applications by name, description or tag.
 cli-command-status = Show whether applications are installed.
-cli-command-profiles = List the shipped profiles: the names that --profile accepts, what each is for and how many applications it selects.
+cli-command-profiles = List the profiles: the shipped ones, those of the catalog folder and the ones you saved, with where each comes from and how many applications it selects. Subcommands save, rename and delete manage the saved ones.
 cli-command-save-profile = Write a selection as a profile file: the file that goes next to this program so that a double click installs it. The selection is built as for "plan" and "install".
 cli-command-plan =Show what an installation would do, and what it would not, without doing it.
 cli-command-install = Install applications, after showing the plan and asking.
@@ -792,3 +792,49 @@ profile-about-office = Base, plus open source office tools: LibreOffice and Thun
 profile-about-gaming = Base, plus the Steam and Epic Games launchers; other game stores and video recording are offered.
 profile-about-enterprise = Base, plus compliance tools, a hardened configuration and IT management utilities.
 profile-about-personnel = Geek, development and AI: Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything and LM Studio ticked; containers, AI assistants and network and diagnostic tools are offered.
+
+cli-command-profiles-save = Save a selection as a profile of your own, or replace one you saved. The selection is the profile given with --from plus the applications listed, minus those named with --without. With --update and no --from, it starts from the applications the saved profile already ticks.
+cli-command-profiles-rename = Give a saved profile another name.
+cli-command-profiles-delete = Delete a saved profile. It asks first unless --yes is given; a reader with no terminal counts as a no.
+cli-arg-profiles-save-name = The name to save the profile under. Lower case letters, digits, hyphens and dots only. A name that ships with the program cannot be used.
+cli-arg-profiles-save-from = A profile to take the selection from: a shipped or saved profile name, or a profile file.
+cli-arg-profiles-save-apps = Applications to add to the selection.
+cli-arg-profiles-save-without = Applications to take out of the selection. Put it after the others, since it takes every word that follows.
+cli-arg-profiles-save-description = The line on who the profile is for. Default: the one of the profile given with --from, or, with --update, the one already saved.
+cli-arg-profiles-save-update = Replace the saved profile of that name, which must exist, instead of creating a new one. Without --from, the applications it already ticks are kept and the ones listed are added.
+cli-arg-profiles-rename-old = The name the saved profile has.
+cli-arg-profiles-rename-new = The name it is to have.
+cli-arg-profiles-delete-name = The name of the saved profile. A saved file that cannot be read can be deleted by the name of its folder.
+cli-arg-profiles-delete-yes = Do not ask for confirmation.
+
+table-header-origin = Origin
+profiles-origin-shipped = shipped
+profiles-origin-overlay = catalog folder
+profiles-origin-user = saved
+profiles-problem = { $name } ({ $path }) cannot be used: { $problem }
+profiles-problem-unknown-apps = it ticks applications this catalog does not have: { $apps }
+profiles-problem-empty = it ticks no application
+profiles-saved =
+    { $count ->
+        [one] Saved { $path }: the profile { $name } holds { $count } application.
+       *[other] Saved { $path }: the profile { $name } holds { $count } applications.
+    }
+profiles-saved-per-user = { $app } is installed only for the account running WinForge: other users of this computer will not have it.
+profiles-renamed = The profile { $old } is now { $new }: { $path }
+profiles-delete-confirm = Delete the profile { $name } ({ $path })? { $hint }
+profiles-delete-declined = Cancelled. Nothing was deleted.
+profiles-deleted = Deleted the profile { $name }: { $path }
+
+error-store-reserved = "{ $name }" is a name Windows reserves for devices and cannot name a profile.
+error-store-taken-shipped = The name "{ $name }" belongs to a profile that ships with the program. Choose another one.
+error-store-taken-overlay = The name "{ $name }" belongs to a profile of the catalog folder. Choose another one.
+error-store-taken-user = A saved profile is already named "{ $name }": { $path }. Choose another name, or pass --update to replace it.
+error-store-taken-user-rename = A saved profile is already named "{ $name }": { $path }. Choose another name.
+error-store-folder-exists = The folder { $path } already exists and is not written into. Choose another name.
+error-store-not-found = No saved profile is named "{ $name }". "winforge profiles" lists them.
+error-store-ambiguous = Several saved profiles are named "{ $name }": { $files }. Remove or rename the extra ones by hand.
+error-store-changed = The file { $path } changed since it was read. Nothing was written; run the command again.
+error-store-empty = The profile would tick no application. Nothing was written.
+error-store-io = Cannot access { $path }: { $detail }
+error-store-serialize = The profile could not be turned into a file: { $detail }
+error-profile-in-both = "{ $name }" is both a profile of the catalog and a saved profile ({ $path }), so it is not clear which one is meant. Rename the saved one, or pass the path of the file.

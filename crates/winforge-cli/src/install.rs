@@ -40,6 +40,7 @@ use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::plan::{OperationKind, Plan, ResumeState};
 use winforge_core::receipt::Receipt;
 use winforge_core::source::SourceKind;
+use winforge_engine::profile_store::{ProfileStore, StoreError};
 use winforge_engine::{
     BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapFailure, BootstrapFiles, DownloadEvent,
     DownloadOptions, DownloadSet, Executor, ExecutorOptions, PlanOptions, RunReport, build_plan,
@@ -151,6 +152,8 @@ pub enum ProfileSource {
     File(PathBuf),
     /// A profile the catalog has, by name.
     Shipped(ProfileName),
+    /// A profile a person saved, by name: the file in the store that declares it.
+    User(PathBuf),
 }
 
 /// The separators that make a `--profile` value a path.
@@ -204,6 +207,25 @@ pub fn resolve_profile_source(
     value: &Path,
     files: &dyn FileProbe,
 ) -> Result<ProfileSource, CliError> {
+    resolve_profile_source_in(catalog, None, value, files)
+}
+
+/// [`resolve_profile_source`] with the store of saved profiles looked into as well.
+///
+/// A name that is not a path is looked up in the catalog and then in `store`. A name that
+/// both have is [`CliError::ProfileNameInBoth`], never a silent pick: the store refuses to
+/// create such a name, so it only comes from a folder made by hand.
+///
+/// # Errors
+///
+/// As [`resolve_profile_source`], and [`CliError::ProfileNameInBoth`] and
+/// [`CliError::Store`] when two saved profiles declare the name.
+pub fn resolve_profile_source_in(
+    catalog: &Catalog,
+    store: Option<&ProfileStore>,
+    value: &Path,
+    files: &dyn FileProbe,
+) -> Result<ProfileSource, CliError> {
     let on_disk = files.exists(value);
     let reads_as_path = on_disk
         || value.to_str().is_none_or(|text| {
@@ -219,17 +241,40 @@ pub fn resolve_profile_source(
     }
 
     let text = value.to_string_lossy();
-    ProfileName::new(text.trim().to_ascii_lowercase())
-        .ok()
-        .filter(|name| catalog.profile(name).is_some())
-        .map(ProfileSource::Shipped)
-        .ok_or_else(|| CliError::UnknownProfile {
-            value: text.into_owned(),
-            known: catalog
-                .profiles()
-                .map(|profile| profile.name.to_string())
-                .collect(),
-        })
+    let name = ProfileName::new(text.trim().to_ascii_lowercase()).ok();
+    let in_catalog = name.clone().filter(|name| catalog.profile(name).is_some());
+    let saved = match (store, &name) {
+        (Some(store), Some(name)) => match store.find(name) {
+            Ok(stored) => Some(stored.file),
+            Err(StoreError::NotFound(_)) => None,
+            Err(error) => return Err(CliError::Store(error)),
+        },
+        _ => None,
+    };
+    match (in_catalog, saved) {
+        (Some(name), Some(file)) => {
+            return Err(CliError::ProfileNameInBoth {
+                name: name.to_string(),
+                path: file,
+            });
+        }
+        (Some(name), None) => return Ok(ProfileSource::Shipped(name)),
+        (None, Some(file)) => return Ok(ProfileSource::User(file)),
+        (None, None) => {}
+    }
+    Err(CliError::UnknownProfile {
+        value: text.into_owned(),
+        known: catalog
+            .profiles()
+            .map(|profile| profile.name.to_string())
+            .chain(
+                store
+                    .into_iter()
+                    .flat_map(ProfileStore::list)
+                    .filter_map(|stored| stored.name().map(ToString::to_string)),
+            )
+            .collect(),
+    })
 }
 
 /// Turns a profile and application names into a selection.
@@ -256,6 +301,21 @@ pub fn select(
     profile: Option<&Path>,
     applications: &[String],
 ) -> Result<Selection, CliError> {
+    select_in(base, None, profile, applications)
+}
+
+/// [`select`] with the store of saved profiles looked into as well, as
+/// [`resolve_profile_source_in`] does.
+///
+/// # Errors
+///
+/// As [`select`], and the errors of [`resolve_profile_source_in`].
+pub fn select_in(
+    base: &Catalog,
+    store: Option<&ProfileStore>,
+    profile: Option<&Path>,
+    applications: &[String],
+) -> Result<Selection, CliError> {
     let mut catalog = base.clone();
     let mut ids: Vec<AppId> = Vec::new();
     let mut push = |id: AppId| {
@@ -265,8 +325,8 @@ pub fn select(
     };
 
     if let Some(value) = profile {
-        let name = match resolve_profile_source(&catalog, value, &RealFiles)? {
-            ProfileSource::File(path) => {
+        let name = match resolve_profile_source_in(&catalog, store, value, &RealFiles)? {
+            ProfileSource::File(path) | ProfileSource::User(path) => {
                 let declared = read_profile(&path).map_err(|source| CliError::Profile {
                     path: path.clone(),
                     source,
@@ -451,7 +511,7 @@ impl<'a> DownloadReporter<'a> {
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn plan(&mut self, args: &PlanArgs) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
-        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let plan = plan_for(&selection, &self.services.inventory)?;
         if self.options.json {
             self.json(JsonShape::Plan, &plan)?;
@@ -468,7 +528,7 @@ impl<I: Inventory> Session<'_, I> {
         }
         self.warn_about_waiting_resume()?;
         let loaded = self.load_catalog()?;
-        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let plan = plan_for(&selection, &self.services.inventory)?;
 
         if args.dry_run {

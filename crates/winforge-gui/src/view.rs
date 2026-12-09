@@ -245,6 +245,10 @@ fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
             fl!("banner-save-failed", detail = texts::save_failure(failure)),
             None,
         ),
+        Banner::ProfileUpdated(_)
+        | Banner::ProfileRenamed { .. }
+        | Banner::ProfileDeleted(_)
+        | Banner::ProfileStoreFailed(_) => (profile_edit_sentence(notice.banner()), None),
         Banner::OpenFailed(failure) => (
             fl!("banner-open-failed", detail = texts::shell_failure(failure)),
             None,
@@ -265,6 +269,24 @@ fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
         body = body.push(follow_up);
     }
     boxed(body)
+}
+
+/// The sentence for something done to a saved profile from the applications page.
+fn profile_edit_sentence(banner: &Banner) -> String {
+    match banner {
+        Banner::ProfileUpdated(name) => fl!("banner-profile-updated", name = name.as_str()),
+        Banner::ProfileRenamed { from, to } => fl!(
+            "banner-profile-renamed",
+            from = from.as_str(),
+            to = to.as_str()
+        ),
+        Banner::ProfileDeleted(name) => fl!("banner-profile-deleted", name = name.as_str()),
+        Banner::ProfileStoreFailed(failure) => fl!(
+            "banner-profile-store-failed",
+            detail = texts::store_failure(failure)
+        ),
+        _ => String::new(),
+    }
 }
 
 /// The sentences for the tools that are missing and, when winget is one of them, the button
