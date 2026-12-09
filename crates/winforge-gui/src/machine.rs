@@ -169,6 +169,20 @@ pub trait Machine: Send + Sync + 'static {
     /// Carries a plan out, one installation at a time, reporting through `emit`. Blocking.
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd;
 
+    /// [`Machine::run`], told that a stop must also save what is left because the window is
+    /// closing. A machine that does not run anything for real has nothing to save and
+    /// ignores the flag.
+    fn run_saving(
+        &self,
+        job: &RunJob,
+        cancel: &AtomicBool,
+        save_remaining: &AtomicBool,
+        emit: &(dyn Fn(RunEvent) + Sync),
+    ) -> RunEnd {
+        let _ = save_remaining;
+        self.run(job, cancel, emit)
+    }
+
     /// Opens a file or a folder with whatever the computer opens it with.
     ///
     /// # Errors
@@ -240,12 +254,25 @@ impl Machine for SystemMachine {
     }
 
     fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
-        worker::execute(
+        self.run_saving(job, cancel, &AtomicBool::new(false), emit)
+    }
+
+    fn run_saving(
+        &self,
+        job: &RunJob,
+        cancel: &AtomicBool,
+        save_remaining: &AtomicBool,
+        emit: &(dyn Fn(RunEvent) + Sync),
+    ) -> RunEnd {
+        worker::execute_saving(
             &WindowsInventory::new(),
             &DriverSet::system(),
             &ExecutorOptions::default(),
             job,
-            cancel,
+            &worker::Flags {
+                cancel,
+                save_remaining,
+            },
             emit,
         )
     }

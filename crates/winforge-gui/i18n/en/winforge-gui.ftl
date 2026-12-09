@@ -551,3 +551,8 @@ plan-will-leave-for-unelevated-update =
        *[other] Will be left for a run without administrator permission: WinForge restarts as administrator for this run and will not run these { $count } updates, which do not need that permission. The applications belong to one account only: when that run is over, start WinForge normally from that account (not with "Run as administrator") and press "Check for updates" again.
     }
 after-left-for-unelevated-reason-update = Not run here: this update does not need administrator permission, and this WinForge window was started as administrator. The application belongs to one account only: from that account, start WinForge normally and press "Check for updates" again.
+
+# Closing the window while a run is going, and a second run refused by the run lock.
+state-closing-note = WinForge closes once the current installation ends. Close the window again to quit at once.
+state-closing-note-update = WinForge closes once the current update ends. Close the window again to quit at once.
+cause-another-run = Another WinForge run is in progress for this account. Wait for it to end, then start again.

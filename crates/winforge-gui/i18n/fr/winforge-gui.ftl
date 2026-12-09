@@ -37,11 +37,11 @@ profile-saved-description = Une sélection enregistrée par WinForge.
 
 status-installed = Déjà installée.
 status-installed-version = Déjà installée, version { $version }.
-unavailable-cannot-detect = Indisponible : ce programme ne sait pas encore vérifier si elle est déjà installée ici.
-unavailable-cannot-detect-unknown = Indisponible : ce programme a lu une règle de détection qu'il ne connaît pas, donc il ne peut pas vérifier si elle est déjà installée ici.
+unavailable-cannot-detect = Indisponible : WinForge ne sait pas encore vérifier si elle est déjà installée ici.
+unavailable-cannot-detect-unknown = Indisponible : WinForge a lu une règle de détection qu'il ne connaît pas, donc il ne peut pas vérifier si elle est déjà installée ici.
 unavailable-excluded = Indisponible : elle n'est pas prévue pour ce type d'ordinateur.
 unavailable-no-source = Indisponible : aucun moyen de l'installer automatiquement n'existe encore.
-unavailable-cannot-run-silently = Indisponible : son installateur ne peut pas s'exécuter sans fenêtre, elle ne peut donc pas être installée automatiquement.
+unavailable-cannot-run-silently = Indisponible : son installeur ne peut pas s'exécuter sans fenêtre, elle ne peut donc pas être installée automatiquement.
 access-ticked = Cochée.
 access-not-ticked = Non cochée.
 
@@ -118,14 +118,14 @@ plan-op-needs-admin = Demande l'autorisation administrateur.
 skip-already-present = Déjà installée.
 skip-already-present-version = Déjà installée, version { $version }.
 skip-no-source = Aucun moyen de l'installer automatiquement n'existe encore.
-skip-cannot-run-silently = Son installateur ne peut pas s'exécuter sans fenêtre.
-skip-cannot-detect = Ce programme ne sait pas encore vérifier si elle est déjà installée ici, elle est donc laissée de côté.
+skip-cannot-run-silently = Son installeur ne peut pas s'exécuter sans fenêtre.
+skip-cannot-detect = WinForge ne sait pas encore vérifier si elle est déjà installée ici, elle est donc laissée de côté.
 skip-excluded = Elle n'est pas prévue pour ce type d'ordinateur.
 skip-not-in-catalog = Elle n'est pas dans le catalogue.
 skip-not-installed = Elle n'est pas installée, il n'y a donc rien à mettre à jour.
 skip-no-update-offered = Aucune mise à jour n'est proposée pour elle.
-skip-presence-disputed = Ce programme ne la trouve pas, mais winget la signale installée avec une version plus récente proposée. Le désaccord est signalé, pas tranché.
-skip-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+skip-presence-disputed = WinForge ne la trouve pas, mais winget la signale installée avec une version plus récente proposée. Le désaccord est signalé, pas tranché.
+skip-unknown = WinForge a lu une raison qu'il ne connaît pas.
 
 # Progression.
 progress-heading = Installation
@@ -163,7 +163,7 @@ state-waiting = En attente
 state-downloading = Téléchargement
 state-downloaded = Téléchargée, en attente d'installation
 state-installing = Installation
-state-installing-note = L'installateur s'exécute. Il n'indique aucune progression, il n'y a donc pas de barre.
+state-installing-note = L'installeur s'exécute. Il n'indique aucune progression, il n'y a donc pas de barre.
 state-retrying = Attente avant un nouvel essai ({ $attempt } sur { $of })
 state-checking = Vérification de l'installation
 state-checking-note = Nouvelle recherche, vérification { $attempt }.
@@ -191,7 +191,7 @@ outcome-update-moved-backwards = Version plus ancienne
 outcome-update-not-detected = Introuvable ensuite
 outcome-update-unverified = Non vérifiée
 outcome-version = Version { $version }.
-failure-not-detected = L'installateur a dit avoir terminé (code { $code }), mais l'application est introuvable ensuite.
+failure-not-detected = L'installeur a dit avoir terminé (code { $code }), mais l'application est introuvable ensuite.
 failure-update-did-not-move = La mise à jour s'est exécutée, mais la version n'a pas bougé : { $before } avant, { $after } après, ce qui n'est pas une version plus récente.
 failure-update-not-detected = La mise à jour s'est exécutée, mais l'application est introuvable ensuite.
 failure-update-not-detected-before = La mise à jour s'est exécutée et la version { $before } a été lue avant, mais l'application est introuvable ensuite.
@@ -209,13 +209,13 @@ detail-update-unverified-blocker = La mise à jour s'est exécutée, mais la dé
 detail-update-unverified-blocker-before = La mise à jour s'est exécutée et la version { $before } a été lue avant, mais la détection n'a pas pu regarder ensuite, donc on ne sait pas si elle a fonctionné. { $blocker }
 detail-update-unverified-both = La mise à jour s'est exécutée, mais les versions lues, { $before } avant et { $after } après, ne se comparent pas, donc on ne sait pas si elle a fonctionné.
 failure-with-code = { $cause } (code { $code }). { $detail }
-failure-class-restart-started = L'installateur a redémarré l'ordinateur.
+failure-class-restart-started = L'installeur a redémarré l'ordinateur.
 failure-class-already-running = Une autre installation était déjà en cours.
-failure-class-closed = L'installateur a été fermé avant la fin.
+failure-class-closed = L'installeur a été fermé avant la fin.
 failure-class-another-version = Une version différente est déjà installée.
 failure-class-no-applicable-upgrade = winget n'a trouvé aucune mise à jour applicable.
-failure-class-no-installed-package = winget ne voit pas cette application comme installée, ce n'est donc pas le paquet que ce programme croit installé.
-failure-class-error = L'installateur a signalé une erreur.
+failure-class-no-installed-package = winget ne voit pas cette application comme installée, ce n'est donc pas le paquet que WinForge croit installé.
+failure-class-error = L'installeur a signalé une erreur.
 
 # Le journal.
 log-started = Exécution démarrée, { $total } à faire.
@@ -229,7 +229,7 @@ log-notice = { $name } : { $detail }
 log-finished = { $name } : { $word }. { $detail }
 log-ended-completed = L'exécution est terminée.
 log-ended-cancelled = L'exécution s'est arrêtée à votre demande.
-log-ended-restart = L'exécution s'est arrêtée parce qu'un installateur a lancé un redémarrage.
+log-ended-restart = L'exécution s'est arrêtée parce qu'un installeur a lancé un redémarrage.
 log-ended-aborted = L'exécution n'a pas pu continuer : { $detail }
 
 # Résultat.
@@ -259,7 +259,7 @@ after-cancelled =
        *[other] { $count } applications n'ont pas été installées.
     }
 after-restart-started =
-    Un installateur a lancé un redémarrage, l'exécution s'est donc arrêtée. { $count ->
+    Un installeur a lancé un redémarrage, l'exécution s'est donc arrêtée. { $count ->
         [0] Il ne restait rien à faire.
         [one] Il reste 1 application à installer.
        *[other] Il reste { $count } applications à installer.
@@ -339,12 +339,12 @@ cause-detection-path-unreadable = Impossible d'examiner { $path } : { $detail }
 cause-detection-registry-unreadable = Impossible de lire la clé de registre { $key } : { $detail }
 cause-detection-unsupported-platform = Cet inventaire lit le registre Windows et ne fonctionne que sous Windows.
 cause-detection-other = { $detail }
-cause-detection-failure-unknown = Ce programme a lu une raison qu'il ne connaît pas.
-cause-detection-obstacle-unknown = Ce programme a lu une raison qu'il ne connaît pas.
-cause-detection-blocker-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-detection-failure-unknown = WinForge a lu une raison qu'il ne connaît pas.
+cause-detection-obstacle-unknown = WinForge a lu une raison qu'il ne connaît pas.
+cause-detection-blocker-unknown = WinForge a lu une raison qu'il ne connaît pas.
 cause-unattended-response-file-required = InstallShield exige un fichier de réponses enregistré avec /r et rejoué avec /s /f1
 cause-unattended-deployed-by-package-manager = un paquet MSIX est déployé par le gestionnaire de paquets, il ne s'exécute pas
-cause-unattended-family-not-recorded = il n'y a aucune famille d'installateur que cette version puisse traiter
+cause-unattended-family-not-recorded = il n'y a aucune famille d'installeur que cette version puisse traiter
 cause-unattended-needs-window = aucune raison plus précise n'est enregistrée
 
 # Pourquoi une exécution s'est arrêtée, et ce qui a mal tourné à côté. Le moteur rapporte des
@@ -418,9 +418,9 @@ cause-engine-timeout = { $program } ne s'est pas terminé en { $duration } et a 
 cause-engine-cannot-run-unattended = { $app_id } ne peut pas être installée sans fenêtre : { $obstacle }
 cause-engine-receipt-format = { $path } a été écrit au format de reçu { $found }, et cette version lit le format { $expected }.
 cause-engine-resume-format = { $path } a été écrit au format d'état enregistré { $found }, et cette version lit le format { $expected }.
-cause-engine-artifact-changed = L'installateur { $path } a changé après son enregistrement : son empreinte était { $recorded } et est maintenant { $actual }, il n'est donc pas lancé.
+cause-engine-artifact-changed = L'installeur { $path } a changé après son enregistrement : son empreinte était { $recorded } et est maintenant { $actual }, il n'est donc pas lancé.
 cause-engine-no-driver = Aucun pilote d'installation ne gère cette source : { $source }.
-cause-engine-missing-artifact = Aucun installateur téléchargé n'est disponible pour { $app_id }.
+cause-engine-missing-artifact = Aucun installeur téléchargé n'est disponible pour { $app_id }.
 cause-engine-upgrade-not-supported = Une mise à jour n'est pas possible depuis cette source : { $source }.
 cause-engine-mixed-operation-kinds = Le plan mélange des types d'opération : l'opération de { $app_id } n'est pas du même type que la première.
 cause-engine-update-source-not-winget = La mise à jour de { $app_id } ne passe pas par winget, et seul winget peut mettre à jour.
@@ -447,7 +447,7 @@ cause-core-embedded-catalog-empty = Cette version du programme ne contient aucun
 # Ce que le shell, l'écriture de profil et le planificateur peuvent rapporter. Les deux premiers
 # complètent un bandeau, ils n'ont donc pas de point final ; ce que dit le système s'affiche tel quel.
 cause-shell-refused = { $detail }
-cause-shell-executable-unknown = ce programme ne retrouve pas son propre fichier pour se relancer : { $detail }
+cause-shell-executable-unknown = WinForge ne retrouve pas son propre fichier pour se relancer : { $detail }
 cause-shell-not-windows = ce n'est pas Windows, il n'y a donc pas de shell à solliciter
 cause-save-serialize = elle n'a pas pu être transformée en fichier TOML : { $detail }
 cause-elevation-not-written = la sélection à transmettre à la nouvelle copie n'a pas pu être écrite : { $cause }
@@ -459,39 +459,39 @@ cause-failure-not-detected = Cette application n'est pas détectée comme instal
 cause-failure-detection-inconclusive = La détection n'a pas pu déterminer si cette application est installée, elle n'est donc pas mise à jour. { $blocker }
 cause-failure-elevation-required = Cela demande l'autorisation administrateur, et cette fenêtre de WinForge ne l'a pas. Lancez WinForge en tant qu'administrateur et relancez le plan.
 cause-failure-source-not-supported = Aucun pilote ne gère cette source : { $source }.
-cause-failure-not-obtained = L'installateur n'a pas pu être obtenu. { $refusal }
+cause-failure-not-obtained = L'installeur n'a pas pu être obtenu. { $refusal }
 cause-failure-could-not-start = Le programme n'a pas pu être démarré ou mené à son terme. { $refusal }
 cause-failure-program-failed = Le programme lancé ({ $program }) a échoué. { $after }
-cause-failure-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-failure-unknown = WinForge a lu une raison qu'il ne connaît pas.
 cause-acquisition-address-refused = L'adresse de téléchargement a été refusée.
 cause-acquisition-unreachable = Le serveur est injoignable, ou le transfert s'est interrompu.
 cause-acquisition-server-refused = Le serveur a répondu par un statut qui n'est pas un succès.
-cause-acquisition-not-runnable = Ce qui est arrivé n'est pas un installateur exécutable.
+cause-acquisition-not-runnable = Ce qui est arrivé n'est pas un installeur exécutable.
 cause-acquisition-too-large = Ce que l'adresse fournit dépasse la limite.
-cause-acquisition-digest-mismatch = L'installateur n'a pas l'empreinte SHA-256 attendue.
+cause-acquisition-digest-mismatch = L'installeur n'a pas l'empreinte SHA-256 attendue.
 cause-acquisition-not-saved = Le fichier téléchargé n'a pas pu être enregistré : { $failure }
 cause-acquisition-not-downloaded = Aucun téléchargement n'a été fait pour cette opération, il n'y a donc rien à exécuter.
-cause-acquisition-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-acquisition-unknown = WinForge a lu une raison qu'il ne connaît pas.
 cause-start-could-not-start = Le programme n'a pas pu être démarré : { $failure }
 cause-start-timed-out = Le programme a tourné plus longtemps que la limite de { $duration } et a été arrêté.
-cause-start-needs-window = L'installateur ne peut pas s'exécuter sans fenêtre : { $obstacle }
+cause-start-needs-window = L'installeur ne peut pas s'exécuter sans fenêtre : { $obstacle }
 cause-start-log-unavailable = Le journal où le programme écrit n'a pas pu être préparé : { $failure }
 cause-start-no-file = Le pilote n'a reçu aucun fichier d'installation à exécuter.
 cause-start-update-not-supported = Le pilote de cette source ne sait pas effectuer de mise à jour.
-cause-start-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-start-unknown = WinForge a lu une raison qu'il ne connaît pas.
 cause-io-failure-not-found = il est introuvable
 cause-io-failure-denied = l'accès a été refusé
 cause-io-failure-other = { $detail }
-cause-io-failure-unknown = ce programme a lu une raison qu'il ne connaît pas
+cause-io-failure-unknown = WinForge a lu une raison qu'il ne connaît pas
 cause-post-run-inconclusive = La détection n'a rien pu confirmer ensuite. { $blocker }
 cause-post-run-not-found = L'application est introuvable ensuite.
 cause-post-run-versions = La détection a lu { $before } avant et { $after } après.
 cause-post-run-no-version = aucune version
-cause-post-run-unknown = Ce programme a lu une raison qu'il ne connaît pas.
+cause-post-run-unknown = WinForge a lu une raison qu'il ne connaît pas.
 cause-what-ran-winget = winget
 cause-what-ran-chocolatey = Chocolatey
 cause-what-ran-msiexec = msiexec
-cause-what-ran-downloaded-file = l'installateur
+cause-what-ran-downloaded-file = l'installeur
 cause-what-ran-unknown = un programme que cette version ne connaît pas
 
 # Le chemin des mises à jour de la fenêtre. Chaque clé ci-dessous est la formulation "mise à
@@ -502,7 +502,7 @@ nav-updates = Mises à jour
 updates-heading = Mises à jour
 updates-intro = WinForge demande une fois à winget lesquelles des applications de son catalogue ont une version plus récente, et construit un plan avec la réponse. Rien ne change tant que vous n'appuyez pas sur le bouton de ce plan.
 updates-outcomes-note = Chaque mise à jour est vérifiée ensuite en relisant la version de l'application. Le résultat peut être Mise à jour effectuée, Version inchangée ou Non vérifiée : quand la version ne peut pas être lue, WinForge le dit et ne prétend pas que la mise à jour a fonctionné.
-updates-scope-note = Le plan ne contient que des applications que ce programme a trouvées sur cet ordinateur. Ce programme ne sait pas remettre la version précédente.
+updates-scope-note = Le plan ne contient que des applications que WinForge a trouvées sur cet ordinateur. WinForge ne sait pas remettre la version précédente.
 updates-check = Chercher les mises à jour
 update-check-failed-winget-missing = winget n'est pas installé ou ne peut pas être lancé.
 update-check-failed-exit = winget s'est terminé avec le code { $code }.
@@ -514,12 +514,12 @@ plan-summary-update =
         [one] { $update } à mettre à jour, { $skip } laissée de côté
        *[other] { $update } à mettre à jour, { $skip } laissées de côté
     }
-plan-nothing-update = Rien à mettre à jour : winget ne liste aucune version plus récente pour ce que ce programme a trouvé sur cet ordinateur. C'est ce que dit winget, pas la preuve que chaque application a sa dernière version.
+plan-nothing-update = Rien à mettre à jour : winget ne liste aucune version plus récente pour ce que WinForge a trouvé sur cet ordinateur. C'est ce que dit winget, pas la preuve que chaque application a sa dernière version.
 plan-update-not-asked = Non vérifié : aucune application du catalogue n'a de source winget, winget n'a donc pas été interrogé. On ne sait rien de ce qui a une version plus récente.
 plan-update-not-checked = Non vérifié : { $detail } On ne sait rien de ce qui a une version plus récente, et ce plan est vide pour cette seule raison.
 plan-update-winget-missing-next = Ajoutez winget avec le bouton ci-dessous, puis appuyez de nouveau sur "Chercher les mises à jour".
 plan-update-winget-page = Ouvrir la page de winget
-plan-update-note = Chaque mise à jour amène une application à la version que winget propose au moment où elle s'exécute, qui peut être plus récente que celle listée ici. Ce programme ne sait pas remettre la version précédente. Quand la version ne peut pas être relue ensuite, le résultat dit Non vérifiée et jamais Mise à jour effectuée.
+plan-update-note = Chaque mise à jour amène une application à la version que winget propose au moment où elle s'exécute, qui peut être plus récente que celle listée ici. WinForge ne sait pas remettre la version précédente. Quand la version ne peut pas être relue ensuite, le résultat dit Non vérifiée et jamais Mise à jour effectuée.
 plan-back-update = Retour aux mises à jour
 plan-start-update =
     Mettre à jour { $count ->
@@ -588,3 +588,8 @@ plan-will-leave-for-unelevated-update =
        *[other] Seront laissées pour une exécution sans l'autorisation administrateur : WinForge se relance en administrateur pour cette exécution et n'exécutera pas ces { $count } mises à jour, qui n'ont pas besoin de cette autorisation. Les applications sont propres à un seul compte : quand cette exécution est finie, lancez WinForge normalement depuis ce compte (pas avec "Exécuter en tant qu'administrateur") et appuyez de nouveau sur "Chercher les mises à jour".
     }
 after-left-for-unelevated-reason-update = Non exécutée ici : cette mise à jour n'a pas besoin de l'autorisation administrateur, et cette fenêtre de WinForge a été lancée en administrateur. L'application est propre à un seul compte : depuis ce compte, lancez WinForge normalement et appuyez de nouveau sur "Chercher les mises à jour".
+
+# Fermeture de la fenêtre pendant une exécution, et seconde exécution refusée par le verrou.
+state-closing-note = WinForge se fermera à la fin de l'installation en cours. Fermez de nouveau la fenêtre pour quitter tout de suite.
+state-closing-note-update = WinForge se fermera à la fin de la mise à jour en cours. Fermez de nouveau la fenêtre pour quitter tout de suite.
+cause-another-run = Une autre exécution de WinForge est en cours pour ce compte. Attendez qu'elle se termine, puis recommencez.

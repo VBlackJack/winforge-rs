@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 
 use iced::futures::StreamExt;
 use iced::widget::operation;
-use iced::{Subscription, Task, event, keyboard};
+use iced::{Subscription, Task, event, keyboard, window};
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
@@ -41,13 +41,14 @@ use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
 use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest, plan_kind};
 
+use crate::close::Closing;
 use crate::launch::{Banner, ElevationFailure, Launch, update_honoured};
 use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
     Availability, PROFILE_FILE, ProfileChoice, ProfileOrigin, SaveFailure, availability,
     io_failure, save_failure, shipped_profiles, user_profiles,
 };
-use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run};
+use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
 pub const SEARCH_FIELD: &str = "applications-search";
@@ -459,6 +460,8 @@ pub enum Message {
     ZoomReset,
     /// The Escape key.
     Escape,
+    /// The window was asked to close.
+    CloseRequested(window::Id),
 }
 
 mod notice {
@@ -549,6 +552,7 @@ pub struct App {
     /// cannot start it twice.
     checking_tools: bool,
     pub(crate) run: Option<RunState>,
+    pub(crate) closing: Closing,
     pub(crate) scale: f32,
 }
 
@@ -612,6 +616,7 @@ impl App {
             plan_generation: 0,
             checking_tools: false,
             run: None,
+            closing: Closing::default(),
             scale: 1.0,
         };
 
@@ -1029,12 +1034,13 @@ impl App {
             }
             Message::Run(event) => {
                 self.apply(event);
-                Task::none()
+                self.close_if_run_ended()
             }
             Message::RunStreamClosed => {
                 self.close_stream();
-                Task::none()
+                self.close_if_run_ended()
             }
+            Message::CloseRequested(id) => self.close_requested(id),
             Message::Cancel => {
                 if let Some(run) = self.run.as_mut().filter(|run| run.is_running()) {
                     run.cancel.store(true, Ordering::SeqCst);
@@ -1462,6 +1468,7 @@ impl App {
         self.left_for_unelevated = left_out;
 
         let cancel = Arc::new(AtomicBool::new(false));
+        let save_remaining = self.closing.begin_run();
         let rows = plan
             .operations
             .iter()
@@ -1494,13 +1501,14 @@ impl App {
         let machine = Arc::clone(&self.machine);
         match self.work {
             Work::Background => {
-                let stream = spawn_run(machine, job, cancel).map(Message::Run);
+                let stream =
+                    spawn_run_saving(machine, job, cancel, save_remaining).map(Message::Run);
                 Task::stream(stream).chain(Task::done(Message::RunStreamClosed))
             }
             Work::Manual => Task::none(),
             Work::Inline => {
                 let events = Mutex::new(Vec::new());
-                let end = machine.run(&job, &cancel, &|event| {
+                let end = machine.run_saving(&job, &cancel, &save_remaining, &|event| {
                     if let Ok(mut held) = events.lock() {
                         held.push(event);
                     }
@@ -1711,7 +1719,10 @@ impl App {
 
     /// Keyboard shortcuts that act on the whole window.
     pub fn subscription(&self) -> Subscription<Message> {
-        event::listen_with(shortcut)
+        Subscription::batch([
+            event::listen_with(shortcut),
+            window::close_requests().map(Message::CloseRequested),
+        ])
     }
 }
 
