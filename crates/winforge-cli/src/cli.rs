@@ -21,11 +21,13 @@
 //! walks the finished command and gives every argument and every subcommand its message.
 //! A test walks it again and fails on any argument left without one.
 //!
-//! What clap writes itself stays in English: the text of a parse error, and the fixed
-//! words of its own usage line for a mistake. Clap offers no hook for those.
+//! Clap writes the text of a parse error in English and offers no hook for it, so
+//! [`usage_error_text`] rebuilds the common ones from the facts the error carries and
+//! gives them Fluent messages. A kind it does not know falls back to one general message.
 
 use std::path::PathBuf;
 
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, Args, CommandFactory, Parser, Subcommand};
 use i18n_embed::fluent::FluentLanguageLoader;
 use i18n_embed_fl::fl;
@@ -310,12 +312,16 @@ fn localize(
         command = command.about(about);
     }
     let template = format!(
-        "{{about-with-newline}}\n{} {{usage}}\n\n{{all-args}}",
+        "{{about-with-newline}}\n{} {{usage}}\n\n{{all-args}}{{after-help}}",
         fl!(loader, "cli-heading-usage")
     );
     command = command
         .help_template(template)
         .subcommand_help_heading(fl!(loader, "cli-heading-commands"));
+    if path.is_empty() {
+        // The exit codes are a contract for scripts, so the root help states them.
+        command = command.after_help(fl!(loader, "cli-help-exit-codes"));
+    }
 
     let arguments: Vec<(String, bool)> = command
         .get_arguments()
@@ -441,11 +447,108 @@ fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
     })
 }
 
+/// The text of a command line that clap refused, in the language of `loader`.
+///
+/// The message is built from the facts the error carries (the argument, the value, the
+/// suggestion) and not from clap's English sentence. A kind that is not handled here, or an
+/// error that lacks the fact its message needs, gets the general message. The usage line is
+/// clap's own with its heading translated: the words in it come from the declaration of the
+/// command line, not from prose. A command run with nothing after it keeps clap's
+/// rendering, which is the help text itself.
+#[must_use]
+pub(crate) fn usage_error_text(loader: &FluentLanguageLoader, error: &clap::Error) -> String {
+    if error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand {
+        return error.render().to_string();
+    }
+    let message =
+        usage_error_message(loader, error).unwrap_or_else(|| fl!(loader, "cli-usage-other"));
+    let mut text = fl!(loader, "cli-usage-error", message = message);
+    if let Some(suggestion) = suggestion_text(loader, error) {
+        text.push('\n');
+        text.push_str(&suggestion);
+    }
+    if let Some(usage) = context_text(error, ContextKind::Usage) {
+        let line = usage.trim_start();
+        let line = line.strip_prefix("Usage:").unwrap_or(line).trim_start();
+        text.push_str("\n\n");
+        text.push_str(&fl!(loader, "cli-heading-usage"));
+        text.push(' ');
+        text.push_str(line);
+    }
+    text.push_str("\n\n");
+    text.push_str(&fl!(loader, "cli-usage-more"));
+    text.push('\n');
+    text
+}
+
+/// One fact of a clap error as text. A list is joined with commas.
+fn context_text(error: &clap::Error, kind: ContextKind) -> Option<String> {
+    match error.get(kind)? {
+        ContextValue::String(text) => Some(text.clone()),
+        ContextValue::Strings(texts) => Some(texts.join(", ")),
+        ContextValue::StyledStr(text) => Some(text.to_string()),
+        _ => None,
+    }
+}
+
+/// The sentence for a kind of mistake, `None` when the kind or its facts are not known.
+fn usage_error_message(loader: &FluentLanguageLoader, error: &clap::Error) -> Option<String> {
+    let fact = |kind| context_text(error, kind);
+    Some(match error.kind() {
+        ErrorKind::UnknownArgument => fl!(
+            loader,
+            "cli-usage-unknown-argument",
+            argument = fact(ContextKind::InvalidArg)?
+        ),
+        ErrorKind::InvalidSubcommand => fl!(
+            loader,
+            "cli-usage-unknown-command",
+            command = fact(ContextKind::InvalidSubcommand)?
+        ),
+        ErrorKind::InvalidValue | ErrorKind::ValueValidation => {
+            let mut text = fl!(
+                loader,
+                "cli-usage-invalid-value",
+                value = fact(ContextKind::InvalidValue)?,
+                argument = fact(ContextKind::InvalidArg)?
+            );
+            if let Some(values) = fact(ContextKind::ValidValue) {
+                text.push('\n');
+                text.push_str(&fl!(loader, "cli-usage-accepted-values", values = values));
+            }
+            text
+        }
+        ErrorKind::MissingRequiredArgument => fl!(
+            loader,
+            "cli-usage-missing",
+            arguments = fact(ContextKind::InvalidArg)?
+        ),
+        ErrorKind::ArgumentConflict => fl!(
+            loader,
+            "cli-usage-conflict",
+            argument = fact(ContextKind::InvalidArg)?,
+            other = fact(ContextKind::PriorArg)?
+        ),
+        _ => return None,
+    })
+}
+
+/// The "did you mean" line, when clap found a close argument or command.
+fn suggestion_text(loader: &FluentLanguageLoader, error: &clap::Error) -> Option<String> {
+    let kind = match error.kind() {
+        ErrorKind::UnknownArgument => ContextKind::SuggestedArg,
+        ErrorKind::InvalidSubcommand => ContextKind::SuggestedSubcommand,
+        _ => return None,
+    };
+    let suggestion = context_text(error, kind)?;
+    Some(fl!(loader, "cli-usage-suggestion", suggestion = suggestion))
+}
+
 #[cfg(test)]
 mod tests {
     use clap::{FromArgMatches, Parser};
 
-    use super::{CatalogAction, Cli, Command, ReceiptsAction, command};
+    use super::{CatalogAction, Cli, Command, ReceiptsAction, command, usage_error_text};
     use crate::locale::{Language, build_loader};
 
     fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {
@@ -754,5 +857,112 @@ mod tests {
             .to_string();
         assert_ne!(english, french);
         assert!(french.contains("Utilisation"), "{french}");
+    }
+
+    /// The error clap gives for `arguments`, or a panic when the line is accepted.
+    fn refused(arguments: &[&str]) -> clap::Error {
+        let loader = build_loader(Some(Language::En));
+        command(&loader)
+            .try_get_matches_from(std::iter::once("winforge").chain(arguments.iter().copied()))
+            .unwrap_err()
+    }
+
+    #[test]
+    fn the_root_help_lists_every_exit_code_in_both_languages() {
+        for (language, heading) in [
+            (Language::En, "Exit codes"),
+            (Language::Fr, "Codes de sortie"),
+        ] {
+            let help = command(&build_loader(Some(language)))
+                .render_help()
+                .to_string();
+            assert!(help.contains(heading), "{language:?}: {help}");
+            for code in 0..=7 {
+                assert!(
+                    help.lines()
+                        .any(|line| line.trim_start().starts_with(&format!("{code} "))),
+                    "{language:?} lacks code {code}: {help}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_subcommand_help_does_not_repeat_the_exit_codes() {
+        for language in [Language::En, Language::Fr] {
+            let mut root = command(&build_loader(Some(language)));
+            let help = root
+                .find_subcommand_mut("list")
+                .unwrap()
+                .render_help()
+                .to_string();
+            assert!(!help.contains("Exit codes"), "{help}");
+            assert!(!help.contains("Codes de sortie"), "{help}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_option_is_reported_in_the_chosen_language() {
+        let error = refused(&["list", "--bogus-flag"]);
+        let french = usage_error_text(&build_loader(Some(Language::Fr)), &error);
+        assert!(french.contains("--bogus-flag"), "{french}");
+        assert!(french.contains("Utilisation"), "{french}");
+        for clap_word in ["error:", "unexpected", "Usage:"] {
+            assert!(!french.contains(clap_word), "{french}");
+        }
+        let english = usage_error_text(&build_loader(Some(Language::En)), &error);
+        assert!(english.contains("--bogus-flag"), "{english}");
+        assert!(english.contains("Usage:"), "{english}");
+        assert!(!english.contains("unexpected"), "{english}");
+        assert_ne!(english, french);
+    }
+
+    #[test]
+    fn an_unknown_command_and_a_close_one_are_reported_in_both_languages() {
+        let error = refused(&["instal"]);
+        for language in [Language::En, Language::Fr] {
+            let text = usage_error_text(&build_loader(Some(language)), &error);
+            assert!(text.contains("instal"), "{language:?}: {text}");
+            assert!(!text.contains("error:"), "{language:?}: {text}");
+            assert!(!text.contains("unrecognized"), "{language:?}: {text}");
+        }
+        let text = usage_error_text(&build_loader(Some(Language::Fr)), &error);
+        assert!(text.contains("Vouliez-vous"), "{text}");
+    }
+
+    #[test]
+    fn a_value_that_is_not_accepted_names_the_value_and_the_choices() {
+        let error = refused(&["--language", "klingon", "list"]);
+        for (language, fixed) in [
+            (Language::En, "not valid"),
+            (Language::Fr, "n'est pas valide"),
+        ] {
+            let text = usage_error_text(&build_loader(Some(language)), &error);
+            assert!(text.contains("klingon"), "{language:?}: {text}");
+            assert!(text.contains(fixed), "{language:?}: {text}");
+            assert!(!text.contains("invalid value"), "{language:?}: {text}");
+            assert!(!text.contains("possible values"), "{language:?}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_missing_argument_and_a_conflict_are_reported_in_both_languages() {
+        let missing = refused(&["receipts", "show"]);
+        let conflict = refused(&["install", "vlc", "--yes", "--dry-run"]);
+        for language in [Language::En, Language::Fr] {
+            let loader = build_loader(Some(language));
+            let text = usage_error_text(&loader, &missing);
+            assert!(text.contains("PLAN_ID") || text.contains("plan"), "{text}");
+            assert!(!text.contains("required arguments"), "{language:?}: {text}");
+            let text = usage_error_text(&loader, &conflict);
+            assert!(
+                text.contains("--yes") && text.contains("--dry-run"),
+                "{text}"
+            );
+            assert!(
+                !text.contains("cannot be used with"),
+                "{language:?}: {text}"
+            );
+        }
     }
 }

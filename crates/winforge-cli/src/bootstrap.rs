@@ -167,6 +167,7 @@ fn deploy_cause_text(loader: &FluentLanguageLoader, cause: &DeployCause) -> Stri
         }
         DeployCause::CannotStart { .. } => fl!(loader, "bootstrap-cause-cannot-start"),
         DeployCause::SystemRootUnknown => fl!(loader, "bootstrap-cause-system-root"),
+        DeployCause::FileChanged => fl!(loader, "bootstrap-cause-changed"),
     }
 }
 
@@ -270,6 +271,7 @@ mod tests {
                 detail: "detail".to_owned(),
             },
             DeployCause::SystemRootUnknown,
+            DeployCause::FileChanged,
         ];
         let checks = [
             CheckCause::CannotStart {
@@ -293,7 +295,7 @@ mod tests {
                     .map(|cause| deploy_cause_text(&loader, cause)),
             );
             texts.extend(checks.iter().map(|cause| check_cause_text(&loader, cause)));
-            assert_eq!(texts.len(), 18);
+            assert_eq!(texts.len(), 19);
             for text in texts {
                 assert!(!text.is_empty());
                 assert!(!text.contains('{'), "unresolved argument: {text}");

@@ -752,3 +752,31 @@ archive-download-failed = Could not fetch the installer of { $app }, so nothing 
 archive-destination-not-empty = { $path } is not empty. Pack into a folder that does not exist yet, or into an empty one.
 archive-manifest-missing = There is no manifest at { $path }: this folder is not an archive written by "winforge pack", or writing it was cut short.
 archive-manifest-format = The archive manifest is in format { $found }, and this version reads format { $expected }.
+
+## The exit codes in the help, a usage error, and a bootstrap file that changed
+
+cli-help-exit-codes =
+    Exit codes:
+      0  The command did what was asked.
+      1  The command failed, or an installation or a removal ended as a problem.
+      2  The command line was not understood.
+      3  The plan needs administrator rights and this run does not have them.
+      4  Something is left for you to do by hand, such as an uninstall command to run.
+      5  You were asked to confirm and did not.
+      6  The plan needs a program this computer does not have, such as winget.
+      7  The run did not attempt everything it was asked to: an installation or an update
+         that left a resume state with work in it, or a removal that left entries unattempted.
+         A second Ctrl+C ends the process at once with this code.
+
+    A failure is never masked: when several apply, 1 wins over 7, and 7 over 4.
+cli-usage-error = Error: { $message }
+cli-usage-unknown-argument = the option { $argument } is not known
+cli-usage-unknown-command = the command { $command } is not known
+cli-usage-invalid-value = the value { $value } is not valid for { $argument }
+cli-usage-accepted-values = accepted values: { $values }
+cli-usage-missing = these arguments are missing: { $arguments }
+cli-usage-conflict = { $argument } cannot be used together with { $other }
+cli-usage-suggestion = Did you mean { $suggestion }?
+cli-usage-other = the command line was not understood
+cli-usage-more = Run "winforge --help" for the list of commands and options.
+bootstrap-cause-changed = the file changed after it was downloaded

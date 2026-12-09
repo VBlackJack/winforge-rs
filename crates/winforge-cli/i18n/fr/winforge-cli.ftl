@@ -812,3 +812,31 @@ archive-download-failed = Impossible de récupérer l'installeur de { $app }, do
 archive-destination-not-empty = { $path } n'est pas vide. Empaquetez dans un dossier qui n'existe pas encore, ou dans un dossier vide.
 archive-manifest-missing = Il n'y a pas de manifeste dans { $path } : ce dossier n'est pas une archive écrite par "winforge pack", ou son écriture a été interrompue.
 archive-manifest-format = Le manifeste de l'archive est au format { $found }, et cette version lit le format { $expected }.
+
+## Les codes de sortie dans l'aide, une erreur d'usage, et un fichier d'amorçage modifié
+
+cli-help-exit-codes =
+    Codes de sortie :
+      0  La commande a fait ce qui était demandé.
+      1  La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème.
+      2  La ligne de commande n'a pas été comprise.
+      3  Le plan demande les droits d'administrateur et cette exécution ne les a pas.
+      4  Il reste quelque chose à faire à la main, par exemple une commande de désinstallation à lancer.
+      5  On vous a demandé de confirmer et vous ne l'avez pas fait.
+      6  Le plan demande un programme que cet ordinateur n'a pas, comme winget.
+      7  L'exécution n'a pas tenté tout ce qui lui était demandé : une installation ou une mise à jour
+         qui a laissé un état de reprise contenant du travail, ou un retrait qui a laissé des entrées
+         non tentées. Un second Ctrl+C arrête le processus aussitôt avec ce code.
+
+    Un échec n'est jamais masqué : quand plusieurs codes s'appliquent, 1 l'emporte sur 7, et 7 sur 4.
+cli-usage-error = Erreur : { $message }
+cli-usage-unknown-argument = l'option { $argument } n'est pas connue
+cli-usage-unknown-command = la commande { $command } n'est pas connue
+cli-usage-invalid-value = la valeur { $value } n'est pas valide pour { $argument }
+cli-usage-accepted-values = valeurs acceptées : { $values }
+cli-usage-missing = ces arguments sont manquants : { $arguments }
+cli-usage-conflict = { $argument } ne peut pas être utilisé avec { $other }
+cli-usage-suggestion = Vouliez-vous dire { $suggestion } ?
+cli-usage-other = la ligne de commande n'a pas été comprise
+cli-usage-more = Lancez "winforge --help" pour la liste des commandes et des options.
+bootstrap-cause-changed = le fichier a changé après son téléchargement
