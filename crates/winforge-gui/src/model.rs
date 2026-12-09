@@ -108,6 +108,11 @@ pub struct ProfileChoice {
     pub description: String,
     /// Where it came from.
     pub origin: ProfileOrigin,
+    /// Whether the description is word for word the one the program ships under this name, so
+    /// that its translation may be shown in its place. An overlay can replace a shipped
+    /// profile under the same name with a description of its own, which is shown as written.
+    /// Decided once, when the profile is loaded.
+    pub shipped_description: bool,
     /// The applications it ticks, in installation order.
     pub selection: Vec<AppId>,
 }
@@ -177,6 +182,7 @@ pub fn flatten(
         name: profile.name.clone(),
         description: profile.description.clone(),
         origin,
+        shipped_description: false,
         selection: resolved
             .selected()
             .map(|entry| entry.app_id.clone())
@@ -218,11 +224,23 @@ pub fn read_profile_file(
 /// The profiles the catalog ships, flattened.
 #[must_use]
 pub fn shipped_profiles(catalog: &Catalog) -> Vec<ProfileChoice> {
+    // What the program itself ships, read once: the catalog handed in may have been overlaid.
+    let embedded = winforge_core::catalog::embedded::shipped_catalog().ok();
+    let ships_description = |profile: &Profile| {
+        embedded.as_ref().is_some_and(|shipped| {
+            shipped
+                .profiles()
+                .any(|own| own.name == profile.name && own.description == profile.description)
+        })
+    };
     catalog
         .profiles()
         .filter_map(
             |profile| match flatten(catalog, profile, ProfileOrigin::Shipped) {
-                Ok(choice) => Some(choice),
+                Ok(mut choice) => {
+                    choice.shipped_description = ships_description(profile);
+                    Some(choice)
+                }
                 Err(error) => {
                     log::warn!(
                         "the shipped profile {} cannot be flattened: {error}",

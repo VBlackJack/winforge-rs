@@ -590,6 +590,18 @@ plan-will-leave-for-unelevated-update =
 after-left-for-unelevated-reason-update = Non exécutée ici : cette mise à jour n'a pas besoin de l'autorisation administrateur, et cette fenêtre de WinForge a été lancée en administrateur. L'application est propre à un seul compte : depuis ce compte, lancez WinForge normalement et appuyez de nouveau sur "Chercher les mises à jour".
 
 # Fermeture de la fenêtre pendant une exécution, et seconde exécution refusée par le verrou.
-state-closing-note = WinForge se fermera à la fin de l'installation en cours. Fermez de nouveau la fenêtre pour quitter tout de suite.
-state-closing-note-update = WinForge se fermera à la fin de la mise à jour en cours. Fermez de nouveau la fenêtre pour quitter tout de suite.
+state-closing-note = WinForge se fermera quand l'étape en cours sera terminée (téléchargements ou installation). Fermer de nouveau la fenêtre quitte tout de suite, sans noter ce qui reste.
+state-closing-note-update = WinForge se fermera quand l'étape en cours sera terminée (téléchargements ou mise à jour). Fermer de nouveau la fenêtre quitte tout de suite, sans noter ce qui reste.
 cause-another-run = Une autre exécution de WinForge est en cours pour ce compte. Attendez qu'elle se termine, puis recommencez.
+
+# Profils livrés : leur nom et leur rôle.
+profile-name-base = Base
+profile-name-office = Bureautique
+profile-name-gaming = Jeux
+profile-name-enterprise = Entreprise
+profile-name-personnel = Utilisateur avancé
+profile-about-base = Les outils dont tout ordinateur a besoin, plus une série d'outils de diagnostic.
+profile-about-office = Base, plus des outils de bureautique et de travail collaboratif.
+profile-about-gaming = Bureautique, plus des plateformes de jeu.
+profile-about-enterprise = Base, plus des outils de conformité, une configuration renforcée et des utilitaires de gestion informatique.
+profile-about-personnel = Jeux, plus des outils de développement et des utilitaires pour utilisateurs avancés.

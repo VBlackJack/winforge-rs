@@ -209,6 +209,7 @@ impl Rig {
                 work_root: self.dir.path().join("downloads"),
                 ..DownloadOptions::default()
             },
+            resumed: None,
         }
     }
 

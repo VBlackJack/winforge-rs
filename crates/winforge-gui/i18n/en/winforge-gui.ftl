@@ -553,6 +553,18 @@ plan-will-leave-for-unelevated-update =
 after-left-for-unelevated-reason-update = Not run here: this update does not need administrator permission, and this WinForge window was started as administrator. The application belongs to one account only: from that account, start WinForge normally and press "Check for updates" again.
 
 # Closing the window while a run is going, and a second run refused by the run lock.
-state-closing-note = WinForge closes once the current installation ends. Close the window again to quit at once.
-state-closing-note-update = WinForge closes once the current update ends. Close the window again to quit at once.
+state-closing-note = WinForge closes once the step in progress ends (downloads or the current installation). Closing the window again quits at once, without recording what is left.
+state-closing-note-update = WinForge closes once the step in progress ends (downloads or the current update). Closing the window again quits at once, without recording what is left.
 cause-another-run = Another WinForge run is in progress for this account. Wait for it to end, then start again.
+
+# Shipped profiles: how they are called and what they are for.
+profile-name-base = Base
+profile-name-office = Office
+profile-name-gaming = Gaming
+profile-name-enterprise = Enterprise
+profile-name-personnel = Power user
+profile-about-base = The tools every computer needs, plus a set of diagnostics.
+profile-about-office = Base, plus office and collaboration tools.
+profile-about-gaming = Office, plus gaming platforms.
+profile-about-enterprise = Base, plus compliance tools, a hardened configuration and IT management utilities.
+profile-about-personnel = Gaming, plus development tools and power user utilities.
