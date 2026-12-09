@@ -2004,7 +2004,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   An earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
-  `winforge-cli/tests/cli.rs:4425` and `winforge-gui/tests/i18n.rs:40` each read
+  `winforge-cli/tests/cli.rs:4775` and `winforge-gui/tests/i18n.rs:40` each read
   `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
   `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
   crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
@@ -2016,7 +2016,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   It said that nothing asserts these sentences are translated rather than merely present, that
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
-  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:265`);
+  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:298`);
   `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3195`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
@@ -2579,7 +2579,10 @@ they land.
   are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
   `%Y%m%dT%H%M%SZ` string that is also the name of the receipt file, of the resume file and
   of the log folder, and the resume scan keys off that suffix, so it is a file-naming
-  contract as well as a field. `AppId`, `Category` and `ProfileName` validate on the way in
+  contract as well as a field. Since 2026-12-09 it is also validated when read, with the
+  charset rule only (ASCII letters and digits, `-` and `_`, not empty), so that a later build
+  that adds milliseconds or a `-N` suffix still reads; a wider rule would have to raise the
+  receipt and resume formats. `AppId`, `Category` and `ProfileName` validate on the way in
   (64 bytes, lower-case ASCII, digits, `-` and `.`, no separator at an edge) and `Priority`
   is a hard range of 1 to 1000, so a file written by a build with looser rules is a parse
   error in an older one, which is the failure the fallback item exists to prevent.
