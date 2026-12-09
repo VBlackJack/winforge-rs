@@ -12,21 +12,24 @@ Dates are the day the decision was taken.
 **Decided.** The engine asks a package manager first and downloads a vendor installer only
 where no package manager has the application.
 
-**Measured** on the 210 entries of the shipped catalog, re-counted on 2026-12-06: <!-- figure: catalog-applications = 210 -->
+**Measured** on the 208 entries of the shipped catalog, re-counted on 2026-12-09: <!-- figure: catalog-applications = 208 -->
 
 | Source present | Entries |
 | --- | --- |
-| winget | 201 (95.7%) | <!-- figure: winget-sources = 201 --> <!-- figure: winget-source-share = 95.7 -->
+| winget | 199 (95.7%) | <!-- figure: winget-sources = 199 --> <!-- figure: winget-source-share = 95.7 -->
 | Chocolatey | 152 | <!-- figure: chocolatey-sources = 152 -->
 | Microsoft Store | 29 | <!-- figure: store-sources = 29 -->
-| vendor URL | 21 (10.0%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.0 -->
-| winget but no vendor URL | 183 (87.1%) | <!-- figure: winget-without-vendor-url = 183 --> <!-- figure: winget-without-vendor-url-share = 87.1 -->
+| vendor URL | 21 (10.1%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.1 -->
+| winget but no vendor URL | 181 (87.0%) | <!-- figure: winget-without-vendor-url = 181 --> <!-- figure: winget-without-vendor-url-share = 87.0 -->
 | neither winget nor a vendor URL | 6 | <!-- figure: neither-winget-nor-vendor-url = 6 -->
 
 Four of these six rows read 185, 153, 167 and 7 until 2026-12-05, when they were re-measured
 from the 195 entries the catalog then held. This is the table the rest of this repository cites for
 "winget-first", and it was the outlier: `docs/roadmap.md` and the deferral entry below both
 already said 186.
+On 2026-12-09 the table read 210 entries, 201 (95.7%) with winget, 21 (10.0%) with a vendor URL
+and 183 (87.1%) with winget but no vendor URL; it changed when windsurf and perplexity left the
+catalog (entry of that date).
 
 Of the 21 vendor URLs, 11 were pinned to a version that had already moved on when this was written (`git` has since moved to the current release). Two are not <!-- figure: direct-sources = 21 -->
 installers at all: one is a ZIP archive and one is an online bootstrapper that downloads
@@ -136,7 +139,7 @@ adoption and uses the legacy `winapi` bindings, which would put a second Windows
 family in the graph and a single-maintainer crate on the security boundary.
 
 **What it costs.** When the check arrives it goes in a crate of its own with one
-`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 210 <!-- figure: catalog-applications = 210 -->
+`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 208 (210 until 2026-12-09) <!-- figure: catalog-applications = 208 -->
 entries name an expected publisher, and matching a certificate subject as a literal string
 fails closed when a vendor rotates or rebrands its certificate, so the check will match an
 organisation with a documented alias list, not one string.
@@ -367,7 +370,7 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 174 entries detected by file (175 until 2026-12-09), all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 174 -->
+shown for the 172 entries detected by file (174 until 2026-12-09, 175 before that), all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 172 -->
 register nothing for winget to match (139 when this was written, before command and feature
 rules became file rules and the catalog grew). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
@@ -977,7 +980,7 @@ upgraded, so a successful update would report a failure, every time.
 runs there: `Executor::execute` reads detection before and after each operation, and an
 operation needing elevation is refused unless this process is the elevated one, so for any plan
 that needs elevation the process holding every detection call is elevated. The window makes it
-unconditional, detecting all 210 entries at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 210 -->
+unconditional, detecting all 208 entries (210 until 2026-12-09) at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 208 -->
 this machine, 24 of the 64 PATH entries come from `HKEY_CURRENT_USER` and need no elevation to
 change.
 
@@ -986,7 +989,7 @@ already executes PATH-resolved programs: three fixed tool names plus a program s
 an uninstall record. So this is not a new capability. What it is, is a change of count and
 timing: 16 names an attacker can read out of the published catalog, resolved at every launch of
 the elevated window, before any consent to install anything. **Detection** reads and never
-executes, and that is the property worth keeping, because detection is what runs 210 times with <!-- figure: catalog-applications = 210 -->
+executes, and that is the property worth keeping, because detection is what runs 208 times (210 until 2026-12-09) with <!-- figure: catalog-applications = 208 -->
 no user gesture behind it.
 
 **The entries were not a missing feature, they were written in the wrong shape.** Fifteen of the
@@ -1194,7 +1197,7 @@ absent is the obvious repair and it was refused, for four measured reasons.
   computes that from the catalog alone. A machine-dependent order breaks that contract silently.
 - The probe is not reliable enough to be allowed to rewrite a whole plan. `is_winget_available`
   answers false on a timeout and on any non-zero exit, and this repository has already measured
-  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 201 entries at <!-- figure: winget-sources = 201 -->
+  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 199 entries (201 until 2026-12-09) at <!-- figure: winget-sources = 199 -->
   once, where today a flaky winget fails one operation loudly with the true cause.
 
 **Decided: the missing tool is checked once, in the pre-flight, after the plan is shown and
@@ -1214,7 +1217,7 @@ both deliberate: a dry run never probes, so it still presents a plan this comput
 out, which is the price of a dry run that starts no process at all; and a run refused this way
 writes no JSON document, exactly as a run refused for want of rights already does.
 
-**The vendor fallback is deferred, and the measurement is why.** Of 210 entries, 201 carry a <!-- figure: catalog-applications = 210 --> <!-- figure: winget-sources = 201 -->
+**The vendor fallback is deferred, and the measurement is why.** Of 208 entries, 199 (210 and 201 until 2026-12-09) carry a <!-- figure: catalog-applications = 208 --> <!-- figure: winget-sources = 199 -->
 winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 7 <!-- figure: direct-resolvable = 15 --> <!-- figure: direct-resolvable-unattended = 7 -->
 have an install specification that can run without a window. So a fallback would move a machine
 with no package manager from 0 installable to 7. The other 8 are blocked by nothing but a <!-- figure: direct-resolvable-unattended = 7 -->
@@ -1329,7 +1332,7 @@ who is here now, which is the only person a bootstrap is for.
 and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
 snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
 publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 4 <!-- figure: digest-pinned-entries = 4 -->
-of its 210 catalog entries, so 17 of its 21 direct entries and 12 of the 15 resolvable ones <!-- figure: catalog-applications = 210 --> <!-- figure: direct-unpinned = 17 --> <!-- figure: direct-resolvable-unpinned = 12 -->
+of its 208 catalog entries (210 until 2026-12-09), so 17 of its 21 direct entries and 12 of the 15 resolvable ones <!-- figure: catalog-applications = 208 --> <!-- figure: direct-unpinned = 17 --> <!-- figure: direct-resolvable-unpinned = 12 -->
 run on the host allowlist, HTTPS and a magic-number sniff alone. (On 2026-12-08 `git` and
 `epic-games-launcher` were pinned, which moved these from 2, 19 and 14; see the entry of that
 day on the offline archive. They read "13 of its
@@ -1381,7 +1384,7 @@ restart checked against the recorded boot time. Provisioning stages a package fo
 created afterwards, so it does nothing for the only person a bootstrap is for. The remaining
 choice was between running one PowerShell command and not installing winget at all.
 
-**What the exception does not cover.** It is not a route for detection, which runs 210 times <!-- figure: catalog-applications = 210 -->
+**What the exception does not cover.** It is not a route for detection, which runs 208 times (210 until 2026-12-09) <!-- figure: catalog-applications = 208 -->
 with no gesture from the user and must keep reading rather than executing. It is not a route for
 installing an application: an installer the catalog names is still spawned directly. It is one
 act, elevated, asked for by the person in front of the machine, on a computer that cannot
@@ -2191,7 +2194,7 @@ One measurement that bounds the whole defect, and that the earlier entries state
 unconditionally when it is conditional: a removal method is only ever run without asking for a
 `Direct` or `WindowsFeature` source, because a package-manager source builds its method from the
 source identifier and a published uninstall string is only ever printed. Counted on the shipped
-catalog on 2026-12-05 and re-counted on 2026-12-06: 21 of 210 applications offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 210 -->
+catalog on 2026-12-05 and re-counted on 2026-12-06: 21 of 208 applications (210 until 2026-12-09) offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 208 -->
 package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
 Sandbox as a feature. For the rest a wrong match costs a wrong name in the listing and a
 stranger's command printed for the reader to run by hand. Dishonest, and not destructive.
@@ -3494,8 +3497,8 @@ that is now per-user, which the rule forbids: Discord left `gaming` and Signal D
 looks only under the user profile: 43 becomes 37, four leaving by the flag (balenaEtcher
 already looked in Program Files) and two by the new candidate, and 34 since 2026-12-08, when
 bitwarden, notion and slack moved to package detection, then 2 since 2026-12-09 (see the entry
-of that date).
-<!-- figure: per-user-false-with-user-profile-detection = 2 -->
+of that date), and 0 since the same day, when windsurf and perplexity left the catalog.
+<!-- figure: per-user-false-with-user-profile-detection = 0 -->
 
 **Not done, and why.** Bitwarden, Notion and Slack install as MSIX packages provisioned for
 all users (package family names `8bitSolutionsLLC.bitwardendesktop_jhp7wx9v9pf64`,
@@ -4134,6 +4137,7 @@ if they cannot, the candidate gives a skip, not a false absent.
 
 **Not done, and why.** Nothing was measured per user for the nine, so their candidates are
 unchanged. The Windsurf and Perplexity entries are not removed.
+Followed on 2026-12-09: Julien removed both entries (entry "Perplexity and Windsurf leave the catalog").
 
 ---
 
@@ -4460,3 +4464,26 @@ application, polled for a bounded time, is unchanged.
 **Not measured.** Audit item U-24 (what the app lists after an exit code 1641). No catalog
 installer that starts a restart on its own was available on the virtual machine. The item
 stays open for a real case; nothing is claimed about the result page after a 1641.
+
+---
+
+## 2026-12-09 - Perplexity and Windsurf leave the catalog (Julien's decision)
+
+**Decided by Julien on 2026-12-09.** The `perplexity` and `windsurf` entries are removed from the
+catalog. No shipped profile ticked either, so no profile changes. This closes the rest of audit
+item A-01, which left the two dead winget ids to him.
+
+**Why.** Both winget ids had stopped existing (`Codeium.Windsurf` and `Perplexity.Perplexity`
+answer no package matches, measured on 2026-12-09 on the development machine; see the entry
+"The 34 entries detected only in the user profile"), so an install from either entry could only
+fail. Keeping them meant re-sourcing them: Windsurf now ships as a renamed product under another
+winget id, and Perplexity's application only from the Microsoft Store. Julien chose removal over re-sourcing.
+
+**Consequences.** A saved profile or a selection that names either id is now refused with the unknown
+application error, which names the id; nothing else names them. The figures locked by
+`crates/winforge-cli/tests/documented_figures.rs` moved (210 entries become 208, 201 winget
+sources 199, 174 file rules 172, and the entries declaring `per_user = false` with user-profile
+detection 2 to 0), each with a dated note where it is stated.
+
+**What would reverse it.** A request for either application. It would come back as a new entry
+with a live source, not as the old file.
