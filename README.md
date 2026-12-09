@@ -153,7 +153,7 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 ### 11. With no network
 
 - [ ] Follow [Offline archive](#offline-archive): `winforge pack D:\archive <applications>`, then `winforge install --from D:\archive` on the other PC.
-- [ ] Do not double-click the executable in the archive folder: it installs online. Use `install --from`.
+- [ ] Do not double-click the executable in the archive folder: it installs nothing, prints the `install --from` command to type and ends with exit code 2. Use `install --from`.
 - [ ] It is all or nothing: `pack` refuses the whole archive if one application cannot be packed.
 
 ### 12. Updates, later
@@ -198,7 +198,7 @@ For scripts: the `winforge` command ends with one of these codes.
 | Code | Meaning |
 | --- | --- |
 | 0 | The command did what was asked. |
-| 1 | The command failed, or an installation or a removal ended as a problem. |
+| 1 | The command failed, or an installation or a removal ended as a problem. Another run of the same account being in progress is also a 1: only one run goes at a time, and the second does nothing. |
 | 2 | The command line was not understood. |
 | 3 | The plan needs administrator rights and this run does not have them. |
 | 4 | Something is left for you to do by hand, such as an uninstall command to run. |
@@ -207,6 +207,8 @@ For scripts: the `winforge` command ends with one of these codes.
 | 7 | The run did not attempt everything it was asked to: an installation or an update that left a resume state with work in it, or a removal that left entries unattempted. A second Ctrl+C ends the process at once with this code. |
 
 A failure is never masked: when several apply, 1 wins over 7, and 7 over 4.
+
+A launch with no command (what a double click on `winforge.exe` is) waits for Enter before it closes, so that what it said can be read, but only from a real terminal and never with `--json`. The run lock is released before that wait.
 
 ## Building
 

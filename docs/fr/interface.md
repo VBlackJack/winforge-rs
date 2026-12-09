@@ -68,6 +68,16 @@ Un bouton principal. Un seul retour.
 - Un volet de journal, replié, qui peut s'ouvrir sans rien arrêter.
 - Annuler arrête après l'installation en cours, plutôt que de tuer un installeur en pleine
   écriture.
+- Fermer la fenêtre pendant une exécution agit comme Annuler et enregistre aussi ce qui reste
+  comme une exécution interrompue, pour pouvoir la reprendre ; la fenêtre se ferme ensuite
+  d'elle-même quand l'exécution est terminée. Une seconde fermeture quitte tout de suite et
+  n'écrit rien pour ce qui restait. Une fenêtre sans exécution en cours se ferme tout de suite.
+  Les téléchargements ne sont pas interrompus : une fermeture pendant les téléchargements les
+  attend. Une exécution reprise puis fermée en route remplace son ancien état par ce qui reste.
+- Une seule exécution à la fois par compte. Quand une autre exécution de ce compte tient le
+  verrou (l'autre fenêtre, ou la ligne de commande), l'exécution ne démarre pas : la page
+  Résultat dit "Une autre exécution de WinForge est en cours pour ce compte", et rien n'a été
+  téléchargé, lancé ni écrit.
 - Quand un installeur déclenche un redémarrage, l'exécution s'arrête et le dit clairement,
   avec ce qui reste et le fait qu'elle reprendra après le redémarrage.
 - Une fenêtre ouverte sur un profil portable regarde aussi une exécution interrompue
@@ -100,7 +110,7 @@ Un bouton principal. Un seul retour.
   qu'elle installe.
 - Le plan dit ce qu'il ne peut pas savoir. Chaque mise à jour amène l'application à la version
   que winget propose au lancement de l'exécution, qui peut être plus récente que celle listée :
-  aucune version ne fait donc partie de ce qui a été approuvé. Ce programme ne sait pas remettre
+  aucune version ne fait donc partie de ce qui a été approuvé. WinForge ne sait pas remettre
   la version précédente. Le résultat est lu dans l'application ensuite et peut être Mise à jour
   effectuée, Version inchangée, version plus ancienne, introuvable ensuite ou Non vérifiée :
   aucun texte ne dit Mise à jour effectuée avant cette lecture.

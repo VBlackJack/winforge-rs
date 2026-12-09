@@ -64,6 +64,15 @@ One primary button. One way back.
 - An overall bar and a plain sentence: "4 of 17 done".
 - A log pane, collapsed, that can be opened without stopping anything.
 - Cancel stops after the current installation rather than killing an installer mid-write.
+- Closing the window while a run is going acts as Cancel and also saves what is left as an
+  interrupted run, so that it can be taken up again, then the window closes by itself when the
+  run has ended. A second close quits at once and writes nothing for what was left. A window
+  with no run going closes at once. Downloads are not interrupted, so a close during the
+  downloads waits for them. A resumed run closed half way replaces its old state with what is
+  left.
+- One run at a time per account. When another run of this account holds the lock (the other
+  window, or the command line), the run does not start: the Result page says "Another WinForge
+  run is in progress for this account" and nothing was downloaded, run or written.
 - When an installer starts a restart, the run stops and says so plainly, with what is
   left and that it will carry on after the restart.
 - A window opened on a portable profile looks at a saved interrupted run too. The plan stays

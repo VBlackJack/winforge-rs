@@ -158,7 +158,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 11. Sans réseau
 
 - [ ] Suivre [Archive hors ligne](#archive-hors-ligne) : `winforge pack D:\archive <applications>`, puis `winforge install --from D:\archive` sur l'autre PC.
-- [ ] Ne pas double-cliquer sur l'exécutable du dossier d'archive : cela installe en ligne. Utiliser `install --from`.
+- [ ] Ne pas double-cliquer sur l'exécutable du dossier d'archive : il n'installe rien, affiche la commande `install --from` à taper et se termine avec le code 2. Utiliser `install --from`.
 - [ ] C'est tout ou rien : `pack` refuse l'archive entière si une application n'est pas empaquetable.
 
 ### 12. Les mises à jour, plus tard
@@ -206,7 +206,7 @@ Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
 | Code | Sens |
 | --- | --- |
 | 0 | La commande a fait ce qui était demandé. |
-| 1 | La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème. |
+| 1 | La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème. Une autre exécution du même compte déjà en cours donne aussi 1 : une seule exécution à la fois, et la seconde ne fait rien. |
 | 2 | La ligne de commande n'a pas été comprise. |
 | 3 | Le plan demande les droits d'administrateur et cette exécution ne les a pas. |
 | 4 | Il reste quelque chose à faire à la main, par exemple une commande de désinstallation à lancer. |
@@ -215,6 +215,8 @@ Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
 | 7 | L'exécution n'a pas tenté tout ce qui lui était demandé : une installation ou une mise à jour qui a laissé un état de reprise contenant du travail, ou un retrait qui a laissé des entrées non tentées. Un second Ctrl+C arrête le processus aussitôt avec ce code. |
 
 Un échec n'est jamais masqué : quand plusieurs cas s'appliquent, 1 l'emporte sur 7, et 7 sur 4.
+
+Un lancement sans commande (ce qu'est un double-clic sur `winforge.exe`) attend la touche Entrée avant de se fermer, pour que ce qu'il a dit puisse être lu, mais seulement depuis un vrai terminal et jamais avec `--json`. Le verrou d'exécution est libéré avant cette attente.
 
 ## Compiler
 
