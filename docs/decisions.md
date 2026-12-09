@@ -4683,3 +4683,56 @@ fresh-PC guard does not see it. None of them is ticked.
 
 **What would reverse it.** Julien redefining a profile, or a measurement on the probe virtual
 machine contradicting an estimate above.
+
+---
+
+## 2026-12-09 - Profiles are edited in the window and on the command line; a shipped profile is never changed (Revue, à valider par Julien)
+
+**Decided.** Julien asked that profiles can be edited without touching code. A technician picks a
+profile on Applications, ticks or unticks, and keeps the result:
+
+- **One store, shared.** Saved profiles stay where the window already saved them: a `WinForge`
+  folder in the account's Documents, one folder per profile holding a `profile.toml`, so a folder
+  can be handed on. The location and every write live in `winforge-engine` (`profile_store`), and
+  the window and the command line both call it, so they cannot disagree about the place. The
+  catalog overlay of the command line is unchanged and stays separate: it is all or nothing, the
+  store tolerates one bad file at a time.
+- **A shipped profile is never changed, and never shadowed.** On a shipped profile the window
+  offers only "Save as", with `<name>-2` suggested, and a user profile may never take a shipped
+  name. A user copy that silently replaced `office` would change what
+  `winforge install --profile office --yes` installs in a script, differ from one account to
+  another, freeze while the shipped profile keeps changing, and break when the catalog removes an
+  application it names. Nothing asked for that cost.
+- **The verbs.** A saved profile can be updated, saved as another, renamed and deleted (deletion
+  asks first). On the command line, `winforge profiles` takes an optional action:
+  `profiles save <name> [--from <profile>] [apps] [--without <ids>] [--description] [--update]`,
+  `profiles rename <old> <new>`, `profiles delete <name> [--yes]`. Bare `winforge profiles` still
+  lists, now with the saved profiles and where each comes from; its JSON only gains fields
+  (`origin`, `path`, `problem`) and keeps format 1. `--profile <name>` also finds a saved profile.
+- **Never silent.** A saved profile that cannot be used (unreadable, an application the catalog no
+  longer has, nothing ticked) is listed with its reason and can be deleted; it is no longer
+  dropped with a log line. A name found both in the catalog and in the store, or declared by two
+  saved folders, is an error naming the files, never a silent pick. An update refuses to write
+  over a file that changed since it was read.
+- **Safe writes.** A name may not be a Windows device name (`con`, `nul`, `com1`...). A save never
+  writes into an existing folder; an update replaces the file through a temporary file and a
+  rename; a rename claims the new folder before it moves anything; a deletion removes the file and
+  the folder only when it is then empty. Nothing removes a folder with what it holds.
+- **The elevated copy edits nothing.** It may run as another account whose Documents are not the
+  person's, so it shows no edit control and no save on Result. The handoff to it is unchanged: a
+  temporary file under the temporary folder.
+- **Per-user applications.** A ticked application that installs only for the running account says
+  so under its row on Applications, in the words of the plan; `profiles save` prints the same
+  line for each of them.
+
+**Choices made in Julien's place, cheap to reverse.** No shadowing of shipped profiles (the
+coordinator's first reading asked for it); `profiles` subcommands rather than a fourth `profile`
+command; a saved profile stores only what it ticks, flat, as `save-profile` already writes.
+
+**Seen, not done.** The window does not read the command line's catalog overlay, so a profile
+saved from the command line naming an application that exists only in the overlay is shown
+unusable in the window, with that reason. For the same cause the window can save a profile under
+the name of an overlay profile; the command line then refuses that name as ambiguous and names
+both files, rather than picking one.
+
+**What would reverse it.** Julien asking for shipped profiles to be edited in place.

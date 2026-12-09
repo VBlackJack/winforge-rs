@@ -42,6 +42,24 @@ profils enregistrés, qui sont alors absents du sélecteur.
 - Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
   raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.
 - Le compte de ce qui est coché est toujours visible, à côté du bouton qui mène au plan.
+- Sous le sélecteur, une fois un profil choisi, les boutons qui le modifient. Un profil
+  enregistré propose "Mettre à jour le profil" (actif quand les cases diffèrent du profil),
+  "Enregistrer sous", "Renommer" et "Supprimer", qui demande d'abord confirmation, Annuler
+  ayant le focus. Un profil fourni n'est jamais modifié : il ne propose que "Enregistrer sous",
+  avec `<nom>-2` suggéré, et dit pourquoi. Un profil posé à côté de l'exécutable ne propose que
+  "Enregistrer sous". La copie élevée ne propose aucune modification, ni l'enregistrement sur
+  Résultat, parce qu'elle peut tourner sous un autre compte dont les Documents ne sont pas ceux
+  de la personne.
+- Un nom de profil contient des lettres minuscules, des chiffres, des traits d'union et des
+  points ; il ne peut être ni le nom d'un profil fourni, ni un nom de périphérique Windows comme
+  `con` ou `nul`. Un refus est écrit à côté du champ.
+- Un profil enregistré inutilisable (illisible, citant une application que le catalogue n'a
+  plus, ne cochant rien) reste dans le sélecteur, grisé, avec sa raison, et peut être supprimé.
+- Les profils enregistrés vivent dans un dossier `WinForge` des Documents du compte, un dossier
+  chacun contenant un `profile.toml`, au même endroit que celui que lit `winforge profiles`. Une
+  mise à jour refuse d'écrire sur un fichier modifié depuis que la fenêtre l'a lu.
+- Une application cochée qui ne s'installe que pour le compte qui lance WinForge le dit sous sa
+  ligne, comme le plan.
 
 ### 2. Plan
 
@@ -245,6 +263,9 @@ est un produit plus petit au lieu d'un produit différent. C'est désormais une 
 test, pas une phrase. La première chose qu'elle a attrapée : la fenêtre liste les profils
 livrés et permet d'en choisir un, et la ligne de commande ne savait recevoir qu'un chemin de
 fichier.
+La modification des profils suit la même règle : `winforge profiles save`,
+`profiles save --update`, `profiles rename` et `profiles delete` font ce que font les boutons de
+la fenêtre, sur le même dossier.
 
 Également mesuré et pas encore traité : le thème est fixe en clair, il n'y a pas de mode à
 contraste élevé, et le texte ne suit pas la taille de texte du système (Ctrl+plus et

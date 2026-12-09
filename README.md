@@ -150,6 +150,16 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 - [ ] Copy it next to the program for the next PC.
 - [ ] On the command line: `winforge save-profile <folder> --profile base git`.
 
+### 10b. Edit a profile
+
+- [ ] On Applications, press a profile in the "Profile:" row, then tick or untick applications.
+- [ ] A shipped profile is never changed: press "Save as", type a name (lower case letters, digits, hyphens, dots), press "Confirm".
+- [ ] A saved profile: press "Update profile" to keep the new ticks, "Rename" to change its name, "Delete" to remove it (it asks first).
+- [ ] A ticked application that installs only for the account running WinForge says so under its row: the other accounts of the PC will not have it.
+- [ ] On the command line: `winforge profiles save family --from office vlc`, then `winforge profiles save family git --update`.
+- [ ] And: `winforge profiles rename family home`, `winforge profiles delete home`.
+- [ ] `winforge profiles` lists shipped and saved profiles, with where each comes from.
+
 ### 11. With no network
 
 - [ ] Follow [Offline archive](#offline-archive): `winforge pack D:\archive <applications>`, then `winforge install --from D:\archive` on the other PC.
