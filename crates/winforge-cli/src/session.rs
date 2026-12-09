@@ -23,6 +23,7 @@
 //! [`Services::system`]. A test supplies its own, which is how the commands are exercised
 //! without installing anything, without touching the registry and without a network.
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use i18n_embed::fluent::FluentLanguageLoader;
@@ -68,6 +69,10 @@ pub struct Services<I: Inventory> {
     /// Where a removal gets the signal that asks it to stop between two applications. A test
     /// supplies a signal of its own.
     pub stop: Box<dyn StopSource>,
+    /// Whether a person is at the console: input and output are both terminals. A run with no
+    /// command waits for Enter before it ends only then, so that a window opened by a double
+    /// click can be read. A test supplies `false`.
+    pub interactive: bool,
 }
 
 impl Services<WindowsInventory> {
@@ -87,6 +92,7 @@ impl Services<WindowsInventory> {
             executable_dir: executable_dir(),
             locations: Locations::system()?,
             stop: Box::new(ProcessInterrupt),
+            interactive: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
         })
     }
 }

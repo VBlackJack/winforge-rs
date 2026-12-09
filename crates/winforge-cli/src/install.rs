@@ -614,11 +614,11 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Started::No(Exit::Declined));
         }
 
+        let _run_lock = self.take_run_lock()?;
         if bootstrap_needed && let Some(exit) = self.bootstrap_winget(plan, yes)? {
             return Ok(Started::No(exit));
         }
-
-        self.carry_out(plan, catalog, artifacts).map(Started::Yes)
+        self.carry_tidy(plan, catalog, artifacts).map(Started::Yes)
     }
 
     // There is no `update-tool-missing` key beside `install-tool-missing`, on purpose. An update

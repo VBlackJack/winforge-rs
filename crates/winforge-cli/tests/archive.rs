@@ -233,6 +233,7 @@ impl Computer {
             executable_dir: None,
             locations: self.locations(),
             stop: Box::new(NeverStop),
+            interactive: false,
         };
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -520,7 +521,12 @@ fn install_from_plans_direct_only_and_never_probes_winget() {
     // own file: it sits outside the archive.
     let artifact = installs[0].1.as_ref().unwrap();
     assert!(!artifact.starts_with(&folder), "{}", artifact.display());
-    assert_eq!(fs::read(artifact).unwrap(), bytes);
+    // The copy is read when the driver is called: a clean run discards it afterwards.
+    assert_eq!(
+        computer.driver.seen.lock().unwrap().as_slice(),
+        std::slice::from_ref(&bytes)
+    );
+    assert!(!artifact.exists(), "a clean run discards its verified copy");
     assert_eq!(computer.asked_tools(), Vec::<SourceKind>::new());
     assert!(outcome.out.contains("was checked"), "{}", outcome.out);
 }

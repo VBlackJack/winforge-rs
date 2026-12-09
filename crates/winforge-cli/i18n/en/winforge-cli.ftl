@@ -780,3 +780,10 @@ cli-usage-suggestion = Did you mean { $suggestion }?
 cli-usage-other = the command line was not understood
 cli-usage-more = Run "winforge --help" for the list of commands and options.
 bootstrap-cause-changed = the file changed after it was downloaded
+
+## Run lock, offline archive launched by a double click, waiting console
+
+error-run-busy = Another WinForge run is in progress for this account. Wait for it to end, then start this one again.
+portable-archive-refused = This folder is an offline archive, and a double-click does not use it. Open a command prompt and type:
+portable-archive-command = "{ $program }" install --from "{ $folder }"
+console-press-enter = Press Enter to finish.

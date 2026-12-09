@@ -266,6 +266,8 @@ impl<I: Inventory> Session<'_, I> {
             }
         }
 
+        let _run_lock = self.take_run_lock()?;
+
         // Armed only now: a press while the question was on screen ended the program, which is
         // what whoever pressed meant.
         let stop = self

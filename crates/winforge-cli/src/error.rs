@@ -144,6 +144,10 @@ pub enum CliError {
     /// The legacy catalog could not be imported.
     #[error("legacy import failed")]
     Import(#[source] ImportError),
+    /// Another run of this account holds the run lock. Never serialised: it is the end of a
+    /// command, not a field of any file.
+    #[error("another run is in progress")]
+    RunInProgress,
 }
 
 impl From<CoreError> for CliError {
