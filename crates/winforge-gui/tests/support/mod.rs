@@ -288,13 +288,22 @@ impl Machine for FakeMachine {
         missing_tools(&FakeTools(self.absent_tools.lock().unwrap().clone()), plan)
     }
 
-    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
-        worker::execute(
+    fn run_saving(
+        &self,
+        job: &RunJob,
+        cancel: &AtomicBool,
+        save_remaining: &AtomicBool,
+        emit: &(dyn Fn(RunEvent) + Sync),
+    ) -> RunEnd {
+        worker::execute_saving(
             &self.inventory(),
             &self.drivers(),
             &self.options(),
             job,
-            cancel,
+            &worker::Flags {
+                cancel,
+                save_remaining,
+            },
             emit,
         )
     }

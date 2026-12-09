@@ -292,7 +292,7 @@ after-start-over = Choisir d'autres applications
 # Messages au-dessus d'une page.
 banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail } Choisissez plutôt des applications ci-dessous.
 banner-profile-empty = Le profil { $path } ne coche aucune application. Choisissez plutôt des applications ci-dessous.
-banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté du programme et transmettez le dossier.
+banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté de winforge-gui.exe et transmettez le dossier.
 banner-resume-interrupted =
     { $count ->
         [one] Une exécution précédente s'est arrêtée avant la fin de son plan. 1 application reste à installer.

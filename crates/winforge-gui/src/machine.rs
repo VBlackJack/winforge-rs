@@ -167,21 +167,21 @@ pub trait Machine: Send + Sync + 'static {
     fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool>;
 
     /// Carries a plan out, one installation at a time, reporting through `emit`. Blocking.
-    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd;
+    ///
+    /// A stop here is a plain cancel: see [`Machine::run_saving`].
+    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
+        self.run_saving(job, cancel, &AtomicBool::new(false), emit)
+    }
 
     /// [`Machine::run`], told that a stop must also save what is left because the window is
-    /// closing. A machine that does not run anything for real has nothing to save and
-    /// ignores the flag.
+    /// closing. Required, so that a machine cannot forget the flag.
     fn run_saving(
         &self,
         job: &RunJob,
         cancel: &AtomicBool,
         save_remaining: &AtomicBool,
         emit: &(dyn Fn(RunEvent) + Sync),
-    ) -> RunEnd {
-        let _ = save_remaining;
-        self.run(job, cancel, emit)
-    }
+    ) -> RunEnd;
 
     /// Opens a file or a folder with whatever the computer opens it with.
     ///
@@ -251,10 +251,6 @@ impl Machine for SystemMachine {
 
     fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool> {
         missing_tools(&SystemTools::new(), plan)
-    }
-
-    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
-        self.run_saving(job, cancel, &AtomicBool::new(false), emit)
     }
 
     fn run_saving(

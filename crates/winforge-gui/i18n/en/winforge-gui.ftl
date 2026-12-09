@@ -261,7 +261,7 @@ after-start-over = Choose more applications
 # Messages above a page.
 banner-profile-unreadable = The profile { $path } could not be used: { $detail } Choose applications below instead.
 banner-profile-empty = The profile { $path } does not tick any application. Choose applications below instead.
-banner-profile-saved = Saved as { $path }. Put that file next to the program and hand the folder on.
+banner-profile-saved = Saved as { $path }. Put that file next to winforge-gui.exe and hand the folder on.
 banner-show-folder = Show the folder
 banner-resume-interrupted =
     { $count ->

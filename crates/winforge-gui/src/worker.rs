@@ -50,7 +50,9 @@ use iced::futures::channel::mpsc;
 use iced::futures::{Stream, StreamExt};
 use winforge_core::detection::Inventory;
 use winforge_core::ids::AppId;
-use winforge_core::plan::{Operation, Plan, RESUME_FORMAT, ResumeReason, ResumeState};
+use winforge_core::plan::{
+    Operation, OperationOutcome, Plan, RESUME_FORMAT, ResumeReason, ResumeState,
+};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_engine::EngineCause;
 use winforge_engine::download::{DownloadEvent, DownloadSet, download_plan};
@@ -192,7 +194,6 @@ pub fn execute_saving<I: Inventory>(
     flags: &Flags<'_>,
     emit: &(dyn Fn(RunEvent) + Sync),
 ) -> RunEnd {
-    let cancel = flags.cancel;
     let plan = job.plan.as_ref();
     let total = plan.operations.len();
     let mut receipt = Receipt {
@@ -206,19 +207,18 @@ pub fn execute_saving<I: Inventory>(
     emit(RunEvent::Started { total });
 
     let (_lock, mut downloads, mut kind) = begin(plan, job, emit);
-    let mut remaining = if matches!(kind, EndKind::Completed) {
+    if matches!(kind, EndKind::Aborted(AbortCause::AnotherRun)) {
+        return refused(plan, job, receipt, kind);
+    }
+    let started = matches!(kind, EndKind::Completed);
+    let mut remaining = if started {
         Vec::new()
     } else {
         ids_from(&plan.operations)
     };
-
-    let runnable: &[Operation] = if matches!(kind, EndKind::Completed) {
-        &plan.operations
-    } else {
-        &[]
-    };
+    let runnable: &[Operation] = if started { &plan.operations } else { &[] };
     for (index, operation) in runnable.iter().enumerate() {
-        if cancel.load(Ordering::SeqCst) {
+        if flags.cancel.load(Ordering::SeqCst) {
             kind = EndKind::Cancelled;
             remaining = ids_from(&plan.operations[index..]);
             if flags.save_remaining.load(Ordering::SeqCst) {
@@ -238,9 +238,10 @@ pub fn execute_saving<I: Inventory>(
             &job.receipts_dir,
             options.clone(),
         );
-        let outcome = executor.run_onto(&single, receipt.clone(), turn, cancel, &mut |event| {
-            forward(event, index, total, emit);
-        });
+        let outcome =
+            executor.run_onto(&single, receipt.clone(), turn, flags.cancel, &mut |event| {
+                forward(event, index, total, emit);
+            });
         let report = match outcome {
             Ok(report) => report,
             Err(error) => {
@@ -300,6 +301,20 @@ pub fn execute_saving<I: Inventory>(
     }
 }
 
+/// The end of a run that another run kept from starting. Another run holds the folder, so
+/// nothing is written into it, not even an empty receipt.
+fn refused(plan: &Plan, job: &RunJob, receipt: Receipt, kind: EndKind) -> RunEnd {
+    let receipt_path = winforge_engine::receipts::receipt_path(&job.receipts_dir, &plan.id)
+        .unwrap_or_else(|_| job.receipts_dir.clone());
+    RunEnd {
+        kind,
+        receipt,
+        receipt_path,
+        remaining: ids_from(&plan.operations),
+        warnings: Vec::new(),
+    }
+}
+
 /// Takes the run lock, then downloads. The lock is returned so that the caller holds it to the
 /// end; a run that cannot start comes back as the kind it ends with, and with nothing fetched.
 fn begin(
@@ -351,15 +366,20 @@ fn save_interrupted(job: &RunJob, plan: &Plan, index: usize, warnings: &mut Vec<
     }
 }
 
-/// Removes the downloads of a plan that went through without a single failure: nothing is left
-/// to resume, so they are only taking room. Anything else keeps them. A failure to remove them
-/// is logged and nothing more.
+/// Removes the downloads of a plan that went through without a single failure and with no
+/// restart pending: nothing is left to resume, so they are only taking room. Anything else
+/// keeps them. A failure to remove them is logged and nothing more.
 fn discard_after_clean_run(job: &RunJob, kind: &EndKind, receipt: &Receipt) {
+    let untidy = |outcome: &OperationOutcome| {
+        !outcome.is_success()
+            || matches!(
+                outcome,
+                OperationOutcome::InstalledPendingRestart { .. }
+                    | OperationOutcome::UpdatedPendingRestart { .. }
+            )
+    };
     if !matches!(kind, EndKind::Completed)
-        || receipt
-            .entries
-            .iter()
-            .any(|entry| !entry.outcome.is_success())
+        || receipt.entries.iter().any(|entry| untidy(&entry.outcome))
     {
         return;
     }

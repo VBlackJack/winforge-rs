@@ -32,13 +32,17 @@ use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
+use winforge_core::plan::{
+    Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
+};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
-use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
+use winforge_engine::receipts::{
+    catalog_in_saved_order, find_resume, mark_resume_taken_up, scan_resumes,
+};
 use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest, plan_kind};
 
 use crate::close::Closing;
@@ -1573,14 +1577,20 @@ impl App {
                     }
                 }
                 run.log.push(LogLine::Ended(end.kind.clone()));
-                // A cancelled or aborted run did not carry the list out, and a cancelled one
-                // writes no state of its own: the saved list must stay. A completed run
-                // finished it, and one that restarted again saved what is left under its own
-                // identifier.
+                // An aborted run did not carry the list out: the saved list must stay. A
+                // completed run finished it, and one that restarted again saved what is left
+                // under its own identifier. A plain cancel writes no state, but one for a
+                // closing window saves what is left under the run's own identifier: that
+                // state, once it is on disk, replaces the old list.
                 let carried_out = matches!(
                     end.kind,
                     EndKind::Completed | EndKind::RestartStarted { .. }
-                );
+                ) || (matches!(end.kind, EndKind::Cancelled)
+                    && self.resuming.as_ref() != Some(&run.plan.id)
+                    && matches!(
+                        find_resume(&self.paths.receipts, &run.plan.id),
+                        Ok(Some(state)) if state.reason == ResumeReason::Interrupted
+                    ));
                 run.end = Some(end);
                 // An update plan is spent by its run: it was built from what winget offered
                 // before the run, so opening the plan place again must not offer the same

@@ -32,7 +32,9 @@ use tempfile::TempDir;
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionOutcome, DetectionRule, InstalledPackage, Inventory};
 use winforge_core::install::ExitClass;
-use winforge_core::plan::{Plan, ResumeReason, WhatRan};
+use winforge_core::plan::{
+    OperationOutcome, Plan, PlanId, RESUME_FORMAT, ResumeReason, ResumeState, WhatRan,
+};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::{
@@ -41,7 +43,7 @@ use winforge_engine::drivers::{
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::ExecutorOptions;
 use winforge_engine::planner::{PlanOptions, build_plan};
-use winforge_engine::receipts::scan_resumes;
+use winforge_engine::receipts::{scan_resumes, write_resume};
 use winforge_engine::{RUN_LOCK_FILE, acquire_run_lock};
 use winforge_gui::app::{App, Message, Place, Work};
 use winforge_gui::i18n::use_language;
@@ -88,6 +90,8 @@ struct Stopper {
     done: Arc<Mutex<HashSet<String>>>,
     cancel: Arc<AtomicBool>,
     stop_during: &'static str,
+    /// One application whose installer ends with another class than a plain success.
+    odd: Option<(&'static str, ExitClass)>,
     installed: Arc<Mutex<Vec<String>>>,
 }
 
@@ -101,14 +105,21 @@ impl InstallDriver for Stopper {
         if id == self.stop_during {
             self.cancel.store(true, Ordering::SeqCst);
         }
-        self.installed.lock().unwrap().push(id);
-        self.done
-            .lock()
-            .unwrap()
-            .insert(key_of(&request.application.detection));
+        self.installed.lock().unwrap().push(id.clone());
+        let class = match self.odd {
+            Some((odd, class)) if odd == id => class,
+            _ => ExitClass::Reported,
+        };
+        // A failed installer leaves nothing behind for detection to find.
+        if class != ExitClass::Failed {
+            self.done
+                .lock()
+                .unwrap()
+                .insert(key_of(&request.application.detection));
+        }
         Ok(DriverReport {
-            exit_code: 0,
-            class: ExitClass::Reported,
+            exit_code: i32::from(class == ExitClass::Failed),
+            class,
             what_ran: WhatRan::DownloadedInstaller,
         })
     }
@@ -146,6 +157,10 @@ struct Rig {
 
 impl Rig {
     fn new(stop_during: &'static str) -> Self {
+        Self::with_odd(stop_during, None)
+    }
+
+    fn with_odd(stop_during: &'static str, odd: Option<(&'static str, ExitClass)>) -> Self {
         let catalog = Arc::new(catalog_of(vec![
             application("one", "One", "utility", 10),
             application("two", "Two", "utility", 20),
@@ -171,6 +186,7 @@ impl Rig {
             done,
             cancel: Arc::clone(&cancel),
             stop_during,
+            odd,
             installed: Arc::clone(&installed),
         }));
         Self {
@@ -233,6 +249,15 @@ fn a_run_while_another_holds_the_lock_downloads_and_runs_nothing() {
     );
     assert!(end.receipt.entries.is_empty());
     assert!(rig.installed.lock().unwrap().is_empty());
+    let written: Vec<_> = std::fs::read_dir(&job.receipts_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        written,
+        [std::ffi::OsString::from(RUN_LOCK_FILE)],
+        "nothing is written into a folder another run holds"
+    );
     let events = events.into_inner().unwrap();
     assert!(
         events
@@ -346,6 +371,67 @@ fn a_cancelled_run_keeps_its_downloads() {
 }
 
 #[test]
+fn a_completed_run_with_a_failed_entry_keeps_its_downloads() {
+    let rig = Rig::with_odd("none", Some(("two", ExitClass::Failed)));
+    let folder = rig.leave_a_download();
+    let end = execute(
+        &rig.inventory,
+        &rig.drivers,
+        &options(),
+        &rig.job(),
+        &rig.cancel,
+        &|_| {},
+    );
+    assert_eq!(end.kind, EndKind::Completed);
+    assert!(end.receipt.entries.iter().any(|e| !e.outcome.is_success()));
+    assert!(folder.is_dir(), "a failure may be tried again from them");
+}
+
+#[test]
+fn a_run_that_started_a_restart_keeps_its_downloads() {
+    let rig = Rig::with_odd("none", Some(("two", ExitClass::RebootInitiated)));
+    let folder = rig.leave_a_download();
+    let end = execute(
+        &rig.inventory,
+        &rig.drivers,
+        &options(),
+        &rig.job(),
+        &rig.cancel,
+        &|_| {},
+    );
+    assert!(
+        matches!(end.kind, EndKind::RestartStarted { .. }),
+        "{:?}",
+        end.kind
+    );
+    assert!(folder.is_dir());
+}
+
+#[test]
+fn a_run_with_a_restart_pending_keeps_its_downloads() {
+    let rig = Rig::with_odd("none", Some(("two", ExitClass::RebootRequired)));
+    let folder = rig.leave_a_download();
+    let end = execute(
+        &rig.inventory,
+        &rig.drivers,
+        &options(),
+        &rig.job(),
+        &rig.cancel,
+        &|_| {},
+    );
+    assert_eq!(end.kind, EndKind::Completed);
+    assert!(
+        end.receipt
+            .entries
+            .iter()
+            .any(|e| matches!(e.outcome, OperationOutcome::InstalledPendingRestart { .. })),
+        "{:?}",
+        end.receipt.entries
+    );
+    assert!(folder.is_dir(), "the restart may need them again");
+}
+
+#[test]
 fn a_refused_run_keeps_the_downloads_too() {
     let rig = Rig::new("none");
     let job = rig.job();
@@ -440,16 +526,88 @@ fn closing_an_idle_window_does_not_wait() {
 }
 
 #[test]
-fn a_second_close_does_not_wait_and_the_end_of_the_run_releases_the_window() {
+fn a_second_close_leaves_at_once_and_the_end_of_the_run_releases_the_window_only_once() {
     let dir = TempDir::new().unwrap();
     let mut app = running_app(&dir);
     let id = window::Id::unique();
     let _ = app.update(Message::CloseRequested(id));
     assert!(app.is_closing());
+    // The second request does not wait: the window is still pending, as nothing changed, and
+    // the run is not asked again (the flag is already up).
+    let _ = app.update(Message::CloseRequested(id));
+    assert!(
+        app.run().unwrap().is_running(),
+        "the run did not end by itself"
+    );
     // The run ends: the window that waited is handed back, once.
     let end = ended(&app, EndKind::Cancelled);
     let _ = app.update(end);
     assert!(!app.is_closing());
+}
+
+const RESUMED: &str = "20261203T100000Z";
+
+fn saved_resume(dir: &TempDir, plan_id: &PlanId, reason: ResumeReason) {
+    let state = ResumeState {
+        format: RESUME_FORMAT,
+        kind: winforge_core::plan::OperationKind::Install,
+        plan_id: plan_id.clone(),
+        stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
+        reason,
+        completed: Vec::new(),
+        remaining: vec![app_id("alpha"), app_id("beta")],
+    };
+    write_resume(&dir.path().join("receipts"), &state).unwrap();
+}
+
+/// A window running the plan of the resume state `X`, closed mid-run.
+fn resumed_and_closed(dir: &TempDir) -> App {
+    saved_resume(
+        dir,
+        &PlanId::from_text(RESUMED),
+        ResumeReason::RestartStarted {
+            app_id: app_id("alpha"),
+        },
+    );
+    let catalog = catalog_of(vec![
+        application("alpha", "Alpha", "utility", 10),
+        application("beta", "Beta", "utility", 20),
+    ]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = app_with(config(machine, catalog, dir.path(), None, Work::Manual));
+    feed(&mut app, [Message::OpenResume, Message::StartRun]);
+    let _ = app.update(Message::CloseRequested(window::Id::unique()));
+    app
+}
+
+#[test]
+fn a_resumed_run_closed_mid_way_replaces_the_old_list_by_its_own() {
+    let dir = TempDir::new().unwrap();
+    let mut app = resumed_and_closed(&dir);
+    let plan_id = app.run().unwrap().plan.id.clone();
+    // The worker saved what was left, as it does when the window is closing.
+    saved_resume(&dir, &plan_id, ResumeReason::Interrupted);
+    let end = ended(&app, EndKind::Cancelled);
+    feed(&mut app, [end]);
+    let old = dir
+        .path()
+        .join("receipts")
+        .join(format!("{RESUMED}.resume.json"));
+    assert!(!old.is_file(), "the old list is spent");
+    assert!(old.with_extension("json.done").is_file());
+}
+
+#[test]
+fn a_resumed_run_closed_mid_way_keeps_the_old_list_when_the_new_one_was_not_saved() {
+    let dir = TempDir::new().unwrap();
+    let mut app = resumed_and_closed(&dir);
+    let end = ended(&app, EndKind::Cancelled);
+    feed(&mut app, [end]);
+    let old = dir
+        .path()
+        .join("receipts")
+        .join(format!("{RESUMED}.resume.json"));
+    assert!(old.is_file(), "nothing replaced it, so it stays");
 }
 
 // ---- The words --------------------------------------------------------------------------
