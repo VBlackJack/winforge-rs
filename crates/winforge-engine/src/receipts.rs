@@ -68,17 +68,17 @@ pub const TAKEN_UP_SUFFIX: &str = ".resume.json.done";
 /// receipts folder. The engine and the command line share this one rule.
 #[must_use]
 pub fn is_plain_plan_id(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    // The rule lives on the type, which refuses the same text when it is read
+    // from a file. One definition means the two can never disagree.
+    //
+    PlanId::is_plain(id)
 }
 
 /// The file name of a plan's file: the identifier and `suffix`, once the identifier is known
 /// to be one plain file name.
 ///
-/// A plan identifier is read back from a file that anybody can edit, and it deserializes from
-/// any string. Joined to a folder as it stands, a parent reference, a relative path or a
+/// A plan identifier is read back from a file that anybody can edit; the type refuses a bad one
+/// on read, and this check stays for one built by hand. Joined to a folder as it stands, a parent reference, a relative path or a
 /// drive-relative name would name a file outside the receipts folder. The refusal reports the
 /// `action` of the caller, so that the message says what was being attempted.
 fn plan_file_name(
@@ -967,7 +967,7 @@ mod tests {
 
     use super::{
         before_missed_a_root, capture_uninstall, find_registration, find_resume, mark_removed,
-        mark_resume_taken_up, read_resume, receipt_path, resume_path, scan_resumes,
+        mark_resume_taken_up, read_receipt, read_resume, receipt_path, resume_path, scan_resumes,
         versions_disagree, write_receipt, write_resume,
     };
     use crate::error::EngineError;
@@ -1528,5 +1528,55 @@ mod tests {
         );
         let written = write_receipt(folder.path(), &receipt_of(id.as_str())).unwrap();
         assert!(written.is_file());
+    }
+
+    #[test]
+    fn a_resume_state_with_a_tampered_plan_id_is_reported_unreadable_and_not_offered() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_str(&resume_json(r#"{"kind":"interrupted"}"#, "install")).unwrap();
+        value["plan_id"] = serde_json::Value::from("..\\x");
+        std::fs::write(folder.path().join("x.resume.json"), value.to_string()).unwrap();
+        let scan = scan_resumes(folder.path()).unwrap();
+        assert!(scan.pending.is_empty());
+        assert_eq!(scan.unreadable.len(), 1);
+        assert!(scan.newest_pending().is_none());
+    }
+
+    #[test]
+    fn a_receipt_with_a_tampered_plan_id_does_not_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut value = serde_json::to_value(receipt_of("20261202T210000Z")).unwrap();
+        value["plan_id"] = serde_json::Value::from("../x");
+        let path = folder.path().join("20261202T210000Z.json");
+        std::fs::write(&path, value.to_string()).unwrap();
+        assert!(matches!(read_receipt(&path), Err(EngineError::Json { .. })));
+    }
+
+    #[test]
+    fn the_engine_and_the_type_share_one_rule() {
+        for text in [
+            "20261202T210000Z",
+            "a-b_c",
+            "",
+            "..",
+            "a/b",
+            "a\\b",
+            "x.",
+            "C:x",
+            "a b",
+            "\u{e9}",
+        ] {
+            assert_eq!(
+                super::is_plain_plan_id(text),
+                PlanId::is_plain(text),
+                "{text:?}"
+            );
+            assert_eq!(
+                serde_json::from_value::<PlanId>(serde_json::Value::from(text)).is_ok(),
+                super::is_plain_plan_id(text),
+                "{text:?}"
+            );
+        }
     }
 }
