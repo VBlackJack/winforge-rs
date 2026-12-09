@@ -490,7 +490,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
-  The assumption is one constant: `crates/winforge-cli/src/install.rs:70` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
+  The assumption is one constant: `crates/winforge-cli/src/install.rs:71` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:313`, `resume.rs:80` and `update.rs:76`, by the two readers of the offline
   archive at `archive.rs:123` and `archive.rs:220` of the command line, and the window answers the same
@@ -2218,7 +2218,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   (`crates/winforge-core/src/profile.rs:54`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
   `skip_serializing_if`, so a String at its default value is written out as
   `description = ""`. It is reachable by the most ordinary invocation:
-  `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
+  `crates/winforge-cli/src/save.rs:205` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
   supplies text (`crates/winforge-gui/src/app.rs:1678`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
@@ -2722,7 +2722,7 @@ they land.
   through `write_json`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
-  the header, from three call sites (`crates/winforge-cli/src/save.rs:199`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
+  the header, from three call sites (`crates/winforge-cli/src/save.rs:209`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
   `crates/winforge-gui/src/app.rs:1690` <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   and `archive.rs:87` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
@@ -2819,7 +2819,7 @@ they land.
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
   and by `crates/winforge-cli/tests/cli.rs:1178`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
-  `crates/winforge-cli/src/data.rs:220` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
+  `crates/winforge-cli/src/data.rs:229` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:759` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
   `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
@@ -2940,7 +2940,7 @@ they land.
   ever reach it. Re-measured on 2026-12-06: outside its own unit tests the function has exactly
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
-  `crates/winforge-cli/src/data.rs:110` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
+  `crates/winforge-cli/src/data.rs:119` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
   `run_download_options` (`crates/winforge-gui/src/app.rs:1783`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
@@ -3064,7 +3064,7 @@ they land.
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:822`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:882`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:1251`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when

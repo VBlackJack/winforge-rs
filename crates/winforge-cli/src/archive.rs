@@ -45,7 +45,7 @@ use crate::cli::{InstallArgs, PackArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::install::{
-    ASSUMED_ENVIRONMENT, Artifacts, BootstrapOffer, DownloadReporter, Selection, Started, select,
+    ASSUMED_ENVIRONMENT, Artifacts, BootstrapOffer, DownloadReporter, Selection, Started,
 };
 use crate::render::plan_report;
 use crate::save::{declared_name, flat_profile, shipped_name};
@@ -76,10 +76,11 @@ fn unpinned_names(plan: &Plan, pinned: impl Fn(&AppId) -> bool) -> Vec<String> {
 /// shipped profile it came from.
 fn archive_profile(
     base: &Catalog,
+    store: &winforge_engine::profile_store::ProfileStore,
     selection: &Selection,
     args: &PackArgs,
 ) -> Result<String, CliError> {
-    let name: ProfileName = match shipped_name(base, args.profile.as_deref())? {
+    let name: ProfileName = match shipped_name(base, Some(store), args.profile.as_deref())? {
         Some(name) => name,
         None => declared_name(Some(ARCHIVE_PROFILE_NAME), None)?,
     };
@@ -119,9 +120,9 @@ fn discard_own_copy(plan: &Plan) {
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn pack(&mut self, args: &PackArgs) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
-        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let to_pack = plan_pack(&selection.catalog, &selection.ids, ASSUMED_ENVIRONMENT)?;
-        let profile = archive_profile(&loaded.catalog, &selection, args)?;
+        let profile = archive_profile(&loaded.catalog, &self.store(), &selection, args)?;
 
         let mut options = DownloadOptions::default();
         options
@@ -211,7 +212,7 @@ impl<I: Inventory> Session<'_, I> {
             .profile
             .clone()
             .unwrap_or_else(|| folder.join(PROFILE_FILE_NAME));
-        let selection = select(&loaded.catalog, Some(&profile), &args.apps)?;
+        let selection = self.select(&loaded.catalog, Some(&profile), &args.apps)?;
         let manifest = read_manifest(folder)?;
         let plan = build_plan(
             &selection.catalog,

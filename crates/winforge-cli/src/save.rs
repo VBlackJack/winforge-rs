@@ -35,7 +35,7 @@ use crate::cli::SaveProfileArgs;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::install::{
-    PATH_SEPARATORS, ProfileSource, RealFiles, Selection, resolve_profile_source, select,
+    PATH_SEPARATORS, ProfileSource, RealFiles, Selection, resolve_profile_source_in,
 };
 use crate::portable::PROFILE_FILE_NAME;
 use crate::query::parse_app_id;
@@ -77,7 +77,10 @@ fn target_file(destination: &Path) -> PathBuf {
 /// # Errors
 ///
 /// Returns [`CliError::InvalidApplication`] for a name that is not an identifier at all.
-fn unknown_applications(catalog: &Catalog, apps: &[String]) -> Result<Vec<String>, CliError> {
+pub(crate) fn unknown_applications(
+    catalog: &Catalog,
+    apps: &[String],
+) -> Result<Vec<String>, CliError> {
     let mut unknown = Vec::new();
     for text in apps {
         let id = parse_app_id(text)?;
@@ -105,15 +108,18 @@ pub(crate) fn declared_name(
 /// The shipped profile `--profile` names, when it names one.
 pub(crate) fn shipped_name(
     catalog: &Catalog,
+    store: Option<&winforge_engine::profile_store::ProfileStore>,
     profile: Option<&Path>,
 ) -> Result<Option<ProfileName>, CliError> {
     let Some(value) = profile else {
         return Ok(None);
     };
-    Ok(match resolve_profile_source(catalog, value, &RealFiles)? {
-        ProfileSource::Shipped(name) => Some(name),
-        ProfileSource::File(_) => None,
-    })
+    Ok(
+        match resolve_profile_source_in(catalog, store, value, &RealFiles)? {
+            ProfileSource::Shipped(name) => Some(name),
+            ProfileSource::File(_) | ProfileSource::User(_) => None,
+        },
+    )
 }
 
 /// The flat profile for a selection: every application ticked, nothing inherited. A
@@ -185,10 +191,14 @@ impl<I: Inventory> Session<'_, I> {
         if !unknown.is_empty() {
             return Err(CliError::ApplicationsNotInCatalog(unknown));
         }
-        let selection = select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let name = declared_name(
             args.name.as_deref(),
-            shipped_name(&loaded.catalog, args.profile.as_deref())?,
+            shipped_name(
+                &loaded.catalog,
+                Some(&self.store()),
+                args.profile.as_deref(),
+            )?,
         )?;
         let profile = flat_profile(
             name.clone(),

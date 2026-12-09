@@ -29,7 +29,7 @@ cli-arg-catalog = Un dossier d'entrées de catalogue qui complète et remplace c
 cli-command-list = Liste les applications du catalogue.
 cli-command-search = Cherche des applications par nom, description ou étiquette.
 cli-command-status = Indique si des applications sont installées.
-cli-command-profiles = Liste les profils fournis : les noms que --profile accepte, à qui chacun s'adresse et combien d'applications il sélectionne.
+cli-command-profiles = Liste les profils : ceux qui sont fournis, ceux du dossier de catalogue et ceux que vous avez enregistrés, avec leur origine et le nombre d'applications qu'ils sélectionnent. Les sous-commandes save, rename et delete gèrent les profils enregistrés.
 cli-command-save-profile = Écrit une sélection dans un fichier de profil : le fichier qui se place à côté de ce programme pour qu'un double clic l'installe. La sélection se construit comme pour "plan" et "install".
 cli-command-plan =Montre ce qu'une installation ferait, et ce qu'elle ne ferait pas, sans rien faire.
 cli-command-install = Installe des applications, après avoir montré le plan et demandé confirmation.
@@ -854,3 +854,48 @@ profile-about-office = Base, plus une suite bureautique gratuite et un outil PDF
 profile-about-gaming = Base, plus les lanceurs Steam et Epic Games ; les autres boutiques de jeux et l'enregistrement vidéo sont proposés.
 profile-about-enterprise = Base, plus des outils de conformité, une configuration renforcée et des utilitaires de gestion informatique.
 profile-about-personnel = Base, plus des utilitaires pour un utilisateur à l'aise (recherche, captures d'écran, édition de texte, surveillance du matériel) ; les outils de développement sont proposés.
+
+cli-command-profiles-save = Enregistre une sélection comme profil à vous, ou remplace un profil enregistré. La sélection est le profil donné avec --from plus les applications listées, moins celles nommées avec --without.
+cli-command-profiles-rename = Donne un autre nom à un profil enregistré.
+cli-command-profiles-delete = Supprime un profil enregistré. Une confirmation est demandée sauf avec --yes ; sans terminal pour répondre, c'est un non.
+cli-arg-profiles-save-name = Le nom sous lequel enregistrer le profil. Lettres minuscules, chiffres, tirets et points seulement. Un nom fourni avec le programme est refusé.
+cli-arg-profiles-save-from = Un profil dont reprendre la sélection : un nom de profil fourni ou enregistré, ou un fichier de profil.
+cli-arg-profiles-save-apps = Applications à ajouter à la sélection.
+cli-arg-profiles-save-without = Applications à retirer de la sélection. À placer après les autres, car cette option prend tous les mots qui suivent.
+cli-arg-profiles-save-description = La ligne qui dit à qui s'adresse le profil. Par défaut : celle du profil donné avec --from, ou, avec --update, celle qui est déjà enregistrée.
+cli-arg-profiles-save-update = Remplace le profil enregistré de ce nom, qui doit exister, au lieu d'en créer un nouveau.
+cli-arg-profiles-rename-old = Le nom du profil enregistré.
+cli-arg-profiles-rename-new = Le nom qu'il doit avoir.
+cli-arg-profiles-delete-name = Le nom du profil enregistré. Un fichier enregistré illisible se supprime par le nom de son dossier.
+cli-arg-profiles-delete-yes = Ne pas demander de confirmation.
+
+table-header-origin = Origine
+profiles-origin-shipped = fourni
+profiles-origin-overlay = dossier de catalogue
+profiles-origin-user = enregistré
+profiles-problem = { $name } ({ $path }) est inutilisable : { $problem }
+profiles-problem-unknown-apps = il coche des applications que ce catalogue n'a pas : { $apps }
+profiles-problem-empty = il ne coche aucune application
+profiles-saved =
+    { $count ->
+        [one] { $path } enregistré : le profil { $name } contient { $count } application.
+       *[other] { $path } enregistré : le profil { $name } contient { $count } applications.
+    }
+profiles-saved-per-user = { $app } est installée uniquement pour le compte qui lance WinForge : les autres comptes de cet ordinateur ne l'auront pas.
+profiles-renamed = Le profil { $old } s'appelle maintenant { $new } : { $path }
+profiles-delete-confirm = Supprimer le profil { $name } ({ $path }) ? { $hint }
+profiles-delete-declined = Annulé. Rien n'a été supprimé.
+profiles-deleted = Profil { $name } supprimé : { $path }
+
+error-store-reserved = "{ $name }" est un nom que Windows réserve aux périphériques : il ne peut pas nommer un profil.
+error-store-taken-shipped = Le nom "{ $name }" appartient à un profil fourni avec le programme. Choisissez-en un autre.
+error-store-taken-overlay = Le nom "{ $name }" appartient à un profil du dossier de catalogue. Choisissez-en un autre.
+error-store-taken-user = Un profil enregistré s'appelle déjà "{ $name }" : { $path }. Choisissez un autre nom, ou passez --update pour le remplacer.
+error-store-folder-exists = Le dossier { $path } existe déjà et on n'écrit pas dedans. Choisissez un autre nom.
+error-store-not-found = Aucun profil enregistré ne s'appelle "{ $name }". "winforge profiles" les liste.
+error-store-ambiguous = Plusieurs profils enregistrés s'appellent "{ $name }" : { $files }. Supprimez ou renommez les autres à la main.
+error-store-changed = Le fichier { $path } a changé depuis sa lecture. Rien n'a été écrit ; relancez la commande.
+error-store-empty = Le profil ne cocherait aucune application. Rien n'a été écrit.
+error-store-io = Impossible d'accéder à { $path } : { $detail }
+error-store-serialize = Le profil n'a pas pu être transformé en fichier : { $detail }
+error-profile-in-both = "{ $name }" est à la fois un profil du catalogue et un profil enregistré ({ $path }) : on ne sait pas lequel est visé. Renommez le profil enregistré, ou passez le chemin du fichier.

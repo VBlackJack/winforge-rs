@@ -38,7 +38,7 @@ use winforge_cli::exit::Exit;
 use winforge_cli::install::{FileProbe, ProfileSource, plan_for, resolve_profile_source, select};
 use winforge_cli::interrupt::StopSource;
 use winforge_cli::locale::{Language, build_loader};
-use winforge_cli::profiles::ProfileListEntry;
+use winforge_cli::profiles::{ProfileListEntry, ProfileOrigin};
 use winforge_cli::query::StatusEntry;
 use winforge_cli::render::{duration_line, size_text};
 use winforge_cli::save::SavedProfile;
@@ -5791,4 +5791,346 @@ fn the_lock_is_free_while_the_console_waits_for_enter_after_a_double_click() {
         outcome.err
     );
     assert_eq!(free.get(), Some(true), "the lock was held during the wait");
+}
+
+/// The folder of the saved profiles of a harness.
+fn saved_folder(harness: &Harness) -> PathBuf {
+    harness.locations().saved_profiles
+}
+
+/// A saved profile written by hand, as a person who copied a folder in would.
+fn write_saved(harness: &Harness, folder: &str, declared: &str, apps: &[&str]) -> PathBuf {
+    let directory = saved_folder(harness).join(folder);
+    fs::create_dir_all(&directory).unwrap();
+    let mut text = format!("format = 1\nname = \"{declared}\"\ndescription = \"by hand\"\n");
+    for app in apps {
+        text.push_str("\n[[applications]]\napp_id = \"");
+        text.push_str(app);
+        text.push_str("\"\n");
+    }
+    let file = directory.join("profile.toml");
+    fs::write(&file, text).unwrap();
+    file
+}
+
+fn profile_entries(harness: &Harness) -> Vec<ProfileListEntry> {
+    let outcome = harness.run(&["--json", "profiles"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    serde_json::from_value(envelope_payload(&outcome.out, "profiles")).unwrap()
+}
+
+#[test]
+fn profiles_lists_the_shipped_ones_first_and_then_the_saved_ones_with_their_origin() {
+    let harness = Harness::new();
+    let file = write_saved(&harness, "mine", "mine", &["vlc", "7-zip"]);
+    let entries = profile_entries(&harness);
+    assert!(
+        entries
+            .iter()
+            .take(SHIPPED_PROFILES.len())
+            .all(|entry| entry.origin == ProfileOrigin::Shipped
+                && entry.path.is_none()
+                && entry.problem.is_none())
+    );
+    let mine = entries.last().unwrap();
+    assert_eq!(mine.name.as_str(), "mine");
+    assert_eq!(mine.origin, ProfileOrigin::User);
+    assert_eq!(mine.path.as_deref(), Some(file.as_path()));
+    assert_eq!(mine.applications, 2);
+    assert!(mine.problem.is_none());
+
+    let text = harness.run(&["profiles"], "");
+    assert_eq!(text.exit, Exit::Success, "{}", text.err);
+    assert!(text.out.contains("mine"), "{}", text.out);
+    assert!(text.out.contains("saved"), "{}", text.out);
+}
+
+#[test]
+fn bare_profiles_with_no_saved_profile_lists_only_the_shipped_ones() {
+    let harness = Harness::new();
+    let entries = profile_entries(&harness);
+    assert_eq!(entries.len(), SHIPPED_PROFILES.len());
+}
+
+#[test]
+fn an_unusable_saved_profile_is_listed_with_its_problem_and_no_application() {
+    let harness = Harness::new();
+    write_saved(&harness, "ghost", "ghost", &["no-such-application"]);
+    write_saved(&harness, "blank", "blank", &[]);
+    let directory = saved_folder(&harness).join("broken");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("profile.toml"), "this is = = not toml").unwrap();
+
+    let entries = profile_entries(&harness);
+    for name in ["ghost", "blank", "broken"] {
+        let entry = entries
+            .iter()
+            .find(|entry| entry.name.as_str() == name)
+            .unwrap_or_else(|| panic!("{name} was dropped"));
+        assert_eq!(entry.origin, ProfileOrigin::User, "{name}");
+        assert_eq!(entry.applications, 0, "{name}");
+        assert!(entry.problem.is_some(), "{name}");
+    }
+}
+
+#[test]
+fn profiles_save_creates_a_profile_in_the_store() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["profiles", "save", "mine", "--from", "office", "vlc"], "");
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let file = saved_folder(&harness).join("mine").join("profile.toml");
+    assert!(outcome.out.contains("mine"), "{}", outcome.out);
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(saved.name.as_str(), "mine");
+    assert!(saved.inherits.is_empty());
+    let held: Vec<String> = saved
+        .applications
+        .iter()
+        .map(|entry| entry.app_id.to_string())
+        .collect();
+    let mut wanted = ticked_by("office");
+    if !wanted.contains(&"vlc".to_owned()) {
+        wanted.push("vlc".to_owned());
+    }
+    assert_eq!(held, wanted);
+    let office = shipped_catalog()
+        .unwrap()
+        .profile(&ProfileName::new("office").unwrap())
+        .unwrap()
+        .description
+        .clone();
+    assert_eq!(saved.description, office, "the description follows --from");
+}
+
+#[test]
+fn profiles_save_refuses_a_shipped_name_a_reserved_name_and_an_existing_one() {
+    let harness = Harness::new();
+    let shipped = harness.run(&["profiles", "save", "office", "vlc"], "");
+    assert_eq!(shipped.exit, Exit::Failure);
+    assert!(
+        shipped.err.contains("ships with the program"),
+        "{}",
+        shipped.err
+    );
+
+    let reserved = harness.run(&["profiles", "save", "con", "vlc"], "");
+    assert_eq!(reserved.exit, Exit::Failure);
+    assert!(reserved.err.contains("reserves"), "{}", reserved.err);
+
+    assert_eq!(
+        harness.run(&["profiles", "save", "mine", "vlc"], "").exit,
+        Exit::Success
+    );
+    let again = harness.run(&["profiles", "save", "mine", "7-zip"], "");
+    assert_eq!(again.exit, Exit::Failure);
+    assert!(again.err.contains("--update"), "{}", again.err);
+    let file = saved_folder(&harness).join("mine").join("profile.toml");
+    assert_eq!(read_profile(&file).unwrap().applications.len(), 1);
+}
+
+#[test]
+fn profiles_save_refuses_an_empty_selection_and_an_unknown_typed_application() {
+    let harness = Harness::new();
+    let nothing = harness.run(&["profiles", "save", "mine"], "");
+    assert_eq!(nothing.exit, Exit::Failure);
+    let all_removed = harness.run(&["profiles", "save", "mine", "vlc", "--without", "vlc"], "");
+    assert_eq!(all_removed.exit, Exit::Failure);
+    let unknown = harness.run(&["profiles", "save", "mine", "no-such-application"], "");
+    assert_eq!(unknown.exit, Exit::Failure);
+    assert!(
+        unknown.err.contains("no-such-application"),
+        "{}",
+        unknown.err
+    );
+    assert!(!saved_folder(&harness).join("mine").exists());
+}
+
+#[test]
+fn profiles_save_without_takes_applications_out() {
+    let harness = Harness::new();
+    let outcome = harness.run(
+        &[
+            "profiles",
+            "save",
+            "mine",
+            "vlc",
+            "7-zip",
+            "--without",
+            "vlc",
+        ],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let file = saved_folder(&harness).join("mine").join("profile.toml");
+    let held: Vec<String> = read_profile(&file)
+        .unwrap()
+        .applications
+        .iter()
+        .map(|entry| entry.app_id.to_string())
+        .collect();
+    assert_eq!(held, ["7-zip"]);
+}
+
+#[test]
+fn profiles_save_update_needs_an_existing_saved_profile_and_rewrites_it() {
+    let harness = Harness::new();
+    let missing = harness.run(&["profiles", "save", "mine", "vlc", "--update"], "");
+    assert_eq!(missing.exit, Exit::Failure);
+    assert!(missing.err.contains("No saved profile"), "{}", missing.err);
+
+    let created = harness.run(
+        &["profiles", "save", "mine", "vlc", "--description", "first"],
+        "",
+    );
+    assert_eq!(created.exit, Exit::Success, "{}", created.err);
+    let updated = harness.run(&["profiles", "save", "mine", "7-zip", "--update"], "");
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    let file = saved_folder(&harness).join("mine").join("profile.toml");
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(
+        saved.description, "first",
+        "an update keeps the description"
+    );
+    let held: Vec<String> = saved
+        .applications
+        .iter()
+        .map(|entry| entry.app_id.to_string())
+        .collect();
+    assert_eq!(held, ["7-zip"]);
+}
+
+#[test]
+fn profiles_save_says_which_applications_install_for_the_account_only() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["profiles", "save", "chat", "discord"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("installed only for the account running WinForge"),
+        "{}",
+        outcome.out
+    );
+    let plain = harness.run(&["profiles", "save", "plain", "7-zip"], "");
+    assert!(!plain.out.contains("only for the account"), "{}", plain.out);
+}
+
+#[test]
+fn profiles_save_speaks_french_when_asked() {
+    let harness = Harness::new();
+    let outcome = harness.run_as("fr", &["profiles", "save", "mine", "vlc"], "", false);
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(outcome.out.contains("enregistré"), "{}", outcome.out);
+    let refused = harness.run_as("fr", &["profiles", "save", "office", "vlc"], "", false);
+    assert_eq!(refused.exit, Exit::Failure);
+    assert!(
+        refused.err.contains("fourni avec le programme"),
+        "{}",
+        refused.err
+    );
+}
+
+#[test]
+fn profiles_rename_moves_a_saved_profile_and_refuses_a_shipped_name() {
+    let harness = Harness::new();
+    assert_eq!(
+        harness.run(&["profiles", "save", "mine", "vlc"], "").exit,
+        Exit::Success
+    );
+    let refused = harness.run(&["profiles", "rename", "mine", "office"], "");
+    assert_eq!(refused.exit, Exit::Failure);
+    assert!(saved_folder(&harness).join("mine").exists());
+
+    let renamed = harness.run(&["profiles", "rename", "mine", "yours"], "");
+    assert_eq!(renamed.exit, Exit::Success, "{}", renamed.err);
+    assert!(!saved_folder(&harness).join("mine").exists());
+    let file = saved_folder(&harness).join("yours").join("profile.toml");
+    assert_eq!(read_profile(&file).unwrap().name.as_str(), "yours");
+
+    let unknown = harness.run(&["profiles", "rename", "nobody", "somebody"], "");
+    assert_eq!(unknown.exit, Exit::Failure);
+}
+
+#[test]
+fn profiles_delete_removes_with_yes_and_keeps_the_file_without_an_answer() {
+    let harness = Harness::new();
+    assert_eq!(
+        harness.run(&["profiles", "save", "mine", "vlc"], "").exit,
+        Exit::Success
+    );
+    let folder = saved_folder(&harness).join("mine");
+
+    let declined = harness.run(&["profiles", "delete", "mine"], "");
+    assert_eq!(declined.exit, Exit::Declined, "{}", declined.err);
+    assert!(folder.join("profile.toml").exists());
+    let said_no = harness.run(&["profiles", "delete", "mine"], "n\n");
+    assert_eq!(said_no.exit, Exit::Declined);
+    assert!(folder.join("profile.toml").exists());
+
+    let removed = harness.run(&["profiles", "delete", "mine", "--yes"], "");
+    assert_eq!(removed.exit, Exit::Success, "{}", removed.err);
+    assert!(!folder.exists());
+    let again = harness.run(&["profiles", "delete", "mine", "--yes"], "");
+    assert_eq!(again.exit, Exit::Failure);
+}
+
+#[test]
+fn profiles_delete_reaches_an_unreadable_profile_by_its_folder_name() {
+    let harness = Harness::new();
+    let directory = saved_folder(&harness).join("broken");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("profile.toml"), "this is = = not toml").unwrap();
+    let removed = harness.run(&["profiles", "delete", "broken", "--yes"], "");
+    assert_eq!(removed.exit, Exit::Success, "{}", removed.err);
+    assert!(!directory.join("profile.toml").exists());
+}
+
+#[test]
+fn a_saved_profile_name_is_accepted_by_plan_and_install() {
+    let harness = Harness::new();
+    assert_eq!(
+        harness.run(&["profiles", "save", "mine", "7-zip"], "").exit,
+        Exit::Success
+    );
+    let plan = harness.run(&["--json", "plan", "--profile", "mine"], "");
+    assert_eq!(plan.exit, Exit::Success, "{}", plan.err);
+    assert!(plan.out.contains("7-zip"), "{}", plan.out);
+
+    let dry = harness.run(&["install", "--profile", "mine", "--dry-run"], "");
+    assert_eq!(dry.exit, Exit::Success, "{}", dry.err);
+}
+
+#[test]
+fn a_saved_folder_declaring_a_shipped_name_makes_that_name_an_ambiguity() {
+    let harness = Harness::new();
+    write_saved(&harness, "sneaky", "office", &["vlc"]);
+    let plan = harness.run(&["plan", "--profile", "office"], "");
+    assert_eq!(plan.exit, Exit::Failure);
+    assert!(
+        plan.err
+            .contains("both a profile of the catalog and a saved profile"),
+        "{}",
+        plan.err
+    );
+    // The path of the file is still a way to say which one is meant.
+    let file = saved_folder(&harness).join("sneaky").join("profile.toml");
+    let by_path = harness.run(&["plan", "--profile", arg(&file)], "");
+    assert_eq!(by_path.exit, Exit::Success, "{}", by_path.err);
+}
+
+#[test]
+fn two_saved_folders_declaring_one_name_are_an_ambiguity_that_lists_the_files() {
+    let harness = Harness::new();
+    write_saved(&harness, "one", "twin", &["vlc"]);
+    write_saved(&harness, "two", "twin", &["7-zip"]);
+    let plan = harness.run(&["plan", "--profile", "twin"], "");
+    assert_eq!(plan.exit, Exit::Failure);
+    assert!(plan.err.contains("Several saved profiles"), "{}", plan.err);
+    assert!(plan.err.contains("one"), "{}", plan.err);
 }

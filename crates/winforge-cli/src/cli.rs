@@ -64,8 +64,8 @@ pub enum Command {
     Search(SearchArgs),
     /// Show whether applications are installed.
     Status(StatusArgs),
-    /// List the shipped profiles, the names `--profile` accepts.
-    Profiles,
+    /// List the profiles, the names `--profile` accepts, and manage the saved ones.
+    Profiles(ProfilesArgs),
     /// Write a selection as a profile file.
     SaveProfile(SaveProfileArgs),
     /// Show what an installation would do, without doing it.
@@ -151,6 +151,61 @@ pub struct SaveProfileArgs {
     pub force: bool,
     /// Applications to add to the profile's.
     pub apps: Vec<String>,
+}
+
+/// `winforge profiles`.
+#[derive(Debug, Args)]
+pub struct ProfilesArgs {
+    /// What to do with the profiles. Listing them is the default.
+    #[command(subcommand)]
+    pub action: Option<ProfilesAction>,
+}
+
+/// What `winforge profiles` can do.
+#[derive(Debug, Subcommand)]
+pub enum ProfilesAction {
+    /// Save a selection as a named profile, or replace a saved one.
+    Save(ProfilesSaveArgs),
+    /// Give a saved profile another name.
+    Rename {
+        /// The name the profile has.
+        old: String,
+        /// The name it is to have.
+        new: String,
+    },
+    /// Delete a saved profile.
+    Delete(ProfilesDeleteArgs),
+}
+
+/// `winforge profiles save`.
+#[derive(Debug, Args)]
+pub struct ProfilesSaveArgs {
+    /// The name to save the profile under.
+    pub name: String,
+    /// A profile to start from: a shipped or saved name, or a profile file.
+    #[arg(long = "from")]
+    pub source: Option<PathBuf>,
+    /// Applications to add to the selection.
+    pub apps: Vec<String>,
+    /// Applications to take out of the selection.
+    #[arg(long, num_args = 1..)]
+    pub without: Vec<String>,
+    /// The line on who the profile is for.
+    #[arg(long)]
+    pub description: Option<String>,
+    /// Replace the saved profile of that name instead of creating one.
+    #[arg(long)]
+    pub update: bool,
+}
+
+/// `winforge profiles delete`.
+#[derive(Debug, Args)]
+pub struct ProfilesDeleteArgs {
+    /// The name of the saved profile.
+    pub name: String,
+    /// Do not ask for confirmation.
+    #[arg(long)]
+    pub yes: bool,
 }
 
 /// `winforge install`.
@@ -370,6 +425,9 @@ fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
         "search" => fl!(loader, "cli-command-search"),
         "status" => fl!(loader, "cli-command-status"),
         "profiles" => fl!(loader, "cli-command-profiles"),
+        "profiles save" => fl!(loader, "cli-command-profiles-save"),
+        "profiles rename" => fl!(loader, "cli-command-profiles-rename"),
+        "profiles delete" => fl!(loader, "cli-command-profiles-delete"),
         "save-profile" => fl!(loader, "cli-command-save-profile"),
         "plan" => fl!(loader, "cli-command-plan"),
         "install" => fl!(loader, "cli-command-install"),
@@ -408,6 +466,16 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("plan" | "install" | "update" | "save-profile" | "pack", "apps") => {
             fl!(loader, "cli-arg-selection-apps")
         }
+        ("profiles save", "name") => fl!(loader, "cli-arg-profiles-save-name"),
+        ("profiles save", "source") => fl!(loader, "cli-arg-profiles-save-from"),
+        ("profiles save", "apps") => fl!(loader, "cli-arg-profiles-save-apps"),
+        ("profiles save", "without") => fl!(loader, "cli-arg-profiles-save-without"),
+        ("profiles save", "description") => fl!(loader, "cli-arg-profiles-save-description"),
+        ("profiles save", "update") => fl!(loader, "cli-arg-profiles-save-update"),
+        ("profiles rename", "old") => fl!(loader, "cli-arg-profiles-rename-old"),
+        ("profiles rename", "new") => fl!(loader, "cli-arg-profiles-rename-new"),
+        ("profiles delete", "name") => fl!(loader, "cli-arg-profiles-delete-name"),
+        ("profiles delete", "yes") => fl!(loader, "cli-arg-profiles-delete-yes"),
         ("save-profile", "destination") => fl!(loader, "cli-arg-save-destination"),
         ("save-profile", "name") => fl!(loader, "cli-arg-save-name"),
         ("save-profile", "description") => fl!(loader, "cli-arg-save-description"),
@@ -437,8 +505,8 @@ fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
         "catalog" | "root" | "folder" | "from" => fl!(loader, "cli-value-folder"),
         "category" => fl!(loader, "cli-value-category"),
         "text" => fl!(loader, "cli-value-text"),
-        "apps" => fl!(loader, "cli-value-app"),
-        "profile" => fl!(loader, "cli-value-profile"),
+        "apps" | "without" => fl!(loader, "cli-value-app"),
+        "profile" | "source" | "old" | "new" => fl!(loader, "cli-value-profile"),
         "plan_id" => fl!(loader, "cli-value-plan-id"),
         "destination" => fl!(loader, "cli-value-destination"),
         "name" => fl!(loader, "cli-value-name"),
@@ -548,7 +616,9 @@ fn suggestion_text(loader: &FluentLanguageLoader, error: &clap::Error) -> Option
 mod tests {
     use clap::{FromArgMatches, Parser};
 
-    use super::{CatalogAction, Cli, Command, ReceiptsAction, command, usage_error_text};
+    use super::{
+        CatalogAction, Cli, Command, ProfilesAction, ReceiptsAction, command, usage_error_text,
+    };
     use crate::locale::{Language, build_loader};
 
     fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {
@@ -556,6 +626,72 @@ mod tests {
         let matches = command(&loader)
             .try_get_matches_from(std::iter::once("winforge").chain(arguments.iter().copied()))?;
         Cli::from_arg_matches(&matches)
+    }
+
+    #[test]
+    fn bare_profiles_still_parses_and_has_no_action() {
+        let Command::Profiles(args) = parse(&["profiles"]).unwrap().command.unwrap() else {
+            panic!("not the profiles command");
+        };
+        assert!(args.action.is_none());
+    }
+
+    #[test]
+    fn profiles_save_takes_a_name_a_source_apps_and_the_options() {
+        let cli = parse(&[
+            "profiles",
+            "save",
+            "mine",
+            "--from",
+            "office",
+            "vlc",
+            "--description",
+            "text",
+            "--update",
+            "--without",
+            "7-zip",
+            "putty",
+        ])
+        .unwrap();
+        let Command::Profiles(args) = cli.command.unwrap() else {
+            panic!("not the profiles command");
+        };
+        let Some(ProfilesAction::Save(save)) = args.action else {
+            panic!("not the save action");
+        };
+        assert_eq!(save.name, "mine");
+        assert_eq!(save.source.as_deref(), Some(std::path::Path::new("office")));
+        assert_eq!(save.apps, ["vlc"]);
+        assert_eq!(save.without, ["7-zip", "putty"]);
+        assert_eq!(save.description.as_deref(), Some("text"));
+        assert!(save.update);
+    }
+
+    #[test]
+    fn profiles_rename_and_delete_parse() {
+        let Command::Profiles(args) = parse(&["profiles", "rename", "a", "b"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("not the profiles command");
+        };
+        assert!(matches!(
+            args.action,
+            Some(ProfilesAction::Rename { ref old, ref new }) if old == "a" && new == "b"
+        ));
+        let Command::Profiles(args) = parse(&["profiles", "delete", "a", "--yes"])
+            .unwrap()
+            .command
+            .unwrap()
+        else {
+            panic!("not the profiles command");
+        };
+        assert!(matches!(
+            args.action,
+            Some(ProfilesAction::Delete(ref delete)) if delete.name == "a" && delete.yes
+        ));
+        assert!(parse(&["profiles", "rename", "a"]).is_err());
     }
 
     #[test]
