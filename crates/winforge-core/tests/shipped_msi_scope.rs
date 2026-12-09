@@ -41,13 +41,13 @@ fn every_direct_msi_entry_has_a_coherent_scope() {
         if application.install.per_user {
             assert!(
                 !application.install.requires_elevation,
-                "{}: a per-user direct MSI is installed without ALLUSERS=1, so requires_elevation must be false",
+                "{}: a per-user direct MSI has no ALLUSERS=1, so requires_elevation must be false",
                 application.id
             );
         } else {
             assert!(
                 application.install.requires_elevation,
-                "{}: a machine-wide direct MSI is installed with ALLUSERS=1, so requires_elevation must be true",
+                "{}: a machine-wide direct MSI gets ALLUSERS=1, so requires_elevation must be true",
                 application.id
             );
         }

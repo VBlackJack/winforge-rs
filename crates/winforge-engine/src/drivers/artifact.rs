@@ -57,10 +57,10 @@ impl ArtifactDriver {
     /// arguments when it gives any and `/qn /norestart` otherwise. `ALLUSERS=1` is
     /// appended last for a machine-wide application, unless the arguments already set
     /// that property: catalog arguments replace the defaults, so only the driver can
-    /// guarantee it. An application marked per-user never gets it, because it forces a
-    /// per-machine installation and requires elevation, which would install the
-    /// package into the wrong profile. A package may still reset it (custom action, launch condition) or keep per-user
-    /// folders that resolve to the elevating account's profile, so detection after the
+    /// guarantee it. A per-user application never gets it: `ALLUSERS=1` needs elevation,
+    /// and a per-user operation runs unelevated by design. A package may still reset it
+    /// (custom action, launch condition) or keep per-user folders that resolve to the
+    /// elevating account's profile, so detection after the
     /// run stays the judge.
     ///
     /// # Errors
@@ -298,6 +298,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(arguments, ["/i", "C:\\work\\tool.msi", "/qn", "allusers=2"]);
+    }
+
+    #[test]
+    fn an_msi_with_an_empty_allusers_does_not_get_a_second_one() {
+        let (_, arguments) = command(
+            &application(InstallerFamily::Msi, &["/qn", "ALLUSERS=\"\""]),
+            "tool.msi",
+        )
+        .unwrap();
+        assert_eq!(arguments, ["/i", "tool.msi", "/qn", "ALLUSERS=\"\""]);
     }
 
     #[test]
