@@ -122,7 +122,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Appuyer sur "Installer N applications".
 - [ ] Regarder Progression : plusieurs téléchargements en même temps, mais une seule installation à la fois.
 - [ ] Pour voir le détail : "Afficher le journal".
-- [ ] Pour arrêter : "Arrêter après l'installation en cours". L'installateur en cours n'est pas coupé.
+- [ ] Pour arrêter : "Arrêter après l'installation en cours". L'installeur en cours n'est pas coupé.
 - [ ] À la fin : "Voir le résultat".
 
 ### 7. Lire le résultat
@@ -136,7 +136,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 8. Redémarrage
 
 - [ ] Si Résultat dit "Redémarrez votre ordinateur pour terminer", redémarrer quand l'exécution est finie (code 3010 : l'exécution continue).
-- [ ] Si un installateur lance lui-même le redémarrage (code 1641), l'exécution s'arrête.
+- [ ] Si un installeur lance lui-même le redémarrage (code 1641), l'exécution s'arrête.
 - [ ] Après ce redémarrage, relancer `winforge-gui.exe` depuis le même dossier.
 
 ### 9. Reprendre une exécution interrompue
@@ -158,7 +158,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 11. Sans réseau
 
 - [ ] Suivre [Archive hors ligne](#archive-hors-ligne) : `winforge pack D:\archive <applications>`, puis `winforge install --from D:\archive` sur l'autre PC.
-- [ ] Ne pas double-cliquer sur l'exécutable du dossier d'archive : cela installe en ligne. Utiliser `install --from`.
+- [ ] Ne pas double-cliquer sur l'exécutable du dossier d'archive : il n'installe rien, affiche la commande `install --from` à taper et se termine avec le code 2. Utiliser `install --from`.
 - [ ] C'est tout ou rien : `pack` refuse l'archive entière si une application n'est pas empaquetable.
 
 ### 12. Les mises à jour, plus tard
@@ -206,7 +206,7 @@ Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
 | Code | Sens |
 | --- | --- |
 | 0 | La commande a fait ce qui était demandé. |
-| 1 | La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème. |
+| 1 | La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème. Une autre exécution du même compte déjà en cours donne aussi 1 : une seule exécution à la fois, et la seconde ne fait rien. |
 | 2 | La ligne de commande n'a pas été comprise. |
 | 3 | Le plan demande les droits d'administrateur et cette exécution ne les a pas. |
 | 4 | Il reste quelque chose à faire à la main, par exemple une commande de désinstallation à lancer. |
@@ -215,6 +215,8 @@ Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
 | 7 | L'exécution n'a pas tenté tout ce qui lui était demandé : une installation ou une mise à jour qui a laissé un état de reprise contenant du travail, ou un retrait qui a laissé des entrées non tentées. Un second Ctrl+C arrête le processus aussitôt avec ce code. |
 
 Un échec n'est jamais masqué : quand plusieurs cas s'appliquent, 1 l'emporte sur 7, et 7 sur 4.
+
+Un lancement sans commande qui ne trouve aucun profil, ou qui trouve une archive, attend la touche Entrée avant de se fermer seulement quand l'entrée et la sortie sont des terminaux, et jamais avec `--json`. Un lancement qui exécute le profil placé à côté de l'exécutable demande Entrée dès que `--json` est absent, comme avant ; il lit une seule ligne, donc une entrée fermée met fin à l'attente tout de suite. Le verrou d'exécution est libéré avant l'attente.
 
 ## Compiler
 

@@ -2419,6 +2419,8 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
         CliError::Json(source) => fl!(loader, "error-json", detail = chain(source)),
         CliError::NoHomeDirectory => fl!(loader, "error-no-home-directory"),
         CliError::Import(source) => fl!(loader, "error-import", detail = chain(source)),
+        CliError::RunInProgress => fl!(loader, "error-run-busy"),
+        CliError::ResumeTakenUp => fl!(loader, "resume-none"),
     }
 }
 

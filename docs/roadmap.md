@@ -493,8 +493,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   The assumption is one constant: `crates/winforge-cli/src/install.rs:70` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:313`, `resume.rs:80` and `update.rs:76`, by the two readers of the offline
-  archive at `archive.rs:94` and `archive.rs:191` of the command line, and the window answers the same
-  from `crates/winforge-gui/src/machine.rs:208`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
+  archive at `archive.rs:123` and `archive.rs:220` of the command line, and the window answers the same
+  from `crates/winforge-gui/src/machine.rs:222`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
   what a reader accepts, not what a writer emits. Citations read on 2026-12-06.
@@ -1982,9 +1982,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   fix it asked for. The fix was the trait method with a default, and it is in the code:
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
-  call `I::failure`: `winforge-cli/src/session.rs:220`,
+  call `I::failure`: `winforge-cli/src/session.rs:254`,
   `winforge-engine/src/executor.rs:1161`, `winforge-engine/src/planner.rs:313` and `:399`,
-  `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
+  `winforge-gui/src/machine.rs:302`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
   the number to watch as zero, is the current state; this one contradicted it in the same file.
@@ -2016,8 +2016,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   It said that nothing asserts these sentences are translated rather than merely present, that
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
-  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:298`);
-  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3311`) walks it and asserts
+  constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:304`);
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3313`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
   (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
@@ -2026,7 +2026,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3162`, 27 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3164`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
   blind. The window's list (`winforge-gui/tests/engine_causes.rs:301`, 33 entries) is matched as
@@ -2152,11 +2152,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   them, and that pasting the English value of one of those into the French file would pass.
   That last consequence is false and is retracted here. `assert_rendered` in the test module
   of `crates/winforge-cli/src/render.rs` ends with `assert_ne!(english, french, "{variant} is
-  not translated")` at `render.rs:2552`, and all twelve blockers reach it through three
-  tests: the obstacles at `render.rs:2812` (which walks `DetectionObstacle::ALL` and then
-  checks `DetectionObstacle::Unknown` on its own at `:2823`), the failures at `:2842` (every
+  not translated")` at `render.rs:2670`, and all twelve blockers reach it through three
+  tests: the obstacles at `render.rs:2930` (which walks `DetectionObstacle::ALL` and then
+  checks `DetectionObstacle::Unknown` on its own at `:2941`), the failures at `:2960` (every
   typed failure but `Other`, whose untranslated detail gets its own equality assertion), and
-  `DetectionBlocker::Unknown` at `:2885`. An English value pasted into the French file makes
+  `DetectionBlocker::Unknown` at `:3003`. An English value pasted into the French file makes
   the two sides equal, so those tests go red.
   What the word list is for is a narrower case, and the comment above
   `every_skip_reason_reads_in_french` says so: four keys interpolate a clause that is itself
@@ -2189,7 +2189,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `ALL` (`crates/winforge-core/src/detection.rs:358-365`), so
   `DetectionBlocker::Unsupported { obstacle: DetectionObstacle::Unknown }` is a reachable
   rendering that the blocker sweep never walked, although the differential test at
-  `render.rs:2812` did check it. It is now in the sweep. A fragility is also halved: the
+  `render.rs:2930` did check it. It is now in the sweep. A fragility is also halved: the
   three obstacle messages at `en/winforge-cli.ftl:179-181` all read "is not implemented
   yet", so all three rested on the single phrase `not implemented`; `is not` now matches
   them too, so rewording one English sentence no longer silently empties a quarter of that
@@ -2220,7 +2220,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:195` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:1665`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:1683`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2577,9 +2577,12 @@ they land.
   carrying an old spelling exists anywhere to be refused.
 - **Several string forms are the format and nothing says so.** The timestamp and date fields
   are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
-  `%Y%m%dT%H%M%SZ` string that is also the name of the receipt file, of the resume file and
+  `YYYYMMDDTHHMMSSmmmZ` string (since 2026-12-09, three digits of milliseconds and no dot, 19
+  characters; it was `%Y%m%dT%H%M%SZ`, to the second, before) that is also the name of the receipt file, of the resume file and
   of the log folder, and the resume scan keys off that suffix, so it is a file-naming
-  contract as well as a field. Since 2026-12-09 it is also validated when read, with the
+  contract as well as a field. The run lock (`run.lock` in the receipts folder, one run at a
+  time per account, see the entry of 2026-12-09 in `docs/decisions.md`) is a file of that
+  folder that is not a plan identifier, and the resume scan skips it because it keys off the resume suffix. Since 2026-12-09 it is also validated when read, with the
   charset rule only (ASCII letters and digits, `-` and `_`, not empty), so that a later build
   that adds milliseconds as digits (no dot) or a `-N` suffix still reads; a wider rule would have to raise the
   receipt and resume formats. `AppId`, `Category` and `ProfileName` validate on the way in
@@ -2663,7 +2666,7 @@ they land.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:1655` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
+  `crates/winforge-gui/src/app.rs:1673` builds a profile and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn write_profile -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -2720,7 +2723,7 @@ they land.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from three call sites (`crates/winforge-cli/src/save.rs:199`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-gui/src/app.rs:1677` <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
+  `crates/winforge-gui/src/app.rs:1695` <!-- cite: crates/winforge-gui/src/app.rs = toml_io::profile_to_toml(&profile) -->
   and `archive.rs:87` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
@@ -2815,7 +2818,7 @@ they land.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:1164`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  and by `crates/winforge-cli/tests/cli.rs:1178`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:220` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:759` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
@@ -2858,9 +2861,9 @@ they land.
   sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
   after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
-  two directory names the command line declares. `crates/winforge-gui/src/app.rs:111`, `:112` and <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
-  `:119` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:122` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
-  `:133` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:116`, `:117` and <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
+  `:124` each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:127` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
+  `:138` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
   line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
   tests: the two interfaces are free to drift apart, which would leave one writing receipts where
   the other cannot find them. One shared constant is the repair, and it changes no serialised
@@ -2938,7 +2941,7 @@ they land.
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
   `crates/winforge-cli/src/data.rs:110` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
-  `run_download_options` (`crates/winforge-gui/src/app.rs:1759`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
+  `run_download_options` (`crates/winforge-gui/src/app.rs:1780`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -3063,7 +3066,7 @@ they land.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:822`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1245`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1255`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the

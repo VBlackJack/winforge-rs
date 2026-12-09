@@ -167,7 +167,21 @@ pub trait Machine: Send + Sync + 'static {
     fn missing_tools(&self, plan: &Plan) -> Vec<MissingTool>;
 
     /// Carries a plan out, one installation at a time, reporting through `emit`. Blocking.
-    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd;
+    ///
+    /// A stop here is a plain cancel: see [`Machine::run_saving`].
+    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
+        self.run_saving(job, cancel, &AtomicBool::new(false), emit)
+    }
+
+    /// [`Machine::run`], told that a stop must also save what is left because the window is
+    /// closing. Required, so that a machine cannot forget the flag.
+    fn run_saving(
+        &self,
+        job: &RunJob,
+        cancel: &AtomicBool,
+        save_remaining: &AtomicBool,
+        emit: &(dyn Fn(RunEvent) + Sync),
+    ) -> RunEnd;
 
     /// Opens a file or a folder with whatever the computer opens it with.
     ///
@@ -239,13 +253,22 @@ impl Machine for SystemMachine {
         missing_tools(&SystemTools::new(), plan)
     }
 
-    fn run(&self, job: &RunJob, cancel: &AtomicBool, emit: &(dyn Fn(RunEvent) + Sync)) -> RunEnd {
-        worker::execute(
+    fn run_saving(
+        &self,
+        job: &RunJob,
+        cancel: &AtomicBool,
+        save_remaining: &AtomicBool,
+        emit: &(dyn Fn(RunEvent) + Sync),
+    ) -> RunEnd {
+        worker::execute_saving(
             &WindowsInventory::new(),
             &DriverSet::system(),
             &ExecutorOptions::default(),
             job,
-            cancel,
+            &worker::Flags {
+                cancel,
+                save_remaining,
+            },
             emit,
         )
     }

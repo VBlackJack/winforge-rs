@@ -787,6 +787,7 @@ pub fn abort_cause(cause: &AbortCause) -> String {
     match cause {
         AbortCause::Engine(cause) => engine_cause(cause),
         AbortCause::EndedWithoutReport => fl!("cause-run-ended-without-report"),
+        AbortCause::AnotherRun => fl!("cause-another-run"),
     }
 }
 

@@ -50,7 +50,7 @@ pub fn page(app: &App) -> Element<'_, Message> {
     };
     let kind = run.kind();
     column![
-        header(run, kind),
+        header(run, kind, app.is_closing()),
         scrollable(
             Column::with_children(run.rows.iter().map(|row| row_view(row, kind)))
                 .spacing(SPACING)
@@ -64,8 +64,41 @@ pub fn page(app: &App) -> Element<'_, Message> {
     .into()
 }
 
+/// What replaces the Stop button once it was pressed: that it is stopping, how many are left,
+/// and when the window is closing, that it closes by itself and how to quit at once.
+fn stopping_control(run: &RunState, kind: OperationKind, closing: bool) -> Element<'_, Message> {
+    let left = run
+        .rows
+        .iter()
+        .filter(|row| {
+            matches!(
+                row.state,
+                RowState::Waiting | RowState::Downloading { .. } | RowState::Downloaded
+            )
+        })
+        .count();
+    let (stopping, remaining, closing_note) = match kind {
+        OperationKind::Install => (
+            fl!("progress-stopping"),
+            fl!("progress-stopping-left", count = left),
+            fl!("state-closing-note"),
+        ),
+        OperationKind::Update => (
+            fl!("progress-stopping-update"),
+            fl!("progress-stopping-left-update", count = left),
+            fl!("state-closing-note-update"),
+        ),
+    };
+    let mut control =
+        column![action(stopping, None, Emphasis::Secondary), note(remaining)].spacing(SPACING);
+    if closing {
+        control = control.push(note(closing_note));
+    }
+    control.into()
+}
+
 /// The sentence and the bar that say how far the run is, and the one way to stop it.
-fn header(run: &RunState, kind: OperationKind) -> Element<'_, Message> {
+fn header(run: &RunState, kind: OperationKind, closing: bool) -> Element<'_, Message> {
     let total = run.rows.len();
     let failed = run.failed();
     let sentence = if failed == 0 {
@@ -101,29 +134,7 @@ fn header(run: &RunState, kind: OperationKind) -> Element<'_, Message> {
             Emphasis::Primary,
         )
     } else if run.cancel_requested {
-        let left = run
-            .rows
-            .iter()
-            .filter(|row| {
-                matches!(
-                    row.state,
-                    RowState::Waiting | RowState::Downloading { .. } | RowState::Downloaded
-                )
-            })
-            .count();
-        let (stopping, remaining) = match kind {
-            OperationKind::Install => (
-                fl!("progress-stopping"),
-                fl!("progress-stopping-left", count = left),
-            ),
-            OperationKind::Update => (
-                fl!("progress-stopping-update"),
-                fl!("progress-stopping-left-update", count = left),
-            ),
-        };
-        column![action(stopping, None, Emphasis::Secondary), note(remaining),]
-            .spacing(SPACING)
-            .into()
+        stopping_control(run, kind, closing)
     } else {
         let cancel = match kind {
             OperationKind::Install => fl!("progress-cancel"),

@@ -1853,7 +1853,12 @@ mod failure_causes {
         for language in ["en", "fr"] {
             use_language(language);
             let doctrine = detection_blocker_cause(&DetectionBlocker::Unknown);
-            let doctrine_clause = doctrine.to_lowercase();
+            // A proper noun keeps its capital: the French sentence opens on "WinForge".
+            let doctrine_clause = if doctrine.starts_with("WinForge") {
+                doctrine.clone()
+            } else {
+                doctrine.to_lowercase()
+            };
             assert_eq!(failure_cause(&FailureCause::Unknown), doctrine);
             assert_eq!(
                 acquisition_refusal_cause(&AcquisitionRefusal::Unknown),

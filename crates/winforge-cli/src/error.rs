@@ -144,6 +144,14 @@ pub enum CliError {
     /// The legacy catalog could not be imported.
     #[error("legacy import failed")]
     Import(#[source] ImportError),
+    /// Another run of this account holds the run lock. Never serialised: it is the end of a
+    /// command, not a field of any file.
+    #[error("another run is in progress")]
+    RunInProgress,
+    /// A `resume` found, under the lock, that another run had taken its state up. It is
+    /// caught by `resume` and never reaches the user as an error.
+    #[error("the saved state was taken up by another run")]
+    ResumeTakenUp,
 }
 
 impl From<CoreError> for CliError {

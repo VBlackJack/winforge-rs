@@ -38,14 +38,14 @@ use winforge_core::plan::{Plan, ResumeState};
 use winforge_engine::archive::PROFILE_FILE_NAME;
 use winforge_engine::{
     DownloadOptions, DownloadSet, Manifest, PackContents, RunReport, archive_plan_options,
-    build_plan, open_archive, plan_pack, read_manifest,
+    build_plan, discard_plan_downloads, open_archive, plan_pack, read_manifest,
 };
 
 use crate::cli::{InstallArgs, PackArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::install::{
-    ASSUMED_ENVIRONMENT, Artifacts, BootstrapOffer, DownloadReporter, Selection, select,
+    ASSUMED_ENVIRONMENT, Artifacts, BootstrapOffer, DownloadReporter, Selection, Started, select,
 };
 use crate::render::plan_report;
 use crate::save::{declared_name, flat_profile, shipped_name};
@@ -85,6 +85,35 @@ fn archive_profile(
     };
     let profile = flat_profile(name, String::new(), selection, base);
     profile_to_toml(&profile).map_err(CliError::ProfileSerialize)
+}
+
+/// Creates the work folder of the plan, which must not exist: a folder that is already there
+/// belongs to somebody else, and this call neither writes into it nor removes it.
+fn claim_work_folder(work_directory: &Path) -> Result<(), CliError> {
+    let io = |source| CliError::Io {
+        path: work_directory.to_path_buf(),
+        source,
+    };
+    if let Some(root) = work_directory.parent() {
+        std::fs::create_dir_all(root).map_err(io)?;
+    }
+    match std::fs::create_dir(work_directory) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(CliError::RunInProgress)
+        }
+        Err(error) => Err(io(error)),
+    }
+}
+
+/// Removes the verified copy this call made. A failure is a warning, never a failure of the run.
+fn discard_own_copy(plan: &Plan) {
+    if let Err(error) = discard_plan_downloads(&DownloadOptions::default().work_root, &plan.id) {
+        log::warn!(
+            "cannot discard the verified copy of plan {}: {error}",
+            plan.id
+        );
+    }
 }
 
 impl<I: Inventory> Session<'_, I> {
@@ -192,40 +221,71 @@ impl<I: Inventory> Session<'_, I> {
             &archive_plan_options(),
         )?;
         let work_directory = DownloadOptions::default().plan_directory(&plan);
-        let downloads = open_archive(
+        claim_work_folder(&work_directory)?;
+        // From here the folder is this call's own, so it is the only one this call may remove.
+        let downloads = match open_archive(
             folder,
             &work_directory,
             &manifest,
             &plan,
             &selection.catalog,
-        )?;
+        ) {
+            Ok(downloads) => downloads,
+            Err(error) => {
+                discard_own_copy(&plan);
+                return Err(error.into());
+            }
+        };
 
-        let report = plan_report(&self.loader, &plan, &selection.catalog);
+        // The verified copy is kept for a run that started and stopped, which carries on from
+        // it, and discarded for one that never started: declined, refused, dry, or busy.
+        let result = self.run_from(args, folder, &plan, &selection, downloads);
+        let never_started = matches!(
+            result,
+            Ok(Started::No(_))
+                | Err(CliError::RunInProgress | CliError::ResumeTakenUp | CliError::Engine(_))
+        );
+        if never_started {
+            discard_own_copy(&plan);
+        }
+        result.map(Started::exit)
+    }
+
+    /// The part of `install --from` that follows the check of the archive.
+    fn run_from(
+        &mut self,
+        args: &InstallArgs,
+        folder: &Path,
+        plan: &Plan,
+        selection: &Selection,
+        downloads: DownloadSet,
+    ) -> Result<Started, CliError> {
+        let report = plan_report(&self.loader, plan, &selection.catalog);
         if args.dry_run {
             if self.options.json {
-                self.json(crate::session::JsonShape::Plan, &plan)?;
+                self.json(crate::session::JsonShape::Plan, plan)?;
             } else {
                 self.term.data(&report)?;
             }
-            return Ok(Exit::Success);
+            return Ok(Started::No(Exit::Success));
         }
         self.term.say(&report)?;
         self.term.say("")?;
         if plan.is_empty() {
             let text = fl!(self.loader, "install-nothing-to-do");
             self.term.say(&text)?;
-            return Ok(Exit::Success);
+            return Ok(Started::No(Exit::Success));
         }
-        self.say_checked(&plan, &downloads, folder)?;
+        self.say_checked(plan, &downloads, folder)?;
 
         let started = self.confirm_and_run_with(
-            &plan,
+            plan,
             &selection.catalog,
             Artifacts::Archive { downloads, folder },
             args.yes,
             BootstrapOffer::NotOffered,
         )?;
-        Ok(started.exit())
+        Ok(started)
     }
 
     /// Says that every file was checked, and which of them proves no more than that it is
@@ -275,5 +335,34 @@ impl<I: Inventory> Session<'_, I> {
             self.term.say(&text)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::claim_work_folder;
+    use crate::error::CliError;
+
+    #[test]
+    fn a_new_work_folder_is_created() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("work").join("20261209T101010123Z");
+        claim_work_folder(&folder).unwrap();
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn a_work_folder_that_exists_is_refused_and_left_untouched() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("20261209T101010123Z");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("theirs.exe"), b"MZ").unwrap();
+
+        let refused = claim_work_folder(&folder);
+
+        assert!(matches!(refused, Err(CliError::RunInProgress)));
+        assert_eq!(fs::read(folder.join("theirs.exe")).unwrap(), b"MZ");
     }
 }

@@ -360,6 +360,7 @@ fn the_after_page_of_an_update_that_did_not_get_through_never_says_installation(
             app_id: app_id("alpha"),
         },
         EndKind::Aborted(AbortCause::EndedWithoutReport),
+        EndKind::Aborted(AbortCause::AnotherRun),
     ] {
         let mut app = app_on_an_update_plan(&dir, moment);
         feed(&mut app, [Message::StartRun]);

@@ -25,6 +25,7 @@
 //! whole interface can be driven in a test with a fake inventory and a fake installer.
 
 pub mod app;
+pub mod close;
 pub mod focus;
 pub mod i18n;
 pub mod launch;
@@ -145,6 +146,8 @@ pub fn run() -> iced::Result {
             size: WINDOW_SIZE,
             min_size: Some(MIN_WINDOW_SIZE),
             position: window::Position::Centered,
+            // A close during a run is read by `close`, which decides when the window goes.
+            exit_on_close_request: false,
             ..window::Settings::default()
         })
         .run()
