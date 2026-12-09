@@ -60,7 +60,7 @@ const LOG_FRONT: &str = "winforge-gui";
 /// How large the window opens, in logical pixels. It is meant to fit a 1024x768 screen with a
 /// 48 px taskbar, centred, the smallest still common on old PCs. Measured on such a virtual
 /// machine, the previous 1100x760 window opened wider than the screen and its right side was
-/// cut off; this size and position are computed, not yet measured.
+/// cut off; measured 2026-12-09 on that screen, the centred 1000x640 window is fully on screen above the taskbar.
 const WINDOW_SIZE: Size = Size::new(1000.0, 640.0);
 /// The smallest the window can be made.
 const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);

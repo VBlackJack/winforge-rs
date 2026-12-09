@@ -3391,7 +3391,7 @@ HTTP 200, with an "Install WinGet" section that points to App Installer.
   which wgpu adapter was picked (the diagnostics file keeps only the records of our own
   crates), and what a real PC adds (firmware display modes, panel DPI, WARP speed on a weak
   CPU, a half-installed vendor driver). The same run showed that the window, then 1100x760,
-  opened wider than a 1024x768 screen; it now opens centred at 1000x640, computed to fit, not yet measured on that screen.
+  opened wider than a 1024x768 screen; it now opens centred at 1000x640, and was measured on 2026-12-09 (build 9c71b2c, same 1024x768 machine): fully on screen, with the title bar, both side panels, the profile row up to "personnel" and the bottom bar with "Review the plan" visible above the taskbar.
 
 ---
 
