@@ -4629,3 +4629,57 @@ This closes audit item A-20.
 
 **What would reverse it.** A reason to drop clap that outweighs rebuilding the localized help,
 the conflicts, the suggestions and the translated usage errors by hand.
+
+---
+
+## 2026-12-09 - What the four MVP profiles tick (Revue, à valider par Julien)
+
+**Decided.** Julien asked for the content of `base`, `office`, `gaming` and `personnel` to be
+settled autonomously (`enterprise` stays out of the MVP and its file is unchanged). An Opus
+challenger proposed and attacked the content against Julien's rules: the target is a technician
+setting up a family PC, installs are machine-wide, an application installed per user is never
+ticked, and nothing is ticked that a fresh PC cannot install.
+
+- **Every profile now inherits `base` only.** `gaming` inherited `office` and so installed
+  Microsoft 365, a paid 3-4 GB download, on a gaming PC; `personnel` inherited `gaming` and so
+  installed Steam, Epic and Office for a power user. A profile with two parents is avoided on
+  purpose: `collect()` walks `base` again under the second parent and silently undoes an
+  override of a base entry made by the first.
+- **`base` ticks three applications**: Google Chrome, VLC and 7-Zip (25 before). One browser
+  beside Edge, not three; diagnostics, editors and power-user tools stay listed and unticked so
+  the technician can add them. Bitwarden is offered. Removed from the profile, still in the
+  catalog: Brave (third browser), MPC-HC (duplicates VLC), LockHunter, Quick Assist and Windows
+  Terminal (present on Windows 11), Windows Terminal Preview, Windows Sandbox and WiFi Analyzer
+  (no source a fresh PC can use), Windows Firewall Control and Winaero Tweaker (a firewall
+  controller and a tweaker are not family defaults), Advanced IP Scanner, Recuva (unmaintained).
+  Malwarebytes is unticked: it installs a Premium trial that upsells, and Defender is present.
+- **`office` ticks LibreOffice and PDF24.** Microsoft 365 is offered, unticked: it needs a
+  subscription, and its behaviour on an OEM PC sold with a trial is not measured. Thunderbird is
+  offered. PDF-XChange Editor is unticked (freemium with watermarks). OBS Studio moves to `gaming`.
+- **`gaming` ticks Steam and Epic Games.** EA app, GOG Galaxy and OBS Studio are offered.
+  battle-net leaves the profile: its only source has an unsupported resolver. Discord stays out,
+  it is per user.
+- **`personnel` ticks the power-user tools of `base`** (PowerToys, Everything, Notepad++, ShareX,
+  WizTree, HWiNFO, CrystalDiskInfo) by overriding the base entries. Development tools, network
+  tools, kernel-driver tools and account-bound services are offered, unticked. Removed from the
+  profile: trialware and upsell (IDM, WinRAR, RoboForm, MediaMonkey), MobaXterm (duplicates PuTTY
+  and WinSCP), Proton Mail Bridge (paid plan), LDPlayer (winget id not found on 2026-09-07),
+  TVRename (Chocolatey only). YubiKey Manager stays offered: its retirement was not checked.
+
+**Measured.** Every ticked entry was checked against its catalog file (`per_user = false`, a
+winget source), and the two guard tests pass. The serial install times are estimated, not
+measured: about 5 minutes for `base`, and 10 to 15 more for each other profile, against an
+estimated 1.5 to 3 hours for today's `personnel`, which resolved to 53 ticked entries.
+
+**Side effect.** `enterprise` inherits `base`, so it no longer ticks what left `base`.
+
+**Choices made in Julien's place, cheap to reverse.** LibreOffice rather than Microsoft 365
+ticked in `office`; Chrome as the one ticked browser; entries with no usable source removed from
+the profiles rather than left unticked; `personnel` with one parent rather than a superset.
+
+**Seen, not done.** Three entries (Quick Assist, WhatsApp, CueSplitter) carry a Store identifier
+as their winget id, which goes through the msstore source and is installed per account; the
+fresh-PC guard does not see it. None of them is ticked.
+
+**What would reverse it.** Julien redefining a profile, or a measurement on the probe virtual
+machine contradicting an estimate above.

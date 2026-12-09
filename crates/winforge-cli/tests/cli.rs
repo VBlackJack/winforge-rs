@@ -4440,7 +4440,7 @@ fn profiles_shows_the_translated_description_of_a_shipped_profile() {
     assert_eq!(french.exit, Exit::Success, "{}", french.err);
     assert!(
         french.out.contains(
-            "Les outils dont tout ordinateur a besoin, plus une série d'outils de diagnostic."
+            "L'essentiel d'un PC familial : un navigateur, un lecteur multimédia et un outil d'archivage"
         ),
         "{}",
         french.out
@@ -4449,7 +4449,7 @@ fn profiles_shows_the_translated_description_of_a_shipped_profile() {
     assert!(
         english
             .out
-            .contains("The tools every computer needs, plus a set of diagnostics."),
+            .contains("The essentials of a family PC: one browser, a media player and an archiver"),
         "{}",
         english.out
     );
@@ -4463,11 +4463,15 @@ fn profiles_in_json_keeps_the_data_text_in_every_language() {
     assert!(
         outcome
             .out
-            .contains("The tools every computer needs, plus a set of diagnostics."),
+            .contains("The essentials of a family PC: one browser, a media player and an archiver"),
         "{}",
         outcome.out
     );
-    assert!(!outcome.out.contains("Les outils dont"), "{}", outcome.out);
+    assert!(
+        !outcome.out.contains("L'essentiel d'un PC"),
+        "{}",
+        outcome.out
+    );
 }
 
 #[test]
@@ -4500,7 +4504,11 @@ app_id = \"7-zip\"
         outcome.err
     );
     assert!(outcome.out.contains("Our own base"), "{}", outcome.out);
-    assert!(!outcome.out.contains("Les outils dont"), "{}", outcome.out);
+    assert!(
+        !outcome.out.contains("L'essentiel d'un PC"),
+        "{}",
+        outcome.out
+    );
 }
 
 #[test]

@@ -2,105 +2,101 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "personnel"
-description = "Gaming, plus development tools and power user utilities."
-inherits = ["gaming"]
+description = "Base, plus utilities for a confident user (search, screenshots, text editing, hardware monitoring); development tools are offered."
+inherits = ["base"]
+
+[[applications]]
+app_id = "powertoys"
+selected = true
+
+[[applications]]
+app_id = "everything"
+selected = true
+
+[[applications]]
+app_id = "notepad-plus-plus"
+selected = true
+
+[[applications]]
+app_id = "sharex"
+selected = true
+
+[[applications]]
+app_id = "wiztree"
+selected = true
+
+[[applications]]
+app_id = "hwinfo64"
+selected = true
+
+[[applications]]
+app_id = "crystal-disk-info"
+selected = true
 
 [[applications]]
 app_id = "vscode"
-selected = true
-
-[[applications]]
-app_id = "mobaxterm"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "git"
-selected = true
-
-[[applications]]
-app_id = "wsl2"
-selected = true
-
-[[applications]]
-app_id = "putty"
-selected = true
-
-[[applications]]
-app_id = "winscp"
-selected = true
-
-[[applications]]
-app_id = "wireshark"
-selected = true
-
-[[applications]]
-app_id = "sysinternals"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "python3"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "nodejs"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "dotnet-sdk"
-selected = true
+selected = false
 
 [[applications]]
-app_id = "yubikey-manager"
-selected = true
+app_id = "wsl2"
+selected = false
+
+[[applications]]
+app_id = "putty"
+selected = false
+
+[[applications]]
+app_id = "winscp"
+selected = false
+
+[[applications]]
+app_id = "sysinternals"
+selected = false
+
+[[applications]]
+app_id = "wireshark"
+selected = false
 
 [[applications]]
 app_id = "sandboxie-plus"
-selected = true
+selected = false
 
 [[applications]]
-app_id = "ldplayer"
+app_id = "google-drive"
 selected = false
 
 [[applications]]
 app_id = "pcloud-drive"
-selected = true
-
-[[applications]]
-app_id = "google-drive"
-selected = true
-
-[[applications]]
-app_id = "idm"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "proton-vpn"
-selected = true
-
-[[applications]]
-app_id = "proton-mail-bridge"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "proton-pass"
-selected = true
-
-[[applications]]
-app_id = "roboform"
-selected = true
-
-[[applications]]
-app_id = "winrar"
-selected = true
+selected = false
 
 [[applications]]
 app_id = "mp3tag"
-selected = true
+selected = false
 
 [[applications]]
-app_id = "mediamonkey"
-selected = true
-
-[[applications]]
-app_id = "tvrename"
+app_id = "yubikey-manager"
 selected = false

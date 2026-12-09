@@ -194,15 +194,19 @@ fn a_profile_fills_the_tick_boxes_and_does_not_lock_them() {
         None,
         Work::Inline,
     ));
-    let base = app
+    let personnel = app
         .profiles()
         .iter()
-        .position(|profile| profile.name.as_str() == "base")
-        .expect("the shipped base profile is offered");
-    let expected: BTreeSet<AppId> = app.profiles()[base].selection.iter().cloned().collect();
+        .position(|profile| profile.name.as_str() == "personnel")
+        .expect("the shipped personnel profile is offered");
+    let expected: BTreeSet<AppId> = app.profiles()[personnel]
+        .selection
+        .iter()
+        .cloned()
+        .collect();
     assert!(expected.len() > 3);
 
-    feed(&mut app, [Message::ProfileChosen(Some(base))]);
+    feed(&mut app, [Message::ProfileChosen(Some(personnel))]);
     assert_eq!(*app.selection(), expected);
 
     // Not locked: one box can be unticked, and another ticked.
