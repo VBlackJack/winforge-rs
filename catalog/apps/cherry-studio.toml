@@ -14,6 +14,7 @@ tags = [
     "llm",
     "productivity",
 ]
+maintainer_notes = ['2026-12-09: winget installs it for the machine (--scope machine, measured on a Windows 11 VM) under Program Files\Cherry Studio\Cherry Studio.exe; that candidate is added, the user-profile one is kept for an install made per user.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -23,6 +24,11 @@ id = "kangfenmao.CherryStudio"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Cherry Studio\Cherry Studio.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"

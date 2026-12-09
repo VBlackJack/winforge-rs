@@ -16,6 +16,7 @@ tags = [
 maintainer_notes = [
     'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:46Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=evernote; PackageFoundAt=2026-09-07T12:26:46Z; Reason=found',
     'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:44Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=Evernote.Evernote; PackageFoundAt=2026-09-07T12:26:44Z; Reason=found',
+    '2026-12-09: winget installs it for the machine (--scope machine, measured on a Windows 11 VM) under Program Files (x86)\Evernote\Evernote.exe; that candidate is added, the user-profile one is kept for an install made per user.',
 ]
 last_verified = "2026-01-15"
 verified = true
@@ -30,6 +31,11 @@ package = "evernote"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files_x86"
+path = 'Evernote\Evernote.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"

@@ -16,6 +16,7 @@ tags = [
     "enterprise",
     "it-admin",
 ]
+maintainer_notes = ['2026-12-09: winget installs portable packages for the machine under Program Files\WinGet\Packages with --scope machine (measured on a Windows 11 VM for other packages of the same kind); that candidate is added by analogy, and the user-profile one is kept for an install made per user. It was NOT measured for this package: winget refused it on the VM with an installer hash mismatch (the winget-pkgs manifest is stale against the vendor zip), so the path is unverified.']
 last_verified = "2026-01-21"
 verified = true
 
@@ -29,6 +30,11 @@ package = "sysinternals"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinGet\Packages\Microsoft.Sysinternals.Suite_Microsoft.Winget.Source_*\procexp.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"

@@ -16,6 +16,7 @@ tags = [
     "llm",
     "productivity",
 ]
+maintainer_notes = ['2026-12-09: winget has no machine-scope installer for Google.Antigravity (winget show --scope machine answers no applicable installer, measured on the development machine), so it is installed for the current account only and per_user = true makes the plan say so. The user-profile detection stays.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -34,4 +35,4 @@ read_version = true
 [install]
 family = "package_managed"
 requires_elevation = true
-per_user = false
+per_user = true
