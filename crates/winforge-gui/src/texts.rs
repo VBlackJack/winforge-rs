@@ -65,6 +65,28 @@ pub fn category_label(category: &Category) -> String {
     })
 }
 
+/// How a shipped profile is called: the translation when there is one, else its own name.
+/// Only a profile that came from the shipped data is looked up here: a profile of the same name
+/// from anywhere else keeps its own.
+#[must_use]
+pub fn shipped_profile_name(name: &str) -> String {
+    let key = format!("profile-name-{name}");
+    if LOADER.has(&key) {
+        return LOADER.get(&key);
+    }
+    name.to_owned()
+}
+
+/// What a shipped profile is for: the translation when there is one, else `description`.
+#[must_use]
+pub fn shipped_profile_about(name: &str, description: &str) -> String {
+    let key = format!("profile-about-{name}");
+    if LOADER.has(&key) {
+        return LOADER.get(&key);
+    }
+    description.to_owned()
+}
+
 /// How a source is called.
 #[must_use]
 pub fn source_label(source: SourceKind) -> String {

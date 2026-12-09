@@ -32,17 +32,13 @@ use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{
-    Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeReason, ResumeState,
-};
+use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
-use winforge_engine::receipts::{
-    catalog_in_saved_order, find_resume, mark_resume_taken_up, scan_resumes,
-};
+use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
 use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest, plan_kind};
 
 use crate::close::Closing;
@@ -1501,6 +1497,7 @@ impl App {
             plan,
             receipts_dir: self.paths.receipts.clone(),
             download: run_download_options(&self.paths),
+            resumed: self.resuming.clone(),
         };
         let machine = Arc::clone(&self.machine);
         match self.work {
@@ -1577,20 +1574,6 @@ impl App {
                     }
                 }
                 run.log.push(LogLine::Ended(end.kind.clone()));
-                // An aborted run did not carry the list out: the saved list must stay. A
-                // completed run finished it, and one that restarted again saved what is left
-                // under its own identifier. A plain cancel writes no state, but one for a
-                // closing window saves what is left under the run's own identifier: that
-                // state, once it is on disk, replaces the old list.
-                let carried_out = matches!(
-                    end.kind,
-                    EndKind::Completed | EndKind::RestartStarted { .. }
-                ) || (matches!(end.kind, EndKind::Cancelled)
-                    && self.resuming.as_ref() != Some(&run.plan.id)
-                    && matches!(
-                        find_resume(&self.paths.receipts, &run.plan.id),
-                        Ok(Some(state)) if state.reason == ResumeReason::Interrupted
-                    ));
                 run.end = Some(end);
                 // An update plan is spent by its run: it was built from what winget offered
                 // before the run, so opening the plan place again must not offer the same
@@ -1598,12 +1581,8 @@ impl App {
                 if run.kind() == OperationKind::Update {
                     self.plan = PlanState::None;
                 }
-                if let Some(plan_id) = self.resuming.take()
-                    && carried_out
-                    && let Err(error) = mark_resume_taken_up(&self.paths.receipts, &plan_id)
-                {
-                    log::warn!("cannot mark the resume state as done: {error}");
-                }
+                // The saved state was marked by the run itself, under the run lock.
+                self.resuming = None;
                 if self.place == Place::Progress {
                     self.place = Place::Afterwards;
                 }
@@ -1669,10 +1648,26 @@ impl App {
         }
     }
 
-    /// Writes `ids` as `<folder>/<name>/profile.toml` and returns the file.
+    /// Writes `ids` as `<folder>/<name>/profile.toml` and returns the file. The name carries
+    /// the moment to the millisecond.
     fn write_profile(folder: &Path, ids: &[AppId]) -> Result<PathBuf, SaveFailure> {
-        let moment = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
-        let name = ProfileName::new(format!("selection-{moment}")).map_err(|error| {
+        let now = jiff::Timestamp::now();
+        let moment = format!(
+            "{}{:03}",
+            now.strftime("%Y%m%d-%H%M%S"),
+            now.subsec_millisecond()
+        );
+        Self::write_profile_named(folder, &format!("selection-{moment}"), ids)
+    }
+
+    /// Writes `ids` as `<folder>/<name>/profile.toml`. A folder of that name that already
+    /// exists is never written into: the collision is reported.
+    fn write_profile_named(
+        folder: &Path,
+        name: &str,
+        ids: &[AppId],
+    ) -> Result<PathBuf, SaveFailure> {
+        let name = ProfileName::new(name).map_err(|error| {
             SaveFailure::Cause(EngineCause::Core {
                 cause: error.cause(),
             })
@@ -1694,10 +1689,18 @@ impl App {
         let text =
             winforge_core::catalog::toml_io::profile_to_toml(&profile).map_err(save_failure)?;
         let directory = folder.join(name.as_str());
-        std::fs::create_dir_all(&directory)
+        std::fs::create_dir_all(folder)
+            .map_err(|error| io_failure(IoAction::Create, folder, &error))?;
+        std::fs::create_dir(&directory)
             .map_err(|error| io_failure(IoAction::Create, &directory, &error))?;
         let file = directory.join(PROFILE_FILE);
-        std::fs::write(&file, text).map_err(|error| io_failure(IoAction::Write, &file, &error))?;
+        let mut handle = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .map_err(|error| io_failure(IoAction::Create, &file, &error))?;
+        std::io::Write::write_all(&mut handle, text.as_bytes())
+            .map_err(|error| io_failure(IoAction::Write, &file, &error))?;
         Ok(file)
     }
 
@@ -1880,7 +1883,7 @@ mod tests {
 
     use winforge_core::catalog::hosts::shipped_download_hosts;
 
-    use super::{Paths, run_download_options};
+    use super::{App, Paths, run_download_options};
 
     #[test]
     fn run_download_options_allow_the_hosts_of_the_shipped_data_file() {
@@ -1900,5 +1903,43 @@ mod tests {
                 .any(|host| host == "release-assets.githubusercontent.com")
         );
         assert_eq!(options.work_root, paths.downloads);
+    }
+
+    #[test]
+    fn a_saved_profile_is_named_to_the_millisecond() {
+        let folder = tempfile::tempdir().unwrap();
+
+        let file = App::write_profile(folder.path(), &[]).unwrap();
+
+        let name = file
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .unwrap();
+        let moment = name.strip_prefix("selection-").unwrap();
+        let (day, time) = moment.split_once('-').unwrap();
+        assert_eq!(day.len(), 8, "{moment}");
+        assert_eq!(
+            time.len(),
+            9,
+            "six digits of time and three of milliseconds: {moment}"
+        );
+        assert!(moment.chars().all(|c| c.is_ascii_digit() || c == '-'));
+    }
+
+    #[test]
+    fn a_folder_of_the_same_name_is_left_alone_and_the_save_reports_a_failure() {
+        let folder = tempfile::tempdir().unwrap();
+        let taken = folder.path().join("selection-20261209-120000123");
+        std::fs::create_dir_all(&taken).unwrap();
+        std::fs::write(taken.join("profile.toml"), "mine").unwrap();
+
+        let outcome = App::write_profile_named(folder.path(), "selection-20261209-120000123", &[]);
+
+        assert!(outcome.is_err());
+        assert_eq!(
+            std::fs::read_to_string(taken.join("profile.toml")).unwrap(),
+            "mine"
+        );
     }
 }

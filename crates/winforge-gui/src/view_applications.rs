@@ -29,7 +29,10 @@ use crate::app::{APPLICATIONS_LIST, App, Message, SEARCH_FIELD};
 use crate::focus::focusable;
 use crate::i18n::fl;
 use crate::model::{Availability, ProfileChoice, ProfileOrigin};
-use crate::texts::{application_name, category_label, presence_sentence, unavailable_reason};
+use crate::texts::{
+    application_name, category_label, presence_sentence, shipped_profile_about,
+    shipped_profile_name, unavailable_reason,
+};
 use crate::widgets::{CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, boxed, note};
 
 /// The id of the row of one application, which the window focuses when the arrow keys move.
@@ -77,10 +80,15 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
         if profile.description.is_empty() {
             choices.push(button);
         } else {
+            let about = if profile.origin == ProfileOrigin::Shipped && profile.shipped_description {
+                shipped_profile_about(profile.name.as_str(), &profile.description)
+            } else {
+                profile.description.clone()
+            };
             choices.push(
                 tooltip(
                     button,
-                    container(text(profile.description.as_str()).size(SMALL_TEXT))
+                    container(text(about).size(SMALL_TEXT))
                         .padding(6)
                         .style(container::bordered_box),
                     tooltip::Position::Bottom,
@@ -104,7 +112,7 @@ fn is_current(app: &App, profile: &ProfileChoice) -> bool {
 fn profile_label(profile: &ProfileChoice) -> String {
     let name = profile.name.to_string();
     match profile.origin {
-        ProfileOrigin::Shipped => name,
+        ProfileOrigin::Shipped => shipped_profile_name(&name),
         ProfileOrigin::User => fl!("profile-origin-user", name = name),
         ProfileOrigin::Portable => fl!("profile-origin-portable", name = name),
         ProfileOrigin::Handoff => fl!("profile-origin-handoff", name = name),

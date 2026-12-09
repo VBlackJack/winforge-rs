@@ -35,7 +35,7 @@ use winforge_core::app::Environment;
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{DetectionBlocker, DetectionOutcome, Inventory};
 use winforge_core::ids::AppId;
-use winforge_core::plan::{OperationKind, Plan};
+use winforge_core::plan::{OperationKind, Plan, PlanId};
 use winforge_core::version::Version;
 use winforge_detect::WindowsInventory;
 use winforge_engine::download::DownloadOptions;
@@ -128,6 +128,10 @@ pub struct RunJob {
     pub receipts_dir: PathBuf,
     /// How the download stage behaves.
     pub download: DownloadOptions,
+    /// The stopped run this one takes up, when it does. The worker marks its saved state as
+    /// taken up while it still holds the run lock, and discards its downloads after a clean
+    /// run.
+    pub resumed: Option<PlanId>,
 }
 
 /// The computer the window drives. See the module documentation.

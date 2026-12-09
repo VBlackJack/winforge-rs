@@ -58,7 +58,7 @@ use winforge_engine::EngineCause;
 use winforge_engine::download::{DownloadEvent, DownloadSet, download_plan};
 use winforge_engine::drivers::DriverSet;
 use winforge_engine::executor::{Executor, ExecutorOptions, ProgressEvent};
-use winforge_engine::receipts::{write_receipt, write_resume};
+use winforge_engine::receipts::{find_resume, mark_resume_taken_up, write_receipt, write_resume};
 use winforge_engine::{RunLock, RunLockError, acquire_run_lock, discard_plan_downloads};
 
 use crate::machine::{Machine, RunJob};
@@ -291,6 +291,9 @@ pub fn execute_saving<I: Inventory>(
         receipt.finished_at = Some(jiff::Timestamp::now());
     }
     let receipt_path = save(&job.receipts_dir, &receipt, &mut warnings);
+    // Still under the run lock: a command line `resume` that gets in after the run must not
+    // find the state this run took up.
+    mark_taken_up(job, plan, &kind);
     discard_after_clean_run(job, &kind, &receipt);
     RunEnd {
         kind,
@@ -385,6 +388,36 @@ fn discard_after_clean_run(job: &RunJob, kind: &EndKind, receipt: &Receipt) {
     }
     if let Err(error) = discard_plan_downloads(&job.download.work_root, &receipt.plan_id) {
         log::warn!("cannot remove the downloads of the finished run: {error}");
+    }
+    // The stopped run this one took up is finished with too: its folder is only taking room.
+    if let Some(resumed) = job
+        .resumed
+        .as_ref()
+        .filter(|resumed| **resumed != receipt.plan_id)
+        && let Err(error) = discard_plan_downloads(&job.download.work_root, resumed)
+    {
+        log::warn!("cannot remove the downloads of the stopped run: {error}");
+    }
+}
+
+/// Marks the resume state this run took up as done, when the run carried it out. An aborted
+/// run did not, so the saved list stays. A completed run finished it, and one that restarted
+/// again saved what is left under its own identifier. A plain cancel writes no state, but one
+/// for a closing window saves what is left under the run's own identifier: that state, once it
+/// is on disk, replaces the old list.
+fn mark_taken_up(job: &RunJob, plan: &Plan, kind: &EndKind) {
+    let Some(resumed) = job.resumed.as_ref() else {
+        return;
+    };
+    let carried_out = matches!(kind, EndKind::Completed | EndKind::RestartStarted { .. })
+        || (matches!(kind, EndKind::Cancelled)
+            && *resumed != plan.id
+            && matches!(
+                find_resume(&job.receipts_dir, &plan.id),
+                Ok(Some(state)) if state.reason == ResumeReason::Interrupted
+            ));
+    if carried_out && let Err(error) = mark_resume_taken_up(&job.receipts_dir, resumed) {
+        log::warn!("cannot mark the resume state as done: {error}");
     }
 }
 

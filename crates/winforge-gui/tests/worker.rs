@@ -31,7 +31,9 @@ use winforge_core::detection::{
     Inventory,
 };
 use winforge_core::install::ExitClass;
-use winforge_core::plan::{OperationOutcome, WhatRan};
+use winforge_core::plan::{
+    OperationKind, OperationOutcome, PlanId, RESUME_FORMAT, ResumeReason, ResumeState, WhatRan,
+};
 use winforge_engine::download::DownloadOptions;
 use winforge_engine::drivers::{
     DriverReport, DriverSet, InstallDriver, InstallRequest, UninstallRequest,
@@ -156,6 +158,7 @@ fn cancel_stops_after_the_installation_in_progress_and_keeps_the_receipt_whole()
         plan: Arc::new(plan),
         receipts_dir: receipts.path().to_path_buf(),
         download: DownloadOptions::default(),
+        resumed: None,
     };
     let events = Mutex::new(Vec::new());
     let end = execute(&inventory, &drivers, &options(), &job, &cancel, &|event| {
@@ -225,6 +228,7 @@ fn a_cancel_asked_before_anything_installs_installs_nothing() {
         plan: Arc::new(plan),
         receipts_dir: receipts.path().to_path_buf(),
         download: DownloadOptions::default(),
+        resumed: None,
     };
     let cancel = AtomicBool::new(true);
     let end = machine.run(&job, &cancel, &|_event| {});
@@ -249,6 +253,7 @@ fn a_run_on_its_own_thread_reports_to_the_window_through_a_stream_and_ends_with_
         plan: Arc::new(plan),
         receipts_dir: receipts.path().to_path_buf(),
         download: DownloadOptions::default(),
+        resumed: None,
     };
     let stream = spawn_run(machine, job, Arc::new(AtomicBool::new(false)));
     let events: Vec<RunEvent> = iced::futures::executor::block_on(stream.collect());
@@ -399,6 +404,7 @@ fn the_window_receipt_holds_each_operation_once_and_is_on_disk_between_two() {
         plan: Arc::new(plan),
         receipts_dir: receipts.path().to_path_buf(),
         download: DownloadOptions::default(),
+        resumed: None,
     };
 
     let end = execute(
@@ -500,6 +506,7 @@ fn an_earlier_failure_does_not_make_a_restarted_installation_count_as_unfinished
         plan: Arc::new(plan),
         receipts_dir: receipts.path().to_path_buf(),
         download: DownloadOptions::default(),
+        resumed: None,
     };
 
     let end = execute(
@@ -521,4 +528,239 @@ fn an_earlier_failure_does_not_make_a_restarted_installation_count_as_unfinished
     assert_eq!(end.receipt.entries.len(), 2);
     let state = winforge_engine::receipts::read_resume(&resume_file).unwrap();
     assert_eq!(state.completed, vec![app_id("one"), app_id("two")]);
+}
+
+/// An installer that exits 1641, the installer's own restart, and leaves nothing detectable
+/// behind, as one whose restart was started before it finished does.
+struct RestartingBeforeDetectedDriver;
+
+impl InstallDriver for RestartingBeforeDetectedDriver {
+    fn handles(&self, _source: winforge_core::source::SourceKind) -> bool {
+        true
+    }
+
+    fn install(&self, _request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        Ok(DriverReport {
+            exit_code: 1641,
+            class: ExitClass::RebootInitiated,
+            what_ran: WhatRan::DownloadedInstaller,
+        })
+    }
+
+    fn uninstall(&self, _request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        Err(winforge_engine::EngineError::Inventory(
+            "not used here".to_owned(),
+        ))
+    }
+}
+
+/// Known limitation, pinned as it is today: the engine settles an exit 1641 with detection
+/// still absent as "reported but not detected", the afterwards page groups that outcome with
+/// the failures, and the run's restart branch leaves the application in what remains. So the
+/// same entry is listed as failed and left for after the restart.
+#[test]
+fn a_1641_entry_not_yet_detected_is_listed_as_failed_and_left_for_after_the_restart() {
+    let catalog = Arc::new(catalog_of(vec![application("one", "One", "utility", 10)]));
+    let inventory = Ledger {
+        done: Arc::new(Mutex::new(HashSet::new())),
+    };
+    let plan = build_plan(
+        &catalog,
+        &[app_id("one")],
+        &inventory,
+        winforge_core::app::Environment::PhysicalMachine,
+        &PlanOptions::default(),
+    )
+    .unwrap();
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(RestartingBeforeDetectedDriver));
+    let receipts = TempDir::new().unwrap();
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+        resumed: None,
+    };
+
+    let end = execute(
+        &inventory,
+        &drivers,
+        &options(),
+        &job,
+        &AtomicBool::new(false),
+        &|_event| {},
+    );
+
+    assert_eq!(
+        end.kind,
+        EndKind::RestartStarted {
+            app_id: app_id("one")
+        }
+    );
+    assert!(matches!(
+        end.receipt.entries[0].outcome,
+        OperationOutcome::ReportedButNotDetected { .. }
+    ));
+    assert_eq!(end.remaining, vec![app_id("one")]);
+}
+
+const STOPPED_RUN: &str = "20261203T100000Z";
+
+/// One application to install through a plain driver, and a resume state saved by an earlier
+/// run, which this run takes up.
+struct Resumed {
+    receipts: TempDir,
+    job: RunJob,
+    inventory: Ledger,
+    drivers: DriverSet,
+    resume_done: std::path::PathBuf,
+}
+
+fn resumed_run(failing: &'static str) -> Resumed {
+    let catalog = Arc::new(catalog_of(vec![application("one", "One", "utility", 10)]));
+    let done = Arc::new(Mutex::new(HashSet::new()));
+    let inventory = Ledger {
+        done: Arc::clone(&done),
+    };
+    let plan = build_plan(
+        &catalog,
+        &[app_id("one")],
+        &inventory,
+        winforge_core::app::Environment::PhysicalMachine,
+        &PlanOptions::default(),
+    )
+    .unwrap();
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(ScriptedDriver {
+        done,
+        failing,
+        restarting: "",
+    }));
+    let receipts = TempDir::new().unwrap();
+    let stopped = PlanId::from_text(STOPPED_RUN);
+    winforge_engine::receipts::write_resume(
+        receipts.path(),
+        &ResumeState {
+            format: RESUME_FORMAT,
+            kind: OperationKind::Install,
+            plan_id: stopped.clone(),
+            stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
+            reason: ResumeReason::Interrupted,
+            completed: Vec::new(),
+            remaining: vec![app_id("one")],
+        },
+    )
+    .unwrap();
+    let resume_done = receipts
+        .path()
+        .join(format!("{STOPPED_RUN}.resume.json.done"));
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions {
+            work_root: receipts.path().join("downloads"),
+            ..DownloadOptions::default()
+        },
+        resumed: Some(stopped),
+    };
+    Resumed {
+        receipts,
+        job,
+        inventory,
+        drivers,
+        resume_done,
+    }
+}
+
+#[test]
+fn a_taken_up_state_is_marked_before_the_run_lock_is_released() {
+    let run = resumed_run("");
+    let receipts = run.receipts.path().to_path_buf();
+    let seen_when_free = Arc::new(Mutex::new(None));
+    let watcher = Mutex::new(None);
+
+    let end = execute(
+        &run.inventory,
+        &run.drivers,
+        &options(),
+        &run.job,
+        &AtomicBool::new(false),
+        &|event| {
+            // The lock is held from here on: a second run that gets in is a command line
+            // `resume`, and it must find the state already taken up.
+            if matches!(event, RunEvent::Install(_)) {
+                let mut slot = watcher.lock().unwrap();
+                if slot.is_none() {
+                    let receipts = receipts.clone();
+                    let marked = run.resume_done.clone();
+                    let seen = Arc::clone(&seen_when_free);
+                    *slot = Some(std::thread::spawn(move || {
+                        let _free = loop {
+                            if let Ok(lock) = winforge_engine::acquire_run_lock(&receipts) {
+                                break lock;
+                            }
+                            std::thread::yield_now();
+                        };
+                        *seen.lock().unwrap() = Some(marked.is_file());
+                    }));
+                }
+            }
+        },
+    );
+
+    assert_eq!(end.kind, EndKind::Completed);
+    watcher
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the run reported an installation")
+        .join()
+        .unwrap();
+    assert_eq!(
+        *seen_when_free.lock().unwrap(),
+        Some(true),
+        "the state was taken up when the lock became free"
+    );
+}
+
+#[test]
+fn a_clean_resumed_run_discards_the_downloads_of_the_run_it_took_up() {
+    let run = resumed_run("");
+    let stopped = run.receipts.path().join("downloads").join(STOPPED_RUN);
+    std::fs::create_dir_all(&stopped).unwrap();
+    std::fs::write(stopped.join("setup.exe"), b"x").unwrap();
+
+    let end = execute(
+        &run.inventory,
+        &run.drivers,
+        &options(),
+        &run.job,
+        &AtomicBool::new(false),
+        &|_event| {},
+    );
+
+    assert_eq!(end.kind, EndKind::Completed);
+    assert!(!stopped.exists(), "the stopped run's downloads are gone");
+}
+
+#[test]
+fn a_resumed_run_with_a_failure_keeps_the_downloads_of_the_run_it_took_up() {
+    let run = resumed_run("one");
+    let stopped = run.receipts.path().join("downloads").join(STOPPED_RUN);
+    std::fs::create_dir_all(&stopped).unwrap();
+    std::fs::write(stopped.join("setup.exe"), b"x").unwrap();
+
+    let end = execute(
+        &run.inventory,
+        &run.drivers,
+        &options(),
+        &run.job,
+        &AtomicBool::new(false),
+        &|_event| {},
+    );
+
+    assert!(end.receipt.entries.iter().any(|e| !e.outcome.is_success()));
+    assert!(stopped.join("setup.exe").is_file());
 }

@@ -209,6 +209,7 @@ impl Rig {
                 work_root: self.dir.path().join("downloads"),
                 ..DownloadOptions::default()
             },
+            resumed: None,
         }
     }
 
@@ -501,11 +502,11 @@ fn closing_during_a_run_acts_as_cancel_and_says_the_window_closes_by_itself() {
     for (language, note) in [
         (
             "en",
-            "WinForge closes once the current installation ends. Close the window again to quit at once.",
+            "WinForge closes once the step in progress ends (downloads or the current installation). Closing the window again quits at once, without recording what is left.",
         ),
         (
             "fr",
-            "WinForge se fermera à la fin de l'installation en cours. Fermez de nouveau la fenêtre pour quitter tout de suite.",
+            "WinForge se fermera quand l'étape en cours sera terminée (téléchargements ou installation). Fermer de nouveau la fenêtre quitte tout de suite, sans noter ce qui reste.",
         ),
     ] {
         use_language(language);
@@ -580,21 +581,49 @@ fn resumed_and_closed(dir: &TempDir) -> App {
     app
 }
 
+/// The worker runs `rig`'s plan as the take-up of the resume state `RESUMED`, stopped during
+/// "two", saving what is left when `save` is set.
+fn resumed_run_stopped(rig: &Rig, save: bool) -> std::path::PathBuf {
+    let mut job = rig.job();
+    job.resumed = Some(PlanId::from_text(RESUMED));
+    saved_resume(
+        &rig.dir,
+        &PlanId::from_text(RESUMED),
+        ResumeReason::RestartStarted {
+            app_id: app_id("one"),
+        },
+    );
+    let save = AtomicBool::new(save);
+    let end = execute_saving(
+        &rig.inventory,
+        &rig.drivers,
+        &options(),
+        &job,
+        &Flags {
+            cancel: &rig.cancel,
+            save_remaining: &save,
+        },
+        &|_| {},
+    );
+    assert_eq!(end.kind, EndKind::Cancelled);
+    job.receipts_dir.join(format!("{RESUMED}.resume.json"))
+}
+
 #[test]
 fn a_resumed_run_closed_mid_way_replaces_the_old_list_by_its_own() {
-    let dir = TempDir::new().unwrap();
-    let mut app = resumed_and_closed(&dir);
-    let plan_id = app.run().unwrap().plan.id.clone();
-    // The worker saved what was left, as it does when the window is closing.
-    saved_resume(&dir, &plan_id, ResumeReason::Interrupted);
-    let end = ended(&app, EndKind::Cancelled);
-    feed(&mut app, [end]);
-    let old = dir
-        .path()
-        .join("receipts")
-        .join(format!("{RESUMED}.resume.json"));
+    // The worker saves what was left, as it does when the window is closing, and marks the
+    // old list as spent before it gives the run lock back.
+    let rig = Rig::new("two");
+    let old = resumed_run_stopped(&rig, true);
     assert!(!old.is_file(), "the old list is spent");
     assert!(old.with_extension("json.done").is_file());
+}
+
+#[test]
+fn a_resumed_run_cancelled_without_saving_keeps_the_old_list() {
+    let rig = Rig::new("two");
+    let old = resumed_run_stopped(&rig, false);
+    assert!(old.is_file(), "nothing replaced it, so it stays");
 }
 
 #[test]
