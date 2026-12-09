@@ -235,8 +235,9 @@ impl Computer {
 
     fn run(&self, arguments: &[&str]) -> Outcome {
         // Plan identifiers carry milliseconds and the work folder is shared by every test of
-        // this binary, so two runs that start in one millisecond would share a folder and one
-        // would discard the other's copy. Runs are taken one at a time, as they are for real.
+        // this binary. Two runs that start in one millisecond would meet at the same folder,
+        // and the later one is refused: that is a collision, not behaviour to test. Runs are
+        // taken one at a time here so that the tests never collide.
         let _alone = ONE_RUN_AT_A_TIME
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

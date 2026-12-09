@@ -5275,6 +5275,8 @@ fn a_resume_is_refused_while_another_run_holds_the_lock() {
 struct ActsWhenAsked {
     answers: Cursor<Vec<u8>>,
     hook: Option<Box<dyn FnOnce()>>,
+    /// How many reads pass before the hook runs.
+    skip: usize,
 }
 
 impl ActsWhenAsked {
@@ -5282,6 +5284,15 @@ impl ActsWhenAsked {
         Self {
             answers: Cursor::new(answers.as_bytes().to_vec()),
             hook: Some(Box::new(hook)),
+            skip: 0,
+        }
+    }
+
+    /// The same, acting at the read after `skip` others.
+    fn after(skip: usize, answers: &str, hook: impl FnOnce() + 'static) -> Self {
+        Self {
+            skip,
+            ..Self::new(answers, hook)
         }
     }
 }
@@ -5294,7 +5305,9 @@ impl std::io::Read for ActsWhenAsked {
 
 impl BufRead for ActsWhenAsked {
     fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
-        if let Some(hook) = self.hook.take() {
+        if self.skip > 0 {
+            self.skip -= 1;
+        } else if let Some(hook) = self.hook.take() {
             hook();
         }
         self.answers.fill_buf()
@@ -5657,4 +5670,36 @@ fn a_clean_resume_discards_the_download_folder_of_the_run_it_carried_on() {
         outcome.err
     );
     assert!(!leftover.exists(), "the stopped run's folder must be gone");
+}
+
+#[test]
+fn the_lock_is_free_while_the_console_waits_for_enter_after_a_double_click() {
+    let mut harness = Harness::new();
+    harness.installer = Some(RecordingWinget::default());
+    let folder = tempfile::tempdir().unwrap();
+    write_profile(folder.path());
+    harness.executable_dir = Some(folder.path().to_path_buf());
+    let free = std::rc::Rc::new(std::cell::Cell::new(None));
+    // The first read is the question, the second is the wait for Enter.
+    let mut input = ActsWhenAsked::after(
+        1,
+        "y
+
+",
+        {
+            let directory = harness.receipts_dir();
+            let free = std::rc::Rc::clone(&free);
+            move || free.set(Some(winforge_engine::acquire_run_lock(&directory).is_ok()))
+        },
+    );
+
+    let outcome = harness.run_reading("en", &[], false, &mut input);
+
+    assert!(
+        outcome.out.contains("Press Enter to close this window."),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(free.get(), Some(true), "the lock was held during the wait");
 }

@@ -210,7 +210,10 @@ impl<'a, I: Inventory> Session<'a, I> {
         self.term.say(&text)?;
         // A failure is said here and not returned: the window a double click opened would
         // close with the program before anybody read it, so the console is held either way.
-        let exit = match self.install_profile(&profile) {
+        let ran = self.install_profile(&profile);
+        // Released before the console is held: the lock is for the run, not for the wait.
+        self.run_lock = None;
+        let exit = match ran {
             Ok(exit) => exit,
             Err(error) => {
                 log::debug!("command failed: {error:?}");

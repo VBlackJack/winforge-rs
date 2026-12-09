@@ -87,6 +87,35 @@ fn archive_profile(
     profile_to_toml(&profile).map_err(CliError::ProfileSerialize)
 }
 
+/// Creates the work folder of the plan, which must not exist: a folder that is already there
+/// belongs to somebody else, and this call neither writes into it nor removes it.
+fn claim_work_folder(work_directory: &Path) -> Result<(), CliError> {
+    let io = |source| CliError::Io {
+        path: work_directory.to_path_buf(),
+        source,
+    };
+    if let Some(root) = work_directory.parent() {
+        std::fs::create_dir_all(root).map_err(io)?;
+    }
+    match std::fs::create_dir(work_directory) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(CliError::RunInProgress)
+        }
+        Err(error) => Err(io(error)),
+    }
+}
+
+/// Removes the verified copy this call made. A failure is a warning, never a failure of the run.
+fn discard_own_copy(plan: &Plan) {
+    if let Err(error) = discard_plan_downloads(&DownloadOptions::default().work_root, &plan.id) {
+        log::warn!(
+            "cannot discard the verified copy of plan {}: {error}",
+            plan.id
+        );
+    }
+}
+
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn pack(&mut self, args: &PackArgs) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
@@ -192,29 +221,32 @@ impl<I: Inventory> Session<'_, I> {
             &archive_plan_options(),
         )?;
         let work_directory = DownloadOptions::default().plan_directory(&plan);
-        let downloads = open_archive(
+        claim_work_folder(&work_directory)?;
+        // From here the folder is this call's own, so it is the only one this call may remove.
+        let downloads = match open_archive(
             folder,
             &work_directory,
             &manifest,
             &plan,
             &selection.catalog,
-        )?;
+        ) {
+            Ok(downloads) => downloads,
+            Err(error) => {
+                discard_own_copy(&plan);
+                return Err(error.into());
+            }
+        };
 
         // The verified copy is kept for a run that started and stopped, which carries on from
         // it, and discarded for one that never started: declined, refused, dry, or busy.
         let result = self.run_from(args, folder, &plan, &selection, downloads);
         let never_started = matches!(
             result,
-            Ok(Started::No(_)) | Err(CliError::RunInProgress | CliError::ResumeTakenUp)
+            Ok(Started::No(_))
+                | Err(CliError::RunInProgress | CliError::ResumeTakenUp | CliError::Engine(_))
         );
-        if never_started
-            && let Err(error) =
-                discard_plan_downloads(&DownloadOptions::default().work_root, &plan.id)
-        {
-            log::warn!(
-                "cannot discard the verified copy of plan {}: {error}",
-                plan.id
-            );
+        if never_started {
+            discard_own_copy(&plan);
         }
         result.map(Started::exit)
     }
@@ -303,5 +335,34 @@ impl<I: Inventory> Session<'_, I> {
             self.term.say(&text)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::claim_work_folder;
+    use crate::error::CliError;
+
+    #[test]
+    fn a_new_work_folder_is_created() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("work").join("20261209T101010123Z");
+        claim_work_folder(&folder).unwrap();
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn a_work_folder_that_exists_is_refused_and_left_untouched() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("20261209T101010123Z");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("theirs.exe"), b"MZ").unwrap();
+
+        let refused = claim_work_folder(&folder);
+
+        assert!(matches!(refused, Err(CliError::RunInProgress)));
+        assert_eq!(fs::read(folder.join("theirs.exe")).unwrap(), b"MZ");
     }
 }

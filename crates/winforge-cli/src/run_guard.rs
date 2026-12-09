@@ -18,8 +18,8 @@
 //!
 //! The lock lives in the receipts folder. Every command that downloads, installs, updates or
 //! removes takes it after the person has agreed and after the elevation check, and holds it to
-//! the end of the run (the session keeps it in its `run_lock` field), so that two runs of one account never write the same receipts folder or
-//! fight over the Windows Installer mutex. `plan`, `--dry-run`, `list`, `receipts`, `pack`,
+//! the end of the run (the session keeps it in its `run_lock` field), so that two runs of one
+//! account never write the same receipts folder or fight over the Windows Installer mutex. `plan`, `--dry-run`, `list`, `receipts`, `pack`,
 //! `catalog` and the other read-only commands never take it: they change nothing a second run
 //! could trip on.
 //!
@@ -79,7 +79,13 @@ impl<I: Inventory> Session<'_, I> {
         catalog: &Catalog,
         artifacts: Artifacts<'_>,
     ) -> Result<Exit, CliError> {
-        let (exit, restart_pending) = self.carry_out(plan, catalog, artifacts)?;
+        let ran = self.carry_out(plan, catalog, artifacts);
+        // Released as soon as the run is over, so that the console held after a double click
+        // does not hold the lock. A `resume` keeps it until its state is marked taken up.
+        if self.resuming.is_none() {
+            self.run_lock = None;
+        }
+        let (exit, restart_pending) = ran?;
         if exit == Exit::Success && !restart_pending {
             let work_root = DownloadOptions::default().work_root;
             let stopped = self.resuming.iter();
