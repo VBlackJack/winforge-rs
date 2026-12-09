@@ -122,7 +122,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Appuyer sur "Installer N applications".
 - [ ] Regarder Progression : plusieurs téléchargements en même temps, mais une seule installation à la fois.
 - [ ] Pour voir le détail : "Afficher le journal".
-- [ ] Pour arrêter : "Arrêter après l'installation en cours". L'installateur en cours n'est pas coupé.
+- [ ] Pour arrêter : "Arrêter après l'installation en cours". L'installeur en cours n'est pas coupé.
 - [ ] À la fin : "Voir le résultat".
 
 ### 7. Lire le résultat
@@ -136,7 +136,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 8. Redémarrage
 
 - [ ] Si Résultat dit "Redémarrez votre ordinateur pour terminer", redémarrer quand l'exécution est finie (code 3010 : l'exécution continue).
-- [ ] Si un installateur lance lui-même le redémarrage (code 1641), l'exécution s'arrête.
+- [ ] Si un installeur lance lui-même le redémarrage (code 1641), l'exécution s'arrête.
 - [ ] Après ce redémarrage, relancer `winforge-gui.exe` depuis le même dossier.
 
 ### 9. Reprendre une exécution interrompue
@@ -216,7 +216,7 @@ Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
 
 Un échec n'est jamais masqué : quand plusieurs cas s'appliquent, 1 l'emporte sur 7, et 7 sur 4.
 
-Un lancement sans commande (ce qu'est un double-clic sur `winforge.exe`) attend la touche Entrée avant de se fermer, pour que ce qu'il a dit puisse être lu, mais seulement depuis un vrai terminal et jamais avec `--json`. Le verrou d'exécution est libéré avant cette attente.
+Un lancement sans commande qui ne trouve aucun profil, ou qui trouve une archive, attend la touche Entrée avant de se fermer seulement quand l'entrée et la sortie sont des terminaux, et jamais avec `--json`. Un lancement qui exécute le profil placé à côté de l'exécutable demande Entrée dès que `--json` est absent, comme avant ; il lit une seule ligne, donc une entrée fermée met fin à l'attente tout de suite. Le verrou d'exécution est libéré avant l'attente.
 
 ## Compiler
 

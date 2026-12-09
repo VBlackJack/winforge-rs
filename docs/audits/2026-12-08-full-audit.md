@@ -7,7 +7,7 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 ## Summary
 
 - 23 findings: 3 P1, 8 P2, 12 P3.
-- 2026-12-09, after the first batches: 16 fixed in full (A-01, A-02, A-05, A-06, A-07, A-10, A-11, A-12, A-13, A-14, A-16, A-17, A-18, A-19, A-22, A-23), by PRs #21, #22, #23, #25, #27, #32, #33, #34, #35 (engine: run lock, plan identifier with milliseconds, downloads discarded, ALLUSERS, battle-net), #36 (catalog: A-01) and #37 (front ends: run lock, archive double click, downloads discarded). Batch 1 (A-02 and the download re-hash of A-04) is PR #27, merged.
+- 2026-12-09, after the first batches: 15 fixed in full (A-01, A-02, A-05, A-06, A-07, A-10, A-11, A-13, A-14, A-16, A-17, A-18, A-19, A-22, A-23), plus A-12, which is settled (part a fixed, part b kept by decision), by PRs #21, #22, #23, #25, #27, #32, #33, #34, #35 (engine: run lock, plan identifier with milliseconds, downloads discarded, ALLUSERS, battle-net), #36 (catalog: A-01) and #37 (front ends: run lock, archive double click, downloads discarded). Batch 1 (A-02 and the download re-hash of A-04) is PR #27, merged.
 - Fixed in part: 2 (A-03, A-04). A-04 part a is accepted and documented (the elevated executable sits in a writable folder, so hardening its inputs closes nothing today); part c, the race up to process creation, is still a VM measurement.
 - Measured, nothing to change: 2 (A-08, Discord through winget is installed and confirmed in about 30 s on the VM; A-15, suffix matching kept after measuring every redirect hop).
 - Refuted: 1 (A-21, a recorded decision).

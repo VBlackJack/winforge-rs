@@ -2036,7 +2036,7 @@ three.
 
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
-(`winforge-cli/src/render.rs:3197`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`winforge-cli/src/render.rs:3195`) and `every_skip_reason_has_a_sentence_in_both_languages`
 (`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
@@ -3997,12 +3997,12 @@ The rule only has to keep a path out of a file name. If a wider change to the id
 the receipt and resume formats, so that an older reader refuses by version rather than by
 accident.
 
+**Where this comes from.** The audit of 2026-12-08, finding A-23, and the backlog line of #25
+about a tampered resume state, which this closes.
+
 Followed on 2026-12-09: the identifier now carries milliseconds as three digits before the
 `Z`, which this rule reads without change; see the entry "Plan identifiers carry the
 milliseconds". The finding A-10 named above is settled there.
-
-**Where this comes from.** The audit of 2026-12-08, finding A-23, and the backlog line of #25
-about a tampered resume state, which this closes.
 
 ---
 
@@ -4040,6 +4040,9 @@ rendering. The exit code of a usage error stays 2.
 
 **Where this comes from.** The audit of 2026-12-08, finding U-22 parts a and b. Part c, the
 console that closes at once after a double click, is the owner's.
+
+Followed on 2026-12-09: part c is decided in the entry "The console waits for Enter only on a
+launch with no command from a terminal". The text above is left as it was written.
 
 ---
 
@@ -4138,7 +4141,7 @@ unchanged. The Windsurf and Perplexity entries are not removed.
 
 **Review note.** Julien was away. This entry and the ones that follow it today under the same
 mark were arbitrated for him from the open items of the two audits of 2026-12-08, so that the
-work could go on. Each says what would reverse it. None of them contradicts an earlier
+work could go on. Each says what would reverse it. None of them silently overrides an earlier
 entry; where one refines or amends an earlier entry, that entry carries a dated pointer line.
 
 **Decided.** Audit item A-05. A run takes `run.lock` in the receipts folder with the standard
@@ -4148,9 +4151,10 @@ No new exit code: 0 to 7 are unchanged, and the exit-code entry stays as it was.
 - **The lock is the account's.** It lives in the receipts folder, which is per account, so two
   accounts of one computer do not share it. Windows releases it when the holder exits, however
   it exits, so a crash leaves nothing stale behind.
-- **It is held only while running.** `plan`, `--dry-run`, `list`, `receipts`, `pack`,
-  `catalog` and the other read-only commands never take it. Only a command that downloads,
-  installs, updates or removes does.
+- **It is held only while running.** `plan`, `--dry-run`, `list`, `receipts`, `catalog` and
+  the other commands that change nothing never take it, nor does `pack`, which downloads into
+  its own archive folder and installs nothing. Only a command that installs, updates or
+  removes takes it.
 - **The window takes it on the worker thread** (`execute_saving`), before anything is
   downloaded, and never across the elevated relaunch: the elevated copy runs as the same
   account and would find it taken. A run the window finds busy ends as aborted with the cause
@@ -4163,8 +4167,8 @@ No new exit code: 0 to 7 are unchanged, and the exit-code entry stays as it was.
   resume and exits 0.
 - **`install --from` also refuses when the work folder of its plan already exists**
   (`RunInProgress`), and it only ever discards a folder it created itself.
-- **After a clean run the lock is released before the console waits for Enter**, so a console
-  left open after a double click does not keep other runs out.
+- **After the run, however it ended, the lock is released before the console waits for Enter**,
+  so a console left open after a double click does not keep other runs out.
 
 **Why.** Two runs on one account write the same receipts folder and the same resume states,
 and two installers fight over the `_MSIExecute` mutex (error 1618). The rule "no concurrent
@@ -4191,8 +4195,8 @@ order.
 one-second form let two plans of one second collide. The entry of 2026-12-09, "A plan
 identifier read from a file is held to the file-name rule, and only that rule", chose the
 charset rule on purpose so that this change would not make a build refuse the new form.
-Milliseconds as digits fit that rule. Pre-release 0.1.0-pre.1 reads them too, since it
-holds identifiers to the same rule.
+Milliseconds as digits fit that rule. Pre-release 0.1.0-pre.1 reads them too: it
+accepts any identifier text when it reads one.
 
 **What it does not do.** A file written with the old 16-character form is still read: the rule
 is the charset, not the length.
@@ -4286,7 +4290,7 @@ with no failure and no pending restart.
   run, or a person diagnosing, finds them.
 - **A `--from` copy** (the verified copy `install --from` makes of the archive) is also
   discarded when the run does not start: declined, refused, dry, or busy.
-- **A clean `resume`** also discards the folder of the stopped run it carried on, since
+- **A clean `resume` on the command line** also discards the folder of the stopped run it carried on, since
   nothing refers to it any more.
 - **The window** does the same after a clean run, in its own worker.
 - **An error while discarding is only logged.** A folder that cannot be removed is never a
@@ -4353,7 +4357,7 @@ window of its own: the archive has no window.
 
 ## 2026-12-09 - The command line stays on clap, and ratifying it is Julien's (Revue, à valider par Julien)
 
-**Decided.** Audit item A-20. `clap`, added on 2026-12-02, stays pending Julien's approval, as the
+**Decided.** Audit item A-20. `clap`, added on 2026-12-03 with the scaffold, stays pending Julien's approval, as the
 rule "no new dependency without Julien" requires: ratifying it is his act, not this review's. `cargo deny`
 passes with it.
 
@@ -4368,8 +4372,7 @@ clap would mean rewriting that mapping and its tests.
 ## 2026-12-09 - battle-net no longer forces a locale (Revue, à valider par Julien)
 
 **Decided.** Audit item A-22. `--locale=frFR` is removed from the `battle-net` entry. It forced
-French whatever the interface language (the audit found the argument inert). The entry
-carries a dated note saying so.
+The audit found the argument inert. The entry carries a dated note saying so.
 
 **What would reverse it.** A measured installer that needs a locale argument to be silent.
 
@@ -4426,11 +4429,12 @@ state. A question on the way out is one more thing to answer, so there is no dia
 
 ## 2026-12-09 - The console waits for Enter only on a launch with no command from a terminal (Revue, à valider par Julien)
 
-**Decided.** Audit item U-22 part c. A launch with no command (what a double click on
-`winforge.exe` is) waits for Enter before it closes, so that what it said can be read, only
-when both input and output are terminals, and never with `--json`. A script, a pipe and a
-test never wait. A failure of the plan a double click ran is said on the console and the
-console is held; it is not returned past the wait.
+**Decided.** Audit item U-22 part c. A launch with no command that finds no profile, or finds an
+archive, waits for Enter before it closes only when both input and output are terminals, and
+never with `--json`. A launch that runs the profile beside the executable asked for Enter
+before this change and still does whenever `--json` is absent; it reads one line, so a closed
+input ends the wait at once. A failure of that run is said on the console and the console is
+held; it is not returned past the wait.
 
 **Why.** The console a double click opens closes with the program, taking the message with it.
 Waiting always would hang every script that calls the program with no command.

@@ -2152,11 +2152,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   them, and that pasting the English value of one of those into the French file would pass.
   That last consequence is false and is retracted here. `assert_rendered` in the test module
   of `crates/winforge-cli/src/render.rs` ends with `assert_ne!(english, french, "{variant} is
-  not translated")` at `render.rs:2554`, and all twelve blockers reach it through three
-  tests: the obstacles at `render.rs:2814` (which walks `DetectionObstacle::ALL` and then
-  checks `DetectionObstacle::Unknown` on its own at `:2825`), the failures at `:2844` (every
+  not translated")` at `render.rs:2670`, and all twelve blockers reach it through three
+  tests: the obstacles at `render.rs:2930` (which walks `DetectionObstacle::ALL` and then
+  checks `DetectionObstacle::Unknown` on its own at `:2941`), the failures at `:2960` (every
   typed failure but `Other`, whose untranslated detail gets its own equality assertion), and
-  `DetectionBlocker::Unknown` at `:2887`. An English value pasted into the French file makes
+  `DetectionBlocker::Unknown` at `:3003`. An English value pasted into the French file makes
   the two sides equal, so those tests go red.
   What the word list is for is a narrower case, and the comment above
   `every_skip_reason_reads_in_french` says so: four keys interpolate a clause that is itself
@@ -2189,7 +2189,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `ALL` (`crates/winforge-core/src/detection.rs:358-365`), so
   `DetectionBlocker::Unsupported { obstacle: DetectionObstacle::Unknown }` is a reachable
   rendering that the blocker sweep never walked, although the differential test at
-  `render.rs:2814` did check it. It is now in the sweep. A fragility is also halved: the
+  `render.rs:2930` did check it. It is now in the sweep. A fragility is also halved: the
   three obstacle messages at `en/winforge-cli.ftl:179-181` all read "is not implemented
   yet", so all three rested on the single phrase `not implemented`; `is not` now matches
   them too, so rewording one English sentence no longer silently empties a quarter of that

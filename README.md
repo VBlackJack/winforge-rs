@@ -208,7 +208,7 @@ For scripts: the `winforge` command ends with one of these codes.
 
 A failure is never masked: when several apply, 1 wins over 7, and 7 over 4.
 
-A launch with no command (what a double click on `winforge.exe` is) waits for Enter before it closes, so that what it said can be read, but only from a real terminal and never with `--json`. The run lock is released before that wait.
+A launch with no command that finds no profile, or finds an archive, waits for Enter before it closes only when both input and output are terminals, and never with `--json`. A launch that runs the profile beside the executable asks for Enter whenever `--json` is absent, as it did before; it reads one line, so a closed input ends the wait at once. The run lock is released before the wait.
 
 ## Building
 
