@@ -58,6 +58,26 @@ pub fn action<'a>(
     message: Option<Message>,
     emphasis: Emphasis,
 ) -> Element<'a, Message> {
+    named_action(label, message, emphasis, None)
+}
+
+/// A button the keyboard reaches, which the window can also focus by `id`.
+#[must_use]
+pub fn action_with_id<'a>(
+    label: String,
+    message: Option<Message>,
+    emphasis: Emphasis,
+    id: &'static str,
+) -> Element<'a, Message> {
+    named_action(label, message, emphasis, Some(id))
+}
+
+fn named_action<'a>(
+    label: String,
+    message: Option<Message>,
+    emphasis: Emphasis,
+    id: Option<&'static str>,
+) -> Element<'a, Message> {
     let enabled = message.is_some();
     let pressable = button(text(label))
         .padding([8, 16])
@@ -68,7 +88,11 @@ pub fn action<'a>(
         })
         .on_press_maybe(message.clone());
     if enabled {
-        focusable(pressable).on_activate_maybe(message).into()
+        let mut wrapped = focusable(pressable).on_activate_maybe(message);
+        if let Some(id) = id {
+            wrapped = wrapped.id(id);
+        }
+        wrapped.into()
     } else {
         pressable.into()
     }

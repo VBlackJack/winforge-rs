@@ -272,7 +272,9 @@ pub fn page(app: &App) -> Element<'_, Message> {
     let mut buttons = row![].spacing(SPACING);
     // A profile is a selection of applications to install. An update run read none, so there
     // is nothing of it to save.
-    if kind == OperationKind::Install {
+    // The elevated copy may run as another account, whose documents folder is not the person's,
+    // so it saves nothing.
+    if kind == OperationKind::Install && app.can_edit_profiles() {
         buttons = buttons.push(action(
             fl!("after-save-profile"),
             Some(Message::SaveProfile),

@@ -21,15 +21,18 @@ use std::path::{Path, PathBuf};
 
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::catalog::toml_io::CatalogWriteError;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::DetectionObstacle;
 use winforge_core::error::{CoreCause, CoreError};
-use winforge_core::ids::{AppId, ProfileName};
+use winforge_core::ids::{AppId, IdentifierRefusal, ProfileName};
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::profile::{Profile, resolve};
 use winforge_core::source::SourceKind;
+use winforge_engine::profile_store::{ProfileStore, StoreError, StoredProfile, StoredState, Taken};
 use winforge_engine::{EngineCause, IoAction};
+
+/// The name given to a saved profile that has neither a readable name nor a usable folder name.
+const UNNAMED_PROFILE: &str = "unnamed";
 
 /// The file a selection is saved to, and read from when it sits beside the executable.
 pub const PROFILE_FILE: &str = "profile.toml";
@@ -115,6 +118,12 @@ pub struct ProfileChoice {
     pub shipped_description: bool,
     /// The applications it ticks, in installation order.
     pub selection: Vec<AppId>,
+    /// The entry of the store this profile was read from, for a profile the person saved. It
+    /// is what an update, a rename or a delete is checked against.
+    pub stored: Option<Box<StoredProfile>>,
+    /// Why the profile cannot be used, when it cannot. Such a profile is still listed, so that
+    /// it can be seen and deleted, and is never chosen.
+    pub problem: Option<ProfileProblem>,
 }
 
 /// Why a profile file could not be used.
@@ -139,27 +148,6 @@ pub enum SaveFailure {
         /// The serialiser's message.
         detail: String,
     },
-}
-
-/// What the catalog's writer reported, as a cause. Its error has no typed cause of its own: an
-/// error from the file system keeps its path, and the serialiser's message is kept as it came.
-pub(crate) fn save_failure(error: CatalogWriteError) -> SaveFailure {
-    match error {
-        CatalogWriteError::Serialize { source, .. } => SaveFailure::Serialize {
-            detail: source.to_string(),
-        },
-        CatalogWriteError::Write { path, source } => io_failure(IoAction::Write, &path, &source),
-    }
-}
-
-/// A file system error met while doing `action` to `path`.
-pub(crate) fn io_failure(action: IoAction, path: &Path, error: &std::io::Error) -> SaveFailure {
-    SaveFailure::Cause(EngineCause::Io {
-        action,
-        path: path.to_path_buf(),
-        kind: error.kind(),
-        detail: error.to_string(),
-    })
 }
 
 /// Flattens `profile`, finding its parents among the catalog's profiles.
@@ -187,6 +175,8 @@ pub fn flatten(
             .selected()
             .map(|entry| entry.app_id.clone())
             .collect(),
+        stored: None,
+        problem: None,
     })
 }
 
@@ -202,7 +192,17 @@ pub fn read_profile_file(
     origin: ProfileOrigin,
 ) -> Result<ProfileChoice, ProfileProblem> {
     let profile = read_profile(path).map_err(|error| ProfileProblem::Unreadable(error.cause()))?;
-    let choice = flatten(catalog, &profile, origin)
+    usable_choice(catalog, &profile, origin)
+}
+
+/// Flattens `profile` and checks that the window can use it: it ticks something, and everything
+/// it ticks is in the catalog.
+fn usable_choice(
+    catalog: &Catalog,
+    profile: &Profile,
+    origin: ProfileOrigin,
+) -> Result<ProfileChoice, ProfileProblem> {
+    let choice = flatten(catalog, profile, origin)
         .map_err(|error| ProfileProblem::Unresolvable(error.cause()))?;
     if choice.selection.is_empty() {
         return Err(ProfileProblem::Empty);
@@ -253,28 +253,150 @@ pub fn shipped_profiles(catalog: &Catalog) -> Vec<ProfileChoice> {
         .collect()
 }
 
-/// The profiles the user saved: one `profile.toml` in each folder of `directory`.
+/// The profiles the user saved, every one of them: a profile that cannot be used is listed with
+/// the reason, so that it can be seen and deleted, and is never silently dropped.
 #[must_use]
-pub fn user_profiles(catalog: &Catalog, directory: &Path) -> Vec<ProfileChoice> {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    let mut files: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path().join(PROFILE_FILE))
-        .filter(|path| path.is_file())
-        .collect();
-    files.sort();
-    files
-        .iter()
-        .filter_map(
-            |path| match read_profile_file(path, catalog, ProfileOrigin::User) {
-                Ok(choice) => Some(choice),
-                Err(problem) => {
-                    log::warn!("{} is not used: {problem:?}", path.display());
-                    None
+pub fn user_profiles(catalog: &Catalog, store: &ProfileStore) -> Vec<ProfileChoice> {
+    store
+        .list()
+        .into_iter()
+        .filter_map(|stored| {
+            let outcome = match &stored.state {
+                StoredState::Usable(profile) => {
+                    usable_choice(catalog, profile, ProfileOrigin::User)
                 }
-            },
-        )
+                StoredState::Unreadable(cause) => Err(ProfileProblem::Unreadable(cause.clone())),
+            };
+            match outcome {
+                Ok(mut choice) => {
+                    choice.stored = Some(Box::new(stored));
+                    Some(choice)
+                }
+                Err(problem) => unusable_choice(stored, problem),
+            }
+        })
         .collect()
+}
+
+/// The entry of a profile that cannot be used, named after its folder when that is a valid
+/// name: the reason shown with it names the file, so nothing is lost either way.
+fn unusable_choice(stored: StoredProfile, problem: ProfileProblem) -> Option<ProfileChoice> {
+    log::warn!("{} is not used: {problem:?}", stored.file.display());
+    let folder_name = stored
+        .folder
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = stored
+        .name()
+        .cloned()
+        .or_else(|| ProfileName::new(folder_name).ok())
+        .or_else(|| ProfileName::new(UNNAMED_PROFILE).ok())?;
+    Some(ProfileChoice {
+        name,
+        description: String::new(),
+        origin: ProfileOrigin::User,
+        shipped_description: false,
+        selection: Vec::new(),
+        stored: Some(Box::new(stored)),
+        problem: Some(problem),
+    })
+}
+
+/// Why a store operation was refused, as data the window words in the language shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StoreFailure {
+    /// The text typed is not a valid profile name.
+    InvalidName(IdentifierRefusal),
+    /// The name is a Windows device name.
+    Reserved(String),
+    /// Another profile has the name.
+    Taken {
+        /// The name that was refused.
+        name: String,
+        /// Who has it.
+        by: Taken,
+    },
+    /// A folder of that name exists.
+    FolderExists(PathBuf),
+    /// No saved profile has the name.
+    NotFound(String),
+    /// Several saved profiles have the name.
+    Ambiguous {
+        /// The name.
+        name: String,
+        /// How many saved profiles have it.
+        count: usize,
+    },
+    /// The file is not what it was when it was opened.
+    Changed(PathBuf),
+    /// Nothing is ticked.
+    Empty,
+    /// A file or a folder could not be read or written.
+    Io(EngineCause),
+    /// The profile could not be turned into TOML.
+    Serialize {
+        /// The serialiser's message.
+        detail: String,
+    },
+}
+
+impl From<StoreError> for StoreFailure {
+    fn from(error: StoreError) -> Self {
+        match error {
+            StoreError::ReservedName(name) => Self::Reserved(name),
+            StoreError::NameTaken { name, by } => Self::Taken {
+                name: name.to_string(),
+                by,
+            },
+            StoreError::FolderExists(path) => Self::FolderExists(path),
+            StoreError::NotFound(name) => Self::NotFound(name.to_string()),
+            StoreError::Ambiguous { name, files } => Self::Ambiguous {
+                name: name.to_string(),
+                count: files.len(),
+            },
+            StoreError::Changed(path) => Self::Changed(path),
+            StoreError::Empty => Self::Empty,
+            StoreError::Io {
+                action,
+                path,
+                kind,
+                detail,
+            } => Self::Io(EngineCause::Io {
+                action,
+                path,
+                kind,
+                detail,
+            }),
+            StoreError::Serialize { detail } => Self::Serialize { detail },
+        }
+    }
+}
+
+/// What a failed store write comes to for the places that report a [`SaveFailure`]: the
+/// selection saved from the afterwards page, and the one handed to the elevated copy.
+pub(crate) fn save_failure_of(error: StoreError) -> SaveFailure {
+    match error {
+        StoreError::Serialize { detail } => SaveFailure::Serialize { detail },
+        StoreError::Io {
+            action,
+            path,
+            kind,
+            detail,
+        } => SaveFailure::Cause(EngineCause::Io {
+            action,
+            path,
+            kind,
+            detail,
+        }),
+        StoreError::FolderExists(path) => SaveFailure::Cause(EngineCause::Io {
+            action: IoAction::Create,
+            kind: std::io::ErrorKind::AlreadyExists,
+            detail: "the folder already exists".to_owned(),
+            path,
+        }),
+        other => SaveFailure::Serialize {
+            detail: other.to_string(),
+        },
+    }
 }

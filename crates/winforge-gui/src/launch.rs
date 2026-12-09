@@ -41,7 +41,8 @@ use winforge_engine::{EngineCause, MissingTool};
 
 use crate::machine::ShellFailure;
 use crate::model::{
-    PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, SaveFailure, read_profile_file,
+    PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, SaveFailure, StoreFailure,
+    read_profile_file,
 };
 use crate::system::{PROFILE_OPTION, START_OPTION, UPDATE_OPTION};
 
@@ -166,6 +167,19 @@ pub enum Banner {
     ProfileSaved(PathBuf),
     /// The selection could not be saved.
     ProfileSaveFailed(SaveFailure),
+    /// A saved profile was rewritten from the ticks.
+    ProfileUpdated(String),
+    /// A saved profile was given another name.
+    ProfileRenamed {
+        /// The name it had.
+        from: String,
+        /// The name it has.
+        to: String,
+    },
+    /// A saved profile was deleted.
+    ProfileDeleted(String),
+    /// Something done to a saved profile was refused or failed.
+    ProfileStoreFailed(StoreFailure),
     /// A file or a folder could not be opened. This is the notice only when no other banner is
     /// up: a refusal met from a banner is said beside it, never in its place.
     OpenFailed(ShellFailure),

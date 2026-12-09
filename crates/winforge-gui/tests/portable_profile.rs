@@ -28,6 +28,7 @@ use tempfile::TempDir;
 use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::error::CoreCause;
 use winforge_core::ids::AppId;
+use winforge_engine::profile_store::ProfileStore;
 use winforge_gui::launch::{Banner, Launch};
 use winforge_gui::model::{PROFILE_FILE, ProfileProblem, user_profiles};
 
@@ -73,15 +74,32 @@ fn a_portable_profile_naming_an_unknown_application_is_rejected() {
 }
 
 #[test]
-fn a_saved_profile_naming_an_unknown_application_is_skipped_like_any_invalid_one() {
+fn a_saved_profile_naming_an_unknown_application_is_never_offered_as_usable() {
     let catalog = shipped_catalog().expect("the shipped catalog parses");
     let directory = TempDir::new().expect("a temporary folder");
     write_profile(&directory.path().join("good"), "good", &["vlc"]);
     write_profile(&directory.path().join("bad"), "bad", &["no-such-app"]);
 
-    let found = user_profiles(&catalog, directory.path());
-    let names: Vec<String> = found.iter().map(|choice| choice.name.to_string()).collect();
-    assert_eq!(names, vec!["good".to_owned()]);
+    let found = user_profiles(&catalog, &ProfileStore::new(directory.path()));
+    let usable: Vec<String> = found
+        .iter()
+        .filter(|choice| choice.problem.is_none())
+        .map(|choice| choice.name.to_string())
+        .collect();
+    assert_eq!(usable, vec!["good".to_owned()]);
+    // It is still listed, with its reason, so that it can be seen and deleted.
+    let bad = found
+        .iter()
+        .find(|choice| choice.name.as_str() == "bad")
+        .expect("the unusable profile is listed");
+    assert_eq!(
+        bad.problem,
+        Some(ProfileProblem::Unresolvable(
+            CoreCause::UnknownApplication {
+                app_id: AppId::new("no-such-app").expect("a valid id"),
+            }
+        ))
+    );
 }
 
 #[test]
