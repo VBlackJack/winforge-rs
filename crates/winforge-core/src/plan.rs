@@ -36,8 +36,19 @@ use crate::source::SourceKind;
 use crate::version::Version;
 
 /// The identifier a plan and its receipt share.
+///
+/// Reading one back from a file refuses anything that is not one plain file name, because the
+/// identifier names files inside the receipts folder and anybody can edit what it is read from.
+/// A later build that widens this rule must raise the receipt and resume formats, so that this
+/// build refuses its files by number rather than as damaged.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String")]
 pub struct PlanId(String);
+
+/// A plan identifier read from a file that is not one plain file name.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the plan identifier is not a single file name")]
+pub struct PlanIdError;
 
 impl PlanId {
     /// Builds the identifier of a plan created at `moment`.
@@ -52,10 +63,32 @@ impl PlanId {
         Self(text.into())
     }
 
+    /// Whether `text` is one plain file name: not empty, and only ASCII letters, digits, `-`
+    /// and `_`. Anything else could name a file outside the receipts folder.
+    #[must_use]
+    pub fn is_plain(text: &str) -> bool {
+        !text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    }
+
     /// The identifier as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+impl TryFrom<String> for PlanId {
+    type Error = PlanIdError;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if Self::is_plain(&text) {
+            Ok(Self(text))
+        } else {
+            Err(PlanIdError)
+        }
     }
 }
 
@@ -1545,5 +1578,49 @@ mod tests {
                 "{kind:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_plan_id_read_from_a_file_must_be_one_plain_file_name() {
+        let bad_ids = [
+            "..\\x",
+            "../x",
+            "a/b",
+            "C:x",
+            "..",
+            ".",
+            "",
+            "x.",
+            "a\0b",
+            "\\\\server\\share\\x",
+            "\\\\?\\C:\\x",
+        ];
+        for bad in bad_ids {
+            let read = serde_json::from_value::<PlanId>(serde_json::Value::from(bad));
+            assert!(read.is_err(), "{bad:?}");
+            assert!(!PlanId::is_plain(bad), "{bad:?}");
+        }
+        let good: PlanId = serde_json::from_str("\"20261202T210000Z\"").unwrap();
+        assert_eq!(good.as_str(), "20261202T210000Z");
+    }
+
+    #[test]
+    fn a_plan_id_a_later_build_could_write_still_reads() {
+        for text in [
+            "20261202T210000123Z",
+            "20261202T210000Z-2",
+            "20261202T210000Z_b",
+        ] {
+            let read: PlanId = serde_json::from_value(serde_json::Value::from(text)).unwrap();
+            assert_eq!(read.as_str(), text);
+        }
+    }
+
+    #[test]
+    fn a_plan_id_serialises_as_before() {
+        let id = PlanId::from_text("20261202T210000Z");
+        assert_eq!(serde_json::to_string(&id).unwrap(), "\"20261202T210000Z\"");
+        let again: PlanId = serde_json::from_str(&serde_json::to_string(&id).unwrap()).unwrap();
+        assert_eq!(again, id);
     }
 }
