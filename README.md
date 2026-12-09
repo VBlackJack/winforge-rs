@@ -10,7 +10,7 @@ somebody, and a double click on `winforge-gui.exe` (today the window; `winforge.
 command line) shows the plan for the selection. The window writes that file, and so does
 `winforge save-profile`.
 
-Status: **a first pre-release, v0.1.0-pre.1, is published on GitHub Releases.** It is a
+Status: **a first pre-release, v0.1.0-pre.1, is published on [GitHub Releases](https://github.com/VBlackJack/winforge-rs/releases).** It is a
 pre-version: the file formats (profile, receipts, resume state, configuration) may change in
 a later version with no migration. The binaries are not signed, so Windows SmartScreen warns
 ("Windows protected your PC": More info, then Run anyway). See the

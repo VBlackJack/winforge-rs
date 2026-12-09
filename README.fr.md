@@ -11,10 +11,10 @@ Windows depuis un catalogue qui vous appartient. Posez-le dans un dossier avec u
 (aujourd'hui la fenêtre ; `winforge.exe` est la ligne de commande) affiche le plan de la
 sélection. La fenêtre écrit ce fichier, et `winforge save-profile` aussi.
 
-État : **une première pré-version, v0.1.0-pre.1, est publiée sur GitHub Releases.** C'est une
+État : **une première pré-version, v0.1.0-pre.1, est publiée sur [GitHub Releases](https://github.com/VBlackJack/winforge-rs/releases).** C'est une
 version préliminaire : les formats de fichiers (profil, reçus, état de reprise, configuration)
 peuvent changer dans une version ultérieure, sans migration. Les binaires ne sont pas signés,
-donc Windows SmartScreen avertit ("Windows a protégé votre PC" : Informations
+donc Windows SmartScreen avertit ("Windows a protégé votre ordinateur" : Informations
 complémentaires, puis Exécuter quand même). Les limites connues sont dans les
 [notes de version](docs/fr/release-notes/v0.1.0-pre.1.md).
 

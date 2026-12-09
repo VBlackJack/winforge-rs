@@ -3384,13 +3384,14 @@ HTTP 200, with an "Install WinGet" section that points to App Installer.
   machine cannot prove (real firmware display modes, panel DPI, WARP speed on a weak CPU, a
   half-installed vendor driver).
   **Measured 2026-12-09** on the winforge-probe virtual machine (VMware, 1024x768). The VMware
-  SVGA 3D adapter was disabled with `pnputil /disable-device`, so Windows falls back to its
-  basic display path. `winforge-gui.exe` opened, drew its window and responded to clicks and
+  SVGA 3D adapter was disabled with `pnputil /disable-device`; which display path Windows used
+  instead was not recorded. This differs from the gate as written (no guest tools): only the
+  display adapter was disabled, the VMware guest tools stayed installed. `winforge-gui.exe` opened, drew its window and responded to clicks and
   typing, twice: with the default renderer, and with `ICED_BACKEND=tiny-skia`. Not proven:
   which wgpu adapter was picked (the diagnostics file keeps only the records of our own
   crates), and what a real PC adds (firmware display modes, panel DPI, WARP speed on a weak
   CPU, a half-installed vendor driver). The same run showed that the window, then 1100x760,
-  opened wider than a 1024x768 screen; it now opens at 1000x680.
+  opened wider than a 1024x768 screen; it now opens centred at 1000x640, computed to fit, not yet measured on that screen.
 
 ---
 
@@ -3851,8 +3852,8 @@ and the 17 Store rules about 120 ms. The elevated cost is not measured.
   list and the provisioned list could not be read. Measured on 2026-12-08 on the development
   machine, unelevated: the user list returns Ok with 150 packages, and the provisioned list
   **fails with access denied**, it does not return an empty list. That is the assumption the
-  whole design rests on, and it holds. **The elevated case is not yet measured; to measure on
-  the VM.** A test asserts it either way: refused when the process is not elevated, readable
+  whole design rests on, and it holds. **The elevated case was measured on 2026-12-09 with the
+  packages installed only (see below); elevated with a package absent is not measured.** A test asserts it either way: refused when the process is not elevated, readable
   when it is, and in that case no shipped Store rule may be unable to tell. CI on
   `windows-latest` runs elevated, so it exercises the elevated branch of those tests. This
   keeps the rule that nothing is ever called absent without having looked, and keeps
@@ -3878,7 +3879,7 @@ This closes the item "Not done, and why" left open in the entry on those three.
 is refused unelevated, as designed. After `winget install --scope machine` (elevated) of
 SlackTechnologies.Slack 4.53.304, Bitwarden.Bitwarden 2026.11.0 and Notion.Notion 7.46.1, all
 three answer `present`, with versions 4.53.304.0, 2026.11.0.0 and 7.46.1.0, both elevated and
-unelevated.
+unelevated, for the account that ran the install (the same account, elevated through the usual prompt).
 
 **What this does not change.** A rule holds one kind. Unelevated, a package that is provisioned
 but not registered for the user still answers "cannot tell" and not "present". The Windows
