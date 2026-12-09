@@ -390,7 +390,10 @@ fn discard_after_clean_run(job: &RunJob, kind: &EndKind, receipt: &Receipt) {
         log::warn!("cannot remove the downloads of the finished run: {error}");
     }
     // The stopped run this one took up is finished with too: its folder is only taking room.
-    if let Some(resumed) = job.resumed.as_ref().filter(|resumed| **resumed != receipt.plan_id)
+    if let Some(resumed) = job
+        .resumed
+        .as_ref()
+        .filter(|resumed| **resumed != receipt.plan_id)
         && let Err(error) = discard_plan_downloads(&job.download.work_root, resumed)
     {
         log::warn!("cannot remove the downloads of the stopped run: {error}");

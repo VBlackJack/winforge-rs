@@ -80,8 +80,7 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
         if profile.description.is_empty() {
             choices.push(button);
         } else {
-            let about = if profile.origin == ProfileOrigin::Shipped && profile.shipped_description
-            {
+            let about = if profile.origin == ProfileOrigin::Shipped && profile.shipped_description {
                 shipped_profile_about(profile.name.as_str(), &profile.description)
             } else {
                 profile.description.clone()

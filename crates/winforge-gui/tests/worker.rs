@@ -652,7 +652,9 @@ fn resumed_run(failing: &'static str) -> Resumed {
         },
     )
     .unwrap();
-    let resume_done = receipts.path().join(format!("{STOPPED_RUN}.resume.json.done"));
+    let resume_done = receipts
+        .path()
+        .join(format!("{STOPPED_RUN}.resume.json.done"));
     let job = RunJob {
         catalog,
         plan: Arc::new(plan),

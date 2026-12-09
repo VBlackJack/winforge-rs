@@ -32,17 +32,13 @@ use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
-use winforge_core::plan::{
-    Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState,
-};
+use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
-use winforge_engine::receipts::{
-    catalog_in_saved_order, scan_resumes,
-};
+use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
 use winforge_engine::{EngineCause, IoAction, MissingTool, plan_digest, plan_kind};
 
 use crate::close::Closing;
@@ -1923,7 +1919,11 @@ mod tests {
         let moment = name.strip_prefix("selection-").unwrap();
         let (day, time) = moment.split_once('-').unwrap();
         assert_eq!(day.len(), 8, "{moment}");
-        assert_eq!(time.len(), 9, "six digits of time and three of milliseconds: {moment}");
+        assert_eq!(
+            time.len(),
+            9,
+            "six digits of time and three of milliseconds: {moment}"
+        );
         assert!(moment.chars().all(|c| c.is_ascii_digit() || c == '-'));
     }
 
