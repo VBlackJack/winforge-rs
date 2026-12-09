@@ -1331,8 +1331,9 @@ who is here now, which is the only person a bootstrap is for.
 **And no digest can be pinned to the source index.** It measured 4,123,955 bytes in the morning
 and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
 snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
-publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 4 <!-- figure: digest-pinned-entries = 4 -->
-of its 208 catalog entries (210 until 2026-12-09), so 17 of its 21 direct entries and 12 of the 15 resolvable ones <!-- figure: catalog-applications = 208 --> <!-- figure: direct-unpinned = 17 --> <!-- figure: direct-resolvable-unpinned = 12 -->
+publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 6 <!-- figure: digest-pinned-entries = 6 -->
+(4 until 2026-12-09) of its 208 catalog entries (210 until 2026-12-09), so 15 (17 until 2026-12-09) of its 21 direct <!-- figure: catalog-applications = 208 --> <!-- figure: direct-unpinned = 15 --> <!-- figure: direct-resolvable-unpinned = 10 -->
+entries and 10 (12 until 2026-12-09) of the 15 resolvable ones
 run on the host allowlist, HTTPS and a magic-number sniff alone. (On 2026-12-08 `git` and
 `epic-games-launcher` were pinned, which moved these from 2, 19 and 14; see the entry of that
 day on the offline archive. They read "13 of its
@@ -4266,6 +4267,9 @@ none. The two clean pins are a one-line follow-up each, which Julien can approve
 A pin goes stale when the vendor publishes a newer build, which is the price of a pin.
 
 **What would reverse it.** Julien approving the two pins, or the borderline pair.
+
+Followed on 2026-12-09: both are now pinned, see the figures; a pin on a versioned URL fails
+only if the vendor replaces that same asset.
 
 ---
 
