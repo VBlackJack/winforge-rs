@@ -29,6 +29,7 @@ package = "etcher"
 [[sources]]
 kind = "direct"
 url = "https://github.com/balena-io/etcher/releases/download/v2.1.4/balenaEtcher-2.1.4.Setup.exe"
+sha256 = "b75321f3f68c6f09332e97dca6b38744067826d114c04e6c05cbceff63631e62"
 expected_publisher = "Balena Ltd"
 
 [sources.resolver]
