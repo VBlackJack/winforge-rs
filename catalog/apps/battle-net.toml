@@ -15,6 +15,7 @@ tags = [
 ]
 maintainer_notes = [
     "Uses --headless for silent installation. May still show brief UI during download phase.",
+    "2026-12-09: --locale=frFR removed: it forced French whatever the interface language (audit A-22).",
     "download-sources note: Blizzard Battle.net launcher - uses %ProgramFiles(x86)% for portability",
 ]
 last_verified = "2026-01-16"
@@ -42,7 +43,6 @@ read_version = true
 family = "unknown"
 arguments = [
     "--headless",
-    "--locale=frFR",
 ]
 requires_elevation = true
 per_user = false

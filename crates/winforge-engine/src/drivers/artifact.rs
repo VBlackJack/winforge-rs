@@ -55,11 +55,11 @@ impl ArtifactDriver {
     ///
     /// An `.msi` is never executed: it is handed to `msiexec /i`, with the catalog
     /// arguments when it gives any and `/qn /norestart` otherwise. `ALLUSERS=1` is
-    /// always appended last, unless the arguments already set that property: software
-    /// is installed for the machine, and catalog arguments replace the defaults, so
-    /// only the driver can guarantee it. `ALLUSERS=1` normally forces a per-machine
-    /// installation, even for a package authored per-user, and it requires elevation.
-    /// A package may still reset it (custom action, launch condition) or keep per-user
+    /// appended last for a machine-wide application, unless the arguments already set
+    /// that property: catalog arguments replace the defaults, so only the driver can
+    /// guarantee it. An application marked per-user never gets it, because it forces a
+    /// per-machine installation and requires elevation, which would install the
+    /// package into the wrong profile. A package may still reset it (custom action, launch condition) or keep per-user
     /// folders that resolve to the elevating account's profile, so detection after the
     /// run stays the judge.
     ///
@@ -87,7 +87,7 @@ impl ArtifactDriver {
             } else {
                 arguments.extend(spec.arguments.iter().cloned());
             }
-            if !arguments.iter().any(|argument| names_all_users(argument)) {
+            if !spec.per_user && !arguments.iter().any(|argument| names_all_users(argument)) {
                 arguments.push(ALL_USERS_PROPERTY.to_owned());
             }
             return Ok((MSIEXEC.to_owned(), arguments));
@@ -268,6 +268,25 @@ mod tests {
                 "INSTALLDIR=C:\\Tool",
                 "ALLUSERS=1"
             ]
+        );
+    }
+
+    #[test]
+    fn a_per_user_msi_with_no_arguments_does_not_get_allusers() {
+        let mut app = application(InstallerFamily::Msi, &[]);
+        app.install.per_user = true;
+        let (_, arguments) = command(&app, r"C:\work\tool.msi").unwrap();
+        assert_eq!(arguments, ["/i", r"C:\work\tool.msi", "/qn", "/norestart"]);
+    }
+
+    #[test]
+    fn a_per_user_msi_keeps_its_catalog_arguments_untouched() {
+        let mut app = application(InstallerFamily::Msi, &["/quiet", r"INSTALLDIR=C:\Tool"]);
+        app.install.per_user = true;
+        let (_, arguments) = command(&app, r"C:\work\tool.msi").unwrap();
+        assert_eq!(
+            arguments,
+            ["/i", r"C:\work\tool.msi", "/quiet", r"INSTALLDIR=C:\Tool"]
         );
     }
 

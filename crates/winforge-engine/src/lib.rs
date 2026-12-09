@@ -38,6 +38,7 @@
 pub mod approval;
 pub mod archive;
 pub mod bootstrap;
+pub mod cleanup;
 pub mod deploy;
 pub mod diagnostics;
 pub mod download;
@@ -47,6 +48,7 @@ pub mod error;
 pub mod executor;
 pub mod planner;
 pub mod receipts;
+pub mod run_lock;
 pub mod runner;
 pub mod stop;
 pub mod tools;
@@ -62,6 +64,7 @@ pub use bootstrap::{
     ArtifactFetcher, BOOTSTRAP_HOSTS, BootstrapArtifact, BootstrapCause, BootstrapFailure,
     BootstrapFiles, HttpFetcher, bootstrap_options, download_bootstrap,
 };
+pub use cleanup::discard_plan_downloads;
 pub use deploy::{
     CheckCause, DeployCause, DeployFailure, ProcessRunner, SystemRunner, deploy_bootstrap,
     verify_winget_answers,
@@ -85,6 +88,7 @@ pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
     mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
+pub use run_lock::{RUN_LOCK_FILE, RunLock, RunLockError, acquire_run_lock};
 pub use stop::{RunsToTheEnd, StopSignal};
 pub use tools::{MissingTool, SystemTools, ToolProbe, missing_tools, tool_name};
 pub use updates::{

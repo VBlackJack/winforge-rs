@@ -1524,7 +1524,7 @@ mod tests {
         let id = plan_id();
         assert_eq!(
             receipt_path(folder.path(), &id).unwrap(),
-            folder.path().join("20261202T210000Z.json")
+            folder.path().join("20261202T210000000Z.json")
         );
         let written = write_receipt(folder.path(), &receipt_of(id.as_str())).unwrap();
         assert!(written.is_file());
