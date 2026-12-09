@@ -19,7 +19,7 @@
 //! Two different questions live here and the plan needs both.
 //!
 //! A [`DetectionRule`] answers "is this one application present", per application, the way
-//! the catalog describes it. The shipped catalog detects 174 of its applications by a
+//! the catalog describes it. The shipped catalog detects 172 of its applications by a
 //! file, 17 by a registry key, 18 as a Store package and 1 by running a command, and none
 //! as a Windows optional feature. A Store package is read from the package API, which
 //! needs a dependency and was approved for that on 2026-12-08, pending ratification. It
@@ -44,7 +44,7 @@
 // catalog detects") are locked by `crates/winforge-cli/tests/documented_figures.rs`. They
 // are listed here, in one block, because a `//` line does not appear in the rendered
 // documentation. Edit the sentence and these lines together.
-// figure: detection-file-rules = 174
+// figure: detection-file-rules = 172
 // figure: detection-registry-rules = 17
 // figure: detection-store-app-rules = 18
 // figure: detection-command-rules = 1

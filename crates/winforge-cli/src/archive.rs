@@ -237,8 +237,9 @@ impl<I: Inventory> Session<'_, I> {
             }
         };
 
-        // The verified copy is kept for a run that started and stopped, which carries on from
-        // it, and discarded for one that never started: declined, refused, dry, or busy.
+        // The verified copy is kept for diagnosis after a run that failed, stopped or left a
+        // restart pending, and discarded for one that never started: declined, refused, dry,
+        // or busy.
         let result = self.run_from(args, folder, &plan, &selection, downloads);
         let never_started = matches!(
             result,

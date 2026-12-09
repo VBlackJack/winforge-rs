@@ -138,7 +138,7 @@ disconnected.
 Deliberately last and deliberately modest in its claim: a profile applied to several
 machines and the receipts collected, not patch management. The products that do patch
 management employ people to repackage and test every application, which is the work this
-project has already decided it cannot sustain at 210 entries. <!-- figure: catalog-applications = 210 -->
+project has already decided it cannot sustain at 208 entries (210 until 2026-12-09). <!-- figure: catalog-applications = 208 -->
 
 ## v1.0 - the on-disk format stops being free to change
 
@@ -209,7 +209,7 @@ before, and the freeze is not declared while any of the nineteen is unanswered.
 it, so a file without one is refused naming the field, while the application file and the
 profile accept its absence and read as format 1. That split is the decision of 2026-12-07,
 strict about what the program writes and forgiving about what a person types, and it is why
-the 210 catalog files, the 5 profiles and the 12 TOML fixtures did not have to change. <!-- figure: catalog-applications = 210 --> <!-- figure: catalog-profiles = 5 -->
+the 210 catalog files (208 since 2026-12-09), the 5 profiles and the 12 TOML fixtures did not have to change. <!-- figure: catalog-applications = 208 --> <!-- figure: catalog-profiles = 5 -->
 The sentence here used to say the resume state and the catalog and profile files declared none,
 and that this was two items on the list. That was right, and a correction written on
 2026-12-07 that called the count loose was wrong: the two items are the resume state's, and
@@ -605,7 +605,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 27 entries that use a wildcard (25 until 2026-12-09), not by all 174 file rules (175 until 2026-12-09) as <!-- figure: wildcard-entries = 27 --> <!-- figure: detection-file-rules = 174 -->
+  install. It was reached by the 27 entries that use a wildcard (25 until 2026-12-09), not by all 172 file rules (174 until 2026-12-09, 175 before that) as <!-- figure: wildcard-entries = 27 --> <!-- figure: detection-file-rules = 172 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -653,7 +653,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 174 of the 210 entries <!-- figure: detection-file-rules = 174 --> <!-- figure: catalog-applications = 210 -->
+  unknown to winget, or known but unmatched to any installed entry. 172 of the 208 entries (174 of 210 until 2026-12-09) <!-- figure: detection-file-rules = 172 --> <!-- figure: catalog-applications = 208 -->
   are detected by file, and all but the fifteen added on 2026-12-06 register nothing for
   winget to match, so for most of the catalog "no row" is not evidence of anything. The
   command therefore reports "winget offers X", "not listed by winget" and the named reasons,
@@ -734,7 +734,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 174 file rules, so it needs its own measurement across the <!-- figure: detection-file-rules = 174 -->
+  resources wins would touch all 172 file rules (174 until 2026-12-09), so it needs its own measurement across the <!-- figure: detection-file-rules = 172 -->
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashed in this machine's graphics driver, and the tests now
   draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
@@ -1317,7 +1317,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
   (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking <!-- cite: crates/winforge-core/src/source.rs = DEFAULT_SOURCE_ORDER: [SourceKind; 5] -->
-  it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 210 application files, 21 declare a direct <!-- figure: catalog-applications = 210 --> <!-- figure: direct-sources = 21 -->
+  it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 208 application files (210 until 2026-12-09), 21 declare a direct <!-- figure: catalog-applications = 208 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
   detects by `store_app`, which the inventory answered `Unsupported` until 2026-12-08 and now
   reads from the package API (`crates/winforge-detect/src/windows.rs:122`), so the capture does not run only because the declared name <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { family_name } => self.packages.evaluate(family_name) -->
@@ -1332,7 +1332,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   (`crates/winforge-core/src/source.rs:146`), `Application::is_installable` is <!-- cite: crates/winforge-core/src/source.rs = Self::WindowsFeature { .. } => false -->
   `any(SourceSpec::is_supported)` (`crates/winforge-core/src/app.rs:114`), and `choose_source` <!-- cite: crates/winforge-core/src/app.rs = self.sources.iter().any(SourceSpec::is_supported) -->
   skips with `NoSupportedSource` when that is false
-  (`crates/winforge-engine/src/planner.rs:419`). `catalog/apps/windows-sandbox.toml` declares <!-- cite: crates/winforge-engine/src/planner.rs = if !application.is_installable() -->
+  (`crates/winforge-engine/src/planner.rs:420`). `catalog/apps/windows-sandbox.toml` declares <!-- cite: crates/winforge-engine/src/planner.rs = if !application.is_installable() -->
   exactly one source, the feature one, so no operation is ever built for it, the executor never
   settles one, and no uninstall record can exist to be acted on. Corrected after a challenge on
   2026-12-05. It is the second wrong figure in this one area in a day, and the reason is worth
