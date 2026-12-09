@@ -24,7 +24,7 @@
 //! within one day: 4,123,955 bytes in the morning and 4,123,212 bytes the same evening of
 //! 2026-12-04. The other two URLs are "latest" aliases. A pinned digest would turn an
 //! ordinary Microsoft publication into a hard failure of this stage. For comparison, the
-//! repository pins a digest on only 4 of its 21 direct sources today.
+//! repository pins a digest on only 6 of its 21 direct sources today (4 until 2026-12-09).
 //!
 //! A signature check on the framework executable is deliberately deferred: this engine has
 //! no Authenticode capability at all today, and `expected_publisher` is read nowhere, so
@@ -47,7 +47,7 @@
 // `crates/winforge-cli/tests/documented_figures.rs`. They are listed here, in one block,
 // because a `//` line does not appear in the rendered documentation. Edit the sentence and
 // these lines together.
-// figure: digest-pinned-entries = 4
+// figure: digest-pinned-entries = 6
 // figure: direct-sources = 21
 
 use std::fs;
