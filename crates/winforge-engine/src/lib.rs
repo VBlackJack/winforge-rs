@@ -47,6 +47,7 @@ pub mod elevation;
 pub mod error;
 pub mod executor;
 pub mod planner;
+pub mod profile_store;
 pub mod receipts;
 pub mod run_lock;
 pub mod runner;
