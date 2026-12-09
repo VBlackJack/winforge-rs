@@ -4447,6 +4447,8 @@ Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The entry now states what cl
 replacing it would rebuild, and clap was added on 2026-12-02 with the scaffold, as `Cargo.toml`
 says. Still for Julien to validate.
 
+Followed on 2026-12-09: Julien ratified `clap` (entry "Julien ratifies clap").
+
 ---
 
 ## 2026-12-09 - battle-net no longer forces a locale (Revue, à valider par Julien)
@@ -4615,3 +4617,15 @@ detection 2 to 0), each with a dated note where it is stated.
 
 **What would reverse it.** A request for either application. It would come back as a new entry
 with a live source, not as the old file.
+
+---
+
+## 2026-12-09 - Julien ratifies clap (Julien's decision)
+
+**Decided by Julien on 2026-12-09.** `clap` is ratified as a dependency of the workspace. He
+followed the recommendation of the review recorded in the entry "The command line stays on
+clap, and ratifying it is Julien's". The `Cargo.toml` comment no longer says it is pending.
+This closes audit item A-20.
+
+**What would reverse it.** A reason to drop clap that outweighs rebuilding the localized help,
+the conflicts, the suggestions and the translated usage errors by hand.

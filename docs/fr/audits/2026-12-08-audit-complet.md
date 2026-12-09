@@ -12,6 +12,7 @@ Instantané a0a0504. Méthode : le code a été lu sur cet instantané, chaque c
 - Mesurés, rien à changer : 2 (A-08, Discord via winget s'installe et est confirmé en 30 s environ sur la VM ; A-15, correspondance par suffixe conservée après avoir mesuré chaque redirection).
 - Réfuté : 1 (A-21, décision consignée).
 - En attente du propriétaire : 2 en entier (A-09, l'épinglage de l'amorçage est refusé et les deux épingles propres des URL versionnées ont été ajoutées dans #39 et la paire limite est son choix ; A-20, les notes privées et la ratification de `clap`), plus le reste de trois points corrigés en entier ou en partie : les deux identifiants winget morts d'A-01, A-03 et A-04.
+- 2026-12-09, plus tard : A-20 est clos (Julien a ratifié `clap`, les notes privées sont rafraîchies), et les deux identifiants winget morts d'A-01 sont retirés par sa décision (#38). En attente du propriétaire en entier : A-09 seul.
 - Les 18 décisions du 2026-12-09 ont été contestées le jour même par une relecture indépendante du code : aucune n'a été renversée, 14 tiennent avec un amendement et 4 telles quelles, et toutes restent à valider par Julien (`docs/decisions.md`).
 - Les décisions du 2026-12-09 sur ces points ont été arbitrées en l'absence de Julien et sont marquées "Revue, à valider par Julien" dans `docs/decisions.md`.
 - Fusionné la même nuit, hors liste d'audit : la PR #26, détection des applications du Store (MSIX) par l'API de paquets de Windows. Elle fait passer Bitwarden, Notion et Slack à la détection par paquet, après le faux "absent" mesuré sur la VM ; la détection elle-même n'est pas encore mesurée sur la VM. Sans élévation, un paquet provisionné seulement pour la machine répond "ne sait pas" plutôt qu'"absent". La dépendance `windows` 0.58.0 a été ratifiée par Julien le 2026-12-09.
@@ -39,7 +40,7 @@ Instantané a0a0504. Méthode : le code a été lu sur cet instantané, chaque c
 | A-17 | P3 | Le README appelait "repli" l'installeur de l'éditeur | Corrigé par #23 |
 | A-18 | P3 | Les codes de sortie 0 à 7 n'étaient pas documentés pour les utilisateurs | Corrigé par #23 |
 | A-19 | P3 | Un double-clic sur winforge.exe dans le dossier d'archive installe en ligne ; le mode portable pourrait détecter le manifeste de l'archive | Corrigé par #37 : un lancement sans commande à côté d'un manifeste d'archive n'installe rien, affiche la commande `install --from` et se termine avec le code 2 |
-| A-20 | P3 | La liste des dépendances en attente dans les notes privées du projet est périmée | En attente du propriétaire (notes privées, hors dépôt) ; ratifier `clap` est son acte |
+| A-20 | P3 | La liste des dépendances en attente dans les notes privées du projet est périmée | En attente du propriétaire (notes privées, hors dépôt) ; ratifier `clap` est son acte. Clos le 2026-12-09 : notes rafraîchies, `clap` ratifié par Julien |
 | A-21 | P3 | Du texte anglais du moteur à l'intérieur de phrases traduites | Réfuté (décision consignée) |
 | A-22 | P3 | battle-net passe un argument de langue inopérant | Corrigé par #35 : `--locale=frFR` retiré de `battle-net` |
 | A-23 | P3 | Un identifiant de plan se désérialise depuis n'importe quelle chaîne ; un reçu falsifié pouvait écrire hors de son dossier | Côté écriture corrigé par #25, et un reçu falsifié n'atteint jamais un désinstalleur ; désérialisation stricte corrigée le 2026-12-09 (#32) : l'identifiant est soumis à la règle du nom de fichier à la lecture |
@@ -64,7 +65,7 @@ Les lacunes de tests relevées par l'audit étaient A-02, A-07 et A-06 ; chaque 
 - [ ] A-03, reste : chemins absolus connus pour winget et choco.
 - [ ] A-04, reste : partie c, la course jusqu'à la création du processus (garder le fichier ouvert doit être mesuré sur la VM).
 - [ ] A-09 : (les épingles de `balena-etcher` et `tabby` sont dans le catalogue depuis #39), décider pour `insomnia` et `ultimaker-cura` (limite), et décider de l'exception Authenticode pour l'amorçage.
-- [ ] A-20 : rafraîchir la liste des dépendances en attente dans les notes privées du projet, et ratifier la dépendance `clap`.
+- [x] A-20 : rafraîchir la liste des dépendances en attente dans les notes privées du projet, et ratifier la dépendance `clap`. Fait le 2026-12-09 : Julien a ratifié `clap` (docs/decisions.md, "Julien ratifies clap").
 - [ ] Relire les décisions du 2026-12-09 marquées "Revue, à valider par Julien".
 - [ ] Reste de #25 : le chemin de reçu d'un rapport d'exécution devrait devenir optionnel (l'état de reprise falsifié est corrigé, voir A-23).
 - [ ] Mesurer sur une machine propre (la VM) que le nouveau résolveur de programmes trouve winget par l'alias WindowsApps (#22).

@@ -12,6 +12,7 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 - Measured, nothing to change: 2 (A-08, Discord through winget is installed and confirmed in about 30 s on the VM; A-15, suffix matching kept after measuring every redirect hop).
 - Refuted: 1 (A-21, a recorded decision).
 - Waiting on the owner: 2 in full (A-09, the bootstrap pin is declined and the two clean pins of versioned URLs were added in #39 and the borderline pair is his call; A-20, the private notes and ratifying `clap`), plus the rest of three fixed or partly fixed items: the two dead winget ids of A-01, A-03 and A-04.
+- 2026-12-09, later: A-20 is closed (Julien ratified `clap`, the private notes are refreshed), and the two dead winget ids of A-01 are removed by his decision (#38). Waiting on the owner in full: A-09 alone.
 - The 18 decisions of 2026-12-09 were challenged the same day by an independent read of the code: none was overturned, 14 stand with an amendment and 4 as they were, and they all stay for Julien to validate (`docs/decisions.md`).
 - The decisions of 2026-12-09 on these items were arbitrated in Julien's absence and are marked "Revue, à valider par Julien" in `docs/decisions.md`.
 - Also merged the same night, outside the audit list: PR #26, Store (MSIX) detection through the Windows package API. It switches Bitwarden, Notion and Slack to package detection, after the false "absent" measured on the VM; the detection itself is not measured on the VM yet. Unelevated, a package provisioned only for the machine answers "cannot tell" rather than "absent". The `windows` 0.58.0 dependency was ratified by Julien on 2026-12-09.
@@ -39,7 +40,7 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 | A-17 | P3 | The README called the vendor installer a "fallback" | Fixed in #23 |
 | A-18 | P3 | Exit codes 0 to 7 were not documented for users | Fixed in #23 |
 | A-19 | P3 | Double-clicking winforge.exe in the archive folder installs online; portable mode could detect the archive manifest | Fixed in #37: a launch with no command beside an archive manifest installs nothing, prints the `install --from` command and exits 2 |
-| A-20 | P3 | The pending-dependency list in the private project notes is stale | Waiting on the owner (private notes, not in the repository); ratifying `clap` is his act |
+| A-20 | P3 | The pending-dependency list in the private project notes is stale | Waiting on the owner (private notes, not in the repository); ratifying `clap` is his act. Closed 2026-12-09: notes refreshed, `clap` ratified by Julien |
 | A-21 | P3 | English engine text inside translated sentences | Refuted (recorded decision) |
 | A-22 | P3 | battle-net passes a locale argument that is inert | Fixed in #35: `--locale=frFR` removed from `battle-net` |
 | A-23 | P3 | A plan id deserializes from any string; a tampered receipt could write outside its folder | Writer side fixed in #25, and a tampered receipt never reaches an uninstaller; strict deserialization fixed on 2026-12-09 (#32): the identifier is held to the file-name rule when read |
@@ -64,7 +65,7 @@ Test gaps noted by the audit were A-02, A-07 and A-06; each fix came with tests.
 - [ ] A-03 rest: absolute known paths for winget and choco.
 - [ ] A-04 rest: part c, the race up to process creation (holding the file open must be measured on the VM).
 - [ ] A-09: (the pins of `balena-etcher` and `tabby` are in the catalog since #39), decide the borderline `insomnia` and `ultimaker-cura`, and decide the Authenticode exception for the bootstrap.
-- [ ] A-20: refresh the pending-dependency list in the private project notes, and ratify the `clap` dependency.
+- [x] A-20: refresh the pending-dependency list in the private project notes, and ratify the `clap` dependency. Done 2026-12-09: Julien ratified `clap` (docs/decisions.md, "Julien ratifies clap").
 - [ ] Review the decisions of 2026-12-09 marked "Revue, à valider par Julien".
 - [ ] Backlog from #25: the receipt path of an execution report should become optional (the tampered resume state is fixed, see A-23).
 - [ ] Measure on a clean machine (the VM) that the new program resolver finds winget through the WindowsApps alias (#22).
