@@ -6002,7 +6002,75 @@ fn profiles_save_update_needs_an_existing_saved_profile_and_rewrites_it() {
         .iter()
         .map(|entry| entry.app_id.to_string())
         .collect();
-    assert_eq!(held, ["7-zip"]);
+    assert_eq!(held, ["vlc", "7-zip"], "an update adds to what was ticked");
+}
+
+#[test]
+fn profiles_save_update_starts_from_the_ticks_already_saved() {
+    let harness = Harness::new();
+    let created = harness.run(
+        &["profiles", "save", "family", "--from", "office", "vlc"],
+        "",
+    );
+    assert_eq!(created.exit, Exit::Success, "{}", created.err);
+    let file = saved_folder(&harness).join("family").join("profile.toml");
+    let ids_of = |file: &Path| -> Vec<String> {
+        read_profile(file)
+            .unwrap()
+            .applications
+            .iter()
+            .filter(|entry| entry.selected)
+            .map(|entry| entry.app_id.to_string())
+            .collect()
+    };
+    let before = ids_of(&file);
+    assert!(before.contains(&"vlc".to_owned()));
+
+    let updated = harness.run(&["profiles", "save", "family", "git", "--update"], "");
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    let after = ids_of(&file);
+    let mut expected = before.clone();
+    if !expected.contains(&"git".to_owned()) {
+        expected.push("git".to_owned());
+    }
+    assert_eq!(
+        after, expected,
+        "the earlier ticks are kept and git is added"
+    );
+
+    let removed = harness.run(
+        &["profiles", "save", "family", "--update", "--without", "vlc"],
+        "",
+    );
+    assert_eq!(removed.exit, Exit::Success, "{}", removed.err);
+    assert!(!ids_of(&file).contains(&"vlc".to_owned()));
+    assert!(ids_of(&file).contains(&"git".to_owned()));
+
+    let replaced = harness.run(
+        &["profiles", "save", "family", "--update", "--from", "office"],
+        "",
+    );
+    assert_eq!(replaced.exit, Exit::Success, "{}", replaced.err);
+    assert_eq!(
+        ids_of(&file),
+        ticked_by("office"),
+        "--from replaces the selection"
+    );
+}
+
+#[test]
+fn profiles_rename_onto_a_saved_name_does_not_suggest_update() {
+    let harness = Harness::new();
+    for name in ["one", "two"] {
+        assert_eq!(
+            harness.run(&["profiles", "save", name, "vlc"], "").exit,
+            Exit::Success
+        );
+    }
+    let refused = harness.run(&["profiles", "rename", "one", "two"], "");
+    assert_eq!(refused.exit, Exit::Failure);
+    assert!(refused.err.contains("already named"), "{}", refused.err);
+    assert!(!refused.err.contains("--update"), "{}", refused.err);
 }
 
 #[test]
@@ -6087,6 +6155,19 @@ fn profiles_delete_reaches_an_unreadable_profile_by_its_folder_name() {
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join("profile.toml"), "this is = = not toml").unwrap();
     let removed = harness.run(&["profiles", "delete", "broken", "--yes"], "");
+    assert_eq!(removed.exit, Exit::Success, "{}", removed.err);
+    assert!(!directory.join("profile.toml").exists());
+}
+
+#[test]
+fn profiles_delete_reaches_an_unreadable_profile_by_the_name_it_is_listed_under() {
+    let harness = Harness::new();
+    let directory = saved_folder(&harness).join("Broken Folder");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("profile.toml"), "this is = = not toml").unwrap();
+    let listed = harness.run(&["profiles"], "");
+    assert!(listed.out.contains("broken-folder"), "{}", listed.out);
+    let removed = harness.run(&["profiles", "delete", "broken-folder", "--yes"], "");
     assert_eq!(removed.exit, Exit::Success, "{}", removed.err);
     assert!(!directory.join("profile.toml").exists());
 }

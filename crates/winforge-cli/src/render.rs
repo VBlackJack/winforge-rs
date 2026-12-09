@@ -2338,7 +2338,7 @@ pub fn engine_cause_text(loader: &FluentLanguageLoader, cause: &EngineCause) -> 
 }
 
 /// What a user is told when the store of saved profiles refuses or fails.
-fn store_error_text(loader: &FluentLanguageLoader, error: &StoreError) -> String {
+fn store_error_text(loader: &FluentLanguageLoader, error: &StoreError, renaming: bool) -> String {
     match error {
         StoreError::ReservedName(name) => {
             fl!(loader, "error-store-reserved", name = name.clone())
@@ -2346,6 +2346,12 @@ fn store_error_text(loader: &FluentLanguageLoader, error: &StoreError) -> String
         StoreError::NameTaken { name, by } => match by {
             Taken::Shipped => fl!(loader, "error-store-taken-shipped", name = name.to_string()),
             Taken::Overlay => fl!(loader, "error-store-taken-overlay", name = name.to_string()),
+            Taken::User(path) if renaming => fl!(
+                loader,
+                "error-store-taken-user-rename",
+                name = name.to_string(),
+                path = path.display().to_string()
+            ),
             Taken::User(path) => fl!(
                 loader,
                 "error-store-taken-user",
@@ -2421,7 +2427,8 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             path = path.display().to_string()
         ),
         CliError::ProfileNameMissing => fl!(loader, "error-profile-name-missing"),
-        CliError::Store(source) => store_error_text(loader, source),
+        CliError::Store(source) => store_error_text(loader, source, false),
+        CliError::StoreRename(source) => store_error_text(loader, source, true),
         CliError::ProfileNameInBoth { name, path } => fl!(
             loader,
             "error-profile-in-both",

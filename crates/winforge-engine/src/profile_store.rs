@@ -452,8 +452,10 @@ impl ProfileStore {
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Io`] when the file cannot be removed.
+    /// Returns [`StoreError::Changed`] when the file is missing or differs from what was
+    /// loaded, and [`StoreError::Io`] when the file cannot be removed.
     pub fn delete(&self, stored: &StoredProfile) -> Result<(), StoreError> {
+        Self::check_unchanged(stored)?;
         std::fs::remove_file(&stored.file)
             .map_err(|error| io_error(IoAction::Write, &stored.file, &error))?;
         remove_folder_if_empty(&stored.folder);
@@ -781,6 +783,28 @@ mod tests {
         store.delete(&gaming).expect("delete");
         assert!(!gaming.file.exists());
         assert!(gaming.folder.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn delete_refuses_when_the_file_changed_since_it_was_loaded() {
+        let (_dir, store) = store();
+        store.create(&profile("office"), &free).expect("create");
+        let stored = stored_named(&store, "office");
+        std::fs::write(&stored.file, "# edited by hand\n").expect("edit");
+        assert!(matches!(store.delete(&stored), Err(StoreError::Changed(_))));
+        assert!(stored.file.exists());
+
+        let folder = store.root().join("broken");
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(folder.join(PROFILE_FILE), "not = [valid").expect("file");
+        let broken = store
+            .list()
+            .into_iter()
+            .find(|entry| entry.folder == folder)
+            .expect("listed");
+        std::fs::write(&broken.file, "still = [broken").expect("edit");
+        assert!(matches!(store.delete(&broken), Err(StoreError::Changed(_))));
+        assert!(broken.file.exists());
     }
 
     #[test]

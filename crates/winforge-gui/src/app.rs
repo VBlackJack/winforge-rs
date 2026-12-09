@@ -1562,6 +1562,7 @@ impl App {
                 }
                 self.notice = Some(Banner::ProfileDeleted(profile.name.to_string()).into());
             }
+            Err(StoreError::Changed(path)) => return self.profile_changed_on_disk(path),
             Err(error) => {
                 self.reload_user_profiles(None);
                 self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());

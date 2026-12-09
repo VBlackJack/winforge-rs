@@ -410,6 +410,42 @@ fn delete_asks_first_with_focus_on_cancel_and_escape_cancels() {
 }
 
 #[test]
+fn delete_after_the_file_changed_elsewhere_says_so_and_deletes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let file = save_user(&dir, "mine", &["alpha"]);
+    let mut app = window(&dir);
+    choose(&mut app, "mine");
+    open(&mut app, "mine", EditMode::ConfirmDelete);
+
+    let mut elsewhere = std::fs::read_to_string(&file).unwrap();
+    elsewhere.push_str("# edited by hand\n");
+    std::fs::write(&file, &elsewhere).unwrap();
+    feed(&mut app, [Message::ProfileDeleteConfirmed]);
+
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        elsewhere,
+        "the file is left in place"
+    );
+    assert!(
+        matches!(
+            app.notice(),
+            Some(Banner::ProfileStoreFailed(StoreFailure::Changed(path))) if *path == file
+        ),
+        "{:?}",
+        app.notice()
+    );
+    assert!(
+        app.profiles()
+            .iter()
+            .any(|profile| profile.origin == ProfileOrigin::User),
+        "the list is read again and still has it"
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["changed since WinForge read it"]).is_some());
+}
+
+#[test]
 fn an_unusable_saved_profile_is_listed_disabled_and_offers_only_delete() {
     let dir = TempDir::new().unwrap();
     let broken = profiles_folder(&dir).join("broken");

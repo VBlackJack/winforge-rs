@@ -36,6 +36,7 @@ use crate::cli::{ProfilesAction, ProfilesDeleteArgs, ProfilesSaveArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::install::{ProfileSource, RealFiles, Selection, resolve_profile_source_in, select_in};
+use crate::profiles::listing_name;
 use crate::query::parse_app_id;
 use crate::save::{SavedProfile, unknown_applications};
 use crate::session::{JsonShape, Session};
@@ -82,7 +83,7 @@ fn find_for_delete(store: &ProfileStore, name: &ProfileName) -> Result<StoredPro
                         && stored
                             .folder
                             .file_name()
-                            .is_some_and(|folder| folder.to_string_lossy() == name.as_str())
+                            .is_some_and(|folder| listing_name(&folder.to_string_lossy()) == *name)
                 })
                 .collect();
             if folders.len() == 1 {
@@ -158,12 +159,39 @@ impl<I: Inventory> Session<'_, I> {
             .map(|text| parse_app_id(text))
             .collect::<Result<_, _>>()?;
         let store = self.store();
-        let selection = self.select(catalog, args.source.as_deref(), &args.apps)?;
-        let ids: Vec<AppId> = selection
-            .ids
-            .iter()
+        // An update with no --from starts from what the saved profile already ticks.
+        let existing = if args.update {
+            Some(store.find(&name)?)
+        } else {
+            None
+        };
+        // Nothing new to name is fine for an update: it only removes or keeps what is ticked.
+        let named: Vec<AppId> = if args.update && args.source.is_none() && args.apps.is_empty() {
+            Vec::new()
+        } else {
+            self.select(catalog, args.source.as_deref(), &args.apps)?
+                .ids
+        };
+        let mut chosen: Vec<AppId> = match (&existing, &args.source) {
+            (Some(stored), None) => match &stored.state {
+                StoredState::Usable(profile) => profile
+                    .applications
+                    .iter()
+                    .filter(|entry| entry.selected)
+                    .map(|entry| entry.app_id.clone())
+                    .collect(),
+                StoredState::Unreadable(_) => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        for id in &named {
+            if !chosen.contains(id) {
+                chosen.push(id.clone());
+            }
+        }
+        let ids: Vec<AppId> = chosen
+            .into_iter()
             .filter(|id| !removed.contains(id))
-            .cloned()
             .collect();
         if ids.is_empty() {
             return Err(CliError::NothingSelected);
@@ -171,8 +199,7 @@ impl<I: Inventory> Session<'_, I> {
 
         let shipped = shipped_catalog().ok();
         let taken = taken_by(shipped.as_ref(), catalog);
-        let path = if args.update {
-            let stored = store.find(&name)?;
+        let path = if let Some(stored) = existing {
             let description = match (&args.description, &stored.state) {
                 (Some(text), _) => text.clone(),
                 (None, StoredState::Usable(profile)) => profile.description.clone(),
@@ -229,7 +256,9 @@ impl<I: Inventory> Session<'_, I> {
         let stored = store.find(&old)?;
         let shipped = shipped_catalog().ok();
         let taken = taken_by(shipped.as_ref(), &loaded.catalog);
-        let path = store.rename(&stored, &new, &taken)?;
+        let path = store
+            .rename(&stored, &new, &taken)
+            .map_err(CliError::StoreRename)?;
         let text = fl!(
             self.loader,
             "profiles-renamed",

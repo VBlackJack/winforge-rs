@@ -66,6 +66,10 @@ pub enum CliError {
     /// The store of saved profiles refused a request or failed.
     #[error("saved profiles error")]
     Store(#[source] StoreError),
+    /// The store refused a rename: the same errors, worded without the `--update` hint that
+    /// only `profiles save` can act on.
+    #[error("saved profiles error while renaming")]
+    StoreRename(#[source] StoreError),
     /// A `--profile` name is both a profile of the catalog and a saved one, so which one
     /// is meant cannot be told.
     #[error("profile name in the catalog and in the store: {name:?}")]

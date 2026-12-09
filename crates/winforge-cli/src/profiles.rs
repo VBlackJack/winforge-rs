@@ -262,7 +262,7 @@ impl<I: Inventory> Session<'_, I> {
 
 /// The name an unreadable saved profile is listed under: its folder name, made into a valid
 /// profile name when it is not one.
-fn listing_name(folder_name: &str) -> ProfileName {
+pub(crate) fn listing_name(folder_name: &str) -> ProfileName {
     let cleaned: String = folder_name
         .to_ascii_lowercase()
         .chars()
