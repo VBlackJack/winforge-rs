@@ -24,7 +24,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fs;
-use std::io::Cursor;
+use std::io::{BufRead, Cursor};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -556,7 +556,20 @@ impl Harness {
         self.run_in("en", arguments, input)
     }
 
-    fn run_in(&self, language: &str, arguments: &[&str], input: &str) -> Outcome {
+    fn run_as(&self, language: &str, arguments: &[&str], input: &str, tty: bool) -> Outcome {
+        let mut stdin = Cursor::new(input.as_bytes().to_vec());
+        self.run_reading(language, arguments, tty, &mut stdin)
+    }
+
+    /// A run that reads its answers from `stdin`, which a test may use to act at the moment a
+    /// question is asked.
+    fn run_reading(
+        &self,
+        language: &str,
+        arguments: &[&str],
+        tty: bool,
+        stdin: &mut dyn BufRead,
+    ) -> Outcome {
         let mut args: Vec<OsString> = vec!["winforge".into(), "--language".into(), language.into()];
         args.extend(arguments.iter().map(OsString::from));
         let mut drivers = DriverSet::new();
@@ -608,11 +621,11 @@ impl Harness {
             executable_dir: self.executable_dir.clone(),
             locations: self.locations(),
             stop: Box::new(self.stop.clone()),
+            interactive: tty,
         };
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let mut stdin = Cursor::new(input.as_bytes().to_vec());
-        let exit = winforge_cli::run(&args, services, &mut out, &mut err, &mut stdin);
+        let exit = winforge_cli::run(&args, services, &mut out, &mut err, stdin);
         Outcome {
             exit,
             out: String::from_utf8(out).unwrap(),
@@ -975,6 +988,7 @@ fn the_plan_speaks_french_when_asked() {
         executable_dir: None,
         locations: harness.locations(),
         stop: Box::new(FakeStop::never()),
+        interactive: false,
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -1252,6 +1266,7 @@ fn resume_in_french_speaks_french() {
         executable_dir: None,
         locations: harness.locations(),
         stop: Box::new(FakeStop::never()),
+        interactive: false,
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -1403,6 +1418,7 @@ fn install_in_french_says_a_saved_state_could_not_be_read_in_french() {
         executable_dir: None,
         locations: harness.locations(),
         stop: Box::new(FakeStop::never()),
+        interactive: false,
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -2514,7 +2530,15 @@ fn a_declined_offer_stops_the_run_like_a_declined_plan() {
     );
     assert!(harness.bootstrap.calls().is_empty());
     assert!(installer.installs.lock().unwrap().is_empty());
-    assert!(!harness.receipts_dir().exists());
+    // The run lock is taken before the bootstrap, so the folder exists, holding the lock file
+    // and nothing else: no receipt and no resume state.
+    let left: Vec<_> = fs::read_dir(harness.receipts_dir())
+        .map(|entries| entries.map(|entry| entry.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(
+        left.iter().all(|name| name == "run.lock"),
+        "declining must write nothing but the lock: {left:?}"
+    );
 }
 
 #[test]
@@ -3139,6 +3163,7 @@ fn a_failed_lookup_in_status_is_typed_by_the_inventory_that_reported_it() {
         executable_dir: None,
         locations: harness.locations(),
         stop: Box::new(FakeStop::never()),
+        interactive: false,
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -5077,4 +5102,559 @@ fn the_receipts_listing_ignores_a_stale_temporary_file_and_a_taken_up_marker() {
     assert!(!listing.out.contains("tmp"), "{}", listing.out);
     assert!(!listing.out.contains(".done"), "{}", listing.out);
     assert!(!listing.out.contains("half"), "{}", listing.out);
+}
+
+// ---------------------------------------------------------------------------------------
+// One run at a time, an archive folder launched with no command, the console that waits
+// ---------------------------------------------------------------------------------------
+
+impl Harness {
+    fn run_in(&self, language: &str, arguments: &[&str], input: &str) -> Outcome {
+        self.run_as(language, arguments, input, false)
+    }
+
+    /// A run with a person at the console, which is what a double click is.
+    fn run_tty(&self, language: &str, arguments: &[&str], input: &str) -> Outcome {
+        self.run_as(language, arguments, input, true)
+    }
+}
+
+const BUSY_EN: &str = "Another WinForge run is in progress for this account. Wait for it to end, then start this one again.";
+const BUSY_FR: &str = "Une autre exécution de WinForge est en cours pour ce compte. Attendez qu'elle se termine, puis relancez celle-ci.";
+
+#[test]
+fn an_install_is_refused_while_another_run_holds_the_lock_and_goes_through_once_it_is_free() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    harness.appears_after_install.insert("7-Zip");
+    let lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["install", "7-zip", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(outcome.exit.code(), 1);
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert!(installer.installs.lock().unwrap().is_empty());
+
+    drop(lock);
+    let again = harness.run(&["install", "7-zip", "--yes"], "");
+    assert_eq!(again.exit, Exit::Success, "{}{}", again.out, again.err);
+    assert_eq!(*installer.installs.lock().unwrap(), ["7-zip"]);
+}
+
+#[test]
+fn the_busy_refusal_is_worded_in_french_with_the_french_language() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run_in("fr", &["install", "7-zip", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.err.contains(BUSY_FR), "{}", outcome.err);
+    assert!(installer.installs.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_answer_is_asked_before_the_lock_is_tried() {
+    let mut harness = Harness::new();
+    harness.installer = Some(RecordingWinget::default());
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["install", "7-zip"], "n\n");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!outcome.err.contains(BUSY_EN), "{}", outcome.err);
+}
+
+#[test]
+fn an_update_is_refused_while_another_run_holds_the_lock() {
+    let mut harness = harness_offering_7zip();
+    let winget = harness.with_winget(Some("26.06"));
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["update", "--yes", "7-zip"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert!(winget.upgrades.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_uninstall_is_refused_while_another_run_holds_the_lock() {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget::default());
+    write_receipt(
+        &harness.receipts_dir(),
+        &winget_receipt_of(&[("7-zip", "7-Zip")]),
+    )
+    .unwrap();
+    let lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert!(
+        harness
+            .remover
+            .as_ref()
+            .unwrap()
+            .removals
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+
+    drop(lock);
+    let again = harness.run(&["uninstall", "7-zip", "--yes"], "");
+    assert_eq!(again.exit, Exit::Success, "{}{}", again.out, again.err);
+}
+
+#[test]
+fn a_resume_is_refused_while_another_run_holds_the_lock() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["resume", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert!(installer.installs.lock().unwrap().is_empty());
+    // A refused resume leaves the state waiting: it was not taken up.
+    let scan = winforge_engine::scan_resumes(&harness.receipts_dir()).unwrap();
+    assert_eq!(scan.pending.len(), 1, "the state must still be waiting");
+}
+
+/// An input that runs `hook` the first time it is read, which is when a question is asked.
+struct ActsWhenAsked {
+    answers: Cursor<Vec<u8>>,
+    hook: Option<Box<dyn FnOnce()>>,
+}
+
+impl ActsWhenAsked {
+    fn new(answers: &str, hook: impl FnOnce() + 'static) -> Self {
+        Self {
+            answers: Cursor::new(answers.as_bytes().to_vec()),
+            hook: Some(Box::new(hook)),
+        }
+    }
+}
+
+impl std::io::Read for ActsWhenAsked {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        std::io::Read::read(&mut self.answers, buffer)
+    }
+}
+
+impl BufRead for ActsWhenAsked {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        if let Some(hook) = self.hook.take() {
+            hook();
+        }
+        self.answers.fill_buf()
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.answers.consume(amount);
+    }
+}
+
+#[test]
+fn a_state_taken_up_by_another_run_while_the_question_is_asked_installs_nothing() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    let directory = harness.receipts_dir();
+    write_resume(
+        &directory,
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    let mut input = ActsWhenAsked::new(
+        "y
+",
+        {
+            let directory = directory.clone();
+            move || {
+                mark_resume_taken_up(&directory, &PlanId::from_text("20261203T100000Z")).unwrap();
+            }
+        },
+    );
+
+    let outcome = harness.run_reading("en", &["resume"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("Nothing to pick up"),
+        "{}",
+        outcome.out
+    );
+    assert!(installer.installs.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_entry_removed_by_another_run_while_the_question_is_asked_runs_nothing() {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget::default());
+    let directory = harness.receipts_dir();
+    write_receipt(&directory, &winget_receipt_of(&[("7-zip", "7-Zip")])).unwrap();
+    let mut input = ActsWhenAsked::new(
+        "y
+",
+        {
+            let directory = directory.clone();
+            move || {
+                winforge_engine::receipts::mark_removed(
+                    &directory,
+                    &PlanId::from_text("20261203T101500Z"),
+                    &id("7-zip"),
+                    jiff::Timestamp::now(),
+                )
+                .unwrap();
+            }
+        },
+    );
+
+    let outcome = harness.run_reading("en", &["uninstall", "7-zip"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("was already removed"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        harness
+            .remover
+            .as_ref()
+            .unwrap()
+            .removals
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_busy_lock_on_a_profile_double_click_is_said_and_the_console_is_held_once() {
+    let harness = Harness::new();
+    let mut harness = harness;
+    harness.installer = Some(RecordingWinget::default());
+    let folder = tempfile::tempdir().unwrap();
+    write_profile(folder.path());
+    harness.executable_dir = Some(folder.path().to_path_buf());
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run_tty(
+        "en",
+        &[],
+        "y
+
+",
+    );
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert_eq!(
+        outcome.out.matches("Press Enter").count(),
+        1,
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("Press Enter to close this window."),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn install_winget_is_refused_while_another_run_holds_the_lock_before_anything_is_fetched() {
+    let mut harness = Harness::new();
+    harness.tools.absent = vec![SourceKind::Winget];
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["install", "7-zip", "--install-winget", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert!(harness.bootstrap.calls().is_empty());
+    assert!(installer.installs.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_commands_that_change_nothing_never_take_the_lock() {
+    let mut harness = harness_offering_7zip();
+    harness.installer = None;
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    for arguments in [
+        vec!["plan", "7-zip"],
+        vec!["install", "7-zip", "--dry-run"],
+        vec!["update", "7-zip", "--dry-run"],
+        vec!["resume", "--dry-run"],
+        vec!["resume", "--list"],
+        vec!["list"],
+        vec!["status", "7-zip"],
+        vec!["receipts"],
+        vec!["profiles"],
+        vec!["catalog", "validate"],
+    ] {
+        let outcome = harness.run(&arguments, "");
+        assert!(
+            !outcome.err.contains(BUSY_EN),
+            "{arguments:?} took the lock: {}",
+            outcome.err
+        );
+    }
+}
+
+/// The folder of an offline archive: a manifest under `artifacts`, a profile and a program.
+fn archive_folder() -> TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    write_profile(folder.path());
+    let artifacts = folder.path().join("artifacts");
+    fs::create_dir(&artifacts).unwrap();
+    fs::write(artifacts.join("manifest.json"), "{}").unwrap();
+    folder
+}
+
+#[test]
+fn a_double_click_in_an_archive_folder_installs_nothing_and_prints_the_command_to_type() {
+    let mut harness = Harness::new();
+    harness.installer = Some(RecordingWinget::default());
+    let folder = archive_folder();
+    harness.executable_dir = Some(folder.path().to_path_buf());
+
+    let outcome = harness.run(&[], "y\n\n");
+
+    assert_eq!(outcome.exit, Exit::Usage, "{}{}", outcome.out, outcome.err);
+    assert_eq!(outcome.exit.code(), 2);
+    assert!(
+        outcome.err.contains(
+            "This folder is an offline archive, and a double-click does not use it. Open a command prompt and type:"
+        ),
+        "{}",
+        outcome.err
+    );
+    let program = folder.path().join("winforge.exe");
+    let command = format!(
+        "\"{}\" install --from \"{}\"",
+        program.display(),
+        folder.path().display()
+    );
+    assert!(outcome.err.contains(&command), "{}", outcome.err);
+    assert!(!outcome.out.contains("Found"), "{}", outcome.out);
+    assert!(
+        harness
+            .installer
+            .as_ref()
+            .unwrap()
+            .installs
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!harness.receipts_dir().exists());
+}
+
+#[test]
+fn the_archive_refusal_is_worded_in_french_with_the_french_language() {
+    let mut harness = Harness::new();
+    let folder = archive_folder();
+    harness.executable_dir = Some(folder.path().to_path_buf());
+
+    let outcome = harness.run_in("fr", &[], "");
+
+    assert_eq!(outcome.exit, Exit::Usage, "{}{}", outcome.out, outcome.err);
+    assert!(
+        outcome.err.contains(
+            "Ce dossier est une archive hors ligne, et un double-clic ne l'utilise pas. Ouvrez une invite de commandes et tapez :"
+        ),
+        "{}",
+        outcome.err
+    );
+    assert!(outcome.err.contains(" install --from "), "{}", outcome.err);
+}
+
+#[test]
+fn an_archive_folder_is_refused_only_when_no_command_is_given() {
+    let mut harness = Harness::new();
+    let folder = archive_folder();
+    harness.executable_dir = Some(folder.path().to_path_buf());
+
+    let outcome = harness.run(&["list"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!outcome.err.contains("offline archive"), "{}", outcome.err);
+}
+
+#[test]
+fn a_console_that_a_person_is_at_waits_for_enter_when_no_command_was_given() {
+    let mut harness = Harness::new();
+    let empty = tempfile::tempdir().unwrap();
+    harness.executable_dir = Some(empty.path().to_path_buf());
+
+    let outcome = harness.run_tty("en", &[], "\n");
+
+    assert_eq!(outcome.exit, Exit::Usage, "{}{}", outcome.out, outcome.err);
+    assert!(
+        outcome.out.contains("Press Enter to finish."),
+        "{}",
+        outcome.out
+    );
+
+    let french = harness.run_tty("fr", &[], "\n");
+    assert_eq!(french.exit, Exit::Usage);
+    assert!(
+        french.out.contains("Appuyez sur Entrée pour terminer."),
+        "{}",
+        french.out
+    );
+}
+
+#[test]
+fn the_console_waits_after_the_archive_refusal_and_keeps_the_exit_code() {
+    let mut harness = Harness::new();
+    let folder = archive_folder();
+    harness.executable_dir = Some(folder.path().to_path_buf());
+
+    let outcome = harness.run_tty("en", &[], "\n");
+
+    assert_eq!(outcome.exit, Exit::Usage);
+    assert!(
+        outcome.out.contains("Press Enter to finish."),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_console_never_waits_for_a_script_for_json_or_for_a_command() {
+    let mut harness = Harness::new();
+    let empty = tempfile::tempdir().unwrap();
+    harness.executable_dir = Some(empty.path().to_path_buf());
+
+    let script = harness.run(&[], "");
+    assert!(
+        !script.out.contains("Press Enter to finish."),
+        "{}",
+        script.out
+    );
+
+    let json = harness.run_tty("en", &["--json"], "");
+    assert!(!json.out.contains("Press Enter to finish."), "{}", json.out);
+    let command = harness.run_tty("en", &["list"], "");
+    assert!(
+        !command.out.contains("Press Enter to finish."),
+        "{}",
+        command.out
+    );
+}
+
+#[test]
+fn a_clean_resume_discards_the_download_folder_of_the_run_it_carried_on() {
+    let mut harness = Harness::new();
+    harness.installer = Some(RecordingWinget::default());
+    harness.appears_after_install.insert("7-Zip");
+    let stopped = "20261201T000000999Z";
+    let leftover = winforge_engine::DownloadOptions::default()
+        .work_root
+        .join(stopped);
+    fs::create_dir_all(&leftover).unwrap();
+    fs::write(leftover.join("left-over.exe"), b"MZ").unwrap();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(stopped, "2026-12-01T00:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!leftover.exists(), "the stopped run's folder must be gone");
 }

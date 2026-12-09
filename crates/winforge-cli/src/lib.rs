@@ -40,6 +40,7 @@ pub mod error;
 pub mod exit;
 pub mod install;
 pub mod interrupt;
+pub mod launch;
 pub mod locale;
 pub mod maintenance;
 pub mod portable;
@@ -49,6 +50,7 @@ pub mod query;
 pub mod receipts;
 pub mod render;
 pub mod resume;
+pub mod run_guard;
 pub mod save;
 pub mod session;
 pub mod terminal;
@@ -137,6 +139,16 @@ pub fn run<I: Inventory>(
         }
     };
 
+    // An archive folder is refused before the profile is looked for: an archive carries a
+    // profile of its own, and a double click must not start an online run from it.
+    if cli.command.is_none()
+        && let Some(folder) = launch::archive_beside(services.executable_dir.as_deref())
+    {
+        let _ = launch::refuse_archive(&loader, &folder, err);
+        launch::hold_console(&loader, services.interactive, cli.json, out, input);
+        return Exit::Usage;
+    }
+
     if cli.command.is_none() && portable::locate(services.executable_dir.as_deref()).is_none() {
         let hint = fl!(
             loader,
@@ -145,6 +157,7 @@ pub fn run<I: Inventory>(
         );
         let _ = writeln!(err, "{hint}");
         let _ = write!(out, "{}", command.clone().render_help());
+        launch::hold_console(&loader, services.interactive, cli.json, out, input);
         return Exit::Usage;
     }
 

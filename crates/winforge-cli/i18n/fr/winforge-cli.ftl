@@ -842,3 +842,10 @@ cli-usage-suggestion = Vouliez-vous dire { $suggestion } ?
 cli-usage-other = la ligne de commande n'a pas été comprise
 cli-usage-more = Lancez "winforge --help" pour la liste des commandes et des options.
 bootstrap-cause-changed = le fichier a changé après son téléchargement
+
+## Verrou d'exécution, archive hors ligne lancée par un double-clic, console qui attend
+
+error-run-busy = Une autre exécution de WinForge est en cours pour ce compte. Attendez qu'elle se termine, puis relancez celle-ci.
+portable-archive-refused = Ce dossier est une archive hors ligne, et un double-clic ne l'utilise pas. Ouvrez une invite de commandes et tapez :
+portable-archive-command = "{ $program }" install --from "{ $folder }"
+console-press-enter = Appuyez sur Entrée pour terminer.

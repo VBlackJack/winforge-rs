@@ -48,13 +48,17 @@ use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, Unin
 use winforge_engine::error::Result as EngineResult;
 use winforge_engine::verify::StreamHasher;
 use winforge_engine::{
-    BootstrapArtifact, BootstrapFailure, BootstrapFiles, CheckCause, DeployFailure, DriverSet,
-    Manifest, ManifestEntry, NoUpdateSource, RunsToTheEnd, StopSignal, ToolProbe,
+    BootstrapArtifact, BootstrapFailure, BootstrapFiles, CheckCause, DeployFailure,
+    DownloadOptions, DriverSet, Manifest, ManifestEntry, NoUpdateSource, RunsToTheEnd, StopSignal,
+    ToolProbe,
 };
 
 /// The application every archive test installs: a vendor installer that runs unattended and that the
 /// catalog pins no digest for (the tests of the unpinned wording need one; `git` was pinned on 2026-12-08).
 const APP: &str = "parsec";
+
+/// Held for the length of a run, see [`Computer::run`].
+static ONE_RUN_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// A computer with nothing installed until the recording driver has run.
 struct FakeInventory {
@@ -105,6 +109,8 @@ struct RecordingDirect {
     tamper: Arc<Mutex<Option<PathBuf>>>,
     /// The bytes of the file the driver was handed, read when it was called.
     seen: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// How the driver says its program ended, and `Reported` when nothing was set.
+    class: Arc<Mutex<Option<(i32, ExitClass)>>>,
 }
 
 impl InstallDriver for RecordingDirect {
@@ -123,11 +129,23 @@ impl InstallDriver for RecordingDirect {
             request.operation.app_id.to_string(),
             request.artifact.map(Path::to_path_buf),
         ));
-        self.installed.store(true, Ordering::SeqCst);
+        // A failed installer leaves nothing behind, and detection is what decides.
+        self.installed.store(
+            !matches!(
+                self.class.lock().unwrap().map(|(_, class)| class),
+                Some(ExitClass::Failed)
+            ),
+            Ordering::SeqCst,
+        );
+        let (code, class) = self
+            .class
+            .lock()
+            .unwrap()
+            .unwrap_or((0, ExitClass::Reported));
         Ok(DriverReport::from_exit(
             WhatRan::DownloadedInstaller,
-            0,
-            ExitClass::Reported,
+            code,
+            class,
         ))
     }
 
@@ -216,6 +234,12 @@ impl Computer {
     }
 
     fn run(&self, arguments: &[&str]) -> Outcome {
+        // Plan identifiers carry milliseconds and the work folder is shared by every test of
+        // this binary, so two runs that start in one millisecond would share a folder and one
+        // would discard the other's copy. Runs are taken one at a time, as they are for real.
+        let _alone = ONE_RUN_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut args: Vec<OsString> = vec!["winforge".into(), "--language".into(), "en".into()];
         args.extend(arguments.iter().map(OsString::from));
         let mut drivers = DriverSet::new();
@@ -233,6 +257,7 @@ impl Computer {
             executable_dir: None,
             locations: self.locations(),
             stop: Box::new(NeverStop),
+            interactive: false,
         };
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -520,7 +545,12 @@ fn install_from_plans_direct_only_and_never_probes_winget() {
     // own file: it sits outside the archive.
     let artifact = installs[0].1.as_ref().unwrap();
     assert!(!artifact.starts_with(&folder), "{}", artifact.display());
-    assert_eq!(fs::read(artifact).unwrap(), bytes);
+    // The copy is read when the driver is called: a clean run discards it afterwards.
+    assert_eq!(
+        computer.driver.seen.lock().unwrap().as_slice(),
+        std::slice::from_ref(&bytes)
+    );
+    assert!(!artifact.exists(), "a clean run discards its verified copy");
     assert_eq!(computer.asked_tools(), Vec::<SourceKind>::new());
     assert!(outcome.out.contains("was checked"), "{}", outcome.out);
 }
@@ -724,4 +754,173 @@ fn pack_refuses_unattended_obstacle_entries_with_their_reason() {
         outcome.err
     );
     assert!(!destination.exists());
+}
+
+// ---------------------------------------------------------------------------------------
+// The run lock, and what happens to the verified copy of the archive
+// ---------------------------------------------------------------------------------------
+
+/// An installer no other test has, so that its copies in the shared work folder can be told apart.
+fn unique_installer(tag: &str) -> Vec<u8> {
+    let mut bytes = installer_bytes();
+    bytes.extend(tag.as_bytes());
+    bytes
+}
+
+/// How many files in the work folder hold exactly `bytes`.
+fn staged_copies(bytes: &[u8]) -> usize {
+    fn walk(folder: &Path, bytes: &[u8], found: &mut usize) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, bytes, found);
+            } else if fs::read(&path).is_ok_and(|content| content == bytes) {
+                *found += 1;
+            }
+        }
+    }
+    let mut found = 0;
+    walk(&DownloadOptions::default().work_root, bytes, &mut found);
+    found
+}
+
+fn archive_of(computer: &Computer, tag: &str) -> (PathBuf, Vec<u8>) {
+    let folder = computer.folder("archive");
+    let bytes = unique_installer(tag);
+    write_archive(&folder, &entry_for(&bytes), &bytes);
+    (folder, bytes)
+}
+
+#[test]
+fn install_from_is_refused_while_another_run_holds_the_lock_and_discards_its_copy() {
+    let computer = Computer::new();
+    let (folder, bytes) = archive_of(&computer, "busy");
+    let lock = winforge_engine::acquire_run_lock(&computer.locations().receipts).unwrap();
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("Another WinForge run is in progress"),
+        "{}",
+        outcome.err
+    );
+    assert!(computer.installs().is_empty());
+    assert_eq!(
+        staged_copies(&bytes),
+        0,
+        "a run that never started keeps no copy"
+    );
+    drop(lock);
+}
+
+#[test]
+fn install_from_declined_discards_its_copy_and_installs_nothing() {
+    let computer = Computer::new();
+    let (folder, bytes) = archive_of(&computer, "declined");
+
+    // No input: the question is not answered, so the run is declined.
+    let outcome = computer.run(&["install", "--from", &as_text(&folder)]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(computer.installs().is_empty());
+    assert_eq!(staged_copies(&bytes), 0);
+}
+
+#[test]
+fn install_from_dry_run_discards_its_copy() {
+    let computer = Computer::new();
+    let (folder, bytes) = archive_of(&computer, "dry");
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--dry-run"]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(computer.installs().is_empty());
+    assert_eq!(staged_copies(&bytes), 0);
+}
+
+#[test]
+fn install_from_keeps_its_copy_when_the_installer_fails() {
+    let computer = Computer::new();
+    let (folder, bytes) = archive_of(&computer, "failing");
+    *computer.driver.class.lock().unwrap() = Some((1, ExitClass::Failed));
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(computer.installs().len(), 1);
+    assert_eq!(staged_copies(&bytes), 1, "a failed run keeps its copy");
+    // Left for the next test run to find nothing: the copy is removed by hand here.
+    for (_, artifact) in computer.installs() {
+        if let Some(plan_folder) = artifact.as_ref().and_then(|file| file.ancestors().nth(2)) {
+            let _ = fs::remove_dir_all(plan_folder);
+        }
+    }
+}
+
+#[test]
+fn install_from_keeps_its_copy_when_a_restart_is_pending() {
+    let computer = Computer::new();
+    let (folder, bytes) = archive_of(&computer, "restart");
+    *computer.driver.class.lock().unwrap() = Some((3010, ExitClass::RebootRequired));
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(
+        computer.installs().len(),
+        1,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(staged_copies(&bytes), 1, "a restart pending keeps the copy");
+    for (_, artifact) in computer.installs() {
+        if let Some(plan_folder) = artifact.as_ref().and_then(|file| file.ancestors().nth(2)) {
+            let _ = fs::remove_dir_all(plan_folder);
+        }
+    }
+}
+
+#[test]
+fn install_from_discards_its_copy_after_a_clean_run() {
+    let computer = Computer::new();
+    let (folder, bytes) = archive_of(&computer, "clean");
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(staged_copies(&bytes), 0);
 }
