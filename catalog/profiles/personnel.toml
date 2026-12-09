@@ -78,10 +78,6 @@ app_id = "proton-vpn"
 selected = true
 
 [[applications]]
-app_id = "proton-drive"
-selected = true
-
-[[applications]]
 app_id = "proton-mail-bridge"
 selected = true
 

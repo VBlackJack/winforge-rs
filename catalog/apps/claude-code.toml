@@ -18,7 +18,7 @@ tags = [
     "development",
     "llm",
 ]
-maintainer_notes = ['detection 2026-12-04: measured at %USERPROFILE%\.local\bin\claude.exe, which reads 2.1.312.0. A copy installed through npm lives elsewhere and answers absent. This replaces a command rule, which the detector never evaluated.']
+maintainer_notes = ['detection 2026-12-04: measured at %USERPROFILE%\.local\bin\claude.exe, which reads 2.1.312.0. A copy installed through npm lives elsewhere and answers absent. This replaces a command rule, which the detector never evaluated.', '2026-12-09: winget installs it for the machine (--scope machine, measured on a Windows 11 VM) under Program Files\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_*\claude.exe (portable package); that candidate is added, the user-profile one is kept for an install made per user.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -28,6 +28,11 @@ id = "Anthropic.ClaudeCode"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_*\claude.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "user_profile"

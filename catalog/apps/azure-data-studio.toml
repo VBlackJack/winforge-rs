@@ -19,6 +19,7 @@ tags = [
 maintainer_notes = [
     'source evidence for Chocolatey: Availability=Available; CheckedAt=2026-09-07T12:26:49Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=azure-data-studio; PackageFoundAt=2026-09-07T12:26:49Z; Reason=found',
     'source evidence for Winget: Availability=Available; CheckedAt=2026-09-07T12:26:47Z; Environment={"ChocolateyAvailable":true,"WingetAvailable":true}; Identifier=Microsoft.Azure.DataStudio; PackageFoundAt=2026-09-07T12:26:47Z; Reason=found',
+    '2026-12-09: winget installs it for the machine (--scope machine, measured on a Windows 11 VM) under Program Files\Azure Data Studio\azuredatastudio.exe; that candidate is added, the user-profile one is kept for an install made per user.',
 ]
 last_verified = "2026-01-21"
 verified = true
@@ -33,6 +34,11 @@ package = "azure-data-studio"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Azure Data Studio\azuredatastudio.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"

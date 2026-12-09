@@ -16,6 +16,7 @@ tags = [
     "llm",
     "productivity",
 ]
+maintainer_notes = ['2026-12-09: detection switched to package detection. Anthropic.Claude is now an MSIX package (winget show: installer type msix); installed with --scope machine on a Windows 11 VM it registers as the package named Claude (Claude_18.19841.1.0_x64__pzs8sxrjxfjjc, under Program Files\WindowsApps), and the old AnthropicClaude\claude.exe path of the former installer does not exist. family_name holds the package name, as for bitwarden and notion. The rule matches the package name only, not the publisher hash. Development machine reading of 2026-12-09: MSIX Claude, family Claude_pzs8sxrjxfjjc, version 18.35363.2.0, no AnthropicClaude path. A machine still carrying the old %LOCALAPPDATA%\AnthropicClaude install reads absent when both package lists can be read, and the plan then installs the MSIX next to it. Without elevation the provisioned list may be unreadable, and detection then answers unsupported, never absent.']
 last_verified = "2026-05-29"
 verified = true
 
@@ -24,12 +25,8 @@ kind = "winget"
 id = "Anthropic.Claude"
 
 [detection]
-kind = "file"
-
-[[detection.candidates]]
-root = "app_data_local"
-path = 'AnthropicClaude\claude.exe'
-read_version = true
+kind = "store_app"
+family_name = "Claude"
 
 [install]
 family = "package_managed"

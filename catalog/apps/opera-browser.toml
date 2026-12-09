@@ -13,6 +13,7 @@ tags = [
     "privacy",
     "vpn",
 ]
+maintainer_notes = ['2026-12-09: winget installs it for the machine (--scope machine, measured on a Windows 11 VM) under Program Files\Opera\opera.exe; that candidate is added, the user-profile one is kept for an install made per user.']
 last_verified = "2026-01-15"
 verified = true
 
@@ -26,6 +27,11 @@ package = "opera"
 
 [detection]
 kind = "file"
+
+[[detection.candidates]]
+root = "program_files"
+path = 'Opera\opera.exe'
+read_version = true
 
 [[detection.candidates]]
 root = "app_data_local"
