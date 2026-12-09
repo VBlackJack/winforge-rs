@@ -123,6 +123,7 @@ use std::time::Duration;
 use winforge_core::install::WINGET_NO_INSTALLED_PACKAGE;
 
 use crate::bootstrap::{BootstrapArtifact, BootstrapFiles};
+use crate::download::DownloadedArtifact;
 use crate::error::EngineError;
 use crate::runner::{ProcessResult, ProcessSpec, run_process, system_directory};
 
@@ -211,6 +212,11 @@ pub enum DeployCause {
     /// the first step, so nothing has been installed when this is reported.
     #[error("the system folder is unknown")]
     SystemRootUnknown,
+    /// The file is no longer the one that was downloaded and checked: it was removed,
+    /// locked, or its bytes changed between the download and the moment its step was about
+    /// to run. Nothing runs after it, and the step it names did not start.
+    #[error("the file changed after it was downloaded")]
+    FileChanged,
 }
 
 /// A deployment failure, naming which step and how.
@@ -407,14 +413,25 @@ pub fn deploy_bootstrap(
     files: &BootstrapFiles,
     log_directory: &Path,
 ) -> Result<(), DeployFailure> {
-    deploy_with_directory(runner, files, log_directory, system_directory().as_deref())
+    deploy_with_directory(
+        runner,
+        files,
+        log_directory,
+        system_directory().as_deref(),
+        &DownloadedArtifact::verify_unchanged,
+    )
 }
 
+/// The sequence behind [`deploy_bootstrap`]. `check` is called with the file of a step right
+/// before that step runs: the three files wait on disk while the earlier steps work, so a
+/// file swapped in the meantime must not reach the system. A failed check is
+/// [`DeployCause::FileChanged`] and ends the sequence there.
 fn deploy_with_directory(
     runner: &dyn ProcessRunner,
     files: &BootstrapFiles,
     log_directory: &Path,
     system_directory: Option<&Path>,
+    check: &dyn Fn(&DownloadedArtifact) -> Result<(), EngineError>,
 ) -> Result<(), DeployFailure> {
     // The precondition is checked before anything is installed: a run that cannot reach the
     // index step must not leave the framework installed behind it.
@@ -435,6 +452,18 @@ fn deploy_with_directory(
             step: artifact,
             cause,
         };
+        let file = match artifact {
+            BootstrapArtifact::Framework => &files.framework,
+            BootstrapArtifact::Index => &files.index,
+            BootstrapArtifact::AppInstaller => &files.app_installer,
+        };
+        if let Err(error) = check(file) {
+            log::warn!(
+                "{} is refused before its step: {error}",
+                file.path.display()
+            );
+            return Err(fail(DeployCause::FileChanged));
+        }
         match runner.run(&spec) {
             Ok(result) if result.exit_code == 0 => {}
             Ok(result) if result.exit_code < 0 => {
@@ -514,6 +543,7 @@ pub fn deploy_and_verify(
         identifier,
         log_directory,
         system_directory().as_deref(),
+        &DownloadedArtifact::verify_unchanged,
     )
 }
 
@@ -523,8 +553,9 @@ fn deploy_and_verify_with_directory(
     identifier: &str,
     log_directory: &Path,
     system_directory: Option<&Path>,
+    check: &dyn Fn(&DownloadedArtifact) -> Result<(), EngineError>,
 ) -> Result<(), BootstrapDeployError> {
-    deploy_with_directory(runner, files, log_directory, system_directory)
+    deploy_with_directory(runner, files, log_directory, system_directory, check)
         .map_err(BootstrapDeployError::Deploy)?;
     verify_winget_answers(runner, identifier, log_directory).map_err(BootstrapDeployError::Check)
 }
@@ -546,8 +577,9 @@ mod tests {
     };
     use crate::bootstrap::{BootstrapArtifact, BootstrapFiles};
     use crate::download::DownloadedArtifact;
-    use crate::error::{EngineError, IoAction};
+    use crate::error::{ArtifactChange, EngineError, IoAction};
     use crate::runner::{ProcessResult, ProcessSpec};
+    use crate::verify::StreamHasher;
 
     const ROOT: &str = r"C:\Windows\System32";
 
@@ -610,7 +642,13 @@ mod tests {
     }
 
     fn deploy(fake: &Fake) -> Result<(), DeployFailure> {
-        deploy_with_directory(fake, &files(), Path::new(r"C:\logs"), Some(Path::new(ROOT)))
+        deploy_with_directory(
+            fake,
+            &files(),
+            Path::new(r"C:\logs"),
+            Some(Path::new(ROOT)),
+            &|_| Ok(()),
+        )
     }
 
     #[test]
@@ -777,10 +815,82 @@ mod tests {
     fn without_a_system_directory_nothing_is_installed() {
         let fake = Fake::new(Vec::new());
         let failure =
-            deploy_with_directory(&fake, &files(), Path::new(r"C:\logs"), None).unwrap_err();
+            deploy_with_directory(&fake, &files(), Path::new(r"C:\logs"), None, &|_| Ok(()))
+                .unwrap_err();
         assert_eq!(failure.step, BootstrapArtifact::Index);
         assert_eq!(failure.cause, DeployCause::SystemRootUnknown);
         assert!(fake.calls.borrow().is_empty());
+    }
+
+    fn changed(path: &Path) -> EngineError {
+        EngineError::ArtifactChanged(Box::new(ArtifactChange {
+            path: path.to_path_buf(),
+            recorded: Sha256Digest::from_bytes([0; 32]),
+            actual: Sha256Digest::from_bytes([1; 32]),
+        }))
+    }
+
+    #[test]
+    fn a_package_changed_before_its_step_stops_the_sequence_there() {
+        let fake = Fake::new(Vec::new());
+        let all = files();
+        let failure = deploy_with_directory(
+            &fake,
+            &all,
+            Path::new(r"C:\logs"),
+            Some(Path::new(ROOT)),
+            &|file| {
+                if file.path == all.index.path {
+                    Err(changed(&file.path))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .unwrap_err();
+        assert_eq!(failure.step, BootstrapArtifact::Index);
+        assert_eq!(failure.cause, DeployCause::FileChanged);
+        assert_eq!(fake.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_real_file_changed_after_download_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("source2.msix");
+        std::fs::write(&path, b"the bytes that were saved").unwrap();
+        let mut hasher = StreamHasher::new();
+        hasher.update(b"the bytes that were saved");
+        let mut file = artifact(BootstrapArtifact::Index, "unused");
+        file.path = path.clone();
+        file.sha256 = hasher.finish();
+        assert!(file.verify_unchanged().is_ok());
+
+        std::fs::write(&path, b"swapped after the download").unwrap();
+        let mut all = files();
+        all.index = file;
+        let fake = Fake::new(Vec::new());
+        let failure = deploy_with_directory(
+            &fake,
+            &all,
+            Path::new(r"C:\logs"),
+            Some(Path::new(ROOT)),
+            &|file| {
+                // Only the index file exists on disk, so only it gets the real check.
+                if file.path == all.index.path {
+                    file.verify_unchanged()
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .unwrap_err();
+        assert_eq!(failure.step, BootstrapArtifact::Index);
+        assert_eq!(failure.cause, DeployCause::FileChanged);
+        assert_eq!(fake.calls.borrow().len(), 1);
+        assert!(matches!(
+            all.index.verify_unchanged(),
+            Err(EngineError::ArtifactChanged(_))
+        ));
     }
 
     #[test]
@@ -848,6 +958,7 @@ mod tests {
             "A.B",
             Path::new(r"C:\logs"),
             Some(Path::new(ROOT)),
+            &|_| Ok(()),
         )
         .unwrap_err();
         assert!(matches!(error, BootstrapDeployError::Deploy(_)));
@@ -863,6 +974,7 @@ mod tests {
             "A.B",
             Path::new(r"C:\logs"),
             Some(Path::new(ROOT)),
+            &|_| Ok(()),
         )
         .unwrap();
         let calls = fake.calls.borrow();
@@ -879,6 +991,7 @@ mod tests {
             "A.B",
             Path::new(r"C:\logs"),
             Some(Path::new(ROOT)),
+            &|_| Ok(()),
         )
         .unwrap_err();
         assert_eq!(

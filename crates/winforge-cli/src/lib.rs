@@ -117,8 +117,13 @@ pub fn run<I: Inventory>(
     let cli = match parsed {
         Ok(cli) => cli,
         Err(error) => {
-            // Help and version are asked for, so they are not a usage error.
-            let text = error.render().to_string();
+            // Help and version are asked for, so they are not a usage error. A usage error
+            // is worded in the chosen language, not in clap's English.
+            let text = if error.use_stderr() {
+                cli::usage_error_text(&loader, &error)
+            } else {
+                error.render().to_string()
+            };
             let _ = if error.use_stderr() {
                 write!(err, "{text}")
             } else {
