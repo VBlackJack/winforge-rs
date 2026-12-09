@@ -138,7 +138,7 @@ disconnected.
 Deliberately last and deliberately modest in its claim: a profile applied to several
 machines and the receipts collected, not patch management. The products that do patch
 management employ people to repackage and test every application, which is the work this
-project has already decided it cannot sustain at 208 entries (210 until 2026-12-09). <!-- figure: catalog-applications = 208 -->
+project has already decided it cannot sustain at 209 entries (210 until 2026-12-09, then 208). <!-- figure: catalog-applications = 209 -->
 
 ## v1.0 - the on-disk format stops being free to change
 
@@ -209,7 +209,7 @@ before, and the freeze is not declared while any of the nineteen is unanswered.
 it, so a file without one is refused naming the field, while the application file and the
 profile accept its absence and read as format 1. That split is the decision of 2026-12-07,
 strict about what the program writes and forgiving about what a person types, and it is why
-the 210 catalog files (208 since 2026-12-09), the 5 profiles and the 12 TOML fixtures did not have to change. <!-- figure: catalog-applications = 208 --> <!-- figure: catalog-profiles = 5 -->
+the 210 catalog files (209 since 2026-12-09, 208 before the .NET 10 runtime), the 5 profiles and the 12 TOML fixtures did not have to change. <!-- figure: catalog-applications = 209 --> <!-- figure: catalog-profiles = 5 -->
 The sentence here used to say the resume state and the catalog and profile files declared none,
 and that this was two items on the list. That was right, and a correction written on
 2026-12-07 that called the count loose was wrong: the two items are the resume state's, and
@@ -605,7 +605,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   refused folder or an invalid name is an error to both branches. The two further swallows in
   the same function, a discarded per-entry error and a discarded probe error, are kept and
   reported only when no entry matched at all, because a sibling that did match is a real
-  install. It was reached by the 27 entries that use a wildcard (25 until 2026-12-09), not by all 172 file rules (174 until 2026-12-09, 175 before that) as <!-- figure: wildcard-entries = 27 --> <!-- figure: detection-file-rules = 172 -->
+  install. It was reached by the 28 entries that use a wildcard (25 until 2026-12-09, then 27), not by all 173 file rules (174 until 2026-12-09, 172 after, 175 before that) as <!-- figure: wildcard-entries = 28 --> <!-- figure: detection-file-rules = 173 -->
   an earlier version of this line said. **The invariant to watch is not "no parent is
   ACL-locked" but "no parent yields an error kind neither branch forgives", measured on
   2026-12-03 as true for all of them.** The entry counts here read 18 and 145 until 2026-12-05;
@@ -653,7 +653,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   statements is wrong.
 - **"Up to date" is never written, and cannot be.** `winget upgrade` lists only what it
   considers upgradable, so an application missing from its table is either current, or
-  unknown to winget, or known but unmatched to any installed entry. 172 of the 208 entries (174 of 210 until 2026-12-09) <!-- figure: detection-file-rules = 172 --> <!-- figure: catalog-applications = 208 -->
+  unknown to winget, or known but unmatched to any installed entry. 173 of the 209 entries (174 of 210 until 2026-12-09, then 172 of 208) <!-- figure: detection-file-rules = 173 --> <!-- figure: catalog-applications = 209 -->
   are detected by file, and all but the fifteen added on 2026-12-06 register nothing for
   winget to match, so for most of the catalog "no row" is not evidence of anything. The
   command therefore reports "winget offers X", "not listed by winget" and the named reasons,
@@ -708,7 +708,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   mean is in the matched folder's name and the resource inside the file reads a sixty-character
   servicing string. Returning the matched folder's version, which the wildcard
   branch already computes and discards, would answer those two exactly. **It is not the free
-  change this entry first implied, measured 2026-12-04.** Of the 27 entries whose file rule <!-- figure: wildcard-entries = 27 -->
+  change this entry first implied, measured 2026-12-04.** Of the 28 entries whose file rule <!-- figure: wildcard-entries = 28 -->
   carries a wildcard, the matched folder name is a bare version in exactly 3, the dotnet trio.
   In the other 24 it is not: the wildcard stands for a winget publisher hash in 17 of them, <!-- figure: publisher-hash-wildcard-entries = 17 -->
   and for a name with the version embedded in the remaining 7, `app-*`, `Blender*`,
@@ -716,7 +716,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   Antigravity's own directory. This line said 17 for the middle group until 2026-12-05, which
   was at that time the number of entries that look under the winget package directory at all. Two of those
   17 are not publisher-hash wildcards: `microsoft-ai-shell` writes the hash out literally and
-  carries no wildcard at all, so it is not one of the 27, and `google-antigravity-cli` <!-- figure: wildcard-entries = 27 -->
+  carries no wildcard at all, so it is not one of the 28, and `google-antigravity-cli` <!-- figure: wildcard-entries = 28 -->
   wildcards the executable name with the hash literal. 3 plus 17 plus the 5 examples this line
   used to name came to 25 by coincidence; the true split was 3 plus 15 plus 7, and 3 plus 17 plus 7 since 2026-12-09, when claude-code and telegram gained a machine-scope winget candidate, and <!-- figure: publisher-hash-wildcard-entries = 17 -->
   `creality-print` belonged to no named group. The version the branch
@@ -734,7 +734,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   reading from before the run against its own reading afterwards, and a version that does not
   move is reported as a failure. This number is read the same way both times, so a successful
   update of `proton-drive` would be reported as a failure. Changing which of the two
-  resources wins would touch all 172 file rules (174 until 2026-12-09), so it needs its own measurement across the <!-- figure: detection-file-rules = 172 -->
+  resources wins would touch all 173 file rules (174 until 2026-12-09, then 172), so it needs its own measurement across the <!-- figure: detection-file-rules = 173 -->
   13 files the current rule was tested against, not a local fix for one entry.
 - **The interface test binary crashed in this machine's graphics driver, and the tests now
   draw through the software renderer.** Diagnosed on 2026-12-05 from a faulting stack. It
@@ -1317,7 +1317,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **The destructive exposure is two applications, not twenty-two, and the earlier figure here was
   loose.** `DEFAULT_SOURCE_ORDER` puts `Winget` before `Direct`
   (`crates/winforge-core/src/source.rs:66`), so declaring a direct source does not mean taking <!-- cite: crates/winforge-core/src/source.rs = DEFAULT_SOURCE_ORDER: [SourceKind; 5] -->
-  it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 208 application files (210 until 2026-12-09), 21 declare a direct <!-- figure: catalog-applications = 208 --> <!-- figure: direct-sources = 21 -->
+  it. Measured on the shipped catalog on 2026-12-05 and re-counted on 2026-12-06: 209 application files (210 until 2026-12-09, then 208), 21 declare a direct <!-- figure: catalog-applications = 209 --> <!-- figure: direct-sources = 21 -->
   source, and 18 of those also declare winget. Of the three that do not, `windows-app-sdk21`
   detects by `store_app`, which the inventory answered `Unsupported` until 2026-12-08 and now
   reads from the package API (`crates/winforge-detect/src/windows.rs:122`), so the capture does not run only because the declared name <!-- cite: crates/winforge-detect/src/windows.rs = DetectionRule::StoreApp { family_name } => self.packages.evaluate(family_name) -->

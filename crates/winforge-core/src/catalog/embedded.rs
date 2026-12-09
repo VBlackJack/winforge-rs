@@ -132,7 +132,8 @@ mod tests {
     /// The applications the shipped catalog holds. A change here is a decision.
     /// 2026-12-06: 210, after fifteen `ArtCraft` suite entries.
     /// 2026-12-09: 208, after Julien removed perplexity and windsurf.
-    const EXPECTED_APPLICATIONS: usize = 208;
+    /// 2026-12-09: 209, after dotnet-desktop-runtime10 was added.
+    const EXPECTED_APPLICATIONS: usize = 209;
     /// The profiles the shipped catalog holds.
     const EXPECTED_PROFILES: usize = 5;
 

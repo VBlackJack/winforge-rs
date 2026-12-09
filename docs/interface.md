@@ -36,7 +36,7 @@ profiles, which are then left out of the chooser.
   hidden, because hiding it makes the list change under somebody who reinstalls.
 - A profile chooser at the top: the shipped profiles, the user ones, and "None (untick all)". It
   fills the tick boxes; it does not lock them. A shipped profile shows a translated name and
-  description (in French "Utilisateur avancé" for `personnel`); its identifier is unchanged.
+  description (in French "Geek / Dev / IA" for `personnel`, shown in English as "Geek / Dev / AI"); its identifier is unchanged.
 - An application that cannot be installed on this computer is shown greyed with the
   reason on hover and in its accessible name. It is never silently absent.
 - The count of what is ticked is always visible, next to the button that leaves for the

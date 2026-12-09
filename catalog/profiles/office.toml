@@ -2,7 +2,7 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "office"
-description = "Base, plus a free office suite and a PDF tool; Microsoft 365 is offered for households that have a subscription."
+description = "Base, plus open source office tools: LibreOffice and Thunderbird ticked; the ArtCraft suite and open source creative and PDF tools are offered, and Microsoft 365 for households that have a subscription."
 inherits = ["base"]
 
 [[applications]]
@@ -10,21 +10,61 @@ app_id = "libreoffice"
 selected = true
 
 [[applications]]
-app_id = "pdf24"
+app_id = "thunderbird"
 selected = true
+
+[[applications]]
+app_id = "wordcraft"
+selected = false
+
+[[applications]]
+app_id = "gridcraft"
+selected = false
+
+[[applications]]
+app_id = "deckcraft"
+selected = false
+
+[[applications]]
+app_id = "pdfcraft"
+selected = false
+
+[[applications]]
+app_id = "designcraft"
+selected = false
+
+[[applications]]
+app_id = "photocraft"
+selected = false
+
+[[applications]]
+app_id = "vectorcraft"
+selected = false
+
+[[applications]]
+app_id = "gimp"
+selected = false
+
+[[applications]]
+app_id = "inkscape"
+selected = false
+
+[[applications]]
+app_id = "pdfsam"
+selected = false
+
+[[applications]]
+app_id = "sumatra-pdf"
+selected = false
+
+[[applications]]
+app_id = "pdf24"
+selected = false
 
 [[applications]]
 app_id = "office365"
 selected = false
 
 [[applications]]
-app_id = "thunderbird"
-selected = false
-
-[[applications]]
 app_id = "pdf-xchange-editor"
-selected = false
-
-[[applications]]
-app_id = "whatsapp-desktop"
 selected = false
