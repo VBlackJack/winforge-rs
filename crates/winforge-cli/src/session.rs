@@ -30,9 +30,10 @@ use i18n_embed::fluent::FluentLanguageLoader;
 use i18n_embed_fl::fl;
 use serde::Serialize;
 use winforge_core::detection::{DetectionOutcome, Inventory};
+use winforge_core::plan::PlanId;
 use winforge_detect::WindowsInventory;
 use winforge_engine::{
-    DriverSet, SystemTools, ToolProbe, UpdateSource, WingetUpdateSource, is_elevated,
+    DriverSet, RunLock, SystemTools, ToolProbe, UpdateSource, WingetUpdateSource, is_elevated,
 };
 
 use crate::bootstrap::{SystemBootstrap, WingetBootstrap};
@@ -122,6 +123,11 @@ pub struct Session<'a, I: Inventory> {
     pub(crate) loader: FluentLanguageLoader,
     pub(crate) services: Services<I>,
     pub(crate) term: Terminal<'a>,
+    /// The run lock, once this run holds it. It stays here until the run ends so that a
+    /// command can take it before it decides what to do, and `confirm_and_run_with` finds it.
+    pub(crate) run_lock: Option<RunLock>,
+    /// The saved state a `resume` is carrying out, checked again under the lock.
+    pub(crate) resuming: Option<PlanId>,
 }
 
 impl<'a, I: Inventory> Session<'a, I> {
@@ -137,6 +143,8 @@ impl<'a, I: Inventory> Session<'a, I> {
             loader,
             services,
             term,
+            run_lock: None,
+            resuming: None,
         }
     }
 
@@ -200,7 +208,17 @@ impl<'a, I: Inventory> Session<'a, I> {
             file = profile.display().to_string()
         );
         self.term.say(&text)?;
-        let exit = self.install_profile(&profile)?;
+        // A failure is said here and not returned: the window a double click opened would
+        // close with the program before anybody read it, so the console is held either way.
+        let exit = match self.install_profile(&profile) {
+            Ok(exit) => exit,
+            Err(error) => {
+                log::debug!("command failed: {error:?}");
+                let text = error_text(&self.loader, &error);
+                self.term.problem(&text)?;
+                Exit::Failure
+            }
+        };
         if !self.options.json {
             // A window opened by a double click closes with the program, so what it says
             // would be gone before anybody could read it.

@@ -18,7 +18,7 @@
 //!
 //! The lock lives in the receipts folder. Every command that downloads, installs, updates or
 //! removes takes it after the person has agreed and after the elevation check, and holds it to
-//! the end of the run, so that two runs of one account never write the same receipts folder or
+//! the end of the run (the session keeps it in its `run_lock` field), so that two runs of one account never write the same receipts folder or
 //! fight over the Windows Installer mutex. `plan`, `--dry-run`, `list`, `receipts`, `pack`,
 //! `catalog` and the other read-only commands never take it: they change nothing a second run
 //! could trip on.
@@ -30,7 +30,7 @@ use winforge_core::catalog::Catalog;
 use winforge_core::detection::Inventory;
 use winforge_core::plan::Plan;
 use winforge_engine::{
-    DownloadOptions, RunLock, RunLockError, acquire_run_lock, discard_plan_downloads,
+    DownloadOptions, RunLockError, acquire_run_lock, discard_plan_downloads, scan_resumes,
 };
 
 use crate::error::CliError;
@@ -39,37 +39,54 @@ use crate::install::Artifacts;
 use crate::session::Session;
 
 impl<I: Inventory> Session<'_, I> {
-    /// Takes the run lock of this account's receipts folder.
+    /// Takes the run lock of this account's receipts folder, unless this run holds it already,
+    /// and then checks that a `resume` still has a state to carry out.
     ///
     /// # Errors
     ///
-    /// Returns [`CliError::RunInProgress`] when another run holds it, and the engine's error
-    /// when it cannot be tried at all: a run never goes on without the lock.
-    pub(crate) fn take_run_lock(&self) -> Result<RunLock, CliError> {
-        match acquire_run_lock(&self.services.locations.receipts) {
-            Ok(lock) => Ok(lock),
-            Err(RunLockError::Busy) => Err(CliError::RunInProgress),
-            Err(RunLockError::Engine(error)) => Err(CliError::Engine(error)),
+    /// Returns [`CliError::RunInProgress`] when another run holds the lock, the engine's error
+    /// when it cannot be tried at all (a run never goes on without the lock), and
+    /// [`CliError::ResumeTakenUp`] when the state a `resume` was about to carry out was taken
+    /// up by another run between the moment it was read and the moment the lock was won.
+    pub(crate) fn lock_for_run(&mut self) -> Result<(), CliError> {
+        if self.run_lock.is_none() {
+            match acquire_run_lock(&self.services.locations.receipts) {
+                Ok(lock) => self.run_lock = Some(lock),
+                Err(RunLockError::Busy) => return Err(CliError::RunInProgress),
+                Err(RunLockError::Engine(error)) => return Err(CliError::Engine(error)),
+            }
         }
+        if let Some(wanted) = &self.resuming {
+            let scan = scan_resumes(&self.services.locations.receipts)?;
+            if !scan.pending.iter().any(|state| &state.plan_id == wanted) {
+                return Err(CliError::ResumeTakenUp);
+            }
+        }
+        Ok(())
     }
 
     /// Carries the plan out and, when the run ended with nothing left over, discards the
     /// installers it downloaded.
     ///
-    /// "Nothing left over" is [`Exit::Success`]: no failure, no resume state with work in it,
-    /// nothing to settle by hand. A stopped run keeps its files, because it is picked up again.
-    /// A folder that cannot be removed is a warning, never a failure of the run.
+    /// "Nothing left over" is [`Exit::Success`] with no restart pending: no failure, no resume
+    /// state with work in it, nothing to settle by hand, and no installer that still has to
+    /// finish after a restart. A run that stopped keeps its files for the next one. After a
+    /// clean `resume`, the folder of the stopped run it carried on is discarded too: nothing
+    /// refers to it any more. A folder that cannot be removed is a warning, never a failure.
     pub(crate) fn carry_tidy(
         &mut self,
         plan: &Plan,
         catalog: &Catalog,
         artifacts: Artifacts<'_>,
     ) -> Result<Exit, CliError> {
-        let exit = self.carry_out(plan, catalog, artifacts)?;
-        if exit == Exit::Success {
+        let (exit, restart_pending) = self.carry_out(plan, catalog, artifacts)?;
+        if exit == Exit::Success && !restart_pending {
             let work_root = DownloadOptions::default().work_root;
-            if let Err(error) = discard_plan_downloads(&work_root, &plan.id) {
-                log::warn!("cannot discard the downloads of plan {}: {error}", plan.id);
+            let stopped = self.resuming.iter();
+            for id in std::iter::once(&plan.id).chain(stopped) {
+                if let Err(error) = discard_plan_downloads(&work_root, id) {
+                    log::warn!("cannot discard the downloads of plan {id}: {error}");
+                }
             }
         }
         Ok(exit)

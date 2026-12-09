@@ -52,16 +52,34 @@ pub fn refuse_archive(
     folder: &Path,
     err: &mut dyn Write,
 ) -> std::io::Result<()> {
-    let program = folder.join(EXECUTABLE_FILE_NAME);
     let text = fl!(loader, "portable-archive-refused");
     let command = fl!(
         loader,
         "portable-archive-command",
-        program = program.display().to_string(),
-        folder = folder.display().to_string()
+        program = quoted_text(&program_in(folder)),
+        folder = quoted_text(folder)
     );
     writeln!(err, "{text}")?;
     writeln!(err, "{command}")
+}
+
+/// The program to name in the command: the running executable when it is in `folder`, and the
+/// name `pack` gives the copy of the program otherwise.
+fn program_in(folder: &Path) -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .filter(|exe| exe.parent() == Some(folder))
+        .unwrap_or_else(|| folder.join(EXECUTABLE_FILE_NAME))
+}
+
+/// `path` as text that can sit between double quotes on a command line.
+///
+/// A backslash right before the closing quote escapes it, so a drive root such as `E:\` would
+/// arrive as `E:"`. A run of trailing backslashes is doubled to prevent that.
+fn quoted_text(path: &Path) -> String {
+    let text = path.display().to_string();
+    let trailing = text.len() - text.trim_end_matches('\\').len();
+    format!("{text}{}", "\\".repeat(trailing))
 }
 
 /// Waits for Enter when the launch is interactive and prints text, so that a console opened
@@ -92,7 +110,11 @@ mod tests {
 
     use winforge_engine::archive::{ARTIFACTS_DIRECTORY, MANIFEST_FILE_NAME};
 
-    use super::archive_beside;
+    use std::path::Path;
+
+    use crate::locale::{build_loader, language_from_args};
+
+    use super::{archive_beside, quoted_text, refuse_archive};
 
     #[test]
     fn a_manifest_beside_the_executable_is_an_archive() {
@@ -124,5 +146,26 @@ mod tests {
         )
         .unwrap();
         assert_eq!(archive_beside(Some(directory.path())), None);
+    }
+
+    #[test]
+    fn a_trailing_backslash_is_doubled_so_it_does_not_escape_the_closing_quote() {
+        assert_eq!(quoted_text(Path::new("E:\\")), "E:\\\\");
+        assert_eq!(quoted_text(Path::new("E:\\pack")), "E:\\pack");
+    }
+
+    #[test]
+    fn the_command_for_a_drive_root_reads_back_as_the_drive_root() {
+        let args = [
+            std::ffi::OsString::from("winforge"),
+            "--language".into(),
+            "en".into(),
+        ];
+        let loader = build_loader(language_from_args(&args));
+        let mut text = Vec::new();
+        refuse_archive(&loader, Path::new("E:\\"), &mut text).unwrap();
+        let text = String::from_utf8(text).unwrap();
+        assert!(text.contains("--from \"E:\\\\\""), "{text}");
+        assert!(text.contains("\"E:\\winforge.exe\" install"), "{text}");
     }
 }

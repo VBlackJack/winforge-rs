@@ -118,16 +118,29 @@ impl<I: Inventory> Session<'_, I> {
 
         // Neither command has `--install-winget`: an update on a computer with no winget fails
         // its check before reaching this point, and resume finishes what was already agreed.
-        let started = self.confirm_and_run(
+        // Checked again under the lock: another run may take this state up while the
+        // question is on screen, and then nothing is left to carry out.
+        self.resuming = Some(state.plan_id.clone());
+        let started = match self.confirm_and_run(
             &plan,
             &loaded.catalog,
             &loaded.extra_hosts,
             args.yes,
             BootstrapOffer::NotOffered,
-        )?;
+        ) {
+            Err(CliError::ResumeTakenUp) => {
+                let text = fl!(self.loader, "resume-none");
+                self.term.say(&text)?;
+                return Ok(Exit::Success);
+            }
+            other => other?,
+        };
         if matches!(started, Started::Yes(_)) {
             self.mark_taken_up(&state)?;
         }
+        // Released only after the state is marked: a second run must not see it waiting
+        // between the end of this one and the mark.
+        self.run_lock = None;
         Ok(started.exit())
     }
 

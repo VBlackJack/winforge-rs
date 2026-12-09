@@ -266,7 +266,15 @@ impl<I: Inventory> Session<'_, I> {
             }
         }
 
-        let _run_lock = self.take_run_lock()?;
+        self.lock_for_run()?;
+        // Read again under the lock: another run may have removed an entry since the first
+        // read, and what it recorded decides what this one does to it.
+        let stored = read_receipts(&self.services.locations.receipts)?;
+        let entries: Vec<(PlanId, ReceiptEntry)> = ids
+            .iter()
+            .zip(entries)
+            .map(|(id, before)| removal_source(&stored, id).unwrap_or(before))
+            .collect();
 
         // Armed only now: a press while the question was on screen ended the program, which is
         // what whoever pressed meant.

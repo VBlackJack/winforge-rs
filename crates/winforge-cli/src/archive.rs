@@ -38,14 +38,14 @@ use winforge_core::plan::{Plan, ResumeState};
 use winforge_engine::archive::PROFILE_FILE_NAME;
 use winforge_engine::{
     DownloadOptions, DownloadSet, Manifest, PackContents, RunReport, archive_plan_options,
-    build_plan, open_archive, plan_pack, read_manifest,
+    build_plan, discard_plan_downloads, open_archive, plan_pack, read_manifest,
 };
 
 use crate::cli::{InstallArgs, PackArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::install::{
-    ASSUMED_ENVIRONMENT, Artifacts, BootstrapOffer, DownloadReporter, Selection, select,
+    ASSUMED_ENVIRONMENT, Artifacts, BootstrapOffer, DownloadReporter, Selection, Started, select,
 };
 use crate::render::plan_report;
 use crate::save::{declared_name, flat_profile, shipped_name};
@@ -200,32 +200,60 @@ impl<I: Inventory> Session<'_, I> {
             &selection.catalog,
         )?;
 
-        let report = plan_report(&self.loader, &plan, &selection.catalog);
+        // The verified copy is kept for a run that started and stopped, which carries on from
+        // it, and discarded for one that never started: declined, refused, dry, or busy.
+        let result = self.run_from(args, folder, &plan, &selection, downloads);
+        let never_started = matches!(
+            result,
+            Ok(Started::No(_)) | Err(CliError::RunInProgress | CliError::ResumeTakenUp)
+        );
+        if never_started
+            && let Err(error) =
+                discard_plan_downloads(&DownloadOptions::default().work_root, &plan.id)
+        {
+            log::warn!(
+                "cannot discard the verified copy of plan {}: {error}",
+                plan.id
+            );
+        }
+        result.map(Started::exit)
+    }
+
+    /// The part of `install --from` that follows the check of the archive.
+    fn run_from(
+        &mut self,
+        args: &InstallArgs,
+        folder: &Path,
+        plan: &Plan,
+        selection: &Selection,
+        downloads: DownloadSet,
+    ) -> Result<Started, CliError> {
+        let report = plan_report(&self.loader, plan, &selection.catalog);
         if args.dry_run {
             if self.options.json {
-                self.json(crate::session::JsonShape::Plan, &plan)?;
+                self.json(crate::session::JsonShape::Plan, plan)?;
             } else {
                 self.term.data(&report)?;
             }
-            return Ok(Exit::Success);
+            return Ok(Started::No(Exit::Success));
         }
         self.term.say(&report)?;
         self.term.say("")?;
         if plan.is_empty() {
             let text = fl!(self.loader, "install-nothing-to-do");
             self.term.say(&text)?;
-            return Ok(Exit::Success);
+            return Ok(Started::No(Exit::Success));
         }
-        self.say_checked(&plan, &downloads, folder)?;
+        self.say_checked(plan, &downloads, folder)?;
 
         let started = self.confirm_and_run_with(
-            &plan,
+            plan,
             &selection.catalog,
             Artifacts::Archive { downloads, folder },
             args.yes,
             BootstrapOffer::NotOffered,
         )?;
-        Ok(started.exit())
+        Ok(started)
     }
 
     /// Says that every file was checked, and which of them proves no more than that it is

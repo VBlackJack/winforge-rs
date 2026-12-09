@@ -2420,6 +2420,7 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
         CliError::NoHomeDirectory => fl!(loader, "error-no-home-directory"),
         CliError::Import(source) => fl!(loader, "error-import", detail = chain(source)),
         CliError::RunInProgress => fl!(loader, "error-run-busy"),
+        CliError::ResumeTakenUp => fl!(loader, "resume-none"),
     }
 }
 

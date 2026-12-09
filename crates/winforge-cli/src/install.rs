@@ -614,7 +614,7 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Started::No(Exit::Declined));
         }
 
-        let _run_lock = self.take_run_lock()?;
+        self.lock_for_run()?;
         if bootstrap_needed && let Some(exit) = self.bootstrap_winget(plan, yes)? {
             return Ok(Started::No(exit));
         }
@@ -923,7 +923,7 @@ impl<I: Inventory> Session<'_, I> {
         plan: &Plan,
         catalog: &Catalog,
         artifacts: Artifacts<'_>,
-    ) -> Result<Exit, CliError> {
+    ) -> Result<(Exit, bool), CliError> {
         let kind = plan_kind(plan)?;
         let names: BTreeMap<AppId, String> = plan
             .operations
@@ -1018,7 +1018,7 @@ impl<I: Inventory> Session<'_, I> {
             };
             self.json(JsonShape::Run, &payload)?;
         }
-        Ok(run_exit(&report))
+        Ok((run_exit(&report), report.receipt.restart_pending()))
     }
 }
 
