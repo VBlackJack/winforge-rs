@@ -849,11 +849,11 @@ error-run-busy = Une autre exécution de WinForge est en cours pour ce compte. A
 portable-archive-refused = Ce dossier est une archive hors ligne, et un double-clic ne l'utilise pas. Ouvrez une invite de commandes et tapez :
 portable-archive-command = "{ $program }" install --from "{ $folder }"
 portable-archive-command-powershell = Dans PowerShell : & "{ $program }" install --from "{ $folder }"
-profile-about-base = L'essentiel d'un PC familial : un navigateur, un lecteur multimédia et un outil d'archivage, avec des outils de diagnostic proposés mais non cochés.
-profile-about-office = Base, plus une suite bureautique gratuite et un outil PDF ; Microsoft 365 est proposé aux foyers qui ont un abonnement.
+profile-about-base = Le minimum pour tout PC : les runtimes Visual C++ et .NET, Java, un navigateur, un lecteur multimédia, un outil d'archivage, Notepad++ et PowerToys ; les outils de diagnostic sont proposés mais non cochés.
+profile-about-office = Base, plus des outils bureautiques open source : LibreOffice et Thunderbird cochés ; la suite ArtCraft et des outils créatifs et PDF open source sont proposés, ainsi que Microsoft 365 pour les foyers qui ont un abonnement.
 profile-about-gaming = Base, plus les lanceurs Steam et Epic Games ; les autres boutiques de jeux et l'enregistrement vidéo sont proposés.
 profile-about-enterprise = Base, plus des outils de conformité, une configuration renforcée et des utilitaires de gestion informatique.
-profile-about-personnel = Base, plus des utilitaires pour un utilisateur à l'aise (recherche, captures d'écran, édition de texte, surveillance du matériel) ; les outils de développement sont proposés.
+profile-about-personnel = Geek, développement et IA : Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything et LM Studio cochés ; les conteneurs, les assistants IA et les outils réseau et de diagnostic sont proposés.
 
 cli-command-profiles-save = Enregistre une sélection comme profil à vous, ou remplace un profil enregistré. La sélection est le profil donné avec --from plus les applications listées, moins celles nommées avec --without. Avec --update et sans --from, elle part des applications que le profil enregistré coche déjà.
 cli-command-profiles-rename = Donne un autre nom à un profil enregistré.

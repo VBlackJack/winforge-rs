@@ -562,12 +562,12 @@ profile-name-base = Base
 profile-name-office = Office
 profile-name-gaming = Gaming
 profile-name-enterprise = Enterprise
-profile-name-personnel = Power user
-profile-about-base = The essentials of a family PC: one browser, a media player and an archiver, with diagnostic tools offered but not ticked.
-profile-about-office = Base, plus a free office suite and a PDF tool; Microsoft 365 is offered for households that have a subscription.
+profile-name-personnel = Geek / Dev / AI
+profile-about-base = The minimum for every PC: the Visual C++ and .NET runtimes, Java, a browser, a media player, an archiver, Notepad++ and PowerToys; diagnostic tools are offered but not ticked.
+profile-about-office = Base, plus open source office tools: LibreOffice and Thunderbird ticked; the ArtCraft suite and open source creative and PDF tools are offered, and Microsoft 365 for households that have a subscription.
 profile-about-gaming = Base, plus the Steam and Epic Games launchers; other game stores and video recording are offered.
 profile-about-enterprise = Base, plus compliance tools, a hardened configuration and IT management utilities.
-profile-about-personnel = Base, plus utilities for a confident user (search, screenshots, text editing, hardware monitoring); development tools are offered.
+profile-about-personnel = Geek, development and AI: Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything and LM Studio ticked; containers, AI assistants and network and diagnostic tools are offered.
 
 ## Saved profiles: changing them from the applications page
 apps-profile-update = Update profile

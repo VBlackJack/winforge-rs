@@ -2,7 +2,31 @@
 # Licensed under the Apache License, Version 2.0. See LICENSE.
 
 name = "base"
-description = "The essentials of a family PC: one browser, a media player and an archiver, with diagnostic tools offered but not ticked."
+description = "The minimum for every PC: the Visual C++ and .NET runtimes, Java, a browser, a media player, an archiver, Notepad++ and PowerToys; diagnostic tools are offered but not ticked."
+
+[[applications]]
+app_id = "vcredist"
+selected = true
+
+[[applications]]
+app_id = "dotnet-desktop-runtime10"
+selected = true
+
+[[applications]]
+app_id = "adoptopenjdk"
+selected = true
+
+[[applications]]
+app_id = "notepad-plus-plus"
+selected = true
+
+[[applications]]
+app_id = "powertoys"
+selected = true
+
+[[applications]]
+app_id = "7-zip"
+selected = true
 
 [[applications]]
 app_id = "google-chrome"
@@ -13,8 +37,12 @@ app_id = "vlc"
 selected = true
 
 [[applications]]
-app_id = "7-zip"
-selected = true
+app_id = "dotnet-desktop-runtime8"
+selected = false
+
+[[applications]]
+app_id = "dotnet-desktop-runtime9"
+selected = false
 
 [[applications]]
 app_id = "mozilla-firefox"
@@ -29,31 +57,11 @@ app_id = "keepassxc"
 selected = false
 
 [[applications]]
-app_id = "malwarebytes"
-selected = false
-
-[[applications]]
-app_id = "paint-dot-net"
-selected = false
-
-[[applications]]
-app_id = "faststone-viewer"
+app_id = "everything"
 selected = false
 
 [[applications]]
 app_id = "sharex"
-selected = false
-
-[[applications]]
-app_id = "notepad-plus-plus"
-selected = false
-
-[[applications]]
-app_id = "powertoys"
-selected = false
-
-[[applications]]
-app_id = "everything"
 selected = false
 
 [[applications]]
@@ -78,4 +86,16 @@ selected = false
 
 [[applications]]
 app_id = "bluescreenview"
+selected = false
+
+[[applications]]
+app_id = "paint-dot-net"
+selected = false
+
+[[applications]]
+app_id = "faststone-viewer"
+selected = false
+
+[[applications]]
+app_id = "malwarebytes"
 selected = false

@@ -12,15 +12,15 @@ Dates are the day the decision was taken.
 **Decided.** The engine asks a package manager first and downloads a vendor installer only
 where no package manager has the application.
 
-**Measured** on the 208 entries of the shipped catalog, re-counted on 2026-12-09: <!-- figure: catalog-applications = 208 -->
+**Measured** on the 209 entries of the shipped catalog, re-counted on 2026-12-09: <!-- figure: catalog-applications = 209 -->
 
 | Source present | Entries |
 | --- | --- |
-| winget | 199 (95.7%) | <!-- figure: winget-sources = 199 --> <!-- figure: winget-source-share = 95.7 -->
+| winget | 200 (95.7%) | <!-- figure: winget-sources = 200 --> <!-- figure: winget-source-share = 95.7 -->
 | Chocolatey | 152 | <!-- figure: chocolatey-sources = 152 -->
 | Microsoft Store | 29 | <!-- figure: store-sources = 29 -->
-| vendor URL | 21 (10.1%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.1 -->
-| winget but no vendor URL | 181 (87.0%) | <!-- figure: winget-without-vendor-url = 181 --> <!-- figure: winget-without-vendor-url-share = 87.0 -->
+| vendor URL | 21 (10.0%) | <!-- figure: direct-sources = 21 --> <!-- figure: direct-source-share = 10.0 -->
+| winget but no vendor URL | 182 (87.1%) | <!-- figure: winget-without-vendor-url = 182 --> <!-- figure: winget-without-vendor-url-share = 87.1 -->
 | neither winget nor a vendor URL | 6 | <!-- figure: neither-winget-nor-vendor-url = 6 -->
 
 Four of these six rows read 185, 153, 167 and 7 until 2026-12-05, when they were re-measured
@@ -139,7 +139,7 @@ adoption and uses the legacy `winapi` bindings, which would put a second Windows
 family in the graph and a single-maintainer crate on the security boundary.
 
 **What it costs.** When the check arrives it goes in a crate of its own with one
-`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 208 (210 until 2026-12-09) <!-- figure: catalog-applications = 208 -->
+`#[allow(unsafe_code)]` and a reason, rather than through a dependency. 19 of the 209 (210 until 2026-12-09, then 208) <!-- figure: catalog-applications = 209 -->
 entries name an expected publisher, and matching a certificate subject as a literal string
 fails closed when a vendor rotates or rebrands its certificate, so the check will match an
 organisation with a documented alias list, not one string.
@@ -370,7 +370,7 @@ are prefixes of one another, a free text name can hold a word equal to an identi
 rows when a product is installed both 32-bit and 64-bit.
 
 **Two things this deliberately does not do.** It does not say "up to date", which cannot be
-shown for the 172 entries detected by file (174 until 2026-12-09, 175 before that), all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 172 -->
+shown for the 173 entries detected by file (174 until 2026-12-09, 172 after, 175 before that), all but the fifteen added on 2026-12-06 and vlc, converted on 2026-12-08, <!-- figure: detection-file-rules = 173 -->
 register nothing for winget to match (139 when this was written, before command and feature
 rules became file rules and the catalog grew). And matching nothing is
 not a failure: winget prints a sentence rather than a table when it has nothing to offer, so
@@ -980,7 +980,7 @@ upgraded, so a successful update would report a failure, every time.
 runs there: `Executor::execute` reads detection before and after each operation, and an
 operation needing elevation is refused unless this process is the elevated one, so for any plan
 that needs elevation the process holding every detection call is elevated. The window makes it
-unconditional, detecting all 208 entries (210 until 2026-12-09) at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 208 -->
+unconditional, detecting all 209 entries (210 until 2026-12-09, then 208) at launch before the user touches anything. Measured on <!-- figure: catalog-applications = 209 -->
 this machine, 24 of the 64 PATH entries come from `HKEY_CURRENT_USER` and need no elevation to
 change.
 
@@ -989,7 +989,7 @@ already executes PATH-resolved programs: three fixed tool names plus a program s
 an uninstall record. So this is not a new capability. What it is, is a change of count and
 timing: 16 names an attacker can read out of the published catalog, resolved at every launch of
 the elevated window, before any consent to install anything. **Detection** reads and never
-executes, and that is the property worth keeping, because detection is what runs 208 times (210 until 2026-12-09) with <!-- figure: catalog-applications = 208 -->
+executes, and that is the property worth keeping, because detection is what runs 209 times (210 until 2026-12-09, then 208) with <!-- figure: catalog-applications = 209 -->
 no user gesture behind it.
 
 **The entries were not a missing feature, they were written in the wrong shape.** Fifteen of the
@@ -1197,7 +1197,7 @@ absent is the obvious repair and it was refused, for four measured reasons.
   computes that from the catalog alone. A machine-dependent order breaks that contract silently.
 - The probe is not reliable enough to be allowed to rewrite a whole plan. `is_winget_available`
   answers false on a timeout and on any non-zero exit, and this repository has already measured
-  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 199 entries (201 until 2026-12-09) at <!-- figure: winget-sources = 199 -->
+  winget exiting 1 spuriously under concurrency. One spurious false would re-plan 200 entries (201 until 2026-12-09, then 199) at <!-- figure: winget-sources = 200 -->
   once, where today a flaky winget fails one operation loudly with the true cause.
 
 **Decided: the missing tool is checked once, in the pre-flight, after the plan is shown and
@@ -1217,7 +1217,7 @@ both deliberate: a dry run never probes, so it still presents a plan this comput
 out, which is the price of a dry run that starts no process at all; and a run refused this way
 writes no JSON document, exactly as a run refused for want of rights already does.
 
-**The vendor fallback is deferred, and the measurement is why.** Of 208 entries, 199 (210 and 201 until 2026-12-09) carry a <!-- figure: catalog-applications = 208 --> <!-- figure: winget-sources = 199 -->
+**The vendor fallback is deferred, and the measurement is why.** Of 209 entries, 200 (210 and 201 until 2026-12-09, then 208 and 199) carry a <!-- figure: catalog-applications = 209 --> <!-- figure: winget-sources = 200 -->
 winget source. Only 15 carry a vendor URL that this program can resolve, and of those only 7 <!-- figure: direct-resolvable = 15 --> <!-- figure: direct-resolvable-unattended = 7 -->
 have an install specification that can run without a window. So a fallback would move a machine
 with no package manager from 0 installable to 7. The other 8 are blocked by nothing but a <!-- figure: direct-resolvable-unattended = 7 -->
@@ -1332,7 +1332,7 @@ who is here now, which is the only person a bootstrap is for.
 and 4,123,212 bytes the same evening, under the same URL. It is a continuously regenerated
 snapshot. The other two URLs are "latest" aliases, so pinning them would turn an ordinary
 publication by Microsoft into a hard failure. For comparison, this repository pins a digest on 6 <!-- figure: digest-pinned-entries = 6 -->
-(4 until 2026-12-09) of its 208 catalog entries (210 until 2026-12-09), so 15 (17 until 2026-12-09) of its 21 direct <!-- figure: catalog-applications = 208 --> <!-- figure: direct-unpinned = 15 --> <!-- figure: direct-resolvable-unpinned = 10 -->
+(4 until 2026-12-09) of its 209 catalog entries (210 until 2026-12-09, then 208), so 15 (17 until 2026-12-09) of its 21 direct <!-- figure: catalog-applications = 209 --> <!-- figure: direct-unpinned = 15 --> <!-- figure: direct-resolvable-unpinned = 10 -->
 entries and 10 (12 until 2026-12-09) of the 15 resolvable ones
 run on the host allowlist, HTTPS and a magic-number sniff alone. (On 2026-12-08 `git` and
 `epic-games-launcher` were pinned, which moved these from 2, 19 and 14; see the entry of that
@@ -1385,7 +1385,7 @@ restart checked against the recorded boot time. Provisioning stages a package fo
 created afterwards, so it does nothing for the only person a bootstrap is for. The remaining
 choice was between running one PowerShell command and not installing winget at all.
 
-**What the exception does not cover.** It is not a route for detection, which runs 208 times (210 until 2026-12-09) <!-- figure: catalog-applications = 208 -->
+**What the exception does not cover.** It is not a route for detection, which runs 209 times (210 until 2026-12-09, then 208) <!-- figure: catalog-applications = 209 -->
 with no gesture from the user and must keep reading rather than executing. It is not a route for
 installing an application: an installer the catalog names is still spawned directly. It is one
 act, elevated, asked for by the person in front of the machine, on a computer that cannot
@@ -2195,7 +2195,7 @@ One measurement that bounds the whole defect, and that the earlier entries state
 unconditionally when it is conditional: a removal method is only ever run without asking for a
 `Direct` or `WindowsFeature` source, because a package-manager source builds its method from the
 source identifier and a published uninstall string is only ever printed. Counted on the shipped
-catalog on 2026-12-05 and re-counted on 2026-12-06: 21 of 208 applications (210 until 2026-12-09) offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 208 -->
+catalog on 2026-12-05 and re-counted on 2026-12-06: 21 of 209 applications (210 until 2026-12-09, then 208) offer a direct source at all, and 3 have no <!-- figure: direct-sources = 21 --> <!-- figure: catalog-applications = 209 -->
 package-manager alternative, Battle.net, Fluent Cleaner and the Windows App SDK, plus Windows
 Sandbox as a feature. For the rest a wrong match costs a wrong name in the listing and a
 stranger's command printed for the reader to run by hand. Dishonest, and not destructive.
@@ -4683,6 +4683,59 @@ fresh-PC guard does not see it. None of them is ticked.
 
 **What would reverse it.** Julien redefining a profile, or a measurement on the probe virtual
 machine contradicting an estimate above.
+
+## 2026-12-09 - The profiles follow Julien's direction: base minimum, open source office, gaming, geek dev AI (Julien's decision)
+
+**Decided.** Julien, 2026-12-09: "un profil de base avec le minimum, runtime, java, notepad++,
+powertoys etc..., un profil bureautique avec en prio les initiatives comme artcraft, les
+logiciels open-sources, un profil gaming et un profil geek dev IA".
+
+- `base` ticks the Visual C++ runtime, .NET Desktop Runtime 10 (new entry), Java (Temurin),
+  Notepad++, PowerToys, 7-Zip, Google Chrome and VLC. It offers .NET 8 and 9, Firefox, password
+  managers, Everything, ShareX, WizTree, hardware and diagnostic tools, Paint.NET, FastStone
+  and Malwarebytes.
+- `office` ticks LibreOffice and Thunderbird. It offers, in this order, the four office Crafts
+  (Word, Grid, Deck, PDF), DesignCraft, PhotoCraft, VectorCraft, GIMP, Inkscape, PDFsam, Sumatra
+  PDF, PDF24, Microsoft 365 and PDF-XChange Editor.
+- `gaming` is unchanged.
+- `personnel` ticks Git, VS Code, Python, Node.js LTS, PowerShell 7, Everything and LM Studio.
+  It offers WSL2, Docker Desktop, the .NET SDK, the AI assistants and editors (Claude Desktop,
+  Claude Code, Codex, Cherry Studio, Microsoft AI Shell, Cursor, Ollama), the base tools ShareX,
+  WizTree, HWiNFO and CrystalDiskInfo, and network and diagnostic tools (PuTTY, WinSCP,
+  Sysinternals, Wireshark, WinMerge, DBeaver, Sandboxie-Plus, YubiKey Manager).
+- The identifier `personnel` is kept: renaming it breaks `--profile personnel`, saved profiles
+  that inherit it and the documented rule. Only its shown name changes, to "Geek / Dev / AI"
+  (in French "Geek / Dev / IA").
+
+**Measured.** On the development machine, `winget show Microsoft.DotNet.DesktopRuntime.10`
+answers version 10.0.16 (burn installer), and `C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App`
+holds 10.0.11, 10.0.13 and 10.0.15. .NET 10 is the LTS supported to November 2028. The two
+profile guard tests and the documented figures test pass.
+
+**Choices made in Julien's place, cheap to reverse.**
+
+- ArtCraft is offered first but NOT ticked. The four office Crafts are `verified = false`,
+  never installed, and their shared installer template is `perUserOrMachine` with `CRAFT_SCOPE`
+  defaulting to user (local worksheet of 2026-12-06), so a machine-wide landing is unmeasured.
+  Ticking them waits for one probe virtual machine install of `ArtCraft.WordCraft --scope
+  machine`, checking `Program Files\ArtCraft\WordCraft` and the HKLM uninstall key. When it
+  passes, the four are ticked and LibreOffice moves to offered (two suites would fight over the
+  `.docx` file associations).
+- Temurin 21 JDK rather than a JRE: there is no JRE entry. The machine detection of `python3`
+  and `adoptopenjdk` is written but not measured.
+- DirectX is not added to `gaming`: its detection is always present on Windows 10 and 11.
+- `windows-terminal` is removed from `personnel` (preinstalled).
+
+**Removed from profiles, still in the catalog.** `whatsapp-desktop` (office), `windows-terminal`,
+`google-drive`, `pcloud-drive`, `proton-vpn`, `proton-pass` and `mp3tag` (personnel).
+
+**Side effect.** `enterprise` inherits `base`, so it now ticks the new `base` too.
+
+**Supersedes** the ticks of the entry "What the four MVP profiles tick".
+
+**Seen, not done.** A Visual C++ x86 entry for older 32-bit software.
+
+**What would reverse it.** Julien redefining a profile, or the virtual machine measurement.
 
 ---
 
