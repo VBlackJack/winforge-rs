@@ -4124,7 +4124,7 @@ fn list_filters_by_category_and_by_whether_it_is_installed() {
     harness.present.insert("7-Zip");
 
     let all = harness.run(&["list"], "");
-    assert!(all.out.contains("210 applications."), "{}", all.out);
+    assert!(all.out.contains("208 applications."), "{}", all.out);
 
     let installed = harness.run(&["list", "--installed"], "");
     assert!(installed.out.contains("7-zip"), "{}", installed.out);
@@ -4163,7 +4163,7 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
 
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     let text = &outcome.out;
-    assert!(text.contains("210 applications"), "{text}");
+    assert!(text.contains("208 applications"), "{text}");
     assert!(
         text.contains("No source this program can install from (3)"),
         "{text}"
@@ -4195,7 +4195,7 @@ fn validate_reports_the_gaps_by_name_and_does_not_fail_because_of_them() {
     // keeps a rule that cannot be evaluated at all.
     assert!(text.contains("cannot be checked (1)"), "{text}");
     assert!(text.contains("cannot run without a window (12)"), "{text}");
-    assert!(text.contains("15 of 210 applications"), "{text}");
+    assert!(text.contains("15 of 208 applications"), "{text}");
 }
 
 #[test]
@@ -4204,7 +4204,7 @@ fn validate_in_json_carries_the_same_numbers() {
     let outcome = harness.run(&["--json", "catalog", "validate"], "");
     assert_eq!(outcome.exit, Exit::Success);
     let value = envelope_payload(&outcome.out, "validation");
-    assert_eq!(value["applications"], 210);
+    assert_eq!(value["applications"], 208);
     assert_eq!(value["gaps"]["affected_applications"], 15);
     assert_eq!(
         value["gaps"]["no_supported_source"]

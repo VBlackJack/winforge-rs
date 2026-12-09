@@ -59,7 +59,7 @@ Les lacunes de tests relevées par l'audit étaient A-02, A-07 et A-06 ; chaque 
 
 ## Ce qui attend le propriétaire
 
-- [ ] A-01, reste : les deux identifiants winget morts (Codeium.Windsurf et Perplexity.Perplexity) : retirer les entrées ou les garder, à lui de trancher.
+- [x] A-01, reste : les deux identifiants winget morts (Codeium.Windsurf et Perplexity.Perplexity) : retirer les entrées ou les garder, à lui de trancher. Tranché le 2026-12-09 : les deux entrées sont retirées (docs/decisions.md, "Perplexity and Windsurf leave the catalog").
 - [ ] A-03, reste : chemins absolus connus pour winget et choco.
 - [ ] A-04, reste : partie c, la course jusqu'à la création du processus (garder le fichier ouvert doit être mesuré sur la VM).
 - [ ] A-09 : approuver les épingles de `balena-etcher` et `tabby` (empreintes dans l'entrée du 2026-12-09), décider pour `insomnia` et `ultimaker-cura` (limite), et décider de l'exception Authenticode pour l'amorçage.

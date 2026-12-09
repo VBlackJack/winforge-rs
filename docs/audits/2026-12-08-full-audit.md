@@ -59,7 +59,7 @@ Test gaps noted by the audit were A-02, A-07 and A-06; each fix came with tests.
 
 ## What waits on the owner
 
-- [ ] A-01 rest: the two dead winget ids (Codeium.Windsurf and Perplexity.Perplexity): remove the entries or keep them, his call.
+- [x] A-01 rest: the two dead winget ids (Codeium.Windsurf and Perplexity.Perplexity): remove the entries or keep them, his call. Decided 2026-12-09: both entries removed (docs/decisions.md, "Perplexity and Windsurf leave the catalog").
 - [ ] A-03 rest: absolute known paths for winget and choco.
 - [ ] A-04 rest: part c, the race up to process creation (holding the file open must be measured on the VM).
 - [ ] A-09: approve the pins of `balena-etcher` and `tabby` (digests in the entry of 2026-12-09), decide the borderline `insomnia` and `ultimaker-cura`, and decide the Authenticode exception for the bootstrap.
