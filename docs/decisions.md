@@ -4161,8 +4161,11 @@ No new exit code: 0 to 7 are unchanged, and the exit-code entry stays as it was.
   its own archive folder and installs nothing. Only a command that installs, updates or
   removes takes it.
 - **The window takes it on the worker thread** (`execute_saving`), before anything is
-  downloaded, and never across the elevated relaunch: the elevated copy runs as the same
-  account and would find it taken. A run the window finds busy ends as aborted with the cause
+  downloaded, and never across the elevated relaunch: the elevated copy usually runs as the same
+  account and would find it taken; when the person typed another administrator's credentials it
+  runs as that account and takes that account's lock. The worker also marks a taken-up resume
+  state while the lock is held, so a command-line `resume` cannot take it up again in between.
+  A run the window finds busy ends as aborted with the cause
   "Another WinForge run is in progress for this account", and writes nothing: no receipt, not
   even an empty one.
 - **The command line takes it after the person has agreed and after the elevation check**, and
@@ -4178,7 +4181,11 @@ No new exit code: 0 to 7 are unchanged, and the exit-code entry stays as it was.
 **Why.** Two runs on one account write the same receipts folder and the same resume states,
 and two installers fight over the `_MSIExecute` mutex (error 1618). The rule "no concurrent
 installations" already existed for one process. This extends it to two. Refusing is cheaper to
-get right than waiting: a waiting run needs a limit, a message and a cancel.
+get right than waiting: a waiting run needs a limit, a message and a cancel. The lock is per
+account. `_MSIExecute` is per machine, so two accounts, including an elevated copy running as
+another administrator next to the unelevated run that the earlier entry on per-user
+applications leaves to the person, can still overlap. The 1618 retry stays the guard for that
+case.
 
 **Evidence.** `crates/winforge-engine/src/run_lock.rs`, `crates/winforge-cli/src/run_guard.rs`,
 `crates/winforge-gui/src/worker.rs`, and the tests `crates/winforge-gui/tests/run_lock_and_close.rs`
@@ -4187,6 +4194,10 @@ and `crates/winforge-cli/tests/cli.rs`.
 **What would reverse it.** A wish to queue runs rather than refuse them. That is a product
 change: a lock that waits, with a timeout and a message, instead of `try_lock`.
 
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The lock is per account while `_MSIExecute`
+is per machine, and the elevated copy does not always run as the same account. Still for Julien
+to validate.
+
 ---
 
 ## 2026-12-09 - Plan identifiers carry the milliseconds (Revue, à valider par Julien)
@@ -4194,7 +4205,7 @@ change: a lock that waits, with a timeout and a message, instead of `try_lock`.
 **Decided.** Audit item A-10. A plan identifier is `YYYYMMDDTHHMMSSmmmZ`: the date and time to
 the millisecond, no dot, 19 characters. Two plans built in the same second no longer overwrite
 each other's receipt, resume state and log folder, and identifiers still sort in creation
-order.
+order, except an old and a new identifier of the same second (the receipts are sorted by path).
 
 **Why.** The identifier names the receipt file, the resume file and the log folder, and the
 one-second form let two plans of one second collide. The entry of 2026-12-09, "A plan
@@ -4211,6 +4222,10 @@ is the charset, not the length.
 **What would reverse it.** Nothing short of a format change: the form is part of file names
 already written. A `-N` suffix could be added later without a version bump, for the same reason.
 
+Challenged on 2026-12-09: CONFIRMED. The form is part of file names already written, and the
+only ordering caveat is an old and a new identifier of the same second. Still for Julien to
+validate.
+
 ---
 
 ## 2026-12-09 - The elevated executable's own inputs are not hardened, because it sits in a writable folder (Revue, à valider par Julien)
@@ -4218,13 +4233,23 @@ already written. A `-N` suffix could be added later without a version bump, for 
 **Decided.** Audit item A-04 part a, accepted and documented. The elevated copy is the portable
 executable itself, and it lives in a folder the user can write. A person who can alter the
 receipts or the overlay catalog the elevated copy reads can also replace the executable that
-is elevated. Hardening those inputs closes nothing today.
+is elevated. For the portable folder, hardening those inputs closes nothing. One residual is
+accepted: a `winforge` run elevated from a folder only administrators can write, by the same
+account, reads receipts and the overlay catalog that the unelevated account can write, and
+`uninstall` runs a recorded quiet command as recorded. Same-account elevation is not a security
+boundary in Windows, and an elevation by another administrator reads that administrator's own
+folders.
 
 **Why.** The portable folder is the product (entry of 2026-12-02, "The portable artifact is a
 folder"). The threat the audit describes needs a write access that already wins.
 
-**What would reverse it.** An installed form: a program in `Program Files`, writable only by
-administrators, makes the inputs the weak link. Revisit then.
+**What would reverse it.** An installed form, or a decision to support running `winforge`
+elevated from a protected folder. The cheapest closure then: before an elevated `QuietCommand`
+removal, require that the live machine-scope uninstall registration still publishes the same
+command (roadmap).
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. One residual for a protected folder is now
+named, with its cheapest closure on the roadmap. Still for Julien to validate.
 
 ---
 
@@ -4234,13 +4259,23 @@ administrators, makes the inputs the weak link. Revisit then.
 digest. Their links move: `aka.ms/getwinget` resolved to winget 1.29.290 when measured on
 2026-12-09, and a pin would turn the next publication into a hard failure. What stays: each
 package is hashed again before its step (entry of 2026-12-09 on the 1618 retry and the
-bootstrap), the content check for a PE or MSI signature, and the host allowlist.
+bootstrap), the content check (a PE header for the framework executable, a ZIP header for the
+two packages), and the host allowlist.
+
+**Exposure that remains.** The two MSIX packages are deployed without `-AllowUnsigned`, so
+Windows refuses one it cannot trust (documented behaviour, not measured here). The framework
+installer `WindowsAppRuntimeInstall-x64.exe` runs elevated with no publisher check: it is what
+the signature check would protect first. Pinning a versioned winget release instead was not
+chosen: it would install a fixed, ageing winget.
 
 **Not decided here.** Verifying the publisher's Authenticode signature is the stronger answer
 and needs the planned `winforge-authenticode` crate with its single documented `unsafe`
 exception. That exception is Julien's to grant.
 
 **What would reverse it.** The signature check, once granted.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The content check is now described as the
+code does it, and the exposure that remains is stated. Still for Julien to validate.
 
 ---
 
@@ -4257,19 +4292,28 @@ GitHub computes for a release asset), and compared with the download.
 | `insomnia`, `ultimaker-cura` | only GitHub's asset digest | borderline under "Two pins", left for Julien |
 | `directx`, `hwinfo64`, `signal-desktop`, `windows-app-sdk21` | none | cannot be pinned |
 
-**Decided.** No pin is added in this change. The rule of the archive entry asks for a
+**Decided.** `balena-etcher` and `tabby` are pinned: each has two independent values that agree
+with the download. Their installer family is unknown, so the direct source is not used today and
+the pins change no behaviour until it is. The rule of the archive entry asks for a
 vendor-published value read independently of the download, and four of the eight entries have
-none. The two clean pins are a one-line follow-up each, which Julien can approve:
+none. The two values are:
 
 - `balena-etcher`: `b75321f3f68c6f09332e97dca6b38744067826d114c04e6c05cbceff63631e62`
 - `tabby`: `375fec6f4572852678305acde9eb844e39ea343ff77cc8f55e53b0b087ac6fb8`
 
-A pin goes stale when the vendor publishes a newer build, which is the price of a pin.
+A pin on a versioned URL fails only if the vendor replaces that same asset; a newer build comes
+with a new URL. For `insomnia` and `ultimaker-cura`, GitHub's digest is computed from the same
+upload that is served, so it does not detect a replaced upload; whether it counts as independent
+is Julien's call.
 
 **What would reverse it.** Julien approving the two pins, or the borderline pair.
 
 Followed on 2026-12-09: both are now pinned, see the figures; a pin on a versioned URL fails
 only if the vendor replaces that same asset.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The Decided text now says what was done
+rather than what was left, and the digest of `insomnia` and `ultimaker-cura` is called out as
+possibly not independent. Still for Julien to validate.
 
 ---
 
@@ -4282,10 +4326,15 @@ again. Both front ends already say "already installed" for it, so the wording of
 does not claim an installation that did not happen.
 
 **Why.** The alternative, a state of its own, would touch the receipt format and every reader
-for a distinction the person can already read in the sentence.
+for a distinction the person can already read in the sentence. The command line's "N succeeded"
+total counts an already-present entry with the installed ones; the window lists them apart;
+neither claims an installation that did not happen.
 
 **What would reverse it.** A reader that needs the two apart in a count. The removal rule of
 2026-12-09 already tells them apart where it matters.
+
+Challenged on 2026-12-09: CONFIRMED. Neither front end claims an installation that did not
+happen. Still for Julien to validate.
 
 ---
 
@@ -4300,7 +4349,8 @@ with no failure and no pending restart.
   discarded when the run does not start: declined, refused, dry, or busy.
 - **A clean `resume` on the command line** also discards the folder of the stopped run it carried on, since
   nothing refers to it any more.
-- **The window** does the same after a clean run, in its own worker.
+- **The window** does the same after a clean run, in its own worker, and after a clean resumed
+  run it also discards the folder of the stopped run it carried on.
 - **An error while discarding is only logged.** A folder that cannot be removed is never a
   failure of the run. A folder that is a link or a junction is never followed.
 
@@ -4311,6 +4361,9 @@ Keeping them after a stop costs room only in the case where they are useful.
 `crates/winforge-cli/src/run_guard.rs`, `crates/winforge-gui/src/worker.rs`.
 
 **What would reverse it.** A retention setting, if some owner wants installers kept.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The window now discards the stopped run's
+folder after a clean resumed run, as the command line does. Still for Julien to validate.
 
 ---
 
@@ -4326,6 +4379,9 @@ application the catalog says installs for one account would put it in the wrong 
 The two shipped direct MSIs (`google-chrome` and `epic-games-launcher`) are machine-wide, so no behaviour changes today: the audit called this latent.
 
 **What would reverse it.** Nothing foreseen. A catalog entry can still set the property itself.
+
+Challenged on 2026-12-09: CONFIRMED. Only two direct MSIs ship, both machine-wide. Still for
+Julien to validate.
 
 ---
 
@@ -4343,6 +4399,9 @@ measured uses another one, and SourceForge's mirrors could not be listed host by
 **What would reverse it.** A vendor that serves from a non-standard port, or a decision to
 resolve Discord, which would add one host.
 
+Challenged on 2026-12-09: CONFIRMED. The match is on a dot boundary and a test refuses
+`evilgithub.com`. Still for Julien to validate.
+
 ---
 
 ## 2026-12-09 - A double click in an archive folder installs nothing and says what to type (Revue, à valider par Julien)
@@ -4350,24 +4409,33 @@ resolve Discord, which would add one host.
 **Decided.** Audit items A-19 and U-11. A launch with no command that finds
 `artifacts/manifest.json` beside the executable installs nothing, prints the
 `install --from "<folder>"` command to type (the program and the folder in quotes, a drive
-root's trailing backslash doubled), and exits with code 2. Offline install on a double click
+root's trailing backslash doubled) and a PowerShell form, `& "<program>" install --from
+"<folder>"`, and exits with code 2. Offline install on a double click
 stays left out. The line "the double click path" in the entry of 2026-12-08 on the offline
 archive is not contradicted; it refines it, and that entry carries a pointer to this one.
 
 **Why.** The archive holds a profile of its own, so a double click used to start an online run
 from a folder made for an offline one. That answers a question nobody asked. The READMEs said
-not to do it; now the program says so itself.
+not to do it; now the program says so itself. The PowerShell form is there because PowerShell, the default of
+the Windows 11 terminal, rejects a quoted program followed by arguments.
 
 **What would reverse it.** Offline install on a double click is a product decision with a
 window of its own: the archive has no window.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The refusal now also prints a PowerShell
+form of the command. Still for Julien to validate.
 
 ---
 
 ## 2026-12-09 - The command line stays on clap, and ratifying it is Julien's (Revue, à valider par Julien)
 
-**Decided.** Audit item A-20. `clap`, added on 2026-12-03 with the scaffold, stays pending Julien's approval, as the
-rule "no new dependency without Julien" requires: ratifying it is his act, not this review's. `cargo deny`
-passes with it.
+**Decided.** Audit item A-20. `clap` stays. This review ratifies it, and Julien has the final
+word. It adds about fourteen crates, all MIT or Apache-2.0, with no new licence exception and no
+duplicate version; `cargo deny` passes. A hand-written parser would have to rebuild the localized
+help of every subcommand, the conflicts, the suggestions and the translated usage errors, all of
+them tested today. The French help's "Options:" heading is the French word. Its colon without a
+space comes from clap's headings and can be fixed with a template built from `{options}`,
+`{positionals}` and `{subcommands}` (roadmap).
 
 **What depends on it.** The translation of the usage errors (entry of 2026-12-09, "Usage
 errors and the exit codes follow the chosen language") reads clap's error kinds. Replacing
@@ -4375,25 +4443,47 @@ clap would mean rewriting that mapping and its tests.
 
 **What would reverse it.** Julien declining the dependency.
 
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The entry now states what clap costs and what
+replacing it would rebuild, and clap was added on 2026-12-02 with the scaffold, as `Cargo.toml`
+says. Still for Julien to validate.
+
 ---
 
 ## 2026-12-09 - battle-net no longer forces a locale (Revue, à valider par Julien)
 
-**Decided.** Audit item A-22. `--locale=frFR` is removed from the `battle-net` entry. It forced
-The audit found the argument inert. The entry carries a dated note saying so.
+**Decided.** Audit item A-22. `--locale=frFR` is removed from the `battle-net` entry. It would
+have forced French whatever the interface language, and it was inert in practice: the entry's
+only source has an unsupported resolver, so it never runs today. Whether the installer honours
+`--locale` was not measured. A re-import of the legacy data would bring the argument back; the
+test `battle_net_does_not_force_a_language` catches that. The entry carries a dated note saying
+so.
 
 **What would reverse it.** A measured installer that needs a locale argument to be silent.
 
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The reason is now stated exactly, and a test
+guards the removal. Still for Julien to validate.
+
 ---
 
-## 2026-12-09 - Profile names and descriptions wait for the profile decision (Revue, à valider par Julien)
+## 2026-12-09 - Shipped profiles show translated names and descriptions; saved profile names carry milliseconds (Revue, à valider par Julien)
 
-**Decided.** Audit items U-03 and U-19, deferred, not decided. Profiles are decided last, and
-translating descriptions changes the data format. One more fact for that decision: the window's
-saved profile name `selection-%Y%m%d-%H%M%S` has the same one-second resolution as the plan
-identifier had, so two profiles saved within a second collide.
+**Decided.** Audit items U-03 and U-19. The identifiers do not change (`--profile personnel`,
+inheritance, the tests). The window translates the shown name of a shipped profile (in French
+"Utilisateur avancé" for `personnel`, and Bureautique, Jeux and Entreprise) and its description.
+The command line translates the description of a shipped profile in `profiles`. Both do it only
+when the profile came from the shipped data and, for the command line, only when the description
+is still the shipped one: an overlay keeps its own. `--json` is unchanged. A profile the window
+saves is named `selection-` followed by the moment to the millisecond, and a save never
+overwrites an existing folder.
 
-**What would reverse it.** Julien's profile decision.
+**Not decided.** The profile definitions themselves (which profiles exist, what each one ticks)
+still wait for Julien: profiles are decided last.
+
+**What would reverse it.** Julien renaming or redefining the profiles.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The entry is retitled in place because the
+translations and the millisecond names are done; only the profile definitions still wait for
+Julien. Still for Julien to validate.
 
 ---
 
@@ -4405,7 +4495,9 @@ identifier had, so two profiles saved within a second collide.
   a resume state (reason: interrupted) for what is left, and closes by itself when the run has
   ended. The window says so while it waits.
 - **A second close quits at once.** Nothing is written for what was left, and the run lock goes
-  with the process.
+  with the process. The closing note says both: the window waits for the step in progress
+  (downloads or the current installation), and closing it again quits without recording what is
+  left.
 - **An idle window closes at once.**
 - **A resumed run closed half way** replaces its old state with what is left.
 - **Downloads are not interrupted**, so a close during the downloads waits for them to end.
@@ -4418,6 +4510,10 @@ state. A question on the way out is one more thing to answer, so there is no dia
 
 **What would reverse it.** A wish for a dialog, or for a close that does not wait for downloads
 (the download stage is not interrupted by a cancel today).
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The closing note now names the step it waits
+for and says that a second close records nothing; writing the remainder on the second close too
+is open for Julien. Still for Julien to validate.
 
 ---
 
@@ -4432,6 +4528,13 @@ state. A question on the way out is one more thing to answer, so there is no dia
   "Mo" stays for the rounded 328 MB estimate.
 
 **What would reverse it.** A reader who finds "WinForge" repeated too often in the window.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The command-line French does not only say
+"ce programme": it also names the program "WinForge" in places and a lowercase "winforge"
+elsewhere, and the English window still says "This program" because the leak guards key on it.
+Recommended follow-up for Julien: "WinForge" with a capital whenever the program is named,
+lowercase only inside a command; the window says "l'autorisation administrateur" where the
+command line says "droits d'administrateur". Still for Julien to validate.
 
 ---
 
@@ -4450,6 +4553,11 @@ Waiting always would hang every script that calls the program with no command.
 **What would reverse it.** A way to start the program from a shortcut that does not open a
 console, which would make the wait moot.
 
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. One prompt now serves one act
+(`portable-press-enter` everywhere). A bare `winforge` typed in an open console also waits:
+telling a double click from a typed command needs `GetConsoleProcessList`, which is `unsafe` and
+therefore forbidden. Still for Julien to validate.
+
 ---
 
 ## 2026-12-09 - Discord through winget is installed and confirmed, measured (Revue, à valider par Julien)
@@ -4461,6 +4569,13 @@ The Squirrel installer detaches, and on the winget path that did not produce a f
 **Decided.** Audit item A-08 is closed for the winget path. The direct path of a Squirrel
 application, polled for a bounded time, is unchanged.
 
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. This is a single sample, and no log path was
+recorded for the Discord run (the per-package logs of the virtual machine were kept in the shared
+folder only for the A-01 installs). What would reopen it: a `ReportedButNotDetected` for `discord`
+on the winget path; the fix is then the same bounded detection poll on the winget path for the
+family `squirrel`. Discord is the only Squirrel entry with a winget source. Still for Julien to
+validate.
+
 ---
 
 ## 2026-12-09 - The restart that the installer starts itself was not measured (Revue, à valider par Julien)
@@ -4468,6 +4583,15 @@ application, polled for a bounded time, is unchanged.
 **Not measured.** Audit item U-24 (what the app lists after an exit code 1641). No catalog
 installer that starts a restart on its own was available on the virtual machine. The item
 stays open for a real case; nothing is claimed about the result page after a 1641.
+
+Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. From the code, `settle` turns an exit 1641
+with detection still absent into `ReportedButNotDetected`, the result page groups that outcome
+under failed, and the worker leaves the entry in what remains: the page lists it as failed and
+left for after the restart (pinned by the test
+`a_1641_entry_not_yet_detected_is_listed_as_failed_and_left_for_after_the_restart` in
+`crates/winforge-gui/tests/worker.rs`). A product choice for Julien: show it as "à vérifier
+après le redémarrage" instead. The real installer behaviour still needs a virtual machine. Still
+for Julien to validate.
 
 ---
 

@@ -11,7 +11,8 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 - Fixed in part: 2 (A-03, A-04). A-04 part a is accepted and documented (the elevated executable sits in a writable folder, so hardening its inputs closes nothing today); part c, the race up to process creation, is still a VM measurement.
 - Measured, nothing to change: 2 (A-08, Discord through winget is installed and confirmed in about 30 s on the VM; A-15, suffix matching kept after measuring every redirect hop).
 - Refuted: 1 (A-21, a recorded decision).
-- Waiting on the owner: 2 in full (A-09, the bootstrap pin is declined and the two clean pins of versioned URLs await his approval; A-20, the private notes and ratifying `clap`), plus the rest of three fixed or partly fixed items: the two dead winget ids of A-01, A-03 and A-04.
+- Waiting on the owner: 2 in full (A-09, the bootstrap pin is declined and the two clean pins of versioned URLs were added in #39 and the borderline pair is his call; A-20, the private notes and ratifying `clap`), plus the rest of three fixed or partly fixed items: the two dead winget ids of A-01, A-03 and A-04.
+- The 18 decisions of 2026-12-09 were challenged the same day by an independent read of the code: none was overturned, 14 stand with an amendment and 4 as they were, and they all stay for Julien to validate (`docs/decisions.md`).
 - The decisions of 2026-12-09 on these items were arbitrated in Julien's absence and are marked "Revue, à valider par Julien" in `docs/decisions.md`.
 - Also merged the same night, outside the audit list: PR #26, Store (MSIX) detection through the Windows package API. It switches Bitwarden, Notion and Slack to package detection, after the false "absent" measured on the VM; the detection itself is not measured on the VM yet. Unelevated, a package provisioned only for the machine answers "cannot tell" rather than "absent". The `windows` 0.58.0 dependency was ratified by Julien on 2026-12-09.
 
@@ -27,7 +28,7 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 | A-06 | P2 | An unquoted uninstall command with a path containing spaces is split at the first space | Fixed in #22 |
 | A-07 | P2 | The window's download stage never added the shipped download hosts | Fixed in #21 |
 | A-08 | P2 | Detection polling covers direct sources only; a Squirrel app through winget (Discord) may be reported but not detected | Measured on 2026-12-09 on the VM: `winforge install discord` through winget, unelevated, installed and confirmed (1.0.9272), exit 0, about 30 s; the Squirrel detach caused no false failure |
-| A-09 | P2 | Only 4 of 21 direct sources are pinned; versioned GitHub URLs and the winget bootstrap download are not | Measured on 2026-12-09: the bootstrap pin is declined (the links move); `balena-etcher` and `tabby` could be pinned, `insomnia` and `ultimaker-cura` have only GitHub's digest, four have no independent value; no pin added, waiting on the owner |
+| A-09 | P2 | Only 4 of 21 direct sources are pinned; versioned GitHub URLs and the winget bootstrap download are not | Measured on 2026-12-09: the bootstrap pin is declined (the links move); `balena-etcher` and `tabby` could be pinned, `insomnia` and `ultimaker-cura` have only GitHub's digest, four have no independent value; no pin added, waiting on the owner. Followed in #39: `balena-etcher` and `tabby` are now pinned |
 | A-10 | P2 | The plan id has one-second resolution and names the receipt file, so two plans in the same second overwrite each other | Fixed in #35: plan identifiers carry the milliseconds (`YYYYMMDDTHHMMSSmmmZ`) |
 | A-11 | P2 | The window writes a one-entry receipt, then rewrites the merged one; a crash between loses entries | Fixed on 2026-12-09: the engine writes the merged receipt itself |
 | A-12 | P3 | An "already present" entry counts as success and its newest receipt hides an older real install from removal | Part a fixed on 2026-12-09: removal prefers a real installation, and skips one already removed; part b, the wording of the totals: "already present" stays a success, decided on 2026-12-09 (both front ends already say "already installed") |
@@ -62,7 +63,7 @@ Test gaps noted by the audit were A-02, A-07 and A-06; each fix came with tests.
 - [x] A-01 rest: the two dead winget ids (Codeium.Windsurf and Perplexity.Perplexity): remove the entries or keep them, his call. Decided 2026-12-09: both entries removed (docs/decisions.md, "Perplexity and Windsurf leave the catalog").
 - [ ] A-03 rest: absolute known paths for winget and choco.
 - [ ] A-04 rest: part c, the race up to process creation (holding the file open must be measured on the VM).
-- [ ] A-09: approve the pins of `balena-etcher` and `tabby` (digests in the entry of 2026-12-09), decide the borderline `insomnia` and `ultimaker-cura`, and decide the Authenticode exception for the bootstrap.
+- [ ] A-09: (the pins of `balena-etcher` and `tabby` are in the catalog since #39), decide the borderline `insomnia` and `ultimaker-cura`, and decide the Authenticode exception for the bootstrap.
 - [ ] A-20: refresh the pending-dependency list in the private project notes, and ratify the `clap` dependency.
 - [ ] Review the decisions of 2026-12-09 marked "Revue, à valider par Julien".
 - [ ] Backlog from #25: the receipt path of an execution report should become optional (the tampered resume state is fixed, see A-23).

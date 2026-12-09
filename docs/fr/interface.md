@@ -36,7 +36,9 @@ profils enregistrés, qui sont alors absents du sélecteur.
   montrée comme telle plutôt que masquée, parce que la masquer fait changer la liste sous
   les yeux de quelqu'un qui réinstalle.
 - Un sélecteur de profil en haut : les profils livrés, ceux de l'utilisateur, et "Aucun (tout
-  décocher)". Il remplit les cases ; il ne les verrouille pas.
+  décocher)". Il remplit les cases ; il ne les verrouille pas. Un profil livré montre un nom et
+  une description traduits (en français "Utilisateur avancé" pour `personnel`) ; son identifiant
+  ne change pas.
 - Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
   raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.
 - Le compte de ce qui est coché est toujours visible, à côté du bouton qui mène au plan.
@@ -70,8 +72,9 @@ Un bouton principal. Un seul retour.
   écriture.
 - Fermer la fenêtre pendant une exécution agit comme Annuler et enregistre aussi ce qui reste
   comme une exécution interrompue, pour pouvoir la reprendre ; la fenêtre se ferme ensuite
-  d'elle-même quand l'exécution est terminée. Une seconde fermeture quitte tout de suite et
-  n'écrit rien pour ce qui restait. Une fenêtre sans exécution en cours se ferme tout de suite.
+  d'elle-même quand l'exécution est terminée. Pendant l'attente, la fenêtre dit qu'elle se ferme
+  quand l'étape en cours se termine (téléchargements ou installation en cours). Une seconde
+  fermeture quitte tout de suite et n'écrit rien pour ce qui restait. Une fenêtre sans exécution en cours se ferme tout de suite.
   Les téléchargements ne sont pas interrompus : une fermeture pendant les téléchargements les
   attend. Une exécution reprise puis fermée en route remplace son ancien état par ce qui reste.
 - Une seule exécution à la fois par compte. Quand une autre exécution de ce compte tient le
@@ -94,7 +97,8 @@ Un bouton principal. Un seul retour.
 - Installé, déjà présent, en échec, chacun avec sa raison, lue dans le reçu.
 - Une bannière quand un redémarrage est en attente.
 - "Enregistrer cette sélection comme profil", qui écrit un `profile.toml` que l'utilisateur
-  peut transmettre.
+  peut transmettre, dans un dossier nommé d'après l'instant à la milliseconde ; un
+  enregistrement n'écrase jamais un dossier existant.
 - Le fichier de reçu, ouvrable.
 
 ### 5. Mises à jour

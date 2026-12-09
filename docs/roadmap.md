@@ -3130,6 +3130,27 @@ they land.
   `profile.toml` beside it is the portable profile's, already pinned. The reasoning is in
   `docs/decisions.md`, entry of 2026-12-08.
 
+## Raised by the challenge of 2026-12-09
+
+Open items that the challenge of the 18 entries of 2026-12-09 produced, none of them decided.
+
+- Before an elevated `QuietCommand` removal, require that the live machine-scope uninstall
+  registration still publishes the same command. It closes the residual of the entry on the
+  elevated executable's inputs, and matters only if `winforge` is run elevated from a protected
+  folder.
+- The French command-line help prints "Options:" without a space before the colon. It comes from
+  clap's headings and can be fixed with a help template built from `{options}`, `{positionals}`
+  and `{subcommands}`.
+- Name the program "WinForge" with a capital whenever it is named in French, lowercase only
+  inside a command, and use one phrase for administrator permission in the window and the
+  command line.
+- Write the remainder of an interrupted run on the second close of the window too.
+- Show an entry that settled after an exit code 1641 as "to check after the restart" rather than
+  failed, once a real installer that starts its own restart has been measured on a virtual
+  machine.
+- The same bounded detection poll on the winget path for the family `squirrel`, only if a
+  `ReportedButNotDetected` is ever seen for `discord` there.
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary

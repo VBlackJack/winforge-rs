@@ -35,7 +35,8 @@ profiles, which are then left out of the chooser.
   there, a tick box. An application already on the computer is shown as such rather than
   hidden, because hiding it makes the list change under somebody who reinstalls.
 - A profile chooser at the top: the shipped profiles, the user ones, and "None (untick all)". It
-  fills the tick boxes; it does not lock them.
+  fills the tick boxes; it does not lock them. A shipped profile shows a translated name and
+  description (in French "Utilisateur avancé" for `personnel`); its identifier is unchanged.
 - An application that cannot be installed on this computer is shown greyed with the
   reason on hover and in its accessible name. It is never silently absent.
 - The count of what is ticked is always visible, next to the button that leaves for the
@@ -66,8 +67,9 @@ One primary button. One way back.
 - Cancel stops after the current installation rather than killing an installer mid-write.
 - Closing the window while a run is going acts as Cancel and also saves what is left as an
   interrupted run, so that it can be taken up again, then the window closes by itself when the
-  run has ended. A second close quits at once and writes nothing for what was left. A window
-  with no run going closes at once. Downloads are not interrupted, so a close during the
+  run has ended. While it waits, the window says that it closes once the step in progress ends
+  (downloads or the current installation). A second close quits at once and writes nothing for
+  what was left. A window with no run going closes at once. Downloads are not interrupted, so a close during the
   downloads waits for them. A resumed run closed half way replaces its old state with what is
   left.
 - One run at a time per account. When another run of this account holds the lock (the other
@@ -86,7 +88,8 @@ One primary button. One way back.
 
 - Installed, already present, failed, each with its reason, read from the receipt.
 - A banner when a restart is pending.
-- "Save this selection as a profile", which writes a `profile.toml` the user can hand on.
+- "Save this selection as a profile", which writes a `profile.toml` the user can hand on, in a
+  folder named for the moment to the millisecond; a save never overwrites an existing one.
 - The receipt file, openable.
 
 ### 5. Updates
