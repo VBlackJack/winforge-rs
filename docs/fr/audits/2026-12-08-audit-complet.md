@@ -10,7 +10,7 @@ Instantané a0a0504. Méthode : le code a été lu sur cet instantané, chaque c
 - Corrigés en tout ou en partie : 9 (A-02, A-03, A-04, A-06, A-07, A-16, A-17, A-18, A-23), par les PR #21, #22, #23, #25 et #27. Le lot 1 (A-02 et le re-hachage du téléchargement de A-04) est la PR #27, fusionnée.
 - Réfuté : 1 (A-21, décision consignée). A-01 est reporté : son correctif est une donnée du catalogue, mesurée application par application sur la VM.
 - En attente du propriétaire : 13 en entier (A-01, A-05, A-08 à A-15, A-19, A-20, A-22), plus le reste de trois points corrigés en partie (A-03, A-04, A-23).
-- Fusionné la même nuit, hors liste d'audit : la PR #26, détection des applications du Store (MSIX) par l'API de paquets de Windows. Elle ferme le faux "absent" mesuré sur la VM pour Bitwarden, Notion et Slack. La dépendance `windows` 0.58.0 attend sa ratification.
+- Fusionné la même nuit, hors liste d'audit : la PR #26, détection des applications du Store (MSIX) par l'API de paquets de Windows. Elle fait passer Bitwarden, Notion et Slack à la détection par paquet, après le faux "absent" mesuré sur la VM ; la détection elle-même n'est pas encore mesurée sur la VM. Sans élévation, un paquet provisionné seulement pour la machine répond "ne sait pas" plutôt qu'"absent". La dépendance `windows` 0.58.0 a été ratifiée par Julien le 2026-12-09.
 
 ## Constats
 
@@ -38,7 +38,7 @@ Instantané a0a0504. Méthode : le code a été lu sur cet instantané, chaque c
 | A-20 | P3 | La liste des dépendances en attente dans les notes privées du projet est périmée | Reporté (notes privées, hors dépôt) |
 | A-21 | P3 | Du texte anglais du moteur à l'intérieur de phrases traduites | Réfuté (décision consignée) |
 | A-22 | P3 | battle-net passe un argument de langue inopérant | Reporté |
-| A-23 | P3 | Un identifiant de plan se désérialise depuis n'importe quelle chaîne ; un reçu falsifié pouvait écrire hors de son dossier | Côté écriture corrigé par #25, et un reçu falsifié n'atteint jamais un désinstallateur ; la désérialisation stricte est reportée (le format de lecture est figé) |
+| A-23 | P3 | Un identifiant de plan se désérialise depuis n'importe quelle chaîne ; un reçu falsifié pouvait écrire hors de son dossier | Côté écriture corrigé par #25, et un reçu falsifié n'atteint jamais un désinstallateur ; la désérialisation stricte est reportée pour des raisons de périmètre, et coûte le moins avant le gel de la v1.0 (aucun format n'est encore figé) |
 
 Les lacunes de tests relevées par l'audit étaient A-02, A-07 et A-06 ; chaque correctif est venu avec ses tests.
 

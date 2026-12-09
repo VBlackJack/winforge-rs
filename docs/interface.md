@@ -222,8 +222,12 @@ arrives. That is exactly the computer this product is for, and the hardware back
 the renderer can fail there.
 
 The software renderer has to be enabled in the feature set and the window has to be shown
-to open on such a machine before this is called done. A disposable virtual machine with no
-guest additions is a fair approximation and the project already has the tooling for one.
+to open on such a machine before this is called done. Decided 2026-12-09: the gate is a
+disposable virtual machine with no guest tools (Microsoft Basic Display Adapter, WARP software
+rendering), run twice, once with the default renderer and once with `ICED_BACKEND=tiny-skia`.
+The project already has the tooling for one. A real PC with no driver is best effort: it adds
+what a virtual machine cannot prove (real firmware display modes, panel DPI, WARP speed on a
+weak CPU, a half-installed vendor driver). Result recorded when measured.
 
 ## Things deliberately not in the interface
 

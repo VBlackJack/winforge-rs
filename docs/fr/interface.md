@@ -243,9 +243,14 @@ l'arrivée d'un pilote du constructeur. C'est exactement l'ordinateur auquel ce 
 s'adresse, et les backends matériels du moteur de rendu peuvent y échouer.
 
 Le moteur de rendu logiciel doit être activé dans le jeu de fonctionnalités et la fenêtre
-doit s'être ouverte sur une telle machine avant que ce point soit tenu pour fait. Une
-machine virtuelle jetable sans additions invité en est une approximation honnête, et le
-projet a déjà l'outillage pour en créer une.
+doit s'être ouverte sur une telle machine avant que ce point soit tenu pour fait. Décidé le
+2026-12-09 : la barrière est une machine virtuelle jetable sans outils invité (Microsoft Basic
+Display Adapter, rendu logiciel WARP), lancée deux fois, une fois avec le moteur de rendu par
+défaut et une fois avec `ICED_BACKEND=tiny-skia`. Le projet a déjà l'outillage pour en créer
+une. Un vrai PC sans pilote est un complément au mieux : il apporte ce qu'une machine
+virtuelle ne prouve pas (vrais modes d'affichage du micrologiciel, DPI de la dalle, vitesse de
+WARP sur un processeur faible, pilote du constructeur à moitié installé). Résultat consigné
+quand il sera mesuré.
 
 ## Ce qui n'est délibérément pas dans l'interface
 

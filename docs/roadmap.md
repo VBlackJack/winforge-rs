@@ -82,7 +82,7 @@ in the window that the command line cannot perform.
   again, because `winforge resume` plans from the network.
 - **Option C for the archive, not implemented:** verify the publisher signature (Authenticode)
   through the planned `winforge-authenticode` crate with its single documented `unsafe`
-  allowance. It needs Julien's explicit approval before any release.
+  allowance. It needs Julien's explicit approval before that feature is implemented. It is not a condition of any release (decided 2026-12-09).
 - Saving a selection as a profile. Done in both front ends: the window's Save button and
   `winforge save-profile`, which refuses to write an application the catalog does not have,
   because the file is meant to be handed to somebody else.

@@ -55,7 +55,7 @@ windows-registry = "0.100.0"
 # already compiles for the GUI on Windows, so the workspace build gains no crate and
 # Cargo.lock no package; built alone, the CLI compiles 8 crates of that family it did not
 # before. Move it when wgpu-hal moves. Approved on 2026-12-08 under Julien's delegation,
-# pending his ratification.
+# ratified by Julien on 2026-12-09.
 windows = { version = "0.58.0", default-features = false, features = [
     "std",
     "ApplicationModel",

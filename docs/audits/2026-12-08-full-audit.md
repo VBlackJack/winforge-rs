@@ -10,7 +10,7 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 - Fixed or partly fixed: 9 (A-02, A-03, A-04, A-06, A-07, A-16, A-17, A-18, A-23), by PRs #21, #22, #23, #25 and #27. Batch 1 (A-02 and the download re-hash of A-04) is PR #27, merged.
 - Refuted: 1 (A-21, a recorded decision). A-01 is deferred: its fix is catalog data, measured per application on the VM.
 - Waiting on the owner: 13 in full (A-01, A-05, A-08 to A-15, A-19, A-20, A-22), plus the rest of three partly fixed items (A-03, A-04, A-23).
-- Also merged the same night, outside the audit list: PR #26, Store (MSIX) detection through the Windows package API. It closes the false "absent" measured on the VM for Bitwarden, Notion and Slack. The `windows` 0.58.0 dependency awaits ratification.
+- Also merged the same night, outside the audit list: PR #26, Store (MSIX) detection through the Windows package API. It switches Bitwarden, Notion and Slack to package detection, after the false "absent" measured on the VM; the detection itself is not measured on the VM yet. Unelevated, a package provisioned only for the machine answers "cannot tell" rather than "absent". The `windows` 0.58.0 dependency was ratified by Julien on 2026-12-09.
 
 ## Findings
 
@@ -38,7 +38,7 @@ Snapshot a0a0504. Method: the code was read on that snapshot, each finding was c
 | A-20 | P3 | The pending-dependency list in the private project notes is stale | Deferred (private notes, not in the repository) |
 | A-21 | P3 | English engine text inside translated sentences | Refuted (recorded decision) |
 | A-22 | P3 | battle-net passes a locale argument that is inert | Deferred |
-| A-23 | P3 | A plan id deserializes from any string; a tampered receipt could write outside its folder | Writer side fixed in #25, and a tampered receipt never reaches an uninstaller; strict deserialization is deferred (the reader format is frozen) |
+| A-23 | P3 | A plan id deserializes from any string; a tampered receipt could write outside its folder | Writer side fixed in #25, and a tampered receipt never reaches an uninstaller; strict deserialization is deferred for scope, and is cheapest to do before the v1.0 freeze (no format is frozen yet) |
 
 Test gaps noted by the audit were A-02, A-07 and A-06; each fix came with tests.
 

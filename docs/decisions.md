@@ -2624,6 +2624,8 @@ loses. Freezing today was the other option and it is worse, because the list is 
 that the format is not ready. A milestone that contains nothing but this list makes the
 sequence explicit: the format is settled, and only then does anything ship.
 
+Amended on 2026-12-09: 0.x pre-releases may ship before the freeze (see that entry).
+
 **What "strict minimum" buys, stated as a test rather than as a feeling.** An item belongs in
 v1.0 when it changes a serialised shape, a file name or a parsing rule. Everything else is a
 gap like any other and goes to a later release, where it costs exactly what it costs today.
@@ -3315,7 +3317,7 @@ reaches that fallback today, and no test covers it.
 
 ## 2026-12-08 - env_logger is removed: the diagnostics go through our own sinks
 
-**Decided.** The owner approved it on 2026-12-08, after an Opus arbitration: `env_logger` leaves
+**Decided.** The owner approved it on 2026-12-08, after an arbitration: `env_logger` leaves
 the workspace, with no new crate. The command line's error stream is now `StderrSink` in
 `crates/winforge-engine/src/diagnostics.rs`, beside the file sink. It writes one line per record
 in the same format as the file, with one `write_all` on a locked error stream, and swallows any
@@ -3375,7 +3377,12 @@ HTTP 200, with an "Install WinGet" section that points to App Installer.
 - `winforge install --install-winget` on the command line stays the way to bootstrap winget.
 - Signing the binary is deferred: a certificate costs money, and that is Julien's decision to
   take later.
-- The window test on a computer with no graphics driver stays with Julien, on a real PC.
+- The window test on a computer with no graphics driver was with Julien, on a real PC. Since
+  2026-12-09 the gate is a virtual machine with no guest tools (Microsoft Basic Display
+  Adapter, WARP software rendering), run twice: once with the default renderer and once with
+  `ICED_BACKEND=tiny-skia`. A real PC with no driver is best effort: it adds what a virtual
+  machine cannot prove (real firmware display modes, panel DPI, WARP speed on a weak CPU, a
+  half-installed vendor driver). Result recorded when measured.
 
 ---
 
@@ -3812,7 +3819,7 @@ before (measured 2026-12-08 with `cargo tree -p winforge-cli`: `windows`, `windo
 `windows-targets` and `windows_x86_64_msvc`), and the release `winforge.exe` grew by the size
 recorded in the roadmap. The version should move when `wgpu-hal` moves.
 
-- **0.62.2 was rejected.** It is in the lock only through `mundy` on Linux. On Windows it would
+- **0.62.2 was rejected.** It is a lock entry that no target compiles (measured 2026-12-09: `cargo tree -i windows@0.62.2` prints nothing for x86_64-unknown-linux-gnu, x86_64-pc-windows-gnu, x86_64-pc-windows-msvc and aarch64-pc-windows-msvc). On Windows it would
   have compiled 10 more crates, would have added a second version of the family to the graph,
   and `cargo tree -d` would have grown.
 - **0.101 was rejected.** It is the latest release and is in the lock nowhere, so it would add
@@ -3862,6 +3869,9 @@ but not registered for the user still answers "cannot tell" and not "present". T
 optional feature rule is unaffected.
 
 **Ratification.** Taken on 2026-12-08 under Julien's delegation, pending his ratification.
+Ratified by Julien on 2026-12-09, at 0.58.0, the version wgpu-hal already compiles on Windows,
+so the workspace gains no package; moving to a later major would add a second copy of the
+crate family.
 It is a new dependency, which this project reserves to the owner.
 
 ## 2026-12-08 - Programs are resolved before spawn
@@ -3891,3 +3901,21 @@ The specs built by the drivers keep their bare names: the resolution happens at 
 published uninstall command whose first word has no extension (a path with spaces) is now cut
 after the first `.exe` followed by white space or the end; a first word that already has an
 extension keeps the first-space split.
+
+---
+
+## 2026-12-09 - Pre-releases 0.x may ship before the format freeze
+
+**Decided.** The owner amends the decision of 2026-12-06, which said the format is settled and
+only then does anything ship. GitHub pre-releases numbered `0.x.y-pre.N` may be published
+before v1.0.
+
+- Each one is marked as a pre-release.
+- Its notes say that the on-disk formats (profile, receipts, resume state, configuration) may
+  change without migration, that the binaries are unsigned (SmartScreen will warn), and what
+  its known limits are.
+- The v1.0 freeze still governs the first release that people upgrade across. Nothing in this
+  entry loosens it.
+- Signing `winforge.exe` stays deferred and is not a condition of a pre-release.
+- Option C of the offline archive (Authenticode verification of archived installers, roadmap)
+  gates that feature only. It is not a condition of any release.
