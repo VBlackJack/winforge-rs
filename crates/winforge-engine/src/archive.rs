@@ -630,7 +630,7 @@ pub fn open_archive(
 }
 
 /// Whether `path` is a symbolic link or a junction, without following it.
-fn is_reparse_point(path: &Path) -> std::io::Result<bool> {
+pub(crate) fn is_reparse_point(path: &Path) -> std::io::Result<bool> {
     let metadata = fs::symlink_metadata(path)?;
     #[cfg(windows)]
     let reparse = {
