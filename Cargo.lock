@@ -4748,7 +4748,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "winforge-cli"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 dependencies = [
  "clap",
  "ctrlc",
@@ -4770,7 +4770,7 @@ dependencies = [
 
 [[package]]
 name = "winforge-core"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 dependencies = [
  "jiff",
  "log",
@@ -4784,7 +4784,7 @@ dependencies = [
 
 [[package]]
 name = "winforge-detect"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 dependencies = [
  "log",
  "tempfile",
@@ -4797,7 +4797,7 @@ dependencies = [
 
 [[package]]
 name = "winforge-engine"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 dependencies = [
  "jiff",
  "log",
@@ -4814,7 +4814,7 @@ dependencies = [
 
 [[package]]
 name = "winforge-gui"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 dependencies = [
  "directories",
  "i18n-embed",
@@ -4835,7 +4835,7 @@ dependencies = [
 
 [[package]]
 name = "winforge-i18n"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 dependencies = [
  "fluent-syntax",
 ]
@@ -4972,7 +4972,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 
 [[package]]
 name = "yazi"

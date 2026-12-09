@@ -10,8 +10,11 @@ somebody, and a double click on `winforge-gui.exe` (today the window; `winforge.
 command line) shows the plan for the selection. The window writes that file, and so does
 `winforge save-profile`.
 
-Status: **in development, no release yet.** Nothing below is a promise about a published
-build; what works is what the tests cover.
+Status: **a first pre-release, v0.1.0-pre.1, is published on GitHub Releases.** It is a
+pre-version: the file formats (profile, receipts, resume state, configuration) may change in
+a later version with no migration. The binaries are not signed, so Windows SmartScreen warns
+("Windows protected your PC": More info, then Run anyway). See the
+[release notes](docs/release-notes/v0.1.0-pre.1.md) for its known limits.
 
 ## Why another one of these
 
@@ -74,7 +77,7 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 
 ### 1. Get the folder
 
-- [ ] Build from source (see [Building](#building)): there is no release yet.
+- [ ] Download the pre-release from GitHub Releases, or build from source (see [Building](#building)).
 - [ ] Find `winforge-gui.exe` in the folder: it is the window.
 - [ ] Note that `winforge.exe` is the command line: it shows the profile's plan in a console and asks before installing.
 - [ ] Put `profile.toml` next to `winforge-gui.exe` if you have one.
@@ -82,7 +85,7 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 ### 2. First launch
 
 - [ ] Double-click `winforge-gui.exe`.
-- [ ] If Windows shows a SmartScreen warning, that is expected: the program is not signed yet.
+- [ ] If Windows shows a SmartScreen warning, that is expected: the program is not signed yet (More info, then Run anyway).
 - [ ] With a `profile.toml` beside it, the window opens on the plan.
 - [ ] With no profile, it opens on Applications.
 

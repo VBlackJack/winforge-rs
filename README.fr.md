@@ -11,8 +11,12 @@ Windows depuis un catalogue qui vous appartient. Posez-le dans un dossier avec u
 (aujourd'hui la fenêtre ; `winforge.exe` est la ligne de commande) affiche le plan de la
 sélection. La fenêtre écrit ce fichier, et `winforge save-profile` aussi.
 
-État : **en développement, aucune version publiée.** Rien de ce qui suit n'est une
-promesse sur une version publiée ; ce qui fonctionne est ce que les tests couvrent.
+État : **une première pré-version, v0.1.0-pre.1, est publiée sur GitHub Releases.** C'est une
+version préliminaire : les formats de fichiers (profil, reçus, état de reprise, configuration)
+peuvent changer dans une version ultérieure, sans migration. Les binaires ne sont pas signés,
+donc Windows SmartScreen avertit ("Windows a protégé votre PC" : Informations
+complémentaires, puis Exécuter quand même). Les limites connues sont dans les
+[notes de version](docs/fr/release-notes/v0.1.0-pre.1.md).
 
 ## Pourquoi un de plus
 
@@ -78,7 +82,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 
 ### 1. Récupérer le dossier
 
-- [ ] Compiler depuis les sources (voir [Compiler](#compiler)) : il n'y a pas encore de version publiée.
+- [ ] Télécharger la pré-version sur GitHub Releases, ou compiler depuis les sources (voir [Compiler](#compiler)).
 - [ ] Repérer `winforge-gui.exe` dans le dossier : c'est lui, la fenêtre.
 - [ ] Noter que `winforge.exe` est la ligne de commande : il affiche le plan du profil dans une console et demande avant d'installer.
 - [ ] Poser `profile.toml` à côté de `winforge-gui.exe` si vous en avez un.
@@ -86,7 +90,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 2. Premier lancement
 
 - [ ] Double-cliquer sur `winforge-gui.exe`.
-- [ ] Si Windows affiche un avertissement SmartScreen, c'est normal : le programme n'est pas encore signé.
+- [ ] Si Windows affiche un avertissement SmartScreen, c'est normal : le programme n'est pas encore signé (Informations complémentaires, puis Exécuter quand même).
 - [ ] Avec un `profile.toml` à côté, la fenêtre s'ouvre sur le plan.
 - [ ] Sans profil, elle s'ouvre sur Applications.
 

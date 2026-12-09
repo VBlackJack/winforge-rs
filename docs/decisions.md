@@ -3382,7 +3382,15 @@ HTTP 200, with an "Install WinGet" section that points to App Installer.
   Adapter, WARP software rendering), run twice: once with the default renderer and once with
   `ICED_BACKEND=tiny-skia`. A real PC with no driver is best effort: it adds what a virtual
   machine cannot prove (real firmware display modes, panel DPI, WARP speed on a weak CPU, a
-  half-installed vendor driver). Result recorded when measured.
+  half-installed vendor driver).
+  **Measured 2026-12-09** on the winforge-probe virtual machine (VMware, 1024x768). The VMware
+  SVGA 3D adapter was disabled with `pnputil /disable-device`, so Windows falls back to its
+  basic display path. `winforge-gui.exe` opened, drew its window and responded to clicks and
+  typing, twice: with the default renderer, and with `ICED_BACKEND=tiny-skia`. Not proven:
+  which wgpu adapter was picked (the diagnostics file keeps only the records of our own
+  crates), and what a real PC adds (firmware display modes, panel DPI, WARP speed on a weak
+  CPU, a half-installed vendor driver). The same run showed that the window, then 1100x760,
+  opened wider than a 1024x768 screen; it now opens at 1000x680.
 
 ---
 
@@ -3860,9 +3868,17 @@ provisioned for all users, which their per-user file rules could not see, so a s
 reinstalled them. They now detect by `store_app` with the package names
 `8bitSolutionsLLC.bitwardendesktop`, `com.notion.app.desktop.notion` and
 `com.tinyspeck.slackdesktop`. Measured: they install as provisioned MSIX packages on the probe
-virtual machine. **Not measured: the detection itself on that machine.** The cost of the switch
+virtual machine. **Not measured: the detection itself on that machine** (history; measured on 2026-12-09, see
+below). The cost of the switch
 is that a classic per-user install of the same product is no longer seen by these entries.
 This closes the item "Not done, and why" left open in the entry on those three.
+
+**Measured 2026-12-09, same virtual machine.** Before the install, unelevated: `bitwarden`,
+`notion` and `slack` answer `unsupported` / `store_app`, never `absent`. The provisioned list
+is refused unelevated, as designed. After `winget install --scope machine` (elevated) of
+SlackTechnologies.Slack 4.53.304, Bitwarden.Bitwarden 2026.11.0 and Notion.Notion 7.46.1, all
+three answer `present`, with versions 4.53.304.0, 2026.11.0.0 and 7.46.1.0, both elevated and
+unelevated.
 
 **What this does not change.** A rule holds one kind. Unelevated, a package that is provisioned
 but not registered for the user still answers "cannot tell" and not "present". The Windows
@@ -3889,7 +3905,11 @@ The worst case is the bootstrap, where winget is absent and a planted copy is th
   directory, the current directory and relative `PATH` entries are never searched. A name with
   a dot is tried as it is, a name without one only with `.exe` appended, and a directory does
   not count as a match. Existence is tested without following the file, so the zero-byte
-  `WindowsApps` alias of winget is found. Not yet measured with the resolver of this entry.
+  `WindowsApps` alias of winget is found. Measured 2026-12-09 on the virtual machine,
+  unelevated: `where winget` gives
+  `C:\Users\probe\AppData\Local\Microsoft\WindowsApps\winget.exe`, and
+  `winforge update 7-zip vlc --dry-run --json` asked winget and returned a plan, exit 0. So the
+  resolver finds winget through the alias.
 - A name that carries a directory is used only when it is absolute.
 - A name found nowhere is never handed to `Command`, since its own search would reach the
   application directory. The runner answers "not found" by itself, so a missing tool is still
