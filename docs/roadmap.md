@@ -1498,9 +1498,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   of the current one). Store detection answers present, absent or "cannot tell" from the user
   and provisioned package lists, read afresh on every evaluation. What it leaves open: the
   provisioned list needs elevation (measured unelevated: access denied, not an empty list; the
-  elevated case is not yet measured, to measure on the VM), so an unelevated run answers
+  elevated case is measured with the packages installed only (2026-12-09)), so an unelevated run answers
   "cannot tell" for a package that is not registered for the user, and the detection of
-  `bitwarden`, `notion` and `slack` is not yet measured on the probe machine. The registry
+  `bitwarden`, `notion` and `slack` was measured on the probe machine on 2026-12-09 (see decisions.md). The registry
   routes measured wrong on 2026-12-04 (322 keys, 172 matching no installed package) are still
   wrong and are recorded in the decision of that date so they are not tried again.
   For the 2 Windows optional features there turned out to be no obstacle at all. The claim first

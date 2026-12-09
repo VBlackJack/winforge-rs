@@ -57,8 +57,11 @@ use crate::system::{PROFILE_OPTION, START_OPTION};
 /// The front-end name the window's diagnostics files carry.
 const LOG_FRONT: &str = "winforge-gui";
 
-/// How large the window opens, in logical pixels.
-const WINDOW_SIZE: Size = Size::new(1100.0, 760.0);
+/// How large the window opens, in logical pixels. It is meant to fit a 1024x768 screen with a
+/// 48 px taskbar, centred, the smallest still common on old PCs. Measured on such a virtual
+/// machine, the previous 1100x760 window opened wider than the screen and its right side was
+/// cut off; measured 2026-12-09 on that screen, the centred 1000x640 window is fully on screen above the taskbar.
+const WINDOW_SIZE: Size = Size::new(1000.0, 640.0);
 /// The smallest the window can be made.
 const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
 
@@ -141,6 +144,7 @@ pub fn run() -> iced::Result {
         .window(window::Settings {
             size: WINDOW_SIZE,
             min_size: Some(MIN_WINDOW_SIZE),
+            position: window::Position::Centered,
             ..window::Settings::default()
         })
         .run()
