@@ -4684,6 +4684,8 @@ fresh-PC guard does not see it. None of them is ticked.
 **What would reverse it.** Julien redefining a profile, or a measurement on the probe virtual
 machine contradicting an estimate above.
 
+---
+
 ## 2026-12-09 - The profiles follow Julien's direction: base minimum, open source office, gaming, geek dev AI (Julien's decision)
 
 **Decided.** Julien, 2026-12-09: "un profil de base avec le minimum, runtime, java, notepad++,
