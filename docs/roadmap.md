@@ -2017,7 +2017,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
   constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:298`);
-  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3195`) walks it and asserts
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3311`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
   (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
@@ -2026,7 +2026,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3046`, 27 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3162`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
   blind. The window's list (`winforge-gui/tests/engine_causes.rs:301`, 33 entries) is matched as
@@ -2581,7 +2581,7 @@ they land.
   of the log folder, and the resume scan keys off that suffix, so it is a file-naming
   contract as well as a field. Since 2026-12-09 it is also validated when read, with the
   charset rule only (ASCII letters and digits, `-` and `_`, not empty), so that a later build
-  that adds milliseconds or a `-N` suffix still reads; a wider rule would have to raise the
+  that adds milliseconds as digits (no dot) or a `-N` suffix still reads; a wider rule would have to raise the
   receipt and resume formats. `AppId`, `Category` and `ProfileName` validate on the way in
   (64 bytes, lower-case ASCII, digits, `-` and `.`, no separator at an edge) and `Priority`
   is a hard range of 1 to 1000, so a file written by a build with looser rules is a parse

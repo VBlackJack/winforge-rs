@@ -7,8 +7,8 @@ Instantané a0a0504. Méthode : le code a été lu sur cet instantané, chaque c
 ## Résumé
 
 - 23 constats : 3 P1, 8 P2, 12 P3.
-- Corrigés en tout ou en partie : 11 (A-02, A-03, A-04, A-06, A-07, A-11, A-12, A-16, A-17, A-18, A-23), par les PR #21, #22, #23, #25, #27, #32, #33 et celle qui les consigne. Le lot 1 (A-02 et le re-hachage du téléchargement de A-04) est la PR #27, fusionnée.
-- 2026-12-09 : corrigés dans #32/#33/cette PR : A-04 parties b et d, A-11, A-12 partie a, A-23 (identifiant de plan strict à la lecture, qui ferme aussi l'état de reprise falsifié du reste de #25).
+- Corrigés en tout ou en partie : 11 (A-02, A-03, A-04, A-06, A-07, A-11, A-12, A-16, A-17, A-18, A-23), par les PR #21, #22, #23, #25, #27, #32, #33 et #34. Le lot 1 (A-02 et le re-hachage du téléchargement de A-04) est la PR #27, fusionnée.
+- 2026-12-09 : corrigés dans #32/#33/#34 : A-04 parties b et d, A-11, A-12 partie a, A-23 (identifiant de plan strict à la lecture, qui ferme aussi l'état de reprise falsifié du reste de #25).
 - Réfuté : 1 (A-21, décision consignée). A-01 est reporté : son correctif est une donnée du catalogue, mesurée application par application sur la VM.
 - En attente du propriétaire : 11 en entier (A-01, A-05, A-08, A-09, A-10, A-13, A-14, A-15, A-19, A-20, A-22), plus le reste de trois points corrigés en partie (A-03, A-04, A-12).
 - Fusionné la même nuit, hors liste d'audit : la PR #26, détection des applications du Store (MSIX) par l'API de paquets de Windows. Elle fait passer Bitwarden, Notion et Slack à la détection par paquet, après le faux "absent" mesuré sur la VM ; la détection elle-même n'est pas encore mesurée sur la VM. Sans élévation, un paquet provisionné seulement pour la machine répond "ne sait pas" plutôt qu'"absent". La dépendance `windows` 0.58.0 a été ratifiée par Julien le 2026-12-09.

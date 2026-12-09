@@ -3796,8 +3796,10 @@ It narrows the window in which a file can be swapped to the gap between that rea
 spawn. It does not close it.
 
 **Deferred to Julien, not decided here.**
+- The retry loop for error 1618 runs the installer again without re-checking the file.
 - The race up to `CreateProcess` remains. A follow-up could hold the file open with a read-only
   share mode from the re-hash to the spawn.
+- The winget bootstrap packages are not re-hashed before they are deployed.
 
 Amended on 2026-12-09: the 1618 retry loop and the winget bootstrap packages are now re-hashed
 too; see the entry of that date.
@@ -3979,9 +3981,9 @@ one rule (`PlanId::is_plain`).
 
 **Why the charset and nothing narrower.** Serialization is unchanged: the identifier is still
 written as the same string. A narrower rule, such as the 16-character form written today,
-would make this build refuse a file written by a later build that adds milliseconds or a `-N`
-suffix to keep two plans of the same second apart (the open finding A-10). The rule only has to
-keep a path out of a file name. If a wider change to the identifier is ever made, it must raise
+would make this build refuse a file written by a later build that adds milliseconds as digits
+(no dot) or a `-N` suffix to keep two plans of the same second apart (the open finding A-10).
+The rule only has to keep a path out of a file name. If a wider change to the identifier is ever made, it must raise
 the receipt and resume formats, so that an older reader refuses by version rather than by
 accident.
 
@@ -3993,11 +3995,13 @@ about a tampered resume state, which this closes.
 ## 2026-12-09 - The window's receipt is merged by the engine, and removal looks past an entry that is not an installation
 
 **Decided.** The window runs a plan one operation at a time, so that Cancel can stop between
-two. It no longer merges and writes the receipt itself: it hands the receipt so far to the
+two. It no longer merges the receipt itself: it hands the receipt so far to the
 engine (`Executor::run_onto`), which keeps the entries it was given and its start time, and
 writes the merged receipt after each operation. A crash between two writes can therefore no
 longer leave a receipt with fewer entries than were finished. The window still decides when a
-run is finished, so it clears the finish time after each call.
+run is finished, so after each call it clears the finish time and writes the receipt again,
+with the same entries. A crash between the engine's write and the window's leaves a receipt
+marked finished for an unfinished run, as before this change. No entry is lost.
 
 **Removal.** The entry that says how to remove an application is, first, the newest successful
 installation that the product carried out and that was not already removed. Only when there is
@@ -4015,8 +4019,9 @@ wording of the totals, is the owner's.
 
 **Decided.** The root help lists the exit codes 0 to 7, with the rule that 1 wins over 7 and 7
 over 4, in the language the program speaks. A usage error (unknown argument or command, invalid
-or missing value, conflicting arguments) is written from the translated texts too, naming the
-argument, instead of the English text of the parser. Help and version output keep the parser's
+value, missing required argument, conflicting arguments; any other kind gets a general
+translated message) is written from the translated texts too, naming the argument where there
+is one, instead of the English text of the parser. Help and version output keep the parser's
 rendering. The exit code of a usage error stays 2.
 
 **Where this comes from.** The audit of 2026-12-08, finding U-22 parts a and b. Part c, the
@@ -4026,12 +4031,15 @@ console that closes at once after a double click, is the owner's.
 
 ## 2026-12-09 - What the administrator copy leaves out is updates and per-user installations
 
-**Decided.** This completes the entry of 2026-12-07 on damage that is reported. The operations
-a copy started as administrator leaves out are updates, and installations the catalog marks as
-per-user. Per-user entries are never elevated since 2026-12-08 (they run unelevated on
-purpose, because the installer follows the token), so the `requires_elevation` filter leaves
-them out of the elevated copy and they are run by the one that started it. Every text that
-speaks of the left-out operations says installation or update according to the plan.
+**Decided.** This completes the entry of 2026-12-07, "The elevated copy leaves out the
+operations that do not need elevation". Only two kinds of operation are left out by a copy
+started as administrator: updates of an application whose detection looks only under the user
+profile, and installations the catalog marks as per-user. Per-user entries are never elevated
+since 2026-12-08 (they run unelevated on purpose, because the installer follows the token), so
+the `requires_elevation` filter leaves them out of the elevated copy. They are left for an
+unelevated run that the person starts by hand (no gesture does it yet, see the roadmap): the
+original window exits after the relaunch. Every text that speaks of the left-out operations
+says installation or update according to the plan.
 
 **Where this comes from.** The interface audit of 2026-12-08, finding U-01 and its optional
 follow-up in the checklist.
