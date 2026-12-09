@@ -110,8 +110,12 @@ fn removal_source(stored: &[StoredReceipt], id: &AppId) -> Option<(PlanId, Recei
     let installed = |entry: &ReceiptEntry| {
         entry.kind == winforge_core::plan::OperationKind::Install && entry.outcome.is_success()
     };
+    // An installation already removed no longer says how to remove anything: the first pass
+    // skips it, and the fallback keeps today's rule unchanged.
     newest(&|entry| {
-        installed(entry) && !matches!(entry.outcome, OperationOutcome::AlreadyPresent { .. })
+        installed(entry)
+            && entry.removed_at.is_none()
+            && !matches!(entry.outcome, OperationOutcome::AlreadyPresent { .. })
     })
     .or_else(|| newest(&installed))
 }

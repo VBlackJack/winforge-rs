@@ -1341,8 +1341,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:249` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and line 236 skips the prompt entirely when `--yes` was passed. So for exactly the
+  `crates/winforge-cli/src/receipts.rs:253` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and line 255 skips the prompt entirely when `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
@@ -1983,7 +1983,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:220`,
-  `winforge-engine/src/executor.rs:1092`, `winforge-engine/src/planner.rs:313` and `:399`,
+  `winforge-engine/src/executor.rs:1161`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:198`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
@@ -2728,7 +2728,7 @@ they land.
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
   file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:80`, used from
-  `crates/winforge-engine/src/executor.rs:480`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
+  `crates/winforge-engine/src/executor.rs:482`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
   part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:32` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->

@@ -349,7 +349,9 @@ impl<'a, I: Inventory> Executor<'a, I> {
     /// `so_far` keeps its entries and its `started_at`; its plan identifier and format are
     /// set to the plan's and the current ones. Every receipt written during the call, and the
     /// one in the report, holds `so_far`'s entries followed by the new ones. `finished_at`
-    /// follows the rule of [`Self::run`].
+    /// follows the rule of [`Self::run`]: it is written on the final write of a run that is
+    /// not waiting for a restart, so a caller that runs one operation at a time resets it
+    /// after each call.
     ///
     /// # Errors
     ///
@@ -706,6 +708,9 @@ impl<'a, I: Inventory> Executor<'a, I> {
     ///
     /// `recheck` runs after the wait and right before each retry, never before the first
     /// attempt: an installer that changed on disk since it was saved is not run again.
+    ///
+    /// The [`ProgressEvent::Retrying`] event is emitted before the wait and the recheck, so a
+    /// file that changed can announce a retry that then does not happen.
     fn run_with_retries(
         &self,
         operation: &Operation,

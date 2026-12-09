@@ -362,8 +362,12 @@ impl InstallDriver for ReceiptReadingDriver {
     }
 }
 
+/// Catches an entry counted twice in the merged receipt, and shows that the receipt on disk
+/// holds the finished operation while the next one installs. The moment between the engine's
+/// own two writes is covered by the engine test
+/// `run_onto_keeps_the_entries_it_was_given_in_every_write`.
 #[test]
-fn the_receipt_on_disk_never_holds_fewer_entries_than_were_finished() {
+fn the_window_receipt_holds_each_operation_once_and_is_on_disk_between_two() {
     let catalog = Arc::new(catalog_of(vec![
         application("one", "One", "utility", 10),
         application("two", "Two", "utility", 20),
@@ -414,4 +418,107 @@ fn the_receipt_on_disk_never_holds_fewer_entries_than_were_finished() {
     );
     assert_eq!(end.receipt.entries.len(), 2);
     assert!(end.receipt.finished_at.is_some());
+}
+
+/// An installer that answers per application: `failing` fails and leaves nothing behind,
+/// `restarting` installs and starts a restart, any other installs normally.
+struct ScriptedDriver {
+    done: Arc<Mutex<HashSet<String>>>,
+    failing: &'static str,
+    restarting: &'static str,
+}
+
+impl InstallDriver for ScriptedDriver {
+    fn handles(&self, _source: winforge_core::source::SourceKind) -> bool {
+        true
+    }
+
+    fn install(&self, request: &InstallRequest<'_>) -> EngineResult<DriverReport> {
+        let id = request.operation.app_id.to_string();
+        let class = if id == self.failing {
+            return Ok(DriverReport {
+                exit_code: 1603,
+                class: ExitClass::Failed,
+                what_ran: WhatRan::DownloadedInstaller,
+            });
+        } else if id == self.restarting {
+            ExitClass::RebootInitiated
+        } else {
+            ExitClass::Reported
+        };
+        self.done
+            .lock()
+            .unwrap()
+            .insert(key_of(&request.application.detection));
+        Ok(DriverReport {
+            exit_code: if class == ExitClass::RebootInitiated {
+                1641
+            } else {
+                0
+            },
+            class,
+            what_ran: WhatRan::DownloadedInstaller,
+        })
+    }
+
+    fn uninstall(&self, _request: &UninstallRequest<'_>) -> EngineResult<DriverReport> {
+        Err(winforge_engine::EngineError::Inventory(
+            "not used here".to_owned(),
+        ))
+    }
+}
+
+#[test]
+fn an_earlier_failure_does_not_make_a_restarted_installation_count_as_unfinished() {
+    let catalog = Arc::new(catalog_of(vec![
+        application("one", "One", "utility", 10),
+        application("two", "Two", "utility", 20),
+        application("three", "Three", "utility", 30),
+    ]));
+    let done = Arc::new(Mutex::new(HashSet::new()));
+    let inventory = Ledger {
+        done: Arc::clone(&done),
+    };
+    let plan = build_plan(
+        &catalog,
+        &[app_id("one"), app_id("two"), app_id("three")],
+        &inventory,
+        winforge_core::app::Environment::PhysicalMachine,
+        &PlanOptions::default(),
+    )
+    .unwrap();
+    let receipts = TempDir::new().unwrap();
+    let resume_file = winforge_engine::receipts::resume_path(receipts.path(), &plan.id).unwrap();
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(ScriptedDriver {
+        done,
+        failing: "one",
+        restarting: "two",
+    }));
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+    };
+
+    let end = execute(
+        &inventory,
+        &drivers,
+        &options(),
+        &job,
+        &AtomicBool::new(false),
+        &|_event| {},
+    );
+
+    assert_eq!(
+        end.kind,
+        EndKind::RestartStarted {
+            app_id: app_id("two")
+        }
+    );
+    assert_eq!(end.remaining, vec![app_id("three")]);
+    assert_eq!(end.receipt.entries.len(), 2);
+    let state = winforge_engine::receipts::read_resume(&resume_file).unwrap();
+    assert_eq!(state.completed, vec![app_id("one"), app_id("two")]);
 }

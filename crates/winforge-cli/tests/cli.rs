@@ -1593,6 +1593,33 @@ fn an_application_only_ever_found_present_resolves_as_before() {
 }
 
 #[test]
+fn an_install_already_removed_is_skipped_for_the_source_but_not_for_the_fallback() {
+    let harness = Harness::new();
+    let mut removed = registered_receipt();
+    removed.entries[0].removed_at = Some(jiff::Timestamp::now());
+    write_receipt(&harness.receipts_dir(), &removed).unwrap();
+    write_receipt(&harness.receipts_dir(), &already_present_receipt(true)).unwrap();
+
+    let outcome = harness.run(
+        &["uninstall", "7-zip"],
+        "n
+",
+    );
+
+    // The newer entry is the only one never removed, so it is the one chosen: the answer is
+    // today's, not "already removed".
+    assert_eq!(
+        outcome.exit,
+        Exit::Declined,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!outcome.out.contains("already removed"), "{}", outcome.out);
+    assert!(outcome.out.contains("Asked to remove:"), "{}", outcome.out);
+}
+
+#[test]
 fn uninstalling_an_entry_with_no_recorded_registration_claims_none() {
     let harness = Harness::new();
     let mut receipt = registered_receipt();
