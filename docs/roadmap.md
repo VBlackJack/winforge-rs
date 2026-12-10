@@ -3151,6 +3151,25 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
 - The same bounded detection poll on the winget path for the family `squirrel`, only if a
   `ReportedButNotDetected` is ever seen for `discord` there.
 
+## Measurements waiting for a test machine
+
+On hold since 2026-12-10: none of these has been run. They wait for new virtual machines.
+Each one starts from a clean snapshot that has winget and is signed in, is run from an
+administrator prompt unless it says otherwise, and has its result recorded in
+`docs/decisions.md`. "Windows 11" means that Windows Server does not answer the question.
+
+| What to measure | On | What the answer decides |
+|---|---|---|
+| The 15 ArtCraft entries installed by `winforge install`: the exit code, the folder they land in, the `HKLM` or `HKCU` uninstall key, the verdict of detection, and whether a second plan leaves them out | Windows 11 | Found under Program Files and detected: the four office Crafts are ticked in `office` and LibreOffice becomes offered. Otherwise nothing changes |
+| The file associations (`.docx`, `.xlsx`, `.pptx`, `.pdf`, `.odt`) before and after the Crafts | Windows 11 | Whether two office suites can be ticked together |
+| Quick Assist, WhatsApp and CUE Splitter from the Store with `--scope machine`: the exit code, the provisioned package, and what another account of the computer sees | Windows 11, with the Store | Whether each one becomes `per_user = true` |
+| The plans of the shipped profiles, then `base` installed twice | Windows 11 | The second run has nothing to do. It also measures the detection of `adoptopenjdk`, which is written and not measured |
+| `python3` installed at machine scope, then detected | Windows 11 | Whether its machine detection holds |
+| Editing profiles without elevation: save from a shipped profile, update, rename, delete, and the refusal of a shipped name | Windows 11 or Windows Server | Whether the store works under a real Documents folder |
+| The window closed once during an installation, then closed twice | Windows 11 | A resume state is written after the first close, and none after a second one |
+| A second run, from the window and from the command line, while a first one installs | Windows 11 or Windows Server | The second run is refused with exit code 1 and writes nothing |
+| A computer that has no winget: what `winforge install --install-winget` does | Windows Server 2022 | Whether Windows Server can be supported, or has to be refused with a reason |
+
 ## Not planned
 
 - A generated single-file stub installer. It cannot be signed, so every generated binary
