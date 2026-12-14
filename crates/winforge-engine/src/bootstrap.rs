@@ -43,7 +43,7 @@
 //! Installer is a signed URL valid for about an hour, and a cached copy would be a stale
 //! credential.
 // The figures stated in the module documentation above (the "No pinned digest" section, where the
-// repository "pins a digest on only 4 of its 21 direct sources today") are locked by
+// repository "pins a digest on only 6 of its 21 direct sources today") are locked by
 // `crates/winforge-cli/tests/documented_figures.rs`. They are listed here, in one block,
 // because a `//` line does not appear in the rendered documentation. Edit the sentence and
 // these lines together.
