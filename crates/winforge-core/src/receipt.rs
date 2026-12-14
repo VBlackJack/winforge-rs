@@ -41,10 +41,10 @@ pub const RECEIPT_FORMAT: u32 = 2;
 
 /// The oldest receipt format this build still reads.
 ///
-/// It is 2 and not 1 because no receipt in format 1 exists anywhere: measured on 2026-12-07,
-/// the receipts folder had never been created on the development machine and the repository
-/// had no remote, no tag and no release. A format number lower than this, or higher than
-/// [`RECEIPT_FORMAT`], is refused.
+/// It is 2 and not 1 because no receipt in format 1 exists anywhere: the published
+/// pre-release `v0.1.0-pre.1` writes format 2. (Measured on 2026-12-07, before any build was
+/// published: no receipt had ever been written.) A format number lower than this, or higher
+/// than [`RECEIPT_FORMAT`], is refused.
 pub const MIN_RECEIPT_FORMAT: u32 = 2;
 
 /// Everything one run did.

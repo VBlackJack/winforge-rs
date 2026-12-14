@@ -548,8 +548,8 @@ engine-error-timeout =
        *[other] { $program } was stopped after running for more than { $seconds } seconds.
     }
 engine-error-cannot-run-unattended = The installer of { $app_id } cannot run without a window: { $obstacle }.
-engine-error-receipt-format = The receipt { $path } is in format { $found }, and this version reads format { $expected }.
-engine-error-resume-format = The saved state { $path } is in format { $found }, and this version reads format { $expected }.
+engine-error-receipt-format = The receipt { $path } is in format { $found }, and this version reads formats { $min } to { $expected }.
+engine-error-resume-format = The saved state { $path } is in format { $found }, and this version reads formats { $min } to { $expected }.
 engine-error-artifact-changed = The installer { $path } changed after it was saved: it was { $recorded } and is now { $actual }, so it is not run.
 engine-error-no-driver = This program cannot install from { $source_kind }.
 engine-error-missing-artifact = There is no downloaded file for { $app_id }, which needs one.
@@ -751,7 +751,7 @@ archive-reason-bad-signature = the file is not an installer: its first bytes say
 archive-download-failed = Could not fetch the installer of { $app }, so nothing was written: { $detail }
 archive-destination-not-empty = { $path } is not empty. Pack into a folder that does not exist yet, or into an empty one.
 archive-manifest-missing = There is no manifest at { $path }: this folder is not an archive written by "winforge pack", or writing it was cut short.
-archive-manifest-format = The archive manifest is in format { $found }, and this version reads format { $expected }.
+archive-manifest-format = The archive manifest is in format { $found }, and this version reads formats { $min } to { $expected }.
 
 ## The exit codes in the help, a usage error, and a bootstrap file that changed
 

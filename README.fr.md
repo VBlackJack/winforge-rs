@@ -16,7 +16,9 @@ version préliminaire : les formats de fichiers (profil, reçus, état de repris
 peuvent changer dans une version ultérieure, sans migration. Les binaires ne sont pas signés,
 donc Windows SmartScreen avertit ("Windows a protégé votre ordinateur" : Informations
 complémentaires, puis Exécuter quand même). Les limites connues sont dans les
-[notes de version](docs/fr/release-notes/v0.1.0-pre.1.md).
+[notes de version](docs/fr/release-notes/v0.1.0-pre.1.md), et
+[docs/fr/format.md](docs/fr/format.md) dit ce qu'est chaque fichier sur disque, quels numéros
+chaque lecteur accepte, et ce qui n'est délibérément pas promis.
 
 ## Pourquoi un de plus
 

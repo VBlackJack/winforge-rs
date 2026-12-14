@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 use winforge_core::error::{CoreCause, CoreError};
 use winforge_core::ids::AppId;
 use winforge_core::install::UnattendedObstacle;
+use winforge_core::plan::MIN_RESUME_FORMAT;
+use winforge_core::receipt::MIN_RECEIPT_FORMAT;
 use winforge_core::source::{Sha256Digest, SourceKind};
 
 use crate::verify::InstallerRefusal;
@@ -395,7 +397,7 @@ pub enum EngineError {
     },
 
     /// A receipt was written in a format this build does not read.
-    #[error("{path} was written in receipt format {found}, and this build reads {expected}")]
+    #[error("{path} was written in receipt format {found}, and this build reads formats {min} to {expected}", min = MIN_RECEIPT_FORMAT)]
     ReceiptFormat {
         /// The file that was read.
         path: PathBuf,
@@ -406,7 +408,7 @@ pub enum EngineError {
     },
 
     /// A resume state was written in a format this build does not read.
-    #[error("{path} was written in resume state format {found}, and this build reads {expected}")]
+    #[error("{path} was written in resume state format {found}, and this build reads formats {min} to {expected}", min = MIN_RESUME_FORMAT)]
     ResumeFormat {
         /// The file that was read.
         path: PathBuf,

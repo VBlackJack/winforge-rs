@@ -98,8 +98,20 @@ const MARKER_END: &str = " -->";
 /// document's number and fails the guard, so a figure cannot silently leave it, and a marker
 /// moved from one document to the other fails both. Raise a number on purpose when a new
 /// figure is marked.
-const EXPECTED_ROADMAP_MARKERS: usize = 36;
+const EXPECTED_ROADMAP_MARKERS: usize = 40;
 const EXPECTED_DECISIONS_MARKERS: usize = 43;
+
+/// The line that opens the freeze list in the roadmap, matched as a prefix so the heading's
+/// tail can be reworded without silently measuring nothing.
+const FREEZE_HEADING_PREFIX: &str = "## Before the first release freezes";
+/// Any other heading of that level ends the freeze section.
+const SECTION_HEADING_PREFIX: &str = "## ";
+/// An item of the freeze list starts a line, at column zero, with this.
+const FREEZE_ITEM_PREFIX: &str = "- **";
+/// What the text after `FREEZE_ITEM_PREFIX` begins with when the item is closed.
+const FREEZE_CLOSED_PREFIX: &str = "Closed on";
+/// What the text after `FREEZE_ITEM_PREFIX` begins with when the item is partly closed.
+const FREEZE_PARTLY_CLOSED_PREFIX: &str = "Partly closed on";
 
 /// The text a winget publisher-hash wildcard has in a file candidate. The detection rules
 /// that look inside the winget package folder end it with `_Microsoft.Winget.Source_` and a
@@ -375,6 +387,63 @@ fn add_structure_measurements(
     );
 }
 
+/// How the items of the roadmap's freeze list stand, read from the document itself.
+#[derive(Default)]
+struct FreezeList {
+    total: usize,
+    closed: usize,
+    partly_closed: usize,
+    open: usize,
+    /// The first words of each open item, to catch a status header written in a form the
+    /// parser does not know and would silently file as open.
+    open_headers: Vec<String>,
+}
+
+/// Parse the freeze section of `docs/roadmap.md` by the list's written convention.
+fn freeze_list() -> FreezeList {
+    let text = read_text(ROADMAP);
+    let mut list = FreezeList::default();
+    let mut in_section = false;
+    for line in text.lines() {
+        if line.starts_with(FREEZE_HEADING_PREFIX) {
+            in_section = true;
+            continue;
+        }
+        if in_section && line.starts_with(SECTION_HEADING_PREFIX) {
+            break;
+        }
+        let Some(header) = in_section
+            .then(|| line.strip_prefix(FREEZE_ITEM_PREFIX))
+            .flatten()
+        else {
+            continue;
+        };
+        list.total += 1;
+        if header.starts_with(FREEZE_CLOSED_PREFIX) {
+            list.closed += 1;
+        } else if header.starts_with(FREEZE_PARTLY_CLOSED_PREFIX) {
+            list.partly_closed += 1;
+        } else {
+            list.open += 1;
+            list.open_headers.push(header.chars().take(40).collect());
+        }
+    }
+    list
+}
+
+/// The measurements about the roadmap's freeze list.
+fn add_freeze_measurements(values: &mut BTreeMap<&'static str, String>) {
+    let freeze = freeze_list();
+    for (name, value) in [
+        ("freeze-items", freeze.total),
+        ("freeze-items-closed", freeze.closed),
+        ("freeze-items-partly-closed", freeze.partly_closed),
+        ("freeze-items-open", freeze.open),
+    ] {
+        values.insert(name, value.to_string());
+    }
+}
+
 /// Every measurement, by the name a marker uses, as the text the documents state.
 fn measurements() -> BTreeMap<&'static str, String> {
     let catalog = catalog();
@@ -466,6 +535,7 @@ fn measurements() -> BTreeMap<&'static str, String> {
 
     add_structure_measurements(&mut values, &catalog, &applications);
     add_fluent_measurements(&mut values);
+    add_freeze_measurements(&mut values);
     values.insert("winget-source-share", share(winget, total));
     values.insert("direct-source-share", share(direct, total));
     values.insert(
@@ -584,6 +654,48 @@ fn every_documented_figure_matches_the_catalog() {
     assert!(
         report.is_empty(),
         "documented figures went stale, fix the sentence:\n{report}"
+    );
+}
+
+#[test]
+fn the_freeze_list_was_found_and_holds_items() {
+    let text = read_text(ROADMAP);
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.starts_with(FREEZE_HEADING_PREFIX))
+            .count(),
+        1,
+        "{ROADMAP}: the freeze heading is missing, renamed or duplicated"
+    );
+    let list = freeze_list();
+    assert!(
+        list.total > 0 && list.closed > 0,
+        "the freeze section was read but holds {} items, {} closed: the parser reached nothing",
+        list.total,
+        list.closed
+    );
+}
+
+#[test]
+fn the_freeze_items_split_exactly_into_closed_partly_closed_and_open() {
+    let list = freeze_list();
+    assert_eq!(
+        list.total,
+        list.closed + list.partly_closed + list.open,
+        "an item of the freeze list is counted in none of the three states"
+    );
+    let misfiled: Vec<&String> = list
+        .open_headers
+        .iter()
+        .filter(|header| {
+            let lower = header.to_lowercase();
+            lower.starts_with("closed") || lower.starts_with("partly")
+        })
+        .collect();
+    assert!(
+        misfiled.is_empty(),
+        "items that look closed but do not use the `Closed on` or `Partly closed on` form, so \
+         they are counted open: {misfiled:#?}"
     );
 }
 
