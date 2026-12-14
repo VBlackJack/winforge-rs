@@ -13,11 +13,13 @@
 ## Ligne de commande : ce que dit --help
 
 cli-about = Installer, vérifier et retirer des applications Windows à partir d'un catalogue. Sans commande, un fichier profile.toml placé à côté de ce programme est proposé à l'installation.
-# clap écrit lui-même les deux-points après ces trois titres, sans espace avant.
+# clap écrit lui-même les deux-points après ces trois titres. Le français veut une espace avant
+# les deux-points : Fluent retire l'espace finale d'une valeur, donc elle est écrite comme un
+# élément { " " } qui, lui, est conservé.
 cli-heading-usage = Utilisation :
-cli-heading-commands = Commandes
-cli-heading-options = Options
-cli-heading-arguments = Arguments
+cli-heading-commands = Commandes{ " " }
+cli-heading-options = Options{ " " }
+cli-heading-arguments = Arguments{ " " }
 
 cli-arg-help = Affiche cette aide.
 cli-arg-version = Affiche la version.
