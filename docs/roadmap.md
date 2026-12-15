@@ -2302,6 +2302,22 @@ drifted into the cited line rather than on the construct the sentence names, so 
   under `ClickToRun\Configuration`, so a present Office reports no version. Repointing the path
   needs a computer with Office installed to confirm it.
 
+- **A settings record is now more durable than a receipt, and the receipt is the older file.
+  Found on 2026-12-15 while building the record.** The settings record writer flushes the
+  temporary file with `sync_all` before renaming it into place, because the whole point of
+  writing the previous value ahead of the registry write is defeated if a power cut can leave a
+  renamed but empty file. `write_json` in `crates/winforge-engine/src/receipts.rs`, which writes
+  every receipt and every resume state, does not flush: it writes the temporary file, drops it,
+  and renames. The hazard is the same for both files and it predates the settings work by
+  months; building a file whose reason for existing is to survive an interruption is what made it
+  visible.
+  Not fixed here on purpose. Changing how an already shipped file reaches the disk is its own
+  change, with its own tests, and it touches every receipt this program has ever written. What is
+  recorded here is that the two writers now differ, which of them is the careful one, and why.
+  Also not measured: whether a flush before the rename is sufficient on Windows. The directory
+  entry cannot be flushed from the standard library, so a write-through move would be needed to
+  close the window completely, and neither `std` nor the crates already pinned here offer one.
+
 ## Before the first release freezes the on-disk format
 
 The receipt format number was checked with `!=` until 2026-12-07, and is now checked against a
