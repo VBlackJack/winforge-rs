@@ -604,8 +604,9 @@ installed and reported absent, which is the answer this project fears most.
 
 **How it was found matters more than the fix.** It did not come from a list of suspects.
 Arbitration 11 asks whether a registry rule should be able to name more than one hive, so the
-18 remaining registry rules were measured against both hives (this line said 19 until
-2026-12-05; the catalog holds 17). The result was that none of them <!-- figure: detection-registry-rules = 17 -->
+17 registry rules of the catalog were measured against both hives (this line said 19 until
+2026-12-05 and 18 until 2026-12-14, and the live number belongs in the clause rather than in the
+correction). The result was that none of them <!-- figure: detection-registry-rules = 17 -->
 is blind today, which argues the asymmetry is latent. But the same sweep put four entries in
 an "absent in both hives" column, and checking whether those four were really absent found
 that one of them was installed. A measurement aimed at one question answered a different one.
@@ -4791,3 +4792,90 @@ the name of an overlay profile; the command line then refuses that name as ambig
 both files, rather than picking one.
 
 **What would reverse it.** Julien asking for shipped profiles to be edited in place.
+
+---
+
+## 2026-12-14 - The archive manifest reader accepts a range, the freeze list counts itself, and the freeze has a document of its own
+
+**Decided**, after a read-only challenge of the whole freeze plan in the light of the published
+pre-release. The challenge killed the premise of its own brief, which is why it was run: the
+brief claimed nothing in this repository recorded that a build had been published, and the entry
+of 2026-12-09 above records exactly that, with the conditions the published release meets. The
+premise that is alive, and that the entry of 2026-12-09 re-affirms, is "from the first release
+that people upgrade across". That has not changed.
+
+**The manifest reader accepts a range.** `read_manifest` refused anything but exactly
+`MANIFEST_FORMAT` with an equality, and there was no minimum constant beside the maximum.
+`MIN_MANIFEST_FORMAT` now exists, at 1, and the check is
+`(MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT).contains(&declared.format)`.
+
+Behaviour today is unchanged: both numbers are 1, so the range is the equality. What changes is
+the day the maximum moves. With an equality, raising `MANIFEST_FORMAT` to 2 would have made
+every archive the published build wrote unreadable, silently, with no moment where anyone had to
+decide that. With a range, the minimum has to be moved on purpose, and the doc comment on
+`MIN_MANIFEST_FORMAT` says it stays at 1 unless dropping those archives is decided and written
+down.
+
+**Measured.** `v0.1.0-pre.1` carries `archive.rs` with `MANIFEST_FORMAT` at 1, its writer and
+its reader, all identical to `main`, and its release notes advertise `winforge pack` by name. So
+format 1 archives are a shape in the world, not a thought experiment. This is the same defect
+`MIN_RECEIPT_FORMAT` was created to fix on 2026-12-07, one day before the manifest item was
+opened. The item did not inherit the lesson.
+
+**Cost.** One constant, one range check, one test that states the lower bound, and the refusal
+sentence reworded in both languages to name the whole range rather than one number. The test
+does not pin anything a change could break today, because both numbers are 1 and
+`Manifest::new` already stamps the maximum: it fails only if the minimum is raised above the
+maximum. A committed format 1 fixture would pin it, and the freeze list keeps the item open for
+exactly that missing fixture.
+
+**The same argument condemned two messages this lot had left alone**, and they were fixed in the
+same breath. The receipt and resume-state refusals also named one bound of a range their readers
+have accepted since 2026-12-07. Looking for their call sites found four, not one: the command
+line's renderer, the window's own texts module, and the `thiserror` display strings of both
+variants in the engine. All four now name the range. Nothing changes on screen today, since every
+one of these ranges holds a single number; what changes is that the next build to raise a maximum
+does not have to find four places that quietly say something else. The error
+variant keeps its single `supported` field and names the minimum in its message, which is the
+smaller change: carrying both bounds would have touched the variant, the renderer and both
+Fluent files for no gain a reader can see.
+
+**The freeze list counts itself.** The paragraph that says how many items the list holds and how
+many are closed was written by hand. It was stale by one on 2026-12-08, repaired by hand, and
+measured again on 2026-12-14 it was wrong on two numbers at once: it said twenty-nine items and
+fifteen closed, and the list held thirty with sixteen closed. The narrative that leads to those
+numbers is one behind the list from "the twenty-eighth" onward, which is why it says so now.
+
+Four figures are now measured from the section itself by
+`crates/winforge-cli/tests/documented_figures.rs`: `freeze-items`, `freeze-items-closed`,
+`freeze-items-partly-closed` and `freeze-items-open`, counted by the words each item's header
+begins with, with a test that the three statuses add up to the total and a test that the parse
+found the section at all. A hand count never goes red. A figure marker does.
+
+**Two items were reclassified, because their own text already said they were closed.** The
+typed failure cause and the `InstallerFamily` fallback both say "Nothing on this item is open"
+and "Repaired the same day" in their bodies, while their headers lacked the "Closed on" prefix
+the rest of the list uses. The headers now carry it. Nothing about the work changed; the list
+now says what the work already said.
+
+**The freeze gets a document of its own**, `docs/format.md`, with its French mirror at
+`docs/fr/format.md`, and it is written now rather than after the remaining items. The reason is
+not theoretical: the notes of `v0.1.0-pre.1` already contain a proto-freeze document written in
+the negative, under a heading called "Not guaranteed", because the decision of 2026-12-09
+required one before a pre-release could ship. The first time this project put a binary in front
+of a person, it discovered it had to say what was not promised. The document states no count of
+its own and points at the list here for that, so there is one place a number can rot and it is
+the measured one.
+
+**What this entry does not decide, and is held for Julien**, each with its measured cost: the
+write-back that makes `mark_removed` rewrite a later build's receipt poorer, where accepting the
+loss in writing costs no code and refusing it costs an error path and a test; the `InstallScope`
+fallback, on which the published pre-release turns out to bear in neither direction, since a
+receipt from that build carries `machine`, `user` or nothing and all three read with or without
+a fallback; whether a receipt alone must say why a run stopped, where the only tenable shape is
+an optional field with its absence documented, because a required one would make every receipt
+that build wrote fail its body parse; whether to pin the TOML serialiser's version exactly,
+which is a dependency decision; and whether the workspace version moves off `0.1.0-pre.1` on
+`main`, which is release work. The exit condition at the head of the freeze list does not
+settle the TOML question, contrary to what the challenge reported: it states what holds while
+the item is open and names the branch that would change it.

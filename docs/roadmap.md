@@ -204,12 +204,16 @@ types that reach a file and one counting the types that exist, which is the same
 item on externally tagged enums already describes twice. They are pinned after the repair, not
 before, and the freeze is not declared while any of the nineteen is unanswered.
 
-"A higher format number" applies to the files that declare one. All four declare one since
-2026-12-07, and they do not declare it the same way: the receipt and the resume state require
-it, so a file without one is refused naming the field, while the application file and the
-profile accept its absence and read as format 1. That split is the decision of 2026-12-07,
-strict about what the program writes and forgiving about what a person types, and it is why
-the 210 catalog files (209 since 2026-12-09, 208 before the .NET 10 runtime), the 5 profiles and the 12 TOML fixtures did not have to change. <!-- figure: catalog-applications = 209 --> <!-- figure: catalog-profiles = 5 -->
+"A higher format number" applies to the files that declare one. Four did since 2026-12-07, and
+the archive manifest is a fifth, which has declared one since it was written on 2026-12-08 and
+whose reader accepts a range since 2026-12-14. They do not declare it the same way: the receipt,
+the resume state and the manifest require it, so a file without one is refused naming the field,
+while the application file and the profile accept its absence and read as format 1. That split
+is the decision of 2026-12-07, strict about what the program writes and forgiving about what a
+person types, and it is why the 209 catalog files, the 5 profiles and the 12 TOML fixtures did not have to change <!-- figure: catalog-applications = 209 --> <!-- figure: catalog-profiles = 5 -->
+(210 on the day of that decision, and 208 before the .NET 10 runtime: the live number is in the
+clause and the history in the parenthesis, because a reader reads the clause and skips the
+parenthesis).
 The sentence here used to say the resume state and the catalog and profile files declared none,
 and that this was two items on the list. That was right, and a correction written on
 2026-12-07 that called the count loose was wrong: the two items are the resume state's, and
@@ -2308,6 +2312,14 @@ been raised once, on 2026-12-03, for exactly that kind of change. So this is not
 wishes, it is a list of things that stop being possible on a date. The reasoning is in
 `docs/decisions.md`.
 
+Amended on 2026-12-09, after this section was written: GitHub pre-releases numbered
+`0.x.y-pre.N` may ship before the freeze, and `v0.1.0-pre.1` was published that day. The freeze
+itself is untouched, and the decision of that date says so: it still governs the first release
+that people upgrade across. What is no longer quite true is "the shapes cost nothing to change".
+A build is in the world, and the first shape this project changed after publishing it, the plan
+identifier on 2026-12-09, cost a check of what that published binary does with the new form. The
+check passed and is recorded beside the decision. The next one may not.
+
 The release this freezes at is v1.0, named above on 2026-12-06. That milestone is this list
 and nothing else, which is also the test for whether something belongs here: an item that
 changes no serialised shape, no file name and no parsing rule is a gap like any other and
@@ -2317,20 +2329,37 @@ The list below was checked for completeness on 2026-12-06, by enumerating the ty
 reach a file or a machine-readable output from the code rather than from this document. It
 found the list right about what it named, wrong about one count, and short by nine items.
 That is what the census found: a tenth item was found afterwards, on 2026-12-06, while
-classifying the list rather than while counting it. The list held twenty-two then and holds
-twenty-nine now: of the five added on 2026-12-07, four came from arbitrations rather than
+classifying the list rather than while counting it. The list held twenty-two then, and the hand
+count below reached twenty-nine before it was replaced by a measurement that says thirty: of the
+five added on 2026-12-07, four came from arbitrations rather than
 from the census, which is why the census was not wrong to miss them, and the fifth is a
 commitment this work itself created and has not answered. The twenty-eighth was added already
 closed, because the work that closed a note inside another item created a defect and fixed it in
 the same breath, and a defect this work made is worth a line of its own rather than a sentence
 inside the entry that caused it. The twenty-ninth was added on 2026-12-08 and is open: it is the
 manifest of the offline archive, a file written by this program for somebody else to read.
-Fifteen of the twenty-nine are closed and one more is closed
-in part, which is the resume state: it is version checked now, and the verb it carries still has
-no fallback variant. That count was stale by one until 2026-12-08: the entry closed by the
-machine-readable outputs was not counted here when it closed, which is the failure mode a count
-written by hand has and a figure marker does not. The corrections are marked where
-they land.
+The list holds 30 items today <!-- figure: freeze-items = 30 -->: 18 closed <!-- figure: freeze-items-closed = 18 -->,
+1 closed in part <!-- figure: freeze-items-partly-closed = 1 -->, which is the resume state (it is
+version checked now, and the verb it carries still has no fallback variant), and 11 open <!-- figure: freeze-items-open = 11 -->.
+The digits are deliberate where this document would otherwise spell a small number out: a figure
+written in words cannot be checked against its own marker by anything mechanical, and these four
+are the numbers that drifted. Two of the 18 close one part of their item and say so in their own
+header, one for the misspellings and one for the JSON reader, so "closed" here means the header
+says closed and nothing more. One item counted open says in its own body that both of its halves
+were settled on 2026-12-06: it is the census of byte shapes and durable files, and its counts are
+what is now stale, because `receipts/run.lock` and the profile store's temporary are in neither
+its enumeration nor the table in `docs/format.md`. It stays open on its numbers, not on its
+work.
+
+Those four numbers are measured from this section, by
+`crates/winforge-cli/tests/documented_figures.rs`, which counts the items by the words their
+own headers begin with and fails if the three statuses do not add up to the total. They were
+written by hand until 2026-12-14 and were wrong twice: stale by one on 2026-12-08, when the
+entry closed by the machine-readable outputs was not counted here as it closed, and wrong again
+on 2026-12-14, when the total and the closed count were each short by one. That is the failure
+mode a count written by hand has and a measured figure does not. The paragraph above was written
+against the hand count, so every total and every ordinal in it is one behind the list.
+The corrections are marked where they land.
 
 - **Closed on 2026-12-07: the resume state declared no format number, and its verb could be
   absent.** It now carries one, required, with its own constant pair starting at 1 rather than
@@ -2700,7 +2729,8 @@ they land.
   deliberately unpinned. The text below is kept as the record of what was true until that day.
   That one output did carry the receipt's own `format` field; the other machine-readable
   outputs, which print a plan, a query result or a profile, carried no version at all.
-- **The failure detail in a receipt is untyped English, and the typed cause beside it is new.**
+- **Closed on 2026-12-06: the failure detail in a receipt was untyped English, and the typed
+  cause beside it was new.**
   Settled on 2026-12-06 rather than left open. `OperationOutcome::Failed` now carries a
   required `cause: FailureCause` next to its `detail: String`: the reason as data, internally
   tagged, with a fallback variant, built at every one of the engine's failure sites. The free
@@ -2870,16 +2900,16 @@ they land.
   shape, no file name and no parsing rule, so this list's own membership test puts it after the
   freeze rather than before it. It is written down here because a fixture that pins the command
   line's two names reads as coverage of both interfaces and is not.
-- **`InstallerFamily` has a variant named `Unknown`, marked as the type's default, which serde
-  does not treat as a fallback.** Anyone reading the variant list, or writing a fixture from
-  it, will believe the type is protected against a future value. It is not: an installer
-  family this build does not know is a hard parse error on an application file, with a variant
-  called `Unknown` sitting in the same declaration. This is the one item on the list most
-  likely to be mistaken for already settled. Found on 2026-12-06. Repaired the same day:
-  `Unknown` now also carries `#[serde(other)]`, so a family name this build does not know
-  reads as `Unknown`, and the doc comment on the variant says that `#[default]` and
-  `#[serde(other)]` are separate things. The paragraph above is the reading before the
-  repair.
+- **Closed on 2026-12-06: `InstallerFamily` had a variant named `Unknown`, marked as the type's
+  default, which serde did not treat as a fallback.** Anyone reading the variant list, or
+  writing a fixture from it, would believe the type was protected against a future value. It
+  was not: an installer family this build did not know was a hard parse error on an
+  application file, with a variant called `Unknown` sitting in the same declaration. This was
+  the one item on the list most likely to be mistaken for already settled. Found on
+  2026-12-06. Repaired the same day: `Unknown` now also carries `#[serde(other)]`, so a family
+  name this build does not know reads as `Unknown`, and the doc comment on the variant says
+  that `#[default]` and `#[serde(other)]` are separate things. The paragraph above is the
+  reading before the repair.
 - **The bytes a TOML file gets are the serialiser's, and the serialiser is not pinned.** Every
   dependency is declared as a caret range, and the lock has already moved inside those ranges
   for the crate that formats catalog and profile files. Between the declared version and the
@@ -3119,16 +3149,28 @@ they land.
   question than the one this entry answered.
 
 - **Opened on 2026-12-08: the offline archive writes a fifth file whose shape is not frozen
-  yet.** `artifacts/manifest.json` of an archive written by `winforge pack` is serialised JSON
-  that another computer reads, so from the first release it is a shape and a file name that
-  stop being free to change. It declares `format` (1), read alone before the body, and a
-  number other than 1 is refused with a sentence naming both numbers. What is still missing
-  for the freeze, and is why this is open: fixtures outside the code that pin what it writes
-  from a fixed value and what its reader does with a file a later build could have written,
-  a decision on whether `catalog_pinned` and `winforge_version` are part of the promise, and
-  the fallback question for any enum it may later gain (it has none today). The file name
-  `profile.toml` beside it is the portable profile's, already pinned. The reasoning is in
-  `docs/decisions.md`, entry of 2026-12-08.
+  yet, and a published build already writes it.** `artifacts/manifest.json` of an archive
+  written by `winforge pack` is serialised JSON that another computer reads. This item was
+  written as though nothing had written one yet. That was already false when it was written:
+  `v0.1.0-pre.1`, published the next day, carries `archive.rs` with `MANIFEST_FORMAT` at 1 and
+  the writer that stamps it, and the release notes advertise `winforge pack` by name. So the
+  file name and the shape stopped being free to change on 2026-12-09, not at the first release.
+  Repaired in part on 2026-12-14: the reader refused anything but exactly 1, by an equality,
+  with no minimum beside the maximum. That is the defect `MIN_RECEIPT_FORMAT` was created to
+  fix for the receipt on 2026-12-07, one day before this item was opened, and this item did not
+  inherit it. Raising `MANIFEST_FORMAT` would have made every archive the published build wrote
+  unreadable, with no moment where anyone had to decide that. The reader now accepts
+  `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, both at 1, so the decision has to be made and written
+  down the day the maximum moves. The refusal sentence and both translations name the whole
+  range. What is still missing for the freeze, and is why this stays open: fixtures outside the
+  code that pin what it writes from a fixed value and what its reader does with a file a later
+  build could have written, a decision on whether `catalog_pinned` and `winforge_version` are
+  part of the promise, and the fallback question for any enum it may later gain (it has none
+  today). `winforge_version` cannot carry a promise as things stand: the workspace version on
+  `main` is still `0.1.0-pre.1`, the string the published build writes, so a manifest written
+  today is indistinguishable from one that build wrote. The file name `profile.toml` beside it
+  is the portable profile's, already pinned. The reasoning is in `docs/decisions.md`, entry of
+  2026-12-08.
 
 ## Raised by the challenge of 2026-12-09
 

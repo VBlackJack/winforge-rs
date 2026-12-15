@@ -37,7 +37,8 @@ use winforge_core::install::InstallerFamily;
 use winforge_core::plan::{Plan, SkipReason};
 use winforge_core::source::{DirectSource, Sha256Digest, SourceSpec, UrlResolver};
 use winforge_engine::archive::{
-    ARTIFACTS_DIRECTORY, MANIFEST_FILE_NAME, MANIFEST_FORMAT, PROFILE_FILE_NAME, write_manifest,
+    ARTIFACTS_DIRECTORY, MANIFEST_FILE_NAME, MANIFEST_FORMAT, MIN_MANIFEST_FORMAT,
+    PROFILE_FILE_NAME, write_manifest,
 };
 use winforge_engine::error::EngineError;
 use winforge_engine::{
@@ -253,6 +254,25 @@ fn manifest_records_declared_url_never_final_url_query() {
     }
     assert_eq!(read_manifest(&destination).unwrap(), manifest);
     assert!(destination.join(PROFILE_FILE_NAME).is_file());
+}
+
+#[test]
+fn a_manifest_at_the_oldest_format_this_build_reads_is_accepted() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut manifest = Manifest::new(vec![ManifestEntry {
+        app_id: app_id("alpha"),
+        url: "https://vendor.example/alpha.exe".to_owned(),
+        file: "alpha.exe".to_owned(),
+        bytes: 7,
+        sha256: digest_of(b"MZ-alpha"),
+        catalog_pinned: true,
+    }]);
+    manifest.format = MIN_MANIFEST_FORMAT;
+
+    write_manifest(folder.path(), &manifest).unwrap();
+    let read = read_manifest(folder.path()).unwrap();
+    assert_eq!(read.format, MIN_MANIFEST_FORMAT);
+    assert_eq!(read, manifest);
 }
 
 #[test]

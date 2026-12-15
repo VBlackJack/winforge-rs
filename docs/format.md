@@ -1,0 +1,106 @@
+# The on-disk format
+
+[Francais](fr/format.md)
+
+This page says what shape each file this program writes has, which numbers each reader accepts,
+and what is deliberately not promised about them. It is a reference, not a migration guide:
+nothing here converts a file from one of these formats to another, and nothing is planned before
+v1.0.
+
+## Where the freeze stands today
+
+The format is **not frozen yet**. The release it freezes at is v1.0, and the conditions that
+have to be met first are the list under "Before the first release freezes the on-disk format"
+in `docs/roadmap.md`. That list says how many of its items are still open; this page does not
+repeat the count, because a count written in two places drifts in one of them.
+
+One build is published: the pre-release `v0.1.0-pre.1`, of 2026-12-09. Its own notes say that
+the on-disk formats may change in a later version without any migration, and that no upgrade
+path is promised to the next version. That disclaimer is in the published release body, not
+only in this repository. It names the profile, the receipts, the resume state and the
+configuration; the archive manifest is not in its list, although that build writes one, and
+"configuration" has no row in the table below. So a file written by that build is read by a
+later build when the numbers below allow it, and nothing promises that it will be.
+
+## Every numbered shape, and what its reader accepts
+
+This table covers the shapes that **carry a format number**. It is not every file this program
+writes: the two temporaries beside a receipt, the taken-up marker that supersedes a resume state,
+`run.lock` in the receipts folder and the per-application log files carry no number and have no
+reader, and the log files' paths are frozen as paths rather than as a shape. Nothing else under
+`crates/*/src` declares a format constant.
+
+A format number is the first thing read, before the body, so a file from a build this one does
+not understand is refused for its number rather than for its contents: the JSON readers answer a
+format refusal naming the numbers, and the TOML reader answers a parse error that carries the
+refusal, not a complaint about invalid TOML.
+
+| Shape | File | Number it writes | What the reader accepts | Where the check is |
+|---|---|---|---|---|
+| Receipt | `receipts/<plan id>.json` | 2 | 2 only | `winforge-engine/src/receipts.rs`, `read_receipt` |
+| Resume state | `receipts/<plan id>.resume.json` | 1 | 1 only | `winforge-engine/src/receipts.rs`, `read_resume` |
+| Catalog application | `<catalog root>/apps/<id>.toml` | 1, and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Catalog profile | `<catalog root>/profiles/<name>.toml`, keyed by the name the file declares | 1, and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 1, and the field is optional | same rule, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Archive manifest | `artifacts/manifest.json` | 1 | 1 only | `winforge-engine/src/archive.rs`, `read_manifest` |
+| Machine-readable output | standard output, under `--json` | 1 for every shape but one, 2 for `removals` | nothing in this program reads it back | `winforge-cli/src/session.rs`, `JsonShape::format` |
+
+Three things in that table are worth reading twice.
+
+**A missing number is format 1, for the TOML files only.** A person writing a catalog file or a
+profile by hand does not have to stamp it, and the program stamps it when it writes one. The
+JSON files have no such leniency: a receipt, a resume state or a manifest with no `format` field
+is refused.
+
+**The receipt's floor is 2, not 1.** The number had already been raised once before anything was
+published, so no receipt in format 1 can exist. Every other shape still has 1 as its floor.
+
+**The machine-readable output is the only numbered shape this program never reads back.** Its
+number is for whoever parses it, and one of its twelve shapes has already been raised:
+`removals` went to 2 when its payload changed from a list to an object while keeping its key,
+so that a reader checking the number could not read the old shape as the new one. Those two are
+the only numbers in the whole table that have ever moved, the receipt's and that one.
+
+## What "what it writes" means
+
+The freeze requires fixtures outside the code that pin, for every file this program parses and
+every file it writes: what it writes from a fixed value, the file and directory names it depends
+on, and what its reader does with a file a later build could have written. That is a condition to
+be met, not a description of today: the items still open on the list are the files where it is
+not met yet. Three carve-outs stand even once it is met, each because the plain reading of that
+sentence would promise something this project does not promise.
+
+1. **The JSON files are pinned byte for byte.** Their formatter is settled in shape and neither
+   tree holds a float.
+2. **The TOML files are pinned as the body parsed to a value, and the header byte for byte.** The
+   crate that formats them is declared as a caret range, and its document serialiser was
+   rewritten rather than adjusted inside that range. A promise of byte stability for those files
+   would be a promise about somebody else's output. Whether to pin that version exactly is an
+   open item on the freeze list; settling it that way would turn this half into bytes too. A
+   portable profile carries no header at all, and a test pins that absence.
+3. **What a reader does with a value it does not know is recorded only where a fallback exists.**
+   Counted on 2026-12-06 over the enums outside test code that derive `Deserialize`, more of them
+   carry no fallback than carry one, and the roadmap holds the count. For those that have none,
+   today's answer is a refusal, and writing a fixture for it would freeze the defect the fallback
+   items exist to repair. The freeze is not declared while any of those types is unanswered.
+
+## What is not promised
+
+- **No migration.** Nothing converts a file written by one build into the shape another build
+  wants. A refusal names both numbers and stops.
+- **No upgrade path across the pre-release.** The published `v0.1.0-pre.1` promises nothing to
+  the version after it, and says so in its own notes.
+- **No self-update.** This program does not check whether a newer version of itself exists. The
+  next build is downloaded by hand.
+- **Not the bytes of a TOML file**, for the reason in carve-out 2 above.
+- **Not the fields a file omits at their default value.** Which fields a catalog file leaves out
+  when they hold their default is part of the shape a reader sees, and it is an open item.
+- **Nothing about a file this program did not write.** The tree the previous PowerShell product
+  left behind is an input to `winforge catalog import-legacy`, not a format this project
+  controls. That command converts another product's files into the shapes above; nothing converts
+  one of these shapes into another.
+
+## Where the reasoning is
+
+Every decision behind the table is dated in `docs/decisions.md`. What is still missing before the
+freeze, item by item, with what each one costs, is in `docs/roadmap.md`.

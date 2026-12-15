@@ -601,8 +601,8 @@ engine-error-timeout =
        *[other] { $program } a été arrêté après plus de { $seconds } secondes d'exécution.
     }
 engine-error-cannot-run-unattended = L'installeur de { $app_id } ne peut pas s'exécuter sans fenêtre : { $obstacle }.
-engine-error-receipt-format = Le reçu { $path } est au format { $found }, et cette version lit le format { $expected }.
-engine-error-resume-format = L'état enregistré { $path } est au format { $found }, et cette version lit le format { $expected }.
+engine-error-receipt-format = Le reçu { $path } est au format { $found }, et cette version lit les formats { $min } à { $expected }.
+engine-error-resume-format = L'état enregistré { $path } est au format { $found }, et cette version lit les formats { $min } à { $expected }.
 engine-error-artifact-changed = L'installeur { $path } a changé après son enregistrement : son empreinte était { $recorded } et est maintenant { $actual }, il n'est donc pas lancé.
 engine-error-no-driver = Ce programme ne sait pas installer depuis { $source_kind }.
 engine-error-missing-artifact = Il n'y a aucun fichier téléchargé pour { $app_id }, qui en a besoin.
@@ -811,7 +811,7 @@ archive-reason-bad-signature = le fichier n'est pas un installeur : ses premiers
 archive-download-failed = Impossible de récupérer l'installeur de { $app }, donc rien n'a été écrit : { $detail }
 archive-destination-not-empty = { $path } n'est pas vide. Empaquetez dans un dossier qui n'existe pas encore, ou dans un dossier vide.
 archive-manifest-missing = Il n'y a pas de manifeste dans { $path } : ce dossier n'est pas une archive écrite par "winforge pack", ou son écriture a été interrompue.
-archive-manifest-format = Le manifeste de l'archive est au format { $found }, et cette version lit le format { $expected }.
+archive-manifest-format = Le manifeste de l'archive est au format { $found }, et cette version lit les formats { $min } à { $expected }.
 
 ## Les codes de sortie dans l'aide, une erreur d'utilisation, et un fichier d'amorçage modifié
 

@@ -33,9 +33,10 @@ use winforge_core::error::CoreCause;
 use winforge_core::ids::{Category, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{
-    AcquisitionRefusal, FailureCause, IoFailureKind, OperationKind, OperationOutcome,
-    PostRunDetection, SkipReason, StartRefusal, WhatRan,
+    AcquisitionRefusal, FailureCause, IoFailureKind, MIN_RESUME_FORMAT, OperationKind,
+    OperationOutcome, PostRunDetection, SkipReason, StartRefusal, WhatRan,
 };
+use winforge_core::receipt::MIN_RECEIPT_FORMAT;
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::profile_store::Taken;
@@ -1000,12 +1001,14 @@ fn digest_cause(url: &str, expected: &str, actual: &str) -> String {
 }
 
 /// The sentence for a receipt written in a format this version does not read. `formats` is the
-/// one found and the one expected.
+/// one found and the newest one expected; the oldest comes from [`MIN_RECEIPT_FORMAT`], so the
+/// message names the whole range without widening the error type.
 fn receipt_format_cause(path: &str, formats: (u32, u32)) -> String {
     fl!(
         "cause-engine-receipt-format",
         path = path,
         found = (formats.0),
+        min = (MIN_RECEIPT_FORMAT),
         expected = (formats.1)
     )
 }
@@ -1026,12 +1029,14 @@ fn artifact_changed_cause(change: &ArtifactChange) -> String {
 }
 
 /// The sentence for a saved state written in a format this version does not read. `formats` is
-/// the one found and the one expected.
+/// the one found and the newest one expected; the oldest comes from [`MIN_RESUME_FORMAT`], so
+/// the message names the whole range without widening the error type.
 fn resume_format_cause(path: &str, formats: (u32, u32)) -> String {
     fl!(
         "cause-engine-resume-format",
         path = path,
         found = (formats.0),
+        min = (MIN_RESUME_FORMAT),
         expected = (formats.1)
     )
 }

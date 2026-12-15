@@ -43,13 +43,14 @@ use winforge_core::error::{CoreCause, CoreError};
 use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::UnattendedObstacle;
 use winforge_core::plan::{
-    AcquisitionRefusal, FailureCause, IoFailureKind, Operation, OperationKind, OperationOutcome,
-    OperationReason, Plan, PostRunDetection, ResumeReason, ResumeState, SkipReason, StartRefusal,
-    UpdateGap, WhatRan,
+    AcquisitionRefusal, FailureCause, IoFailureKind, MIN_RESUME_FORMAT, Operation, OperationKind,
+    OperationOutcome, OperationReason, Plan, PostRunDetection, ResumeReason, ResumeState,
+    SkipReason, StartRefusal, UpdateGap, WhatRan,
 };
-use winforge_core::receipt::{Receipt, ReceiptEntry};
+use winforge_core::receipt::{MIN_RECEIPT_FORMAT, Receipt, ReceiptEntry};
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
+use winforge_engine::archive::MIN_MANIFEST_FORMAT;
 use winforge_engine::profile_store::{StoreError, Taken};
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
@@ -285,6 +286,7 @@ pub fn archive_error_text(loader: &FluentLanguageLoader, error: &ArchiveError) -
             loader,
             "archive-manifest-format",
             found = found.to_string(),
+            min = MIN_MANIFEST_FORMAT.to_string(),
             expected = supported.to_string()
         ),
         ArchiveError::Engine(source) => engine_cause_text(loader, &source.cause()),
@@ -2174,6 +2176,10 @@ fn network_text(loader: &FluentLanguageLoader, url: &str, detail: &str) -> Strin
 }
 
 /// A receipt written in a format this build does not read.
+///
+/// The error carries only the newest number this build reads (`expected`); the oldest comes
+/// from [`MIN_RECEIPT_FORMAT`], so the message names the whole range without widening the
+/// error type.
 fn receipt_format_text(
     loader: &FluentLanguageLoader,
     path: &Path,
@@ -2185,6 +2191,7 @@ fn receipt_format_text(
         "engine-error-receipt-format",
         path = path.display().to_string(),
         found = u64::from(found),
+        min = u64::from(MIN_RECEIPT_FORMAT),
         expected = u64::from(expected)
     )
 }
@@ -2210,6 +2217,10 @@ fn artifact_changed_text(loader: &FluentLanguageLoader, change: &ArtifactChange)
 }
 
 /// A saved state written in a format this build does not read.
+///
+/// The error carries only the newest number this build reads (`expected`); the oldest comes
+/// from [`MIN_RESUME_FORMAT`], so the message names the whole range without widening the
+/// error type.
 fn resume_format_text(
     loader: &FluentLanguageLoader,
     path: &Path,
@@ -2221,6 +2232,7 @@ fn resume_format_text(
         "engine-error-resume-format",
         path = path.display().to_string(),
         found = u64::from(found),
+        min = u64::from(MIN_RESUME_FORMAT),
         expected = u64::from(expected)
     )
 }

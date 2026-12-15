@@ -61,8 +61,16 @@ use crate::error::{EngineError, IoAction};
 use crate::planner::{PlanOptions, build_plan};
 use crate::verify::{ContentKind, SNIFF_LENGTH, StreamHasher, sniff};
 
-/// The format number of the manifest this build writes and the only one it reads.
+/// The format number of the manifest this build writes, and the newest one it reads.
 pub const MANIFEST_FORMAT: u32 = 1;
+
+/// The oldest manifest format this build still reads.
+///
+/// It is 1 because format 1 is what the published pre-release `v0.1.0-pre.1` writes, and the
+/// archives that build produced must keep being readable. Raising [`MANIFEST_FORMAT`] past 1
+/// therefore leaves this at 1 unless dropping those archives is decided and written down. A
+/// format number lower than this, or higher than [`MANIFEST_FORMAT`], is refused.
+pub const MIN_MANIFEST_FORMAT: u32 = 1;
 
 /// The folder of an archive that holds the artifacts and the manifest.
 pub const ARTIFACTS_DIRECTORY: &str = "artifacts";
@@ -227,11 +235,18 @@ pub enum ArchiveError {
     #[error("no manifest at {0:?}")]
     ManifestMissing(PathBuf),
     /// The manifest is in a format this build does not read.
-    #[error("manifest format {found}, this build reads format {supported}")]
+    ///
+    /// The variant keeps a single `supported` number, the newest one this build reads, and the
+    /// message names the whole accepted range in words using [`MIN_MANIFEST_FORMAT`]: that is
+    /// the smaller change, and the message states both bounds, so it is no half-truth.
+    #[error(
+        "manifest format {found}, this build reads formats {min} to {supported}",
+        min = MIN_MANIFEST_FORMAT
+    )]
     ManifestFormat {
         /// The number the file declares.
         found: u32,
-        /// The number this build reads.
+        /// The newest number this build reads.
         supported: u32,
     },
     /// A file could not be read or written, or the manifest is not valid JSON.
@@ -539,7 +554,7 @@ struct FormatOnly {
 /// # Errors
 ///
 /// [`ArchiveError::ManifestMissing`] when there is none, [`ArchiveError::ManifestFormat`]
-/// when its number is not the one this build reads, and [`ArchiveError::Engine`] when it
+/// when its number is outside the range this build reads, and [`ArchiveError::Engine`] when it
 /// cannot be read or parsed.
 pub fn read_manifest(root: &Path) -> Result<Manifest, ArchiveError> {
     let path = manifest_path(root);
@@ -558,7 +573,7 @@ pub fn read_manifest(root: &Path) -> Result<Manifest, ArchiveError> {
         })
     };
     let declared: FormatOnly = serde_json::from_str(text).map_err(parse_error)?;
-    if declared.format != MANIFEST_FORMAT {
+    if !(MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT).contains(&declared.format) {
         return Err(ArchiveError::ManifestFormat {
             found: declared.format,
             supported: MANIFEST_FORMAT,
