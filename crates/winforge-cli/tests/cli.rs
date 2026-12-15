@@ -881,6 +881,76 @@ fn without_a_command_and_without_a_profile_the_help_is_shown() {
     assert!(outcome.out.contains("Usage:"), "{}", outcome.out);
 }
 
+/// The headings of a rendered help screen: the lines that start in the first column and end
+/// with a colon, with or without a space before it. The usage line is not among them, it
+/// carries its command after the colon.
+fn help_headings(help: &str) -> Vec<&str> {
+    help.lines()
+        .filter(|line| line.ends_with(':') && !line.starts_with(' '))
+        .collect()
+}
+
+/// Renders the help of `arguments` in `language`, through the same whole run as every other test.
+fn rendered_help(language: &str, arguments: &[&str]) -> String {
+    let outcome = Harness::new().run_as(language, arguments, "", false);
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    outcome.out
+}
+
+#[test]
+fn the_french_root_help_puts_a_space_before_the_colon_of_every_heading() {
+    let help = rendered_help("fr", &["--help"]);
+
+    assert!(help.contains("\nUtilisation : winforge "), "{help}");
+    assert_eq!(
+        help_headings(&help),
+        ["Commandes :", "Options :", "Codes de sortie :"],
+        "{help}"
+    );
+}
+
+#[test]
+fn the_english_root_help_keeps_the_colon_against_every_heading() {
+    let help = rendered_help("en", &["--help"]);
+
+    assert!(help.contains("\nUsage: winforge "), "{help}");
+    assert_eq!(
+        help_headings(&help),
+        ["Commands:", "Options:", "Exit codes:"],
+        "{help}"
+    );
+}
+
+#[test]
+fn the_french_help_of_a_subcommand_spaces_the_arguments_and_options_headings() {
+    let help = rendered_help("fr", &["profiles", "save", "--help"]);
+
+    assert!(
+        help.contains("\nUtilisation : winforge profiles save "),
+        "{help}"
+    );
+    assert_eq!(help_headings(&help), ["Arguments :", "Options :"], "{help}");
+}
+
+#[test]
+fn the_french_help_of_a_command_with_subcommands_spaces_their_heading() {
+    let help = rendered_help("fr", &["profiles", "--help"]);
+
+    assert!(help_headings(&help).contains(&"Commandes :"), "{help}");
+    assert!(
+        help_headings(&help).iter().all(|line| line.ends_with(" :")),
+        "{help}"
+    );
+}
+
+#[test]
+fn the_english_help_of_a_subcommand_keeps_the_colon_against_its_headings() {
+    let help = rendered_help("en", &["profiles", "save", "--help"]);
+
+    assert!(help.contains("\nUsage: winforge profiles save "), "{help}");
+    assert_eq!(help_headings(&help), ["Arguments:", "Options:"], "{help}");
+}
+
 // ---------------------------------------------------------------------------------------
 // The plan
 // ---------------------------------------------------------------------------------------

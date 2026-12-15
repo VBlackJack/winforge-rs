@@ -54,8 +54,9 @@
 //! full path above. That rule is an open question for the owner and this guard does not
 //! settle it.
 //!
-//! The walk covers `docs/` only. A cite marker in a document elsewhere in the repository is
-//! invisible to this guard.
+//! The walk of unlisted documents covers every Markdown file of the repository, `README.md`
+//! and `docs/fr/` included, except the folders `MARKDOWN_SKIPPED` names with a reason. A cite
+//! marker in a document that `DOCUMENTS` does not list is reported, not ignored.
 //!
 //! The marker syntax cannot be quoted inside either document: the parser treats any literal
 //! occurrence of it as a marker. Nothing here uses a regular expression; every scan is done
@@ -71,13 +72,25 @@ const DOCUMENTS: [&str; 2] = [ROADMAP, DECISIONS];
 const ROADMAP: &str = "docs/roadmap.md";
 const DECISIONS: &str = "docs/decisions.md";
 
-/// The folder walked for documents, relative to the repository root. Every `.md` file under
-/// it is read, so a marker in a document that `DOCUMENTS` does not list is found and refused
-/// instead of being ignored.
-const DOCS_ROOT: &str = "docs";
+/// The folders at the repository root that the Markdown walk does not enter, each with the
+/// reason. Nothing else is skipped: the walk covers the repository root and every folder
+/// under it, so a marker in `docs/fr/` or in a README is found and refused instead of being
+/// ignored.
+const MARKDOWN_SKIPPED: [(&str, &str); 4] = [
+    (".git", "version control internals, not documentation"),
+    ("target", "build output, regenerated and never versioned"),
+    (
+        ".claude",
+        "agent worktrees and settings: copies of the documents, never versioned",
+    ),
+    (
+        "local",
+        "private working notes, ignored by git and never published",
+    ),
+];
 
-/// A document nested one level under `DOCS_ROOT`, which the walk must reach.
-const NESTED_DOCUMENT: &str = "docs/fr/interface.md";
+/// Documents the walk must reach: one nested under `docs/` and one at the repository root.
+const REACHED_DOCUMENTS: [&str; 3] = [DECISIONS, "docs/fr/interface.md", "README.md"];
 
 /// The marker that opens a citation anchor.
 const MARKER: &str = "<!-- cite: ";
@@ -219,27 +232,32 @@ fn anchor_lines(text: &str, anchor: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Every `.md` file under `DOCS_ROOT`, recursively, as a path relative to the repository root
-/// with `/` separators, sorted.
+/// Every `.md` file of the repository outside `MARKDOWN_SKIPPED`, recursively, as a path
+/// relative to the repository root with `/` separators, sorted. The same walk as the one in
+/// `documented_figures.rs`, written out again here so the two guards stay independent.
 fn document_files() -> Vec<String> {
     fn walk(directory: &Path, root: &Path, found: &mut Vec<String>) {
         let entries = fs::read_dir(directory)
             .unwrap_or_else(|error| panic!("{} is unreadable: {error}", directory.display()));
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
+            let relative = path
+                .strip_prefix(root)
+                .expect("a walked path is under the repository root")
+                .to_string_lossy()
+                .replace('\\', "/");
             if path.is_dir() {
-                walk(&path, root, found);
+                if !MARKDOWN_SKIPPED.iter().any(|(name, _)| *name == relative) {
+                    walk(&path, root, found);
+                }
             } else if path.extension().is_some_and(|extension| extension == "md") {
-                let relative = path
-                    .strip_prefix(root)
-                    .expect("a walked path is under the repository root");
-                found.push(relative.to_string_lossy().replace('\\', "/"));
+                found.push(relative);
             }
         }
     }
     let root = repository_root();
     let mut found = Vec::new();
-    walk(&root.join(DOCS_ROOT), &root, &mut found);
+    walk(&root, &root, &mut found);
     found.sort();
     found
 }
@@ -361,12 +379,23 @@ fn the_documents_carry_the_expected_number_of_markers() {
 #[test]
 fn no_document_outside_the_list_carries_a_marker() {
     let files = document_files();
-    // The walk is recursive: a document one folder down must be among those read, or a guard
-    // that stopped at the first level would pass while reading almost nothing.
-    assert!(
-        files.iter().any(|file| file == NESTED_DOCUMENT),
-        "the walk of {DOCS_ROOT} did not reach {NESTED_DOCUMENT}"
-    );
+    // The walk is recursive and starts at the repository root: a document two folders down and
+    // one at the root must be among those read, or a guard that stopped early would pass
+    // while reading almost nothing.
+    for expected in REACHED_DOCUMENTS {
+        assert!(
+            files.iter().any(|file| file == expected),
+            "the Markdown walk did not reach {expected}"
+        );
+    }
+    for (name, _) in MARKDOWN_SKIPPED {
+        assert!(
+            !files
+                .iter()
+                .any(|file| file.starts_with(&format!("{name}/"))),
+            "the Markdown walk entered the skipped folder {name}"
+        );
+    }
     let unlisted: Vec<String> = files
         .iter()
         .filter(|file| !DOCUMENTS.contains(&file.as_str()))
