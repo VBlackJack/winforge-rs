@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "plan_id": "20261203T110000Z",
+  "started_at": "2026-12-03T11:00:00Z",
+  "finished_at": "2026-12-03T11:00:01Z",
+  "lines": [
+    {
+      "setting_id": "show-file-extensions",
+      "name": "Show file extensions",
+      "hive": "HKCU",
+      "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "value_name": "HideFileExt",
+      "previous": {
+        "kind": "present",
+        "value": {
+          "kind": "dword",
+          "value": 1
+        }
+      },
+      "written": {
+        "kind": "dword",
+        "value": 0
+      },
+      "outcome": {
+        "kind": "written"
+      }
+    }
+  ]
+}

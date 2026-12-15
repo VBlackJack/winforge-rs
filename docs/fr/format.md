@@ -29,8 +29,23 @@ Ce tableau couvre les formes qui **portent un numéro de format**. Ce n'est pas 
 programme écrit : les deux temporaires à côté d'un reçu, le marqueur de reprise consommée qui
 remplace un état de reprise, `run.lock` dans le dossier des reçus et les journaux par application
 ne portent aucun numéro et n'ont aucun lecteur, et les chemins des journaux sont gelés comme des
-chemins et non comme une forme. Rien d'autre sous `crates/*/src` ne déclare de constante de
-format.
+chemins et non comme une forme.
+
+Toute constante de format déclarée sous `crates/*/src` est nommée dans le tableau ci-dessous, et
+c'est une garde qui l'affirme plutôt qu'un lecteur qui le croit :
+`crates/winforge-cli/tests/documented_formats.rs` échoue quand une constante est ajoutée au code
+sans être nommée sur cette page, et échoue pour son propre compte quand elle n'est pas nommée dans
+le miroir anglais. Ce qu'elle contrôle, c'est que le nom apparaisse, pas que la ligne soit juste :
+une ligne qui dit une fausseté sur une constante qu'elle nomme est un défaut qu'aucune garde d'ici
+n'attrape.
+
+Cette garde a été écrite le 2026-12-15 parce que cette page était fausse depuis un jour sans que
+rien ne s'en aperçoive. Le travail sur les réglages avait livré trois constantes et deux formes
+sans aucune ligne, pendant que la phrase qui se trouvait ici affirmait qu'aucune autre constante
+n'existait. La page était en réalité plus loin encore du vrai : elle n'avait jamais nommé aucune
+des onze constantes, donc la garde a échoué sur les onze à sa première exécution, et les nommer
+fait partie de ce qui l'a réparée. Une phrase de la forme de celle qui se trouvait ici n'est vraie
+que le jour où quelqu'un l'écrit.
 
 Le numéro de format est la première chose lue, avant le corps, pour qu'un fichier venant d'une
 version que celle-ci ne comprend pas soit refusé pour son numéro plutôt que pour son contenu :
@@ -39,15 +54,17 @@ erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide.
 
 | Forme | Fichier | Numéro écrit | Ce que le lecteur accepte | Où est le contrôle |
 |---|---|---|---|---|
-| Reçu | `receipts/<id de plan>.json` | 2 | 2 seulement | `winforge-engine/src/receipts.rs`, `read_receipt` |
-| État de reprise | `receipts/<id de plan>.resume.json` | 1 | 1 seulement | `winforge-engine/src/receipts.rs`, `read_resume` |
-| Application du catalogue | `<racine du catalogue>/apps/<id>.toml` | 1, et le champ est facultatif | 1 seulement, ou pas de champ du tout ; 0 et tout ce qui dépasse 1 sont refusés | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Profil du catalogue | `<racine du catalogue>/profiles/<nom>.toml`, indexé par le nom que le fichier déclare | 1, et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Profil enregistré ou portable | `profile.toml`, dans une archive et dans chaque dossier du magasin de profils enregistrés | 1, et le champ est facultatif | même règle, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Manifeste d'archive | `artifacts/manifest.json` | 1 | 1 seulement | `winforge-engine/src/archive.rs`, `read_manifest` |
+| Reçu | `receipts/<id de plan>.json` | 2 (`RECEIPT_FORMAT`) | 2 seulement, lu comme `MIN_RECEIPT_FORMAT..=RECEIPT_FORMAT`, tous deux à 2 | `winforge-engine/src/receipts.rs`, `read_receipt` |
+| État de reprise | `receipts/<id de plan>.resume.json` | 1 (`RESUME_FORMAT`) | 1 seulement, lu comme `MIN_RESUME_FORMAT..=RESUME_FORMAT`, tous deux à 1 | `winforge-engine/src/receipts.rs`, `read_resume` |
+| Application du catalogue | `<racine du catalogue>/apps/<id>.toml` | 1 (`APPLICATION_FORMAT`), et le champ est facultatif | 1 seulement, ou pas de champ du tout ; 0 et tout ce qui dépasse 1 sont refusés | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Profil du catalogue | `<racine du catalogue>/profiles/<nom>.toml`, indexé par le nom que le fichier déclare | 1 (`PROFILE_FORMAT`), et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Profil enregistré ou portable | `profile.toml`, dans une archive et dans chaque dossier du magasin de profils enregistrés | 1 (`PROFILE_FORMAT` encore, la même constante) | même règle, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Réglage du catalogue | `<racine du catalogue>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Enregistrement des réglages | `settings-records/<id de plan>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 seulement, lu comme `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, tous deux à 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
+| Manifeste d'archive | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 seulement, lu comme `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, tous deux à 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Sortie lisible par un programme | sortie standard, sous `--json` | 1 pour chaque forme sauf une, 2 pour `removals` | rien dans ce programme ne la relit | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Trois choses de ce tableau méritent une seconde lecture.
+Quatre choses de ce tableau méritent une seconde lecture.
 
 **Un numéro absent vaut format 1, pour les fichiers TOML seulement.** Une personne qui écrit un
 fichier de catalogue ou un profil à la main n'a pas à le marquer, et le programme le marque quand
@@ -59,11 +76,21 @@ ce soit ne soit publié, donc aucun reçu en format 1 ne peut exister. Toutes le
 encore 1 pour plancher.
 
 **La sortie lisible par un programme est la seule forme numérotée que ce programme ne relit
-jamais.** Son numéro est pour qui l'analyse, et l'une de ses douze formes a déjà été relevée :
+jamais.** Son numéro est pour qui l'analyse, et l'une de ses quatorze formes a déjà été relevée :
 `removals` est passée à 2 quand sa charge utile est devenue un objet au lieu d'une liste tout en
 gardant sa clé, pour qu'un lecteur qui contrôle le numéro ne puisse pas lire l'ancienne forme
 comme la nouvelle. Ce sont les deux seuls numéros de tout le tableau à avoir jamais bougé, celui
 du reçu et celui-là.
+
+**Un enregistrement de réglages porte le nom d'un reçu et n'en est pas un.** Les deux s'appellent
+`<id de plan>.json`, et ce sont les dossiers qui les distinguent : un enregistrement vit dans
+`settings-records` et un reçu dans `receipts`. Les dossiers sont séparés exprès et non par goût.
+Le recenseur de reçus garde tout fichier de son dossier dont l'extension est `json` et dont le nom
+ne finit pas par `.resume.json`, donc un enregistrement de réglages déposé là serait lu comme un
+reçu corrompu. Qui lit ces fichiers à la main doit lire le dossier, pas le nom du fichier.
+
+Le mot est celui que le programme emploie lui-même en français, "enregistrement" : ses deux textes
+français nommaient le même fichier de deux façons, et c'est le document qui a cédé.
 
 ## Ce que "ce qu'il écrit" veut dire
 

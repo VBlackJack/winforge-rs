@@ -76,6 +76,19 @@ pub enum PreviousValue {
     Unknown,
 }
 
+impl PreviousValue {
+    /// Whether the value in place is already `wanted`, so that nothing needs to be written.
+    ///
+    /// Only a present value of the same kind and content holds it. An absent value never does,
+    /// not even for a wanted zero or an empty string, and a value of a kind this build cannot
+    /// write or could not read does not either. The run that applies a setting and the report
+    /// of what is in place both ask this, so that they cannot disagree.
+    #[must_use]
+    pub fn already_holds(&self, wanted: &RegistryValue) -> bool {
+        matches!(self, Self::Present { value } if value == wanted)
+    }
+}
+
 /// What became of one setting.
 ///
 /// Exhaustive on purpose, with no fallback: a new outcome has to be classified wherever this is
@@ -229,6 +242,25 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("unknown variant"), "{error}");
+    }
+
+    #[test]
+    fn an_absent_value_never_already_holds_a_wanted_zero_or_empty_string() {
+        let zero = RegistryValue::Dword { value: 0 };
+        let empty = RegistryValue::Sz {
+            value: String::new(),
+        };
+        assert!(!PreviousValue::Absent.already_holds(&zero));
+        assert!(!PreviousValue::Absent.already_holds(&empty));
+        assert!(!PreviousValue::Unknown.already_holds(&zero));
+        assert!(
+            PreviousValue::Present {
+                value: zero.clone()
+            }
+            .already_holds(&zero)
+        );
+        assert!(!PreviousValue::Present { value: zero }.already_holds(&empty));
+        assert!(empty_text().already_holds(&empty));
     }
 
     #[test]

@@ -48,8 +48,13 @@ use winforge_core::plan::{
     SkipReason, StartRefusal, UpdateGap, WhatRan,
 };
 use winforge_core::receipt::{MIN_RECEIPT_FORMAT, Receipt, ReceiptEntry};
+use winforge_core::setting::{KeyPath, RegistryValue, SettingHive, ValueName};
+use winforge_core::setting_record::{
+    MIN_SETTINGS_RECORD_FORMAT, PreviousValue, SettingOutcome, SettingsRecord,
+};
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
+use winforge_engine::SettingsError;
 use winforge_engine::archive::MIN_MANIFEST_FORMAT;
 use winforge_engine::profile_store::{StoreError, Taken};
 use winforge_engine::verify::ContentKind;
@@ -2488,6 +2493,14 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
         ),
         CliError::ReceiptNotFound(id) => fl!(loader, "error-receipt-not-found", id = id.clone()),
         CliError::NoReceiptFor(id) => fl!(loader, "error-no-receipt-for", id = id.clone()),
+        CliError::Settings(source) => settings_error_text(loader, source),
+        CliError::UnknownSetting { value, known } => fl!(
+            loader,
+            "error-setting-unknown",
+            value = value.clone(),
+            known = known.join(", ")
+        ),
+        CliError::NoSettingsRecord(id) => fl!(loader, "error-no-settings-record", id = id.clone()),
         CliError::Io { path, source } => fl!(
             loader,
             "error-io",
@@ -2501,6 +2514,143 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
         CliError::RunInProgress => fl!(loader, "error-run-busy"),
         CliError::ResumeTakenUp => fl!(loader, "resume-none"),
     }
+}
+
+/// The sentence for a settings record that could not be read or written. A record in a format
+/// this build does not read names both numbers, as an archive manifest does.
+fn settings_error_text(loader: &FluentLanguageLoader, error: &SettingsError) -> String {
+    match error {
+        SettingsError::Engine(source) => engine_cause_text(loader, &source.cause()),
+        SettingsError::Format {
+            path,
+            found,
+            expected,
+        } => fl!(
+            loader,
+            "error-settings-record-format",
+            path = path.display().to_string(),
+            found = found.to_string(),
+            min = MIN_SETTINGS_RECORD_FORMAT.to_string(),
+            expected = expected.to_string()
+        ),
+    }
+}
+
+/// A registry value as a person reads it: a number and a text are not the same sentence.
+#[must_use]
+pub fn registry_value_text(loader: &FluentLanguageLoader, value: &RegistryValue) -> String {
+    match value {
+        RegistryValue::Dword { value } => {
+            fl!(loader, "settings-value-dword", value = value.to_string())
+        }
+        RegistryValue::Sz { value } => fl!(loader, "settings-value-sz", value = value.clone()),
+    }
+}
+
+/// What was in place before a run, as a person reads it.
+#[must_use]
+pub fn previous_value_text(loader: &FluentLanguageLoader, previous: &PreviousValue) -> String {
+    match previous {
+        PreviousValue::Absent => fl!(loader, "settings-value-absent"),
+        PreviousValue::Present { value } => registry_value_text(loader, value),
+        PreviousValue::Other { registry_type, .. } => {
+            fl!(loader, "settings-value-other", kind = registry_type.clone())
+        }
+        PreviousValue::Unknown => fl!(loader, "settings-value-unknown"),
+    }
+}
+
+/// Where a setting lives: the hive, the key and the value name.
+#[must_use]
+pub fn setting_location_text(
+    loader: &FluentLanguageLoader,
+    hive: SettingHive,
+    key: &KeyPath,
+    value_name: &ValueName,
+) -> String {
+    fl!(
+        loader,
+        "settings-location",
+        hive = hive.to_string(),
+        key = key.as_str().to_owned(),
+        value = value_name.as_str().to_owned()
+    )
+}
+
+/// What a settings run did, one line per setting, and the counts.
+#[must_use]
+pub fn settings_record_report(loader: &FluentLanguageLoader, record: &SettingsRecord) -> String {
+    let mut lines = vec![fl!(
+        loader,
+        "settings-record-title",
+        id = record.plan_id.to_string(),
+        started = moment_text(loader, &record.started_at)
+    )];
+    if let Some(finished) = &record.finished_at {
+        lines.push(fl!(
+            loader,
+            "settings-record-finished",
+            finished = moment_text(loader, finished)
+        ));
+    } else {
+        lines.push(fl!(loader, "settings-record-unfinished"));
+    }
+    lines.push(String::new());
+    let mut already = 0_usize;
+    for line in &record.lines {
+        let id = line.setting_id.to_string();
+        let name = line.name.clone();
+        let wanted = registry_value_text(loader, &line.written);
+        let previous = previous_value_text(loader, &line.previous);
+        lines.push(match &line.outcome {
+            SettingOutcome::Written => fl!(
+                loader,
+                "settings-line-written",
+                name = name,
+                id = id,
+                wanted = wanted,
+                previous = previous
+            ),
+            SettingOutcome::AlreadyCorrect => {
+                already += 1;
+                fl!(
+                    loader,
+                    "settings-line-already",
+                    name = name,
+                    id = id,
+                    wanted = wanted
+                )
+            }
+            SettingOutcome::OutcomeNotRecorded => fl!(
+                loader,
+                "settings-line-unrecorded",
+                name = name,
+                id = id,
+                previous = previous
+            ),
+            SettingOutcome::Failed { detail } => fl!(
+                loader,
+                "settings-line-failed",
+                name = name,
+                id = id,
+                detail = detail.clone()
+            ),
+        });
+    }
+    lines.push(String::new());
+    lines.push(fl!(
+        loader,
+        "settings-record-summary",
+        written = record.written().to_string(),
+        already = already.to_string(),
+        failed = record.failed().to_string()
+    ));
+    lines.push(fl!(
+        loader,
+        "settings-record-kept",
+        id = record.plan_id.to_string()
+    ));
+    lines.join("\n")
 }
 
 #[cfg(test)]
@@ -5096,6 +5246,172 @@ mod failure_cause_tests {
                 );
                 assert_eq!(text.contains('7'), exit_code.is_some(), "{text}");
             }
+        }
+    }
+
+    /// A record line of the setting `id`, whose previous value and outcome are given.
+    fn record_line(
+        id: &str,
+        previous: winforge_core::setting_record::PreviousValue,
+        written: winforge_core::setting::RegistryValue,
+        outcome: winforge_core::setting_record::SettingOutcome,
+    ) -> winforge_core::setting_record::SettingRecordLine {
+        use winforge_core::setting::{KeyPath, SettingHive, SettingId, ValueName};
+
+        winforge_core::setting_record::SettingRecordLine {
+            setting_id: SettingId::new(id).unwrap(),
+            name: format!("Name of {id}"),
+            hive: SettingHive::CurrentUser,
+            key_path: KeyPath::new(r"Software\Example").unwrap(),
+            value_name: ValueName::new("Value").unwrap(),
+            previous,
+            written,
+            outcome,
+        }
+    }
+
+    /// An unfinished record holding every outcome and every previous value.
+    fn mixed_record() -> winforge_core::setting_record::SettingsRecord {
+        use winforge_core::plan::PlanId;
+        use winforge_core::setting::RegistryValue::{Dword, Sz};
+        use winforge_core::setting_record::{
+            PreviousValue, SETTINGS_RECORD_FORMAT, SettingOutcome, SettingsRecord,
+        };
+
+        let present = |value| PreviousValue::Present { value };
+        let moment: jiff::Timestamp = "2026-12-03T11:00:00Z".parse().unwrap();
+        SettingsRecord {
+            format: SETTINGS_RECORD_FORMAT,
+            plan_id: PlanId::from_text("20261203T110000Z"),
+            started_at: moment,
+            finished_at: None,
+            lines: vec![
+                record_line(
+                    "written-number",
+                    present(Dword { value: 1 }),
+                    Dword { value: 0 },
+                    SettingOutcome::Written,
+                ),
+                record_line(
+                    "written-over-other",
+                    PreviousValue::Other {
+                        registry_type: "REG_BINARY".to_owned(),
+                        data_hex: "0a".to_owned(),
+                    },
+                    Sz {
+                        value: "Consolas".to_owned(),
+                    },
+                    SettingOutcome::Written,
+                ),
+                record_line(
+                    "already",
+                    present(Sz {
+                        value: "Consolas".to_owned(),
+                    }),
+                    Sz {
+                        value: "Consolas".to_owned(),
+                    },
+                    SettingOutcome::AlreadyCorrect,
+                ),
+                record_line(
+                    "unrecorded-absent",
+                    PreviousValue::Absent,
+                    Dword { value: 1 },
+                    SettingOutcome::OutcomeNotRecorded,
+                ),
+                record_line(
+                    "unrecorded-unknown",
+                    PreviousValue::Unknown,
+                    Dword { value: 1 },
+                    SettingOutcome::OutcomeNotRecorded,
+                ),
+                record_line(
+                    "failed",
+                    PreviousValue::Absent,
+                    Dword { value: 1 },
+                    SettingOutcome::Failed {
+                        detail: "cannot write the value: access denied".to_owned(),
+                    },
+                ),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_settings_record_is_worded_for_every_outcome_in_both_languages() {
+        use super::settings_record_report;
+        use winforge_core::setting_record::SettingsRecord;
+
+        let record = mixed_record();
+        let moment = record.started_at;
+        let (en, fr) = loaders();
+
+        let english = settings_record_report(&en, &record);
+        for expected in [
+            "Settings run 20261203T110000Z, started 2026-12-03 11:00:00 UTC",
+            "This run did not finish.",
+            "Name of written-number (written-number): set to the number 0. It was the number 1.",
+            "set to the text \"Consolas\". It was a value of kind REG_BINARY that this program does not write.",
+            "Name of already (already): already the text \"Consolas\", nothing written.",
+            "whether it was written was not recorded. It was no value.",
+            "whether it was written was not recorded. It was not known.",
+            "Name of failed (failed): not changed. cannot write the value: access denied",
+            "Written: 2. Already correct: 1. Failed: 1.",
+            "winforge settings show 20261203T110000Z",
+        ] {
+            assert!(english.contains(expected), "{expected}\n{english}");
+        }
+
+        let french = settings_record_report(&fr, &record);
+        for expected in [
+            "Exécution de réglages 20261203T110000Z, démarrée 2026-12-03 11:00:00 UTC",
+            "Cette exécution n'est pas allée à son terme.",
+            "réglé sur le nombre 0. C'était le nombre 1.",
+            "C'était une valeur de type REG_BINARY que ce programme n'écrit pas.",
+            "déjà le texte \"Consolas\", rien d'écrit.",
+            "l'écriture n'a pas été consignée. C'était aucune valeur.",
+            "l'écriture n'a pas été consignée. C'était inconnue.",
+            "non modifié. cannot write the value: access denied",
+            "Écrits : 2. Déjà conformes : 1. En échec : 1.",
+        ] {
+            assert!(french.contains(expected), "{expected}\n{french}");
+        }
+
+        // A finished record says when, in both languages.
+        let finished = SettingsRecord {
+            finished_at: Some(moment),
+            ..record
+        };
+        assert!(settings_record_report(&en, &finished).contains("Finished 2026-12-03"));
+        assert!(settings_record_report(&fr, &finished).contains("Terminée 2026-12-03"));
+    }
+
+    #[test]
+    fn each_previous_value_has_its_own_words_in_both_languages() {
+        use super::previous_value_text;
+        use winforge_core::setting::RegistryValue::{Dword, Sz};
+        use winforge_core::setting_record::PreviousValue;
+
+        let present = |value| PreviousValue::Present { value };
+        let (en, fr) = loaders();
+        let all = [
+            PreviousValue::Absent,
+            present(Dword { value: 0 }),
+            present(Sz {
+                value: String::new(),
+            }),
+            PreviousValue::Other {
+                registry_type: "REG_BINARY".to_owned(),
+                data_hex: String::new(),
+            },
+            PreviousValue::Unknown,
+        ];
+        for loader in [&en, &fr] {
+            let texts: std::collections::BTreeSet<String> = all
+                .iter()
+                .map(|previous| previous_value_text(loader, previous))
+                .collect();
+            assert_eq!(texts.len(), all.len(), "{texts:?}");
         }
     }
 }

@@ -4157,10 +4157,14 @@ No new exit code: 0 to 7 are unchanged, and the exit-code entry stays as it was.
 - **The lock is the account's.** It lives in the receipts folder, which is per account, so two
   accounts of one computer do not share it. Windows releases it when the holder exits, however
   it exits, so a crash leaves nothing stale behind.
-- **It is held only while running.** `plan`, `--dry-run`, `list`, `receipts`, `catalog` and
-  the other commands that change nothing never take it, nor does `pack`, which downloads into
-  its own archive folder and installs nothing. Only a command that installs, updates or
-  removes takes it.
+- **It is held only while running.** `plan`, `--dry-run`, `list`, `receipts`, `catalog`,
+  `settings list`, `settings status`, `settings show` and the other commands that change nothing
+  never take it, nor does `pack`, which downloads into its own archive folder and installs
+  nothing. A command takes it when it changes the computer: installing, updating, removing, and
+  since 2026-12-15 `settings apply`, which writes registry values. That one writes to its own
+  folder and still takes the lock of the receipts folder, because what the lock promises is one
+  run at a time per account, not one writer per folder: a settings run and an install run must
+  not overlap either.
 - **The window takes it on the worker thread** (`execute_saving`), before anything is
   downloaded, and never across the elevated relaunch: the elevated copy usually runs as the same
   account and would find it taken; when the person typed another administrator's credentials it
@@ -5057,3 +5061,91 @@ package manager. Moving `Store` ahead costs one line and changes exactly that on
 taken here: the msstore route installs per account, while `musicbee` declares `per_user = false`,
 so the swap would trade a dishonest tool probe for a dishonest install scope. Its real scope needs
 measuring on the probe virtual machine first.
+
+---
+
+## 2026-12-15 - The settings verb does not refuse an elevated run, because the premise of the refusal was false
+
+**Decided.** `winforge settings apply` names the account whose hive it writes into and then does
+the work. It does not refuse, and it does not branch on whether the process is elevated.
+
+The design it replaces said that in an elevated console the account is the administrator and not
+the person, so a per-user write would land in the wrong hive, silently. That reading is wrong for
+the ordinary case. An elevation through UAC of an account that is already an administrator yields
+a second token for the **same user**, so `HKEY_CURRENT_USER` is the same hive and the write lands
+exactly where the person expects. This repository already recorded the distinction, in the entry
+on the run lock: the elevated copy "usually runs as the same account", and runs as another one
+only when somebody typed another administrator's credentials.
+
+So `is_elevated()` is the wrong question. It answers true in the harmless case and true in each
+harmful one, and cannot tell them apart. The predicate that could is "the token's account is not
+the one that started the session", which nothing in this workspace computes, and which would
+belong beside `is_elevated` in the engine rather than in the command line, or the window would
+have to compute it again the day it grows a settings page.
+
+What the run says instead, before the question and on a `--yes` run alike: the account name read
+from the process token by `current_account()`, that the hive is that account's, and that no other
+account of this computer is changed. When the process is elevated it says so as a fact beside the
+account name, never as a reason for anything. It never says "the administrator's hive", which is
+the sentence that was false.
+
+**No new exit code.** `Exit::NeedsElevation` is 3 and documented as the plan needing rights this
+process does not have. Using it for a run that has too many would invert its meaning for every
+script that reads it.
+
+**Cost of being wrong the other way.** Had the refusal shipped, an administrator applying their
+own settings in their own elevated console would have been told no, for a hazard that was not
+there, and the only workaround would have been to open a second console.
+
+## 2026-12-15 - A settings listing that reads the registry is a status, and this program had already decided what those two words mean
+
+**Decided.** `winforge settings list` reads the catalog and nothing else.
+`winforge settings status [ids]` reads what is in place and says whether it already matches, with
+the same optional-identifier rule that `winforge status` has for applications. Both print through
+one numbered payload shape, with the fields that need a reading omitted entirely when nothing was
+read, the way one shape already serves `list` and `search`.
+
+The design it replaces had a single `settings list` that always read the registry, defended by
+"`list` already consults the machine in this repository". That is true of `list --installed` and
+`list --available` only: bare `winforge list` performs no detection at all, and the help text this
+program ships says so in both languages, "List the applications in the catalog". A command that
+always reads, under the name `list`, would have contradicted the program's own published
+definition of the word.
+
+**What this buys beyond tidiness.** `settings status` takes the same identifiers as
+`settings apply`, so the preview and the run are the same selection. That is what made it safe to
+ship no `--dry-run` at all: the flag exists elsewhere because a plan has an order and many
+operations, and a settings run has neither.
+
+**One comparison, not two.** The rule for "this value already holds what is wanted" now lives on
+the value type in `winforge-core` and is called by both the status listing and the writer. It was
+inline in the writer before. Two copies of that rule would let a preview disagree with the run it
+previews, which is the one way a preview can be worse than no preview.
+
+## 2026-12-15 - A payload shape gains a key with an underscore, and an added field does not raise a format number
+
+**Decided.** The two new machine-readable shapes are `settings` and `settings_run`. The second is
+the first payload key in this program to carry an underscore. `record` was considered and dropped:
+the roadmap still promises a record for the startup list, and a key that would have to be renamed
+later is worse than one that reads oddly now.
+
+Nothing reads this output back inside the program, and the tests address payloads by key string,
+so the underscore breaks no reader, no test and no documented promise. It is written down here
+because the other thirteen keys are single lower-case words and the next person will ask.
+
+**The `settings_run` payload carries two format numbers**, the envelope's and the record's own,
+and that is intended rather than an oversight: it is the same three-level arrangement the roadmap
+describes. Stripping the inner number would change a file on disk.
+
+**What was decided by not doing it.** Making `catalog validate` count the settings was in the
+plan and was removed before it was written. The payload would have gained a field, and the rule
+as written says a shape's number is raised when the shape changes, which would have meant raising
+`validation` to 2 and refusing the payload for every reader that could in fact still read it. The
+precedent for raising, `removals`, was a payload that went from a list to an object: a reader of
+the old number would have misread the new shape. An added field is not that.
+
+So the question is open and is not settled here: whether a shape's number is raised for an
+addition a reader can ignore, or only when a reader of the previous number would get it wrong.
+Until it is answered, no shape is raised for an added field, and `catalog validate` still counts
+applications and profiles only. The count of settings it should report is worth one line of code
+and is waiting on one sentence of policy, which is the right way round.

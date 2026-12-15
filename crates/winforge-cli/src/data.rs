@@ -40,6 +40,9 @@ const RECEIPTS_DIRECTORY: &str = "receipts";
 const SAVED_PROFILES_DIRECTORY: &str = "profiles";
 /// The extension of a receipt file.
 const RECEIPT_EXTENSION: &str = "json";
+/// The folder the settings records are written to. Not `settings`: beside `receipts` under the
+/// per-user data folder, a reader would take that name for the program's own configuration.
+const SETTINGS_RECORDS_DIRECTORY: &str = "settings-records";
 
 /// The folders winforge reads and writes outside the catalog it ships.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +53,9 @@ pub struct Locations {
     pub receipts: PathBuf,
     /// Where the profiles a person saved live, shared with the window.
     pub saved_profiles: PathBuf,
+    /// Where the records of the settings runs are written and read. Never the receipts folder:
+    /// the receipt lister would read a settings record there as a corrupt receipt.
+    pub settings_records: PathBuf,
 }
 
 impl Locations {
@@ -68,6 +74,9 @@ impl Locations {
                 UserDirs::new().as_ref().and_then(UserDirs::document_dir),
                 directories.data_local_dir(),
             ),
+            settings_records: directories
+                .data_local_dir()
+                .join(SETTINGS_RECORDS_DIRECTORY),
         })
     }
 
@@ -78,6 +87,7 @@ impl Locations {
             overlay_catalog: root.join(OVERLAY_DIRECTORY),
             receipts: root.join(RECEIPTS_DIRECTORY),
             saved_profiles: root.join(SAVED_PROFILES_DIRECTORY),
+            settings_records: root.join(SETTINGS_RECORDS_DIRECTORY),
         }
     }
 }

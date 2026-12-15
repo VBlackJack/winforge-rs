@@ -82,6 +82,8 @@ pub enum Command {
     Receipts(ReceiptsArgs),
     /// Remove applications this program installed.
     Uninstall(UninstallArgs),
+    /// List, check and apply Windows settings.
+    Settings(SettingsArgs),
     /// Check or convert the catalog.
     Catalog(CatalogArgs),
 }
@@ -313,6 +315,40 @@ pub struct UninstallArgs {
     pub yes: bool,
 }
 
+/// `winforge settings`.
+#[derive(Debug, Args)]
+pub struct SettingsArgs {
+    /// What to do with the settings. Listing them is the default.
+    #[command(subcommand)]
+    pub action: Option<SettingsAction>,
+}
+
+/// What `winforge settings` can do.
+#[derive(Debug, Subcommand)]
+pub enum SettingsAction {
+    /// List the settings the catalog has, without reading the registry.
+    List,
+    /// List the settings and what is in place for each.
+    Status {
+        /// The settings, or all of them.
+        ids: Vec<String>,
+    },
+    /// Apply settings, keeping a record of what they replaced.
+    Apply {
+        /// The settings to apply.
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// Do not ask for confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Show the record of one settings run.
+    Show {
+        /// The plan identifier of the run, as the run printed it.
+        plan_id: String,
+    },
+}
+
 /// `winforge catalog`.
 #[derive(Debug, Args)]
 pub struct CatalogArgs {
@@ -438,6 +474,11 @@ fn about_text(loader: &FluentLanguageLoader, path: &str) -> Option<String> {
         "receipts list" => fl!(loader, "cli-command-receipts-list"),
         "receipts show" => fl!(loader, "cli-command-receipts-show"),
         "uninstall" => fl!(loader, "cli-command-uninstall"),
+        "settings" => fl!(loader, "cli-command-settings"),
+        "settings list" => fl!(loader, "cli-command-settings-list"),
+        "settings status" => fl!(loader, "cli-command-settings-status"),
+        "settings apply" => fl!(loader, "cli-command-settings-apply"),
+        "settings show" => fl!(loader, "cli-command-settings-show"),
         "catalog" => fl!(loader, "cli-command-catalog"),
         "catalog validate" => fl!(loader, "cli-command-catalog-validate"),
         "catalog import-legacy" => fl!(loader, "cli-command-catalog-import-legacy"),
@@ -493,6 +534,10 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("receipts show", "plan_id") => fl!(loader, "cli-arg-receipts-plan-id"),
         ("uninstall", "apps") => fl!(loader, "cli-arg-uninstall-apps"),
         ("uninstall", "yes") => fl!(loader, "cli-arg-uninstall-yes"),
+        ("settings status", "ids") => fl!(loader, "cli-arg-settings-status-ids"),
+        ("settings apply", "ids") => fl!(loader, "cli-arg-settings-apply-ids"),
+        ("settings apply", "yes") => fl!(loader, "cli-arg-settings-apply-yes"),
+        ("settings show", "plan_id") => fl!(loader, "cli-arg-settings-show-plan-id"),
         ("catalog import-legacy", "root") => fl!(loader, "cli-arg-import-root"),
         _ => return None,
     })
@@ -508,6 +553,7 @@ fn value_name(loader: &FluentLanguageLoader, id: &str) -> Option<String> {
         "apps" | "without" => fl!(loader, "cli-value-app"),
         "profile" | "source" | "old" | "new" => fl!(loader, "cli-value-profile"),
         "plan_id" => fl!(loader, "cli-value-plan-id"),
+        "ids" => fl!(loader, "cli-value-setting"),
         "destination" => fl!(loader, "cli-value-destination"),
         "name" => fl!(loader, "cli-value-name"),
         "description" => fl!(loader, "cli-value-description"),
@@ -617,7 +663,8 @@ mod tests {
     use clap::{FromArgMatches, Parser};
 
     use super::{
-        CatalogAction, Cli, Command, ProfilesAction, ReceiptsAction, command, usage_error_text,
+        CatalogAction, Cli, Command, ProfilesAction, ReceiptsAction, SettingsAction, command,
+        usage_error_text,
     };
     use crate::locale::{Language, build_loader};
 
@@ -924,6 +971,52 @@ mod tests {
         };
         assert!(matches!(import.action, CatalogAction::ImportLegacy { .. }));
         assert!(parse(&["catalog"]).is_err());
+    }
+
+    #[test]
+    fn settings_lists_by_default_and_has_status_apply_and_show() {
+        let Some(Command::Settings(bare)) = parse(&["settings"]).unwrap().command else {
+            panic!("expected settings");
+        };
+        assert!(bare.action.is_none());
+        let Some(Command::Settings(list)) = parse(&["settings", "list"]).unwrap().command else {
+            panic!("expected settings");
+        };
+        assert!(matches!(list.action, Some(SettingsAction::List)));
+        let Some(Command::Settings(all)) = parse(&["settings", "status"]).unwrap().command else {
+            panic!("expected settings");
+        };
+        assert!(matches!(all.action, Some(SettingsAction::Status { ids }) if ids.is_empty()));
+        let Some(Command::Settings(some)) =
+            parse(&["settings", "status", "a", "b"]).unwrap().command
+        else {
+            panic!("expected settings");
+        };
+        assert!(matches!(some.action, Some(SettingsAction::Status { ids }) if ids == ["a", "b"]));
+        let Some(Command::Settings(show)) = parse(&["settings", "show", "20261203T101500Z"])
+            .unwrap()
+            .command
+        else {
+            panic!("expected settings");
+        };
+        assert!(matches!(show.action, Some(SettingsAction::Show { .. })));
+        assert!(parse(&["settings", "show"]).is_err());
+    }
+
+    #[test]
+    fn settings_apply_needs_at_least_one_setting_and_takes_yes() {
+        assert!(parse(&["settings", "apply"]).is_err());
+        assert!(parse(&["settings", "apply", "--yes"]).is_err());
+        let Some(Command::Settings(applied)) = parse(&["settings", "apply", "a", "b", "--yes"])
+            .unwrap()
+            .command
+        else {
+            panic!("expected settings");
+        };
+        assert!(matches!(
+            applied.action,
+            Some(SettingsAction::Apply { ids, yes: true }) if ids == ["a", "b"]
+        ));
     }
 
     #[test]

@@ -39,6 +39,11 @@ cli-command-receipts = Show what past installations did.
 cli-command-receipts-list = List the receipts.
 cli-command-receipts-show = Show one receipt.
 cli-command-uninstall = Remove applications that winforge installed.
+cli-command-settings = List, check and apply Windows settings. Without a subcommand, lists them.
+cli-command-settings-list = List the settings the catalog has. The registry is not read.
+cli-command-settings-status = List the settings and show what is in place for each.
+cli-command-settings-apply = Apply settings to the account running this program, after showing what will change and asking. The values they replace are kept in a record.
+cli-command-settings-show = Show the record of one settings run.
 cli-command-catalog = Check or convert the catalog.
 cli-command-catalog-validate = Load the catalog and report what this program cannot do with it.
 cli-command-catalog-import-legacy = Convert the catalog of the product being replaced.
@@ -66,8 +71,13 @@ cli-arg-receipts-plan-id = The plan identifier, as "receipts list" shows it.
 cli-arg-uninstall-apps = The applications to remove.
 cli-arg-uninstall-yes = Do not ask for confirmation.
 cli-arg-import-root = The folder of the old product.
+cli-arg-settings-status-ids = The settings to check. Default: all of them.
+cli-arg-settings-apply-ids = The settings to apply.
+cli-arg-settings-apply-yes = Do not ask for confirmation.
+cli-arg-settings-show-plan-id = The plan identifier of the run, as the run printed it.
 
 cli-value-app = APP
+cli-value-setting = SETTING
 cli-value-category = CATEGORY
 cli-value-profile = PROFILE
 cli-value-folder = FOLDER
@@ -390,6 +400,41 @@ receipt-by-hand-none = { $name } publishes no way of removing it: use Windows Se
 
 ## Uninstalling
 
+settings-none = The catalog has no setting.
+settings-entry = { $id }: { $name }
+settings-entry-description = { $description }
+settings-location = { $hive }\{ $key }, value { $value }
+settings-entry-location = { $location }, wanted: { $wanted }
+settings-state-holds = In place: { $current }. Already as wanted, nothing would be written.
+settings-state-differs = In place: { $current }. It would be changed.
+settings-state-unreadable = Cannot be read: { $detail }. It would be left alone.
+settings-value-dword = the number { $value }
+settings-value-sz = the text "{ $value }"
+settings-value-absent = no value
+settings-value-other = a value of kind { $kind } that this program does not write
+settings-value-unknown = not known
+settings-apply-heading = Asked to apply:
+settings-apply-entry = { $name } ({ $id }): { $location }, wanted: { $wanted }
+settings-apply-account = This run changes HKEY_CURRENT_USER of the account { $account }. No other account of this computer is changed.
+settings-apply-account-unknown = This run changes HKEY_CURRENT_USER of the account running this program, whose name the system did not give. No other account of this computer is changed.
+settings-apply-elevated = This run is elevated.
+settings-apply-confirm =
+    { $count ->
+        [one] Apply { $count } setting? { $hint }
+       *[other] Apply { $count } settings? { $hint }
+    }
+settings-apply-declined = Cancelled. Nothing was changed.
+settings-record-title = Settings run { $id }, started { $started }
+settings-record-finished = Finished { $finished }.
+settings-record-unfinished = This run did not finish.
+settings-line-written = { $name } ({ $id }): set to { $wanted }. It was { $previous }.
+settings-line-already = { $name } ({ $id }): already { $wanted }, nothing written.
+settings-line-unrecorded = { $name } ({ $id }): whether it was written was not recorded. It was { $previous }.
+settings-line-failed = { $name } ({ $id }): not changed. { $detail }
+settings-record-summary = Written: { $written }. Already correct: { $already }. Failed: { $failed }.
+settings-record-kept = The record of this run can be read again with "winforge settings show { $id }".
+settings-explorer-note = Some of these changes do not appear until Explorer is restarted, or until you sign out and in again.
+
 uninstall-list = Asked to remove:
 uninstall-entry-registered = { $name }, by removing the Windows entry named { $registered }
 uninstall-entry-unattended = { $name }, by running the method this run recorded
@@ -469,6 +514,9 @@ error-applications-not-in-catalog =
     }
 error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a profile name or a file.
 error-no-such-category = No application is in the category "{ $category }". Categories: { $known }.
+error-setting-unknown = There is no setting named { $value }. The settings are: { $known }.
+error-no-settings-record = There is no settings record for plan { $id }.
+error-settings-record-format = { $path } is a settings record in format { $found }, and this version reads formats { $min } to { $expected }.
 error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.
 error-no-receipt-for = No receipt shows that winforge installed { $id }, so it will not remove it.
 error-io = Cannot access { $path }: { $detail }

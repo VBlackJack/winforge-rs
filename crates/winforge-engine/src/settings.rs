@@ -32,8 +32,9 @@
 //! A settings record is kept in **its own folder**, which the caller passes in, and never in
 //! the receipts folder: the receipt lister keeps every file there whose extension is `json` and
 //! whose name does not end in `.resume.json`, so a settings record placed there would be read
-//! as a corrupt receipt. The caller also holds the run lock of that folder
-//! ([`crate::run_lock::acquire_run_lock`]) for the length of the call.
+//! as a corrupt receipt. The caller also holds the run lock of the **receipts** folder
+//! ([`crate::run_lock::acquire_run_lock`]), not of the record folder, for the length of the call:
+//! it is the per-account lock, so that a settings run and an install run never overlap.
 //!
 //! The record is rewritten **after each setting**, not once at the end. It is written through a
 //! temporary file and a rename, so a stop before the rename of a single final write would leave
@@ -321,7 +322,9 @@ struct FormatProbe {
 /// record that cannot be written stops the run at once, before the next setting is touched,
 /// and the lines already on disk stay.
 ///
-/// The caller holds the run lock of `directory` for the length of the call.
+/// The caller holds the run lock of the **receipts** folder for the length of the call, which is
+/// the per-account lock, so that a settings run and an install run never overlap. It is not
+/// the lock of `directory`.
 ///
 /// # Errors
 ///
@@ -386,7 +389,7 @@ fn apply_one<R: RegistryAccess + ?Sized>(
         }
         Ok(previous) => previous,
     };
-    if matches!(&previous, PreviousValue::Present { value } if *value == setting.wanted) {
+    if previous.already_holds(&setting.wanted) {
         record
             .lines
             .push(line(previous, SettingOutcome::AlreadyCorrect));
@@ -456,7 +459,22 @@ mod tests {
         RegistryAccess, SettingsError, apply_settings, read_settings_record, settings_record_path,
     };
 
-    /// A registry kept in memory. It is the only registry any test here reaches.
+    /// The key every test setting lives under.
+    const TEST_KEY: &str = r"Software\WinForgeTest";
+
+    /// The cell of a value: its hive, its key and its name, so that a value written under one
+    /// location is never read back from another.
+    fn cell(hive: SettingHive, key: &KeyPath, name: &ValueName) -> String {
+        format!("{hive}\\{}\\{}", key.as_str(), name.as_str())
+    }
+
+    /// The cell of a value of the test key, by name.
+    fn test_cell(name: &str) -> String {
+        format!("HKCU\\{TEST_KEY}\\{name}")
+    }
+
+    /// A registry kept in memory. It is the only registry any test here reaches. Its values
+    /// are keyed on the hive, the key and the name together.
     #[derive(Default)]
     struct FakeRegistry {
         values: RefCell<HashMap<String, PreviousValue>>,
@@ -476,20 +494,20 @@ mod tests {
 
     impl FakeRegistry {
         fn with(self, name: &str, value: PreviousValue) -> Self {
-            self.values.borrow_mut().insert(name.to_owned(), value);
+            self.values.borrow_mut().insert(test_cell(name), value);
             self
         }
 
         fn has(&self, name: &str) -> Option<PreviousValue> {
-            self.values.borrow().get(name).cloned()
+            self.values.borrow().get(&test_cell(name)).cloned()
         }
     }
 
     impl RegistryAccess for FakeRegistry {
         fn read(
             &self,
-            _hive: SettingHive,
-            _key: &KeyPath,
+            hive: SettingHive,
+            key: &KeyPath,
             name: &ValueName,
         ) -> Result<PreviousValue, String> {
             if let Some((target, blocker)) = &self.block_before_read
@@ -503,15 +521,15 @@ mod tests {
             Ok(self
                 .values
                 .borrow()
-                .get(name.as_str())
+                .get(&cell(hive, key, name))
                 .cloned()
                 .unwrap_or(PreviousValue::Absent))
         }
 
         fn write(
             &self,
-            _hive: SettingHive,
-            _key: &KeyPath,
+            hive: SettingHive,
+            key: &KeyPath,
             name: &ValueName,
             value: &RegistryValue,
         ) -> Result<(), String> {
@@ -531,7 +549,7 @@ mod tests {
                 return Err("key is locked".to_owned());
             }
             self.values.borrow_mut().insert(
-                name.as_str().to_owned(),
+                cell(hive, key, name),
                 PreviousValue::Present {
                     value: value.clone(),
                 },
@@ -561,7 +579,7 @@ mod tests {
             name: format!("Setting {name}"),
             description: "A test setting.".to_owned(),
             hive: SettingHive::CurrentUser,
-            key_path: KeyPath::new(r"Software\WinForgeTest").unwrap(),
+            key_path: KeyPath::new(TEST_KEY).unwrap(),
             value_name: ValueName::new(name).unwrap(),
             wanted,
             maintainer_notes: Vec::new(),
@@ -599,6 +617,20 @@ mod tests {
         assert_eq!(line.previous, present(dword(1)));
         assert_eq!(line.written, dword(0));
         assert_eq!(registry.has("Mode"), Some(present(dword(0))));
+    }
+
+    #[test]
+    fn a_value_under_another_key_is_not_the_value_of_this_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = FakeRegistry::default().with("Mode", present(dword(0)));
+        let mut elsewhere = setting("Mode", dword(0));
+        elsewhere.key_path = KeyPath::new(r"Software\Elsewhere").unwrap();
+        let record = run(&registry, &[elsewhere], dir.path());
+        assert_eq!(record.lines[0].previous, PreviousValue::Absent);
+        assert_eq!(record.lines[0].outcome, SettingOutcome::Written);
+        // The value of the test key is untouched, and the write went to the other cell.
+        assert_eq!(registry.has("Mode"), Some(present(dword(0))));
+        assert_eq!(registry.values.borrow().len(), 2);
     }
 
     #[test]

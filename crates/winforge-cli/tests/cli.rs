@@ -58,6 +58,8 @@ use winforge_core::plan::{
 };
 use winforge_core::profile::PROFILE_FORMAT;
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::setting::{KeyPath, RegistryValue, SettingHive, ValueName};
+use winforge_core::setting_record::PreviousValue;
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
 use winforge_engine::drivers::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
@@ -67,8 +69,8 @@ use winforge_engine::receipts::{
 };
 use winforge_engine::{
     BootstrapArtifact, BootstrapCause, BootstrapFailure, BootstrapFiles, CheckCause, DeployCause,
-    DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, RunsToTheEnd,
-    StopSignal, ToolProbe, UpdateCheckError, UpdateOutcome, UpdateSource,
+    DeployFailure, DownloadedArtifact, DriverSet, NoUpdateSource, Offer, Offers, RegistryAccess,
+    RunsToTheEnd, StopSignal, ToolProbe, UpdateCheckError, UpdateOutcome, UpdateSource,
 };
 use winforge_i18n::SUPPORTED_LANGUAGES;
 
@@ -477,6 +479,119 @@ impl StopSource for FakeStop {
     }
 }
 
+/// What the fake registry holds and what was done to it.
+#[derive(Default)]
+struct RegistryState {
+    /// What is in place, by hive, key and value name together, so that a setting declared at
+    /// the wrong location reads another cell than the one a test seeded.
+    values: HashMap<String, PreviousValue>,
+    /// Value names whose read fails.
+    unreadable: BTreeSet<String>,
+    /// Value names whose write fails.
+    unwritable: BTreeSet<String>,
+    /// How many reads were asked.
+    reads: usize,
+    /// The value names written, in order.
+    writes: Vec<String>,
+}
+
+/// A registry kept in memory, shared between the harness and the run it feeds, so that a test
+/// seeds it before a run and reads back what the run wrote. It is the only registry any test
+/// here reaches.
+#[derive(Clone, Default)]
+struct FakeRegistry {
+    state: Arc<Mutex<RegistryState>>,
+}
+
+impl FakeRegistry {
+    fn seed(&self, name: &str, value: RegistryValue) {
+        self.state
+            .lock()
+            .unwrap()
+            .values
+            .insert(expected_cell(name), PreviousValue::Present { value });
+    }
+
+    fn make_unreadable(&self, name: &str) {
+        self.state
+            .lock()
+            .unwrap()
+            .unreadable
+            .insert(name.to_owned());
+    }
+
+    fn make_unwritable(&self, name: &str) {
+        self.state
+            .lock()
+            .unwrap()
+            .unwritable
+            .insert(name.to_owned());
+    }
+
+    fn value(&self, name: &str) -> PreviousValue {
+        self.state
+            .lock()
+            .unwrap()
+            .values
+            .get(&expected_cell(name))
+            .cloned()
+            .unwrap_or(PreviousValue::Absent)
+    }
+
+    fn reads(&self) -> usize {
+        self.state.lock().unwrap().reads
+    }
+
+    fn writes(&self) -> Vec<String> {
+        self.state.lock().unwrap().writes.clone()
+    }
+}
+
+impl RegistryAccess for FakeRegistry {
+    fn read(
+        &self,
+        hive: SettingHive,
+        key: &KeyPath,
+        name: &ValueName,
+    ) -> Result<PreviousValue, String> {
+        let mut state = self.state.lock().unwrap();
+        state.reads += 1;
+        if state.unreadable.contains(name.as_str()) {
+            return Err("access denied".to_owned());
+        }
+        Ok(state
+            .values
+            .get(&registry_cell(
+                &hive.to_string(),
+                key.as_str(),
+                name.as_str(),
+            ))
+            .cloned()
+            .unwrap_or(PreviousValue::Absent))
+    }
+
+    fn write(
+        &self,
+        hive: SettingHive,
+        key: &KeyPath,
+        name: &ValueName,
+        value: &RegistryValue,
+    ) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap();
+        if state.unwritable.contains(name.as_str()) {
+            return Err("access denied".to_owned());
+        }
+        state.values.insert(
+            registry_cell(&hive.to_string(), key.as_str(), name.as_str()),
+            PreviousValue::Present {
+                value: value.clone(),
+            },
+        );
+        state.writes.push(name.as_str().to_owned());
+        Ok(())
+    }
+}
+
 struct Harness {
     root: TempDir,
     executable_dir: Option<PathBuf>,
@@ -499,6 +614,9 @@ struct Harness {
     stop: FakeStop,
     /// A winget that succeeds at removing, when the run has to really remove.
     remover: Option<RemovingWinget>,
+    /// The registry the settings commands read and write. In memory: no test reaches a real
+    /// registry.
+    registry: FakeRegistry,
 }
 
 impl Harness {
@@ -520,6 +638,7 @@ impl Harness {
             after: AfterUpdate::Unchanged,
             stop: FakeStop::never(),
             remover: None,
+            registry: FakeRegistry::default(),
         }
     }
 
@@ -617,6 +736,7 @@ impl Harness {
             },
             tools: Box::new(self.tools.clone()),
             bootstrap: Box::new(self.bootstrap.clone()),
+            registry: Box::new(self.registry.clone()),
             elevated: self.elevated,
             executable_dir: self.executable_dir.clone(),
             locations: self.locations(),
@@ -743,11 +863,11 @@ fn manual_receipt() -> Receipt {
 // The --json envelope
 // ---------------------------------------------------------------------------------------
 
-/// Ten of the twelve payload shapes, each through a command the harness reaches without a
+/// Twelve of the fourteen payload shapes, each through a command the harness reaches without a
 /// fixture of its own. The `import` shape of `catalog import` has no test here, and the `run`
 /// shape is covered by the install and update tests that read it.
 #[test]
-fn ten_of_the_twelve_json_shapes_declare_their_format_first_and_name_their_payload() {
+fn twelve_of_the_fourteen_json_shapes_declare_their_format_first_and_name_their_payload() {
     let harness = Harness::new();
     write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
     write_resume(
@@ -757,7 +877,8 @@ fn ten_of_the_twelve_json_shapes_declare_their_format_first_and_name_their_paylo
     .unwrap();
     let saved = harness.root.path().join("envelope.toml");
     let saved = arg(&saved);
-    let cases: [(&[&str], &str); 10] = [
+    let cases: [(&[&str], &str); 11] = [
+        (&["settings"], "settings"),
         (&["plan", "openai-codex"], "plan"),
         (&["catalog", "validate"], "validation"),
         (&["profiles"], "profiles"),
@@ -782,6 +903,28 @@ fn ten_of_the_twelve_json_shapes_declare_their_format_first_and_name_their_paylo
         );
         envelope_payload(&outcome.out, key);
     }
+    // The settings run writes a record, in the fake registry's name, so it runs late too.
+    let outcome = harness.run(
+        &[
+            "--json",
+            "settings",
+            "apply",
+            "show-file-extensions",
+            "--yes",
+        ],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.out.trim_start().starts_with("{\n  \"format\": 1,"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        envelope_payload(&outcome.out, "settings_run")["lines"].is_array(),
+        "{}",
+        outcome.out
+    );
     // The removal changes the receipts, so it runs last.
     let outcome = harness.run(&["--json", "uninstall", "7-zip", "--yes"], "");
     assert!(
@@ -1054,6 +1197,7 @@ fn the_plan_speaks_french_when_asked() {
         bootstrap: Box::new(FakeBootstrap::new(
             harness.root.path().join("bootstrap-work"),
         )),
+        registry: Box::new(FakeRegistry::default()),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -1332,6 +1476,7 @@ fn resume_in_french_speaks_french() {
         bootstrap: Box::new(FakeBootstrap::new(
             harness.root.path().join("bootstrap-work"),
         )),
+        registry: Box::new(FakeRegistry::default()),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -1484,6 +1629,7 @@ fn install_in_french_says_a_saved_state_could_not_be_read_in_french() {
         bootstrap: Box::new(FakeBootstrap::new(
             harness.root.path().join("bootstrap-work"),
         )),
+        registry: Box::new(FakeRegistry::default()),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -3229,6 +3375,7 @@ fn a_failed_lookup_in_status_is_typed_by_the_inventory_that_reported_it() {
         bootstrap: Box::new(FakeBootstrap::new(
             harness.root.path().join("bootstrap-work"),
         )),
+        registry: Box::new(FakeRegistry::default()),
         elevated: true,
         executable_dir: None,
         locations: harness.locations(),
@@ -5132,23 +5279,28 @@ fn files_with_extension(directory: &Path, extension: &str, found: &mut Vec<PathB
     }
 }
 
-/// The only file with `extension` under the fixture root.
-fn only_fixture_file(extension: &str) -> PathBuf {
+/// The only file with `extension` under the fixture root that `accepts` reads. Two kinds of
+/// file share the extension `json` there, a receipt and a settings record, and each reader
+/// refuses the other's file, so the reader tells them apart without a folder name written
+/// here.
+fn only_fixture_file(extension: &str, accepts: impl Fn(&Path) -> bool) -> PathBuf {
     let mut found = Vec::new();
     files_with_extension(Path::new(DATA_ROOT_FIXTURE), extension, &mut found);
+    found.retain(|path| accepts(path));
     assert_eq!(
         found.len(),
         1,
-        "expected one .{extension} fixture: {found:?}"
+        "expected one readable .{extension} fixture: {found:?}"
     );
     found.remove(0)
 }
 
-/// Pins the two top-level folder names of the per-user data the command line reads: the
-/// folder of the user's catalog entries and the folder of receipts. The names come from the
+/// Pins the three top-level folder names of the per-user data the command line reads: the
+/// folder of the user's catalog entries, the folder of receipts and the folder of settings
+/// records. The names come from the
 /// committed tree under `tests/fixtures/data-root` alone, which is copied blind into the
-/// folder the harness roots its locations at, so renaming either constant in `data.rs` makes
-/// this test fail.
+/// folder the harness roots its locations at, so renaming any of the three constants in
+/// `data.rs` makes this test fail.
 ///
 /// What it does not pin: the application folder name (`APPLICATION_DIRECTORY` in `data.rs`),
 /// because that is only read on the branch that asks the system for the per-user folders and
@@ -5160,8 +5312,15 @@ fn the_folder_names_the_command_line_reads_come_from_the_committed_tree() {
     let harness = Harness::new();
     copy_tree(Path::new(DATA_ROOT_FIXTURE), &harness.data_root());
 
-    let receipt = read_receipt(&only_fixture_file("json")).unwrap();
-    let overlay_text = fs::read_to_string(only_fixture_file("toml")).unwrap();
+    let receipt = read_receipt(&only_fixture_file("json", |path| {
+        read_receipt(path).is_ok()
+    }))
+    .unwrap();
+    let record_file = only_fixture_file("json", |path| {
+        winforge_engine::read_settings_record(path).is_ok()
+    });
+    let record = winforge_engine::read_settings_record(&record_file).unwrap();
+    let overlay_text = fs::read_to_string(only_fixture_file("toml", |_| true)).unwrap();
     let overlay_id = overlay_text
         .lines()
         .find_map(|line| line.strip_prefix("id = \""))
@@ -5191,6 +5350,11 @@ fn the_folder_names_the_command_line_reads_come_from_the_committed_tree() {
         "{}",
         listing.out
     );
+
+    // The settings records folder is read back the same way, through `settings show`.
+    let shown = harness.run(&["settings", "show", record.plan_id.as_str()], "");
+    assert_eq!(shown.exit, Exit::Success, "{}", shown.err);
+    assert!(shown.out.contains(record.plan_id.as_str()), "{}", shown.out);
 }
 
 /// A stale temporary file and a taken-up resume marker beside a good receipt are not
@@ -6284,4 +6448,432 @@ fn two_saved_folders_declaring_one_name_are_an_ambiguity_that_lists_the_files() 
     assert_eq!(plan.exit, Exit::Failure);
     assert!(plan.err.contains("Several saved profiles"), "{}", plan.err);
     assert!(plan.err.contains("one"), "{}", plan.err);
+}
+
+// ---------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------
+
+/// The key the two Explorer settings are expected under. Written here on purpose and not read
+/// from the catalog: a seed that followed the catalog would follow a typo in it.
+const EXPLORER_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+/// The key of the console font setting, written here for the same reason.
+const CONSOLE_KEY: &str = "Console";
+
+/// The cell of a value in the fake registry.
+fn registry_cell(hive: &str, key: &str, name: &str) -> String {
+    format!("{hive}\\{key}\\{name}")
+}
+
+/// The cell where the shipped setting that owns `name` is expected to write.
+fn expected_cell(name: &str) -> String {
+    let key = if name == "FaceName" {
+        CONSOLE_KEY
+    } else {
+        EXPLORER_KEY
+    };
+    registry_cell("HKCU", key, name)
+}
+
+const SHIPPED_SETTINGS: [&str; 3] = [
+    "compact-explorer-view",
+    "console-font-consolas",
+    "show-file-extensions",
+];
+
+/// Puts all three shipped settings at the value they want.
+fn seed_every_setting_as_wanted(registry: &FakeRegistry) {
+    registry.seed("UseCompactMode", RegistryValue::Dword { value: 1 });
+    registry.seed(
+        "FaceName",
+        RegistryValue::Sz {
+            value: "Consolas".to_owned(),
+        },
+    );
+    registry.seed("HideFileExt", RegistryValue::Dword { value: 0 });
+}
+
+/// The entry of `settings_id` in a `settings` payload.
+fn setting_entry<'a>(payload: &'a serde_json::Value, settings_id: &str) -> &'a serde_json::Value {
+    payload
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["setting_id"] == settings_id)
+        .unwrap_or_else(|| panic!("no {settings_id} in {payload}"))
+}
+
+#[test]
+fn bare_settings_lists_the_three_shipped_settings_and_reads_nothing() {
+    let harness = Harness::new();
+    for arguments in [&["settings"][..], &["settings", "list"][..]] {
+        let outcome = harness.run(arguments, "");
+        assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+        for id in SHIPPED_SETTINGS {
+            assert!(outcome.out.contains(id), "{id} missing: {}", outcome.out);
+        }
+    }
+    let json = harness.run(&["--json", "settings"], "");
+    let payload = envelope_payload(&json.out, "settings");
+    assert_eq!(payload.as_array().unwrap().len(), 3, "{}", json.out);
+    let entry = setting_entry(&payload, "show-file-extensions");
+    assert!(entry.get("in_place").is_none(), "{entry}");
+    assert!(entry.get("read_failure").is_none(), "{entry}");
+    assert!(entry.get("already_holds").is_none(), "{entry}");
+    assert_eq!(harness.registry.reads(), 0);
+}
+
+/// Where each shipped setting writes, read from the committed catalog file and from nothing
+/// the test declares, as the status of the command line reports it.
+#[test]
+fn the_location_each_shipped_setting_reports_comes_from_the_committed_catalog_file() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("catalog")
+        .join("settings");
+    let mut files = Vec::new();
+    files_with_extension(&folder, "toml", &mut files);
+    assert_eq!(
+        files.len(),
+        SHIPPED_SETTINGS.len(),
+        "the catalog folder and SHIPPED_SETTINGS disagree: {files:?}"
+    );
+    let harness = Harness::new();
+    let json = harness.run(&["--json", "settings", "status"], "");
+    let payload = envelope_payload(&json.out, "settings");
+    for id in SHIPPED_SETTINGS {
+        let declared =
+            winforge_core::catalog::toml_io::read_setting(&folder.join(format!("{id}.toml")))
+                .unwrap();
+        let entry = setting_entry(&payload, id);
+        assert_eq!(entry["hive"], declared.hive.to_string(), "{id}: {entry}");
+        assert_eq!(
+            entry["key_path"],
+            declared.key_path.as_str(),
+            "{id}: {entry}"
+        );
+        assert_eq!(
+            entry["value_name"],
+            declared.value_name.as_str(),
+            "{id}: {entry}"
+        );
+        assert_eq!(
+            entry["wanted"],
+            serde_json::to_value(&declared.wanted).unwrap(),
+            "{id}: {entry}"
+        );
+    }
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn status_reports_a_value_already_correct_one_that_differs_and_an_absent_one() {
+    let harness = Harness::new();
+    harness
+        .registry
+        .seed("HideFileExt", RegistryValue::Dword { value: 0 });
+    harness
+        .registry
+        .seed("UseCompactMode", RegistryValue::Dword { value: 0 });
+
+    let text = harness.run(&["settings", "status"], "");
+    assert_eq!(text.exit, Exit::Success, "{}", text.err);
+    assert!(
+        text.out
+            .contains("In place: the number 0. Already as wanted"),
+        "{}",
+        text.out
+    );
+    assert!(
+        text.out
+            .contains("In place: no value. It would be changed."),
+        "{}",
+        text.out
+    );
+
+    let json = harness.run(&["--json", "settings", "status"], "");
+    let payload = envelope_payload(&json.out, "settings");
+    let holds = setting_entry(&payload, "show-file-extensions");
+    assert_eq!(holds["already_holds"], true, "{holds}");
+    assert_eq!(holds["in_place"]["kind"], "present", "{holds}");
+    let differs = setting_entry(&payload, "compact-explorer-view");
+    assert_eq!(differs["already_holds"], false, "{differs}");
+    let absent = setting_entry(&payload, "console-font-consolas");
+    assert_eq!(absent["already_holds"], false, "{absent}");
+    assert_eq!(absent["in_place"]["kind"], "absent", "{absent}");
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn status_says_why_a_value_could_not_be_read() {
+    let harness = Harness::new();
+    harness.registry.make_unreadable("FaceName");
+    let json = harness.run(
+        &["--json", "settings", "status", "console-font-consolas"],
+        "",
+    );
+    let payload = envelope_payload(&json.out, "settings");
+    let entry = setting_entry(&payload, "console-font-consolas");
+    assert_eq!(entry["read_failure"], "access denied", "{entry}");
+    assert!(entry.get("in_place").is_none(), "{entry}");
+    assert!(entry.get("already_holds").is_none(), "{entry}");
+    let text = harness.run(&["settings", "status", "console-font-consolas"], "");
+    assert!(
+        text.out.contains("Cannot be read: access denied"),
+        "{}",
+        text.out
+    );
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn status_of_one_setting_is_scoped_to_it() {
+    let harness = Harness::new();
+    let json = harness.run(
+        &["--json", "settings", "status", "show-file-extensions"],
+        "",
+    );
+    assert_eq!(json.exit, Exit::Success, "{}", json.err);
+    let payload = envelope_payload(&json.out, "settings");
+    assert_eq!(payload.as_array().unwrap().len(), 1, "{}", json.out);
+    assert_eq!(harness.registry.reads(), 1);
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn an_unknown_setting_names_the_known_ones_and_writes_nothing() {
+    let harness = Harness::new();
+    for arguments in [
+        &[
+            "settings",
+            "apply",
+            "show-file-extensions",
+            "no-such-setting",
+            "--yes",
+        ][..],
+        &["settings", "status", "no-such-setting"][..],
+    ] {
+        let outcome = harness.run(arguments, "");
+        assert_eq!(outcome.exit, Exit::Failure);
+        assert!(outcome.err.contains("no-such-setting"), "{}", outcome.err);
+        for id in SHIPPED_SETTINGS {
+            assert!(outcome.err.contains(id), "{id} missing: {}", outcome.err);
+        }
+    }
+    assert!(harness.registry.writes().is_empty());
+    assert!(!harness.locations().settings_records.exists());
+}
+
+#[test]
+fn apply_writes_only_what_differs_and_says_whose_registry_it_changes() {
+    let harness = Harness::new();
+    harness
+        .registry
+        .seed("HideFileExt", RegistryValue::Dword { value: 0 });
+
+    let outcome = harness.run(&["settings", "apply", "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Usage, "ids are required");
+
+    let outcome = harness.run(
+        &[
+            "settings",
+            "apply",
+            "show-file-extensions",
+            "compact-explorer-view",
+            "console-font-consolas",
+            "--yes",
+        ],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(harness.registry.writes(), ["UseCompactMode", "FaceName"]);
+    assert_eq!(
+        harness.registry.value("UseCompactMode"),
+        PreviousValue::Present {
+            value: RegistryValue::Dword { value: 1 }
+        }
+    );
+    assert!(
+        outcome.out.contains("HKEY_CURRENT_USER of the account"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("No other account of this computer is changed."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("This run is elevated."),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("administrator"), "{}", outcome.out);
+    assert!(outcome.out.contains("already"), "{}", outcome.out);
+    assert!(outcome.out.contains("Written: 2."), "{}", outcome.out);
+    let records = fs::read_dir(harness.locations().settings_records)
+        .unwrap()
+        .count();
+    assert_eq!(records, 1);
+}
+
+#[test]
+fn the_elevation_is_only_a_fact_beside_the_account_name() {
+    let mut harness = Harness::new();
+    harness.elevated = false;
+    let outcome = harness.run(&["settings", "apply", "show-file-extensions", "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(!outcome.out.contains("elevated"), "{}", outcome.out);
+    assert_eq!(harness.registry.writes(), ["HideFileExt"]);
+}
+
+#[test]
+fn a_refused_question_writes_nothing_and_is_declined_after_the_account_was_said() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["settings", "apply", "show-file-extensions"], "n\n");
+    assert_eq!(outcome.exit, Exit::Declined, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("No other account of this computer is changed."),
+        "{}",
+        outcome.out
+    );
+    assert!(outcome.out.contains("Cancelled."), "{}", outcome.out);
+    assert!(harness.registry.writes().is_empty());
+    assert!(!harness.locations().settings_records.exists());
+    // No answer at all is a refusal too.
+    let silent = harness.run(&["settings", "apply", "show-file-extensions"], "");
+    assert_eq!(silent.exit, Exit::Declined);
+}
+
+#[test]
+fn a_failing_write_is_a_failure_and_the_record_is_still_printed_in_json() {
+    let harness = Harness::new();
+    harness.registry.make_unwritable("UseCompactMode");
+    let outcome = harness.run(
+        &[
+            "--json",
+            "settings",
+            "apply",
+            "compact-explorer-view",
+            "show-file-extensions",
+            "--yes",
+        ],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let payload = envelope_payload(&outcome.out, "settings_run");
+    // The record keeps its own format number inside the envelope's.
+    assert_eq!(payload["format"], 1, "{}", outcome.out);
+    let lines = payload["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 2, "{}", outcome.out);
+    assert_eq!(lines[0]["outcome"]["kind"], "failed", "{}", outcome.out);
+    assert_eq!(lines[1]["outcome"]["kind"], "written", "{}", outcome.out);
+
+    // The record on disk, read back, carries the previous value of the setting whose write
+    // failed: the careful writer records before it writes.
+    let folder = harness.locations().settings_records;
+    let mut files = Vec::new();
+    files_with_extension(&folder, "json", &mut files);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let record = winforge_engine::read_settings_record(&files[0]).unwrap();
+    assert_eq!(record.lines[0].previous, PreviousValue::Absent);
+    assert_eq!(record.lines[0].written, RegistryValue::Dword { value: 1 });
+    assert!(matches!(
+        record.lines[0].outcome,
+        winforge_core::setting_record::SettingOutcome::Failed { .. }
+    ));
+    assert_eq!(record.lines[1].previous, PreviousValue::Absent);
+}
+
+#[test]
+fn show_reads_back_the_record_a_preceding_apply_wrote() {
+    let harness = Harness::new();
+    let applied = harness.run(
+        &[
+            "--json",
+            "settings",
+            "apply",
+            "show-file-extensions",
+            "--yes",
+        ],
+        "",
+    );
+    assert_eq!(applied.exit, Exit::Success, "{}", applied.err);
+    let written = envelope_payload(&applied.out, "settings_run");
+    let plan_id = written["plan_id"].as_str().unwrap().to_owned();
+
+    let shown = harness.run(&["--json", "settings", "show", &plan_id], "");
+    assert_eq!(shown.exit, Exit::Success, "{}", shown.err);
+    assert_eq!(envelope_payload(&shown.out, "settings_run"), written);
+
+    let text = harness.run(&["settings", "show", &plan_id], "");
+    assert_eq!(text.exit, Exit::Success, "{}", text.err);
+    assert!(text.out.contains(&plan_id), "{}", text.out);
+    assert!(text.out.contains("Show file extensions"), "{}", text.out);
+}
+
+#[test]
+fn show_refuses_what_is_not_a_plain_file_name_and_what_is_not_there() {
+    let harness = Harness::new();
+    // A real receipt sits where a traversal would land: beside the settings records, in the
+    // receipts folder. A refusal must not read it, and must not print it.
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    for text in [
+        "..",
+        "../receipts/20261203T101500Z",
+        "..\\receipts\\20261203T101500Z",
+        "a/b",
+        "20261203T101500Z",
+    ] {
+        let outcome = harness.run(&["settings", "show", text], "");
+        assert!(!outcome.out.contains("7-Zip"), "{text}: {}", outcome.out);
+        assert_eq!(outcome.exit, Exit::Failure, "{text}");
+        assert!(
+            outcome.err.contains("no settings record"),
+            "{text}: {}",
+            outcome.err
+        );
+    }
+}
+
+#[test]
+fn the_explorer_line_appears_only_when_something_was_written() {
+    let harness = Harness::new();
+    seed_every_setting_as_wanted(&harness.registry);
+    let already = harness.run(&["settings", "apply", "--yes", "show-file-extensions"], "");
+    assert_eq!(already.exit, Exit::Success, "{}", already.err);
+    assert!(harness.registry.writes().is_empty());
+    assert!(!already.out.contains("is restarted"), "{}", already.out);
+
+    let failing = Harness::new();
+    failing.registry.make_unwritable("HideFileExt");
+    let failed = failing.run(&["settings", "apply", "--yes", "show-file-extensions"], "");
+    assert_eq!(failed.exit, Exit::Failure, "{}", failed.err);
+    assert!(!failed.out.contains("is restarted"), "{}", failed.out);
+
+    let writing = Harness::new();
+    let written = writing.run(&["settings", "apply", "--yes", "show-file-extensions"], "");
+    assert_eq!(written.exit, Exit::Success, "{}", written.err);
+    assert!(written.out.contains("is restarted"), "{}", written.out);
+}
+
+#[test]
+fn the_settings_commands_speak_french_when_asked() {
+    let harness = Harness::new();
+    let outcome = harness.run_in("fr", &["settings", "status", "show-file-extensions"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(outcome.out.contains("aucune valeur"), "{}", outcome.out);
+    let refused = harness.run_in("fr", &["settings", "apply", "nope", "--yes"], "");
+    assert!(
+        refused
+            .err
+            .contains("Il n'existe pas de réglage nommé nope"),
+        "{}",
+        refused.err
+    );
 }

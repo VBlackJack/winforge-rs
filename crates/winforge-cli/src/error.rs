@@ -26,7 +26,7 @@ use winforge_core::CoreError;
 use winforge_core::catalog::legacy::ImportError;
 use winforge_core::catalog::toml_io::CatalogWriteError;
 use winforge_engine::profile_store::StoreError;
-use winforge_engine::{ArchiveError, EngineError};
+use winforge_engine::{ArchiveError, EngineError, SettingsError};
 
 /// Anything that ends a command without it having done its work.
 #[derive(Debug, thiserror::Error)]
@@ -140,6 +140,21 @@ pub enum CliError {
     /// No receipt records that application as installed.
     #[error("no receipt records {0:?}")]
     NoReceiptFor(String),
+    /// A settings record could not be written or read, or is in a format this build does not
+    /// read.
+    #[error("settings record error")]
+    Settings(#[source] SettingsError),
+    /// A setting identifier the catalog does not have.
+    #[error("unknown setting: {value:?}")]
+    UnknownSetting {
+        /// What was typed.
+        value: String,
+        /// The settings the catalog has, to name in the message.
+        known: Vec<String>,
+    },
+    /// No settings record has that plan identifier.
+    #[error("no settings record for plan {0:?}")]
+    NoSettingsRecord(String),
     /// A folder or a file could not be read or written.
     #[error("input or output error: {path:?}")]
     Io {
@@ -186,6 +201,12 @@ impl From<StoreError> for CliError {
 impl From<EngineError> for CliError {
     fn from(error: EngineError) -> Self {
         Self::Engine(error)
+    }
+}
+
+impl From<SettingsError> for CliError {
+    fn from(error: SettingsError) -> Self {
+        Self::Settings(error)
     }
 }
 
