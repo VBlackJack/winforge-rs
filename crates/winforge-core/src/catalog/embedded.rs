@@ -178,7 +178,7 @@ mod tests {
     /// must have a source that can install there. The criterion is a `winget` source, or a
     /// `direct` source whose resolver is supported. A Store source does not count (its
     /// detection is unsupported, so the entry is skipped), nor does Chocolatey (absent on a
-    /// fresh PC, and the engine treats it as always present so nothing warns), nor a
+    /// fresh PC, and the pre-flight refuses a plan that needs it when `choco.exe` is missing), nor a
     /// `windows_feature` (unavailable on Home), nor a `direct` source with an unsupported
     /// resolver. An entry that fails is unticked in the profile, not removed.
     #[test]

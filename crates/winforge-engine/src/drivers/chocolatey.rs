@@ -21,15 +21,33 @@
 //! classified with the winget table, which holds those shared values and nothing winget
 //! specific that Chocolatey could return.
 
+use std::time::Duration;
+
 use winforge_core::install::classify_winget_exit_code;
 use winforge_core::plan::WhatRan;
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
-use crate::error::{RequiredTool, Result};
+use crate::error::{EngineError, RequiredTool, Result};
 use crate::runner::{ProcessSpec, run_tool};
 
 const PROGRAM: &str = "choco.exe";
+const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Whether `choco.exe` is certainly not on this computer.
+///
+/// It fails closed, exactly as `is_winget_absent` does: only a clean "program not found" from
+/// the spawn counts as absent. A timeout, a non-zero exit, or any other error means the
+/// program is there, so it answers `false` and a flaky Chocolatey keeps its loud
+/// per-operation failure with its true cause.
+#[must_use]
+pub fn is_choco_absent() -> bool {
+    let spec = ProcessSpec::new(PROGRAM, vec!["--version".to_owned()], PROBE_TIMEOUT);
+    matches!(
+        run_tool(RequiredTool::Choco, &spec),
+        Err(EngineError::ToolMissing { .. })
+    )
+}
 
 /// Runs `choco.exe`.
 #[derive(Debug, Clone, Copy, Default)]

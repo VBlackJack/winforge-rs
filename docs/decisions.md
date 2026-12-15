@@ -4973,3 +4973,87 @@ files it never opens.
 **Proved by mutation**, because a guard that has never failed has not been shown to work: setting
 the `winget-sources` marker to 201 fails with `winget-sources at README.md:70 states 201, the
 catalog measures 200`, in two tests at once, the catalog comparison and the sentence check.
+
+---
+
+## 2026-12-15 - The one entry that declared an install the engine would never attempt
+
+`windows-sandbox` declared a single source of kind `windows_feature`. `SourceSpec::is_supported`
+answers false for that kind, so `Application::is_installable` was false and the planner always
+skipped the entry with `NoSupportedSource`. The source is now removed and the entry keeps its
+detection.
+
+**Why the entry stays and only the source goes.** The detection was measured twice and both
+measurements are on the record in this file: on a machine with the feature enabled, against all
+ten editions of the 25H2 install image, and again on a clean virtual machine with the feature off.
+Deleting the entry would throw that away and stop `winforge status` answering a question it
+answers honestly today. The shape is one this repository already uses: an entry without a source
+is written `sources = []`.
+
+**`sources` is required, which decided the spelling.** It is `pub sources: Vec<SourceSpec>` with
+no `#[serde(default)]` and no `Option`, so leaving the field out would fail to deserialize.
+`sources = []` is written explicitly, and in TOML it has to sit before the first table header to
+stay a top-level key.
+
+**Nothing a user sees changes**, because `is_installable()` was already false. What changes is that
+the file no longer promises an install that cannot happen.
+
+**The `SourceSpec::WindowsFeature` variant stays.** Removing a variant from a serialised enum is a
+separate and refused change, for the reason the entry on Chocolatey below sets out. The variant
+becomes dead data with an accurate doc comment.
+
+**A measurement in an earlier plan was wrong and is corrected here.** That plan said two entries
+declared the kind, `wsl2` and `windows-sandbox`, so exposure was one. `wsl2` stopped declaring it
+on 2026-12-04, when both entries were rewritten. Only one entry has declared the kind for eleven
+days. The number was right; the premise had been false the whole time.
+
+---
+
+## 2026-12-15 - The pre-flight claimed to know a tool was there, which its own comment forbids
+
+`tool_name` answered `None` for `SourceKind::Chocolatey`, and `ToolProbe`'s contract says a kind
+with no probe answers present. So a plan naming chocolatey on a machine without Chocolatey was
+approved by the pre-flight and failed at execution, while winget was refused honestly. Three lines
+above that function sits the sentence it broke: claiming knowledge this program does not have is
+exactly what it must not do. Chocolatey now has a real probe.
+
+**The fix was already specified in a comment nobody had acted on.** `SystemTools::is_present_with`
+carried the instruction in full: a tool added to `tool_name` needs its own arm and its own probe
+here. The work was a second `OnceLock`, a second arm, and the probe. The defect was not that the
+design was unknown; it was that the design was written down and left undone.
+
+**The probe fails closed.** Only a clean `ToolMissing` counts as absent, so a Chocolatey that is
+installed but misbehaving is not reported as missing. The wrong direction for a pre-flight to err
+in is the one that lets a plan through.
+
+**Proved by mutation**, because a test that has never failed has not been shown to work: making
+the arm answer present unconditionally fails two tests, one with `a Chocolatey source must be
+refused when choco.exe is not found`. Restoring it passes six.
+
+**One source of truth for the program name.** The probe lives in the Chocolatey driver beside that
+driver's own `PROGRAM` and `PROBE_TIMEOUT`, which is where `is_winget_absent` lives relative to
+winget's. The first attempt put the probe in `tools.rs` with a second copy of the string
+`choco.exe`, which would have let the probe and the driver drift apart silently.
+
+**Why the source kind was kept rather than removed.** Removing it was the other option on the
+table, and it loses. `SourceSpec` is internally tagged with no unknown-variant fallback, and 152
+catalog files carry a `kind = "chocolatey"` block, so dropping the variant stops all 152 parsing,
+along with any overlay catalog handed to `--catalog` and the reader that migrates the product
+being replaced. `SourceKind` also reaches a receipt entry as a bare string with no fallback, so a
+receipt that recorded a chocolatey install would become unreadable. The asymmetry decided it: a
+probe writes nothing to any file, so adding one is free before or after the format freeze, while
+removal is the option whose window shuts at the freeze. The expiring option was the wrong one.
+
+**What the reach measurement says, and why it did not decide this.** 152 entries declare the
+source, but `choose_source` takes the first declared kind that is supported, in a fixed order with
+no runtime fallback, so only entries declaring neither winget nor a direct source ever reach
+chocolatey: three of them, `filezilla`, `musicbee` and `tvrename`. That number argues about how
+much the kind is worth, not about whether a pre-flight may claim knowledge it lacks. The honesty
+defect would be worth fixing at one entry.
+
+**Left open, with its reason.** `Chocolatey` sits ahead of `Store` in the default order, so
+`musicbee` takes chocolatey although it declares a Store source and the Store needs no third-party
+package manager. Moving `Store` ahead costs one line and changes exactly that one entry. It is not
+taken here: the msstore route installs per account, while `musicbee` declares `per_user = false`,
+so the swap would trade a dishonest tool probe for a dishonest install scope. Its real scope needs
+measuring on the probe virtual machine first.
