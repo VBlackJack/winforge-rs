@@ -27,8 +27,21 @@ later build when the numbers below allow it, and nothing promises that it will b
 This table covers the shapes that **carry a format number**. It is not every file this program
 writes: the two temporaries beside a receipt, the taken-up marker that supersedes a resume state,
 `run.lock` in the receipts folder and the per-application log files carry no number and have no
-reader, and the log files' paths are frozen as paths rather than as a shape. Nothing else under
-`crates/*/src` declares a format constant.
+reader, and the log files' paths are frozen as paths rather than as a shape.
+
+Every format constant declared under `crates/*/src` is named in the table below, and a guard
+asserts that rather than a reader believing it: `crates/winforge-cli/tests/documented_formats.rs`
+fails when a constant is added to the code and not named on this page, and fails on its own count
+when it is not named in the French mirror. What it checks is that the name appears, not that the
+row is right: a row saying the wrong thing about a constant it names is a defect no guard here
+catches.
+
+That guard was written on 2026-12-15 because this page had been wrong for a day without anything
+noticing. The settings work landed three constants and two shapes with no row at all, while the
+sentence that stood here claimed no other constant existed. The page was in fact further from
+true than that: it had never named any of the eleven constants, so the guard failed on all eleven
+the first time it ran, and naming them is part of what fixed it. A sentence of the shape that
+stood here can only ever be true on the day somebody writes it.
 
 A format number is the first thing read, before the body, so a file from a build this one does
 not understand is refused for its number rather than for its contents: the JSON readers answer a
@@ -37,15 +50,17 @@ refusal, not a complaint about invalid TOML.
 
 | Shape | File | Number it writes | What the reader accepts | Where the check is |
 |---|---|---|---|---|
-| Receipt | `receipts/<plan id>.json` | 2 | 2 only | `winforge-engine/src/receipts.rs`, `read_receipt` |
-| Resume state | `receipts/<plan id>.resume.json` | 1 | 1 only | `winforge-engine/src/receipts.rs`, `read_resume` |
-| Catalog application | `<catalog root>/apps/<id>.toml` | 1, and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Catalog profile | `<catalog root>/profiles/<name>.toml`, keyed by the name the file declares | 1, and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 1, and the field is optional | same rule, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Archive manifest | `artifacts/manifest.json` | 1 | 1 only | `winforge-engine/src/archive.rs`, `read_manifest` |
+| Receipt | `receipts/<plan id>.json` | 2 (`RECEIPT_FORMAT`) | 2 only, read as `MIN_RECEIPT_FORMAT..=RECEIPT_FORMAT`, both 2 | `winforge-engine/src/receipts.rs`, `read_receipt` |
+| Resume state | `receipts/<plan id>.resume.json` | 1 (`RESUME_FORMAT`) | 1 only, read as `MIN_RESUME_FORMAT..=RESUME_FORMAT`, both 1 | `winforge-engine/src/receipts.rs`, `read_resume` |
+| Catalog application | `<catalog root>/apps/<id>.toml` | 1 (`APPLICATION_FORMAT`), and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Catalog profile | `<catalog root>/profiles/<name>.toml`, keyed by the name the file declares | 1 (`PROFILE_FORMAT`), and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 1 (`PROFILE_FORMAT` again, the same constant) | same rule, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Catalog setting | `<catalog root>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Settings record | `settings-records/<plan id>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 only, read as `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, both 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
+| Archive manifest | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 only, read as `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, both 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Machine-readable output | standard output, under `--json` | 1 for every shape but one, 2 for `removals` | nothing in this program reads it back | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Three things in that table are worth reading twice.
+Four things in that table are worth reading twice.
 
 **A missing number is format 1, for the TOML files only.** A person writing a catalog file or a
 profile by hand does not have to stamp it, and the program stamps it when it writes one. The
@@ -56,10 +71,17 @@ is refused.
 published, so no receipt in format 1 can exist. Every other shape still has 1 as its floor.
 
 **The machine-readable output is the only numbered shape this program never reads back.** Its
-number is for whoever parses it, and one of its twelve shapes has already been raised:
+number is for whoever parses it, and one of its fourteen shapes has already been raised:
 `removals` went to 2 when its payload changed from a list to an object while keeping its key,
 so that a reader checking the number could not read the old shape as the new one. Those two are
 the only numbers in the whole table that have ever moved, the receipt's and that one.
+
+**A settings record is named like a receipt and is not one.** Both are `<plan id>.json`, and the
+two folders are what tells them apart: a record lives in `settings-records` and a receipt in
+`receipts`. The folders are separate on purpose and not by taste. The receipt lister keeps every
+file in its folder whose extension is `json` and whose name does not end in `.resume.json`, so a
+settings record dropped there would be read as a corrupt receipt. Whoever reads these files by
+hand has to read the folder, not the file name.
 
 ## What "what it writes" means
 

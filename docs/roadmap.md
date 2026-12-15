@@ -2171,7 +2171,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   list can see it. Its subject is half-translated French, not a wholesale paste.
   One case was blind to both instruments until today: `plan-skipped-excluded`, English "not
   installed on this kind of computer: { $environment }" at
-  `crates/winforge-cli/i18n/en/winforge-cli.ftl:230`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
+  `crates/winforge-cli/i18n/en/winforge-cli.ftl:240`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
   none of the fourteen phrases matched it.
   What changed today: a new test, `every_swept_english_case_holds_a_listed_phrase`, is the
   converse of the certification that each entry occurs in the English messages. For every
@@ -2213,7 +2213,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:499` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:544` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2354,9 +2354,13 @@ closed, because the work that closed a note inside another item created a defect
 the same breath, and a defect this work made is worth a line of its own rather than a sentence
 inside the entry that caused it. The twenty-ninth was added on 2026-12-08 and is open: it is the
 manifest of the offline archive, a file written by this program for somebody else to read.
-The list holds 30 items today <!-- figure: freeze-items = 30 -->: 18 closed <!-- figure: freeze-items-closed = 18 -->,
+The thirty-first and the thirty-second were added on 2026-12-15, both open, and both are files the
+settings work created: the setting a catalog declares, and the record a settings run writes. They
+were added when the command line was given a way to write one, not when the writer landed, which
+is one day late and is why the table in `docs/format.md` now has a guard of its own.
+The list holds 32 items today <!-- figure: freeze-items = 32 -->: 18 closed <!-- figure: freeze-items-closed = 18 -->,
 1 closed in part <!-- figure: freeze-items-partly-closed = 1 -->, which is the resume state (it is
-version checked now, and the verb it carries still has no fallback variant), and 11 open <!-- figure: freeze-items-open = 11 -->.
+version checked now, and the verb it carries still has no fallback variant), and 13 open <!-- figure: freeze-items-open = 13 -->.
 The digits are deliberate where this document would otherwise spell a small number out: a figure
 written in words cannot be checked against its own marker by anything mechanical, and these four
 are the numbers that drifted. Two of the 18 close one part of their item and say so in their own
@@ -2864,8 +2868,8 @@ The corrections are marked where they land.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:1248`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
-  `crates/winforge-cli/src/data.rs:229` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
+  and by `crates/winforge-cli/tests/cli.rs:1392`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  `crates/winforge-cli/src/data.rs:239` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:759` is not one of
   those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
   `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
@@ -2992,7 +2996,7 @@ The corrections are marked where they land.
   ever reach it. Re-measured on 2026-12-06: outside its own unit tests the function has exactly
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
-  `crates/winforge-cli/src/data.rs:119` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
+  `crates/winforge-cli/src/data.rs:129` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
   `run_download_options` (`crates/winforge-gui/src/app.rs:2114`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
@@ -3193,6 +3197,33 @@ The corrections are marked where they land.
   today is indistinguishable from one that build wrote. The file name `profile.toml` beside it
   is the portable profile's, already pinned. The reasoning is in `docs/decisions.md`, entry of
   2026-12-08.
+
+- **Opened on 2026-12-15: a setting the catalog declares is a sixth shape this program both
+  reads and writes.** `<catalog root>/settings/<id>.toml` carries `SETTING_FORMAT`, at 1 and
+  optional like the application and profile files beside it, through the same `check_format`.
+  Three such files ship. What is missing for the freeze is what is missing for the other catalog
+  files, and one thing of its own. The shared part: fixtures outside the code that pin what the
+  writer produces from a fixed value and what the reader does with a file a later build could
+  have written, and the omitted-default rule, which this file obeys without anything stating it.
+  Its own part: `RegistryValue` is internally tagged with no fallback variant and reaches both
+  this file and the settings record, so the fallback question is asked twice for one enum, and
+  the answer cannot be `serde(other)` without discarding the value, which for a value type is the
+  whole payload. `SettingHive` has one variant today and is closed on purpose; a second one is a
+  format decision, not an addition.
+
+- **Opened on 2026-12-15: the settings record is a seventh shape, and the only file this program
+  writes before the thing it records has happened.** `settings-records/<plan id>.json` carries
+  `SETTINGS_RECORD_FORMAT`, read as `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, both
+  1. Its line reaches the disk carrying the previous value and `OutcomeNotRecorded`, and is
+  rewritten once the registry write has reported, which is the one property the file exists for
+  and the one a fixture has to pin: not only what a finished record looks like, but what a record
+  looks like between the two writes. Two enums of its own reach it with no fallback variant,
+  `PreviousValue` and `SettingOutcome`, and `PreviousValue` is the one a later build is most
+  likely to extend, because a registry value type this build cannot write is kept as bytes under
+  a single variant today. The durability asymmetry with `write_json` is recorded above as a gap
+  of its own and is not part of this item. Also open: nothing removes a record, so the folder
+  grows for as long as the program is used, where the download work root is discarded after a
+  clean run.
 
 ## Raised by the challenge of 2026-12-09
 
