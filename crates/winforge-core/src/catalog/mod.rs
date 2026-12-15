@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-//! The applications and profiles this build knows about, held in memory.
+//! The applications, profiles and settings this build knows about, held in memory.
 //!
 //! The catalog is one file per application so that a change to one entry is a readable
 //! diff. A single large file was what the product being replaced had, and nobody could
@@ -38,12 +38,14 @@ use crate::error::CoreError;
 use crate::ids::{AppId, Category, ProfileName};
 use crate::install::UnattendedObstacle;
 use crate::profile::{Profile, ResolvedProfile, resolve};
+use crate::setting::{Setting, SettingId};
 
-/// Applications and profiles, keyed by identifier.
+/// Applications, profiles and settings, keyed by identifier.
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
     applications: BTreeMap<AppId, Application>,
     profiles: BTreeMap<ProfileName, Profile>,
+    settings: BTreeMap<SettingId, Setting>,
     revision: String,
 }
 
@@ -54,6 +56,7 @@ impl Catalog {
         Self {
             applications: BTreeMap::new(),
             profiles: BTreeMap::new(),
+            settings: BTreeMap::new(),
             revision: revision.into(),
         }
     }
@@ -98,6 +101,15 @@ impl Catalog {
         self.profiles.insert(profile.name.clone(), profile);
     }
 
+    /// Adds a setting, replacing one of the same identifier.
+    ///
+    /// Like a profile, and unlike an application, a duplicate is not an error here: in the
+    /// shipped catalog a file is named after the setting it holds, so two files cannot declare
+    /// one identifier, and a user setting is meant to override a shipped one of the same name.
+    pub fn insert_setting(&mut self, setting: Setting) {
+        self.settings.insert(setting.id.clone(), setting);
+    }
+
     /// The application of that identifier.
     #[must_use]
     pub fn application(&self, id: &AppId) -> Option<&Application> {
@@ -130,6 +142,17 @@ impl Catalog {
     /// Every profile.
     pub fn profiles(&self) -> impl Iterator<Item = &Profile> {
         self.profiles.values()
+    }
+
+    /// The setting of that identifier.
+    #[must_use]
+    pub fn setting(&self, id: &SettingId) -> Option<&Setting> {
+        self.settings.get(id)
+    }
+
+    /// Every setting, by identifier.
+    pub fn settings(&self) -> impl Iterator<Item = &Setting> {
+        self.settings.values()
     }
 
     /// Flattens a profile and everything it inherits.

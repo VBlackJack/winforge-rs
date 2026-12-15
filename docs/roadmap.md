@@ -2654,7 +2654,7 @@ The corrections are marked where they land.
   The directory names and the file extension of the catalog were already pinned by committed
   bytes before any of this, and finding that out cost a lot of work that then had to be
   narrowed. The shipped catalog is the repository's own `catalog/` directory, embedded as it is
-  by `crates/winforge-core/src/catalog/embedded.rs:37` and walked with the same three constants, <!-- cite: crates/winforge-core/src/catalog/embedded.rs = #[folder = "../../catalog"] -->
+  by `crates/winforge-core/src/catalog/embedded.rs:38` and walked with the same three constants, <!-- cite: crates/winforge-core/src/catalog/embedded.rs = #[folder = "../../catalog"] -->
   so changing one of them empties it: measured on 2026-12-06, fifteen tests red for the
   applications directory, five for the profiles directory and fourteen for the extension. A grep
   over the test fixtures had said the opposite, because the data a product ships is a committed
@@ -2940,27 +2940,33 @@ The corrections are marked where they land.
   (`crates/winforge-engine/src/updates.rs:357`); and the sniffer that decides whether a download <!-- cite: crates/winforge-engine/src/updates.rs = pub fn decode_output -->
   is an HTML error page strips it from bytes before looking
   (`crates/winforge-engine/src/verify.rs:82`, inside `looks_like_html`). <!-- cite: crates/winforge-engine/src/verify.rs = head.strip_prefix(UTF8_BOM) -->
-  Three readers tolerate a leading mark without a line of our code deciding so: the three TOML
+  Four readers tolerate a leading mark without a line of our code deciding so: the four TOML
   readers, `crates/winforge-core/src/catalog/hosts.rs:94`, <!-- cite: crates/winforge-core/src/catalog/hosts.rs = let file: HostsFile = toml::from_str(text) -->
-  `crates/winforge-core/src/catalog/toml_io.rs:201` (the application) and `:225` (the profile, <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = toml::from_str(text).map_err(|source| parse_error(path, source))?; -->
-  which the catalog profile reader also delegates to). In those two the format probe added on
-  2026-12-07 meets the bytes before either line, at `:197` and `:223`, and tolerates the mark
-  as well, so a file that carries one still has its number read.
-  The TOML 1.1 specification allows a leading mark and the parser applies it. Each of the three
+  `crates/winforge-core/src/catalog/toml_io.rs:217` (the application), `:239` (the setting) and <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = toml::from_str(text).map_err(|source| parse_error(path, source))?; -->
+  `:263` (the profile, which the catalog profile reader also delegates to). The settings reader
+  joined them on 2026-12-15 and shifted the other two down; the line numbers above were 201 and
+  225 until that day, and the citation guard is what caught them, after the insertion had quietly
+  left the profile citation pointing at the settings reader.
+  In those three the format probe meets the bytes before the body line, at `:213`, `:237` and
+  `:261`, and tolerates the mark as well, so a file that carries one still has its number read.
+  The TOML 1.1 specification allows a leading mark and the parser applies it. Each of the four
   rejects a mark anywhere else outside a string, as a stray character: "invalid unquoted key" for
-  the hosts file, "key with no value, expected `=`" for the other two.
+  the hosts file, "key with no value, expected `=`" for the application and the profile. The
+  settings reader is the same parser reached the same way, so it is expected to say the same; that
+  is reasoning from the shared parser, not a measurement, and it is the one claim in this
+  paragraph that was not read off a run.
   One reader refuses it: on that date, the single `read_json` helper that then served both
   `read_receipt` and `read_resume`. That is the reader this item changed: since 2026-12-07 the
   bytes go through `read_text`, which strips the mark, and `read_receipt` calls it directly
   while `read_resume` reaches it through `read_json`. The measured error is identical for both: top-level `cannot
   process <path>: expected value at line 1 column 1`, and the source level says the same. Neither
   message names the mark; a person is told the file is not JSON.
-  The decisive fact for the decision this item asks for is that of the four readers that hand
-  bytes straight to a parser, only three can ever receive a file a person saved from an editor.
+  The decisive fact for the decision this item asks for is that of the five readers that hand
+  bytes straight to a parser, only four can ever receive a file a person saved from an editor.
   `parse_download_hosts` has exactly one caller, `shipped_download_hosts` (`hosts.rs:125`), which
   reads the build's own embedded text; there is no user-supplied path to a download-hosts file
   anywhere in the product. So the readers the decision is really about are the application TOML
-  reader, the profile TOML reader and the one JSON reader. (The earlier wording called three of
+  reader, the settings TOML reader, the profile TOML reader and the one JSON reader. (The earlier wording called three of
   them "the catalog and profile readers"; measured, they are the application reader, the profile
   reader and the download-hosts reader, and the last is neither a catalog entry nor a profile.)
   That same measurement settles something the exit condition asks of every file, and settles it
@@ -3078,7 +3084,7 @@ The corrections are marked where they land.
   accepting the loss and writing that down, and that choice has to be made in the same breath
   as the fallbacks. Measured by reading the code on 2026-12-06. The hazard is live for
   receipts and latent for the catalog, because the workspace has no TOML read-modify-write:
-  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:400`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
+  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:459`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
   caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:744`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
 - **Closed on 2026-12-07: an unreadable resume state was reported as nothing to resume.**

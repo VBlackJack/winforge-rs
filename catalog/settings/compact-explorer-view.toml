@@ -1,0 +1,16 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "compact-explorer-view"
+name = "Compact File Explorer view"
+description = "File Explorer lists more items on screen by using less space between them."
+hive = "HKCU"
+key_path = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+value_name = "UseCompactMode"
+maintainer_notes = ['2026-12-15: measured read-only with a registry key read (GetValue) on Windows 11 Enterprise 10.0.26300. HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced value UseCompactMode was absent: the key exists and holds other values, this one is not there. Applying it creates a value that did not exist, so this entry covers the absent-before-the-write case. Chosen over TaskbarAl, which the brief suggested for that case: TaskbarAl was present on this machine, REG_DWORD, value 0, so it did not exercise the absent case. Not measured: whether the value type Explorer writes is REG_DWORD, which is the type declared here, because it was not present to read.']
+last_verified = "2026-12-15"
+verified = true
+
+[wanted]
+kind = "dword"
+value = 1

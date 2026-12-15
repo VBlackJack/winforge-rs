@@ -1,0 +1,16 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "show-file-extensions"
+name = "Show file extensions"
+description = "File names show their extension, so a document and a program are told apart at a glance."
+hive = "HKCU"
+key_path = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+value_name = "HideFileExt"
+maintainer_notes = ['2026-12-15: measured read-only with Get-ItemProperty on Windows 11 Enterprise 10.0.26300. HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced value HideFileExt was present, REG_DWORD, value 0. The prior value exists, so this entry covers the number-with-a-prior-value case. On this machine the value already equals the wanted value, so applying it here would change nothing; the entry is declared for the machines where it differs.']
+last_verified = "2026-12-15"
+verified = true
+
+[wanted]
+kind = "dword"
+value = 0
