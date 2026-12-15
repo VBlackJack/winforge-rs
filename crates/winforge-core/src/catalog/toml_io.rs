@@ -32,11 +32,14 @@ use crate::catalog::Catalog;
 use crate::error::CoreError;
 use crate::ids::AppId;
 use crate::profile::{PROFILE_FORMAT, Profile};
+use crate::setting::{SETTING_FORMAT, Setting};
 
 /// The sub-directory of a catalog directory that holds the applications.
 pub const APPLICATIONS_DIR: &str = "apps";
 /// The sub-directory of a catalog directory that holds the profiles.
 pub const PROFILES_DIR: &str = "profiles";
+/// The sub-directory of a catalog directory that holds the settings.
+pub const SETTINGS_DIR: &str = "settings";
 /// The extension of every catalog file.
 pub const FILE_EXTENSION: &str = "toml";
 
@@ -105,6 +108,15 @@ struct ProfileFormatProbe {
     format: Option<u32>,
 }
 
+/// The one key of a setting file that is read before the rest, renamed for the same reason as
+/// [`ApplicationFormatProbe`].
+#[derive(serde::Deserialize)]
+#[serde(rename = "Setting")]
+struct SettingFormatProbe {
+    #[serde(default)]
+    format: Option<u32>,
+}
+
 /// Why a catalog file could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogWriteError {
@@ -135,6 +147,8 @@ pub struct DirectoryContents {
     pub applications: Vec<Application>,
     /// The profiles, sorted by file name.
     pub profiles: Vec<Profile>,
+    /// The settings, sorted by file name.
+    pub settings: Vec<Setting>,
 }
 
 /// What loading a user directory on top of a catalog changed.
@@ -146,6 +160,8 @@ pub struct OverlayOutcome {
     pub added: Vec<AppId>,
     /// How many profiles were loaded, replacing any of the same name.
     pub profiles: usize,
+    /// How many settings were loaded, replacing any of the same identifier.
+    pub settings: usize,
 }
 
 fn read_error(path: &Path, source: io::Error) -> CoreError {
@@ -203,6 +219,28 @@ pub fn parse_application(text: &str, path: &Path) -> Result<Application, CoreErr
     Ok(application)
 }
 
+/// Parses a setting from TOML text. `path` names the file in errors and must be named after
+/// the setting.
+///
+/// The format number is read on its own and refused before the body is parsed, for the reason
+/// given on [`parse_application`]. The hive, the key path, the value name and the value kind
+/// are checked by the types they deserialise into, so a declaration naming a machine-wide hive
+/// is refused here, naming the hive.
+///
+/// # Errors
+///
+/// Returns [`CoreError::Parse`] when the text is not a valid setting, declares a format number
+/// this build does not read (a file with no number is read as format 1), or when the file name
+/// and the declared identifier differ.
+pub fn parse_setting(text: &str, path: &Path) -> Result<Setting, CoreError> {
+    let probe =
+        toml::from_str::<SettingFormatProbe>(text).map_err(|source| parse_error(path, source))?;
+    check_format(path, "setting", probe.format, SETTING_FORMAT)?;
+    let setting = toml::from_str::<Setting>(text).map_err(|source| parse_error(path, source))?;
+    check_name(path, setting.id.as_str())?;
+    Ok(setting)
+}
+
 /// Parses a profile from TOML text. `path` names the file in errors.
 ///
 /// The file name is deliberately **not** checked against the declared name. A profile in
@@ -248,6 +286,17 @@ pub fn parse_catalog_profile(text: &str, path: &Path) -> Result<Profile, CoreErr
 pub fn read_application(path: &Path) -> Result<Application, CoreError> {
     let text = fs::read_to_string(path).map_err(|source| read_error(path, source))?;
     parse_application(&text, path)
+}
+
+/// Reads one setting file.
+///
+/// # Errors
+///
+/// Returns [`CoreError::Read`] when the file cannot be read and [`CoreError::Parse`] when it
+/// is not a valid setting or is not named after it.
+pub fn read_setting(path: &Path) -> Result<Setting, CoreError> {
+    let text = fs::read_to_string(path).map_err(|source| read_error(path, source))?;
+    parse_setting(&text, path)
 }
 
 /// Reads one profile file, from anywhere: a catalog, a user folder, or beside the
@@ -297,7 +346,7 @@ fn toml_files(dir: &Path) -> Result<Vec<PathBuf>, CoreError> {
     Ok(files)
 }
 
-/// Reads `apps/*.toml` and `profiles/*.toml` under `root`.
+/// Reads `apps/*.toml`, `profiles/*.toml` and `settings/*.toml` under `root`.
 ///
 /// # Errors
 ///
@@ -310,6 +359,9 @@ pub fn read_directory(root: &Path) -> Result<DirectoryContents, CoreError> {
     }
     for path in toml_files(&root.join(PROFILES_DIR))? {
         contents.profiles.push(read_catalog_profile(&path)?);
+    }
+    for path in toml_files(&root.join(SETTINGS_DIR))? {
+        contents.settings.push(read_setting(&path)?);
     }
     Ok(contents)
 }
@@ -329,10 +381,13 @@ pub fn read_catalog(root: &Path, revision: impl Into<String>) -> Result<Catalog,
     for profile in contents.profiles {
         catalog.insert_profile(profile);
     }
+    for setting in contents.settings {
+        catalog.insert_setting(setting);
+    }
     Ok(catalog)
 }
 
-/// Loads a user directory on top of `catalog`: an application or a profile of an
+/// Loads a user directory on top of `catalog`: an application, a profile or a setting of an
 /// identifier the catalog already has replaces it.
 ///
 /// # Errors
@@ -353,6 +408,10 @@ pub fn apply_overlay(catalog: &mut Catalog, root: &Path) -> Result<OverlayOutcom
     for profile in contents.profiles {
         catalog.insert_profile(profile);
         outcome.profiles += 1;
+    }
+    for setting in contents.settings {
+        catalog.insert_setting(setting);
+        outcome.settings += 1;
     }
     Ok(outcome)
 }
@@ -422,8 +481,8 @@ mod tests {
     use jiff::civil::Date;
 
     use super::{
-        apply_overlay, parse_application, read_application, read_catalog, read_directory,
-        read_profile, write_application, write_profile,
+        apply_overlay, parse_application, parse_setting, read_application, read_catalog,
+        read_directory, read_profile, write_application, write_profile,
     };
     use crate::app::{
         Application, Dependency, DependencyKind, Environment, EnvironmentRestriction,
@@ -436,6 +495,7 @@ mod tests {
     use crate::ids::{AppId, Category, Priority, ProfileName};
     use crate::install::{InstallSpec, InstallerFamily};
     use crate::profile::{Profile, ProfileEntry};
+    use crate::setting::{RegistryValue, SettingId};
     use crate::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
     use crate::version::Version;
 
@@ -650,6 +710,88 @@ mod tests {
         assert_eq!(contents.profiles.len(), 1);
         let catalog = read_catalog(directory.path(), "test").unwrap();
         assert_eq!(catalog.len(), 2);
+    }
+
+    const SETTING_TEXT: &str = r#"
+id = "example-setting"
+name = "Example"
+description = "An example setting."
+hive = "HKCU"
+key_path = 'Software\Example'
+value_name = "Flag"
+
+[wanted]
+kind = "dword"
+value = 1
+"#;
+
+    #[test]
+    fn a_setting_naming_a_machine_wide_hive_is_refused_naming_the_problem() {
+        let text = SETTING_TEXT.replace("hive = \"HKCU\"", "hive = \"HKLM\"");
+        let error = parse_setting(&text, Path::new("settings/example-setting.toml")).unwrap_err();
+        let CoreError::Parse { path, source } = &error else {
+            panic!("expected a parse error, got {error:?}");
+        };
+        assert!(path.ends_with("example-setting.toml"));
+        let message = source.to_string();
+        assert!(
+            message.contains("unknown variant `HKLM`") && message.contains("HKCU"),
+            "the refusal does not name the problem: {message}"
+        );
+    }
+
+    #[test]
+    fn a_setting_declaring_a_later_format_is_refused_and_one_with_no_number_is_format_one() {
+        let later = format!("format = 2\n{SETTING_TEXT}");
+        let error = parse_setting(&later, Path::new("settings/example-setting.toml")).unwrap_err();
+        let CoreError::Parse { source, .. } = &error else {
+            panic!("expected a parse error, got {error:?}");
+        };
+        let message = source.to_string();
+        assert!(
+            message.contains("setting format 2") && message.contains("format 1"),
+            "the refusal does not name both numbers: {message}"
+        );
+        let current = format!("format = 1\n{SETTING_TEXT}");
+        let stamped = parse_setting(&current, Path::new("settings/example-setting.toml")).unwrap();
+        assert_eq!(stamped.format, Some(1));
+        let unnumbered =
+            parse_setting(SETTING_TEXT, Path::new("settings/example-setting.toml")).unwrap();
+        assert_eq!(unnumbered.format, None);
+    }
+
+    #[test]
+    fn a_setting_file_not_named_after_its_id_is_refused() {
+        let error =
+            parse_setting(SETTING_TEXT, Path::new("settings/another-name.toml")).unwrap_err();
+        assert!(matches!(error, CoreError::Parse { .. }));
+    }
+
+    #[test]
+    fn a_directory_of_settings_is_read_and_an_overlay_replaces_by_identifier() {
+        let shipped = tempfile::tempdir().unwrap();
+        let settings = shipped.path().join("settings");
+        std::fs::create_dir_all(&settings).unwrap();
+        std::fs::write(settings.join("example-setting.toml"), SETTING_TEXT).unwrap();
+        let mut catalog = read_catalog(shipped.path(), "test").unwrap();
+        let id = SettingId::new("example-setting").unwrap();
+        assert_eq!(
+            catalog.setting(&id).unwrap().wanted,
+            RegistryValue::Dword { value: 1 }
+        );
+
+        let user = tempfile::tempdir().unwrap();
+        let user_settings = user.path().join("settings");
+        std::fs::create_dir_all(&user_settings).unwrap();
+        let replacement = SETTING_TEXT.replace("value = 1", "value = 7");
+        std::fs::write(user_settings.join("example-setting.toml"), replacement).unwrap();
+        let outcome = apply_overlay(&mut catalog, user.path()).unwrap();
+        assert_eq!(outcome.settings, 1);
+        assert_eq!(catalog.settings().count(), 1);
+        assert_eq!(
+            catalog.setting(&id).unwrap().wanted,
+            RegistryValue::Dword { value: 7 }
+        );
     }
 
     #[test]

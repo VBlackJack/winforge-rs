@@ -26,7 +26,8 @@ use rust_embed::RustEmbed;
 
 use crate::catalog::Catalog;
 use crate::catalog::toml_io::{
-    APPLICATIONS_DIR, FILE_EXTENSION, PROFILES_DIR, parse_application, parse_catalog_profile,
+    APPLICATIONS_DIR, FILE_EXTENSION, PROFILES_DIR, SETTINGS_DIR, parse_application,
+    parse_catalog_profile, parse_setting,
 };
 use crate::error::CoreError;
 
@@ -90,18 +91,22 @@ pub fn shipped_catalog() -> Result<Catalog, CoreError> {
     catalog_from(
         &names_under(APPLICATIONS_DIR),
         &names_under(PROFILES_DIR),
+        &names_under(SETTINGS_DIR),
         embedded_text,
     )
 }
 
-/// Assembles a catalog from the names of its application files and profile files, reading
+/// Assembles a catalog from the names of its application, profile and setting files, reading
 /// each one through `read`.
 ///
-/// Both lists must be non-empty: an empty one is [`CoreError::EmbeddedCatalogEmpty`] naming
-/// its directory, checked before anything is read.
+/// The application and profile lists must be non-empty: an empty one is
+/// [`CoreError::EmbeddedCatalogEmpty`] naming its directory, checked before anything is read.
+/// The settings list may be empty: a build with no setting declared is a build with nothing to
+/// apply, not one that lost its catalog.
 fn catalog_from(
     applications: &[String],
     profiles: &[String],
+    settings: &[String],
     read: impl Fn(&str) -> Result<String, CoreError>,
 ) -> Result<Catalog, CoreError> {
     for (directory, names) in [(APPLICATIONS_DIR, applications), (PROFILES_DIR, profiles)] {
@@ -117,6 +122,10 @@ fn catalog_from(
     for name in profiles {
         let text = read(name)?;
         catalog.insert_profile(parse_catalog_profile(&text, Path::new(name))?);
+    }
+    for name in settings {
+        let text = read(name)?;
+        catalog.insert_setting(parse_setting(&text, Path::new(name))?);
     }
     Ok(catalog)
 }
@@ -136,6 +145,9 @@ mod tests {
     const EXPECTED_APPLICATIONS: usize = 209;
     /// The profiles the shipped catalog holds.
     const EXPECTED_PROFILES: usize = 5;
+    /// The settings the shipped catalog holds. A change here is a decision.
+    /// 2026-12-15: 3, the first three declarations, each measured on a real machine.
+    const EXPECTED_SETTINGS: usize = 3;
 
     #[test]
     fn the_shipped_catalog_loads_and_is_not_empty() {
@@ -143,6 +155,47 @@ mod tests {
         assert!(!catalog.is_empty());
         assert_eq!(catalog.len(), EXPECTED_APPLICATIONS);
         assert_eq!(catalog.profiles().count(), EXPECTED_PROFILES);
+        assert_eq!(catalog.settings().count(), EXPECTED_SETTINGS);
+    }
+
+    /// A declaration nobody measured is not acceptable in this catalog: each shipped setting
+    /// carries a verification date and a note, and the three exercise the three cases a record
+    /// of a change has to prove (a number, a string, and a value that is absent beforehand).
+    #[test]
+    fn every_shipped_setting_was_measured_and_the_three_cases_are_covered() {
+        use crate::setting::RegistryValue;
+
+        let catalog = shipped_catalog().unwrap();
+        let mut numbers = 0_usize;
+        let mut strings = 0_usize;
+        let mut absent_before = 0_usize;
+        for setting in catalog.settings() {
+            assert!(setting.verified, "{} is not verified", setting.id);
+            assert!(
+                setting.last_verified.is_some(),
+                "{} has no verification date",
+                setting.id
+            );
+            assert!(
+                !setting.maintainer_notes.is_empty(),
+                "{} carries no measurement note",
+                setting.id
+            );
+            match setting.wanted {
+                RegistryValue::Dword { .. } => numbers += 1,
+                RegistryValue::Sz { .. } => strings += 1,
+            }
+            if setting
+                .maintainer_notes
+                .iter()
+                .any(|note| note.contains("was absent"))
+            {
+                absent_before += 1;
+            }
+        }
+        assert!(numbers >= 1, "no shipped setting is a number");
+        assert!(strings >= 1, "no shipped setting is a string");
+        assert!(absent_before >= 1, "no shipped setting was measured absent");
     }
 
     #[test]
@@ -372,6 +425,19 @@ app_id = "fixture-app"
 selected = true
 "#;
 
+    const FIXTURE_SETTING: &str = r#"
+id = "fixture-setting"
+name = "Fixture"
+description = "A fixture setting"
+hive = "HKCU"
+key_path = 'Software\Fixture'
+value_name = "Flag"
+
+[wanted]
+kind = "dword"
+value = 1
+"#;
+
     fn names(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
@@ -384,7 +450,9 @@ selected = true
             .file_stem()
             .and_then(|stem| stem.to_str())
             .unwrap();
-        if name.starts_with("profiles/") {
+        if name.starts_with("settings/") {
+            FIXTURE_SETTING.replace("fixture-setting", stem)
+        } else if name.starts_with("profiles/") {
             FIXTURE_PROFILE.replace("fixture-profile", stem)
         } else {
             FIXTURE_APPLICATION.replace("fixture-app", stem)
@@ -393,16 +461,19 @@ selected = true
 
     #[test]
     fn an_embedded_catalog_with_no_application_file_is_refused_naming_the_applications_directory() {
-        let error = catalog_from(&[], &names(&["profiles/fixture-profile.toml"]), |name| {
-            Ok(fixture_text(name))
-        })
+        let error = catalog_from(
+            &[],
+            &names(&["profiles/fixture-profile.toml"]),
+            &[],
+            |name| Ok(fixture_text(name)),
+        )
         .unwrap_err();
         assert!(matches!(error, CoreError::EmbeddedCatalogEmpty(directory) if directory == "apps"));
     }
 
     #[test]
     fn an_embedded_catalog_with_no_profile_file_is_refused_naming_the_profiles_directory() {
-        let error = catalog_from(&names(&["apps/fixture-app.toml"]), &[], |name| {
+        let error = catalog_from(&names(&["apps/fixture-app.toml"]), &[], &[], |name| {
             Ok(fixture_text(name))
         })
         .unwrap_err();
@@ -419,6 +490,7 @@ selected = true
                 "profiles/first-profile.toml",
                 "profiles/second-profile.toml",
             ]),
+            &names(&["settings/first-setting.toml"]),
             |name| Ok(fixture_text(name)),
         )
         .unwrap();
@@ -428,7 +500,7 @@ selected = true
 
     #[test]
     fn the_emptiness_check_runs_before_any_file_is_read() {
-        let error = catalog_from(&names(&["apps/fixture-app.toml"]), &[], |_| {
+        let error = catalog_from(&names(&["apps/fixture-app.toml"]), &[], &[], |_| {
             Ok("this is not valid TOML [[[".to_owned())
         })
         .unwrap_err();

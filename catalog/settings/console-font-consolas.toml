@@ -1,0 +1,16 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "console-font-consolas"
+name = "Console font"
+description = "Console windows use the Consolas font."
+hive = "HKCU"
+key_path = 'Console'
+value_name = "FaceName"
+maintainer_notes = ['2026-12-15: measured read-only on Windows 11 Enterprise 10.0.26300. HKCU\Console value FaceName was present, REG_SZ, value "__DefaultTTFont__". The prior value exists and is a string, so this entry covers the string-with-a-prior-value case. The same key also holds FontFamily (REG_DWORD, 0), which is not declared here.']
+last_verified = "2026-12-15"
+verified = true
+
+[wanted]
+kind = "sz"
+value = "Consolas"
