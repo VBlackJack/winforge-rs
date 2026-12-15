@@ -72,8 +72,8 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
 La source de chaque application est choisie à la construction du plan, dans un ordre
 configuré : winget d'abord, puis l'installeur de l'éditeur. Si l'outil choisi par le plan
 manque, l'exécution ne démarre pas (code de sortie 6) ; s'il disparaît pendant l'exécution,
-l'opération échoue. Aucun des deux cas ne bascule sur l'autre source. Le catalogue livré atteint 201 de ses 210 applications par
-winget et 21 par une URL d'éditeur ; l'ordre inverse imposerait de maintenir un résolveur
+l'opération échoue. Aucun des deux cas ne bascule sur l'autre source. Le catalogue livré atteint 200 de ses 209 applications par
+winget et 21 par une URL d'éditeur ; l'ordre inverse imposerait de maintenir un résolveur <!-- figure: catalog-applications = 209 --> <!-- figure: winget-sources = 200 --> <!-- figure: direct-sources = 21 -->
 par éditeur pour tout le catalogue.
 
 ## Préparer un PC familial, pas à pas
@@ -198,7 +198,7 @@ chaque fichier.
   gestionnaire de paquets a besoin du réseau. Si une application choisie (ou une dépendance
   requise) n'a pas d'URL d'éditeur que ce programme sait suivre, ou a un installeur qui ne
   peut pas s'exécuter sans fenêtre, `pack` refuse toute l'archive, nomme chaque application
-  avec la raison, et n'écrit rien. Aujourd'hui cela couvre 7 des 210 applications.
+  avec la raison, et n'écrit rien. Aujourd'hui cela couvre 7 des 209 applications. <!-- figure: direct-resolvable-unattended = 7 -->
 - **Il vérifie avant d'installer.** `install --from` recalcule l'empreinte et inspecte chaque
   fichier avant que le premier ne s'exécute, et refuse toute l'exécution si l'un manque, a
   changé, n'est pas un installeur ou ne correspond plus à l'URL du catalogue. Il n'appelle
