@@ -4933,3 +4933,43 @@ entries document an intent rather than verify it. And two markers in `planner.rs
 comment block inside a function body with no documentation block above them; reading that block
 instead would let a pointer sentence vouch for itself, which is exactly the `bootstrap.rs` defect,
 so they are declared exceptions instead.
+
+---
+
+## 2026-12-15 - The figures guard read two documents, and the two it did not read were the ones a stranger reads first
+
+**Found while comparing this program against the PowerShell product it ports.** `README.md` and
+`README.fr.md` said the shipped catalog holds 210 applications, in four places, and that 201 of
+them are reached through winget. The catalog holds 209, and 200 carry a winget source.
+
+**When they went wrong, and it is dated.** On 2026-12-09 `perplexity` and `windsurf` left the
+catalog (see that entry), and every figure in this file and in the roadmap moved with them, each
+with a dated note. The READMEs did not move. `DOCUMENTS` in
+`crates/winforge-cli/tests/documented_figures.rs` named the roadmap and this file and nothing
+else, so the guard could not reach them.
+
+**Nothing had to be measured to fix it, and that is the part worth recording.**
+`every_documented_figure_matches_the_catalog` already compared every marker against the real
+catalog, and the four figures the READMEs state already had measured names:
+`catalog-applications`, `winget-sources`, `direct-sources` and `direct-resolvable-unattended`.
+The test that was built to catch exactly this defect sat two constants away from it for six days.
+
+A guard's reach is part of the guard. A correct check over an incomplete list of documents is not
+a weaker version of the right guard, it is a guard that reports green over the files it was never
+given, which is worse than having none, because it is believed.
+
+**What the widening cost.** `DOCUMENTS` grew to four, both READMEs carry the four markers at the
+end of the line that holds the number, and no sentence was reworded to suit the guard. The test
+that forbids a marker outside the list now names both READMEs, so the widening is asserted and
+not merely configured: removing a README from `DOCUMENTS` fails a test rather than silently
+narrowing the reach again.
+
+**The sibling guard was widened for the same reason on 2026-12-14.** `documented_citations.rs`
+walked `docs/` only, while the two READMEs had just gained documentation links. Two guards, the
+same defect, six days apart, and both found by looking at what the guard could see rather than at
+what it checked. When a guard is added, the question to ask is not what it verifies but which
+files it never opens.
+
+**Proved by mutation**, because a guard that has never failed has not been shown to work: setting
+the `winget-sources` marker to 201 fails with `winget-sources at README.md:70 states 201, the
+catalog measures 200`, in two tests at once, the catalog comparison and the sentence check.
