@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use winforge_core::catalog::toml_io::{parse_profile, profile_to_toml, read_profile};
 use winforge_core::error::CoreCause;
 use winforge_core::ids::{AppId, ProfileName};
-use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
+use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry, ResolvedEntry};
 
 use crate::error::IoAction;
 
@@ -85,6 +85,74 @@ pub fn flat_profile(name: ProfileName, description: String, ids: &[AppId]) -> Pr
                 priority: None,
             })
             .collect(),
+    }
+}
+
+/// `current` with its ticks replaced by `ticked`, keeping everything else it declared.
+///
+/// `current` is the profile as it was read from disk and `resolved` is `current` flattened
+/// with its parents, as `winforge_core::profile::resolve` returns it, so `resolved` always
+/// holds every application `current` declares itself. The result keeps `name`, `description`
+/// and `inherits`, and is stamped with [`PROFILE_FORMAT`] because the program is writing it.
+/// It records only what differs from the parents:
+///
+/// 1. every entry `current` declares itself stays, in its order, with its priority, and is
+///    ticked exactly when `ticked` contains it; when `current` has no parent, an entry that
+///    is unticked and has no priority overrides nothing and is dropped, while a profile with
+///    parents keeps every entry it declares, as a deliberate override;
+/// 2. an application only a parent names gets an own entry when the tick now differs from
+///    what the parents give, carrying the parent's priority because an own entry replaces
+///    the parent's wholesale, and none when they agree, so a later change to the parent
+///    still flows through;
+/// 3. an application named nowhere yet and ticked gets a new ticked entry with no priority.
+#[must_use]
+pub fn reticked_profile(
+    current: &Profile,
+    resolved: &[ResolvedEntry],
+    ticked: &[AppId],
+) -> Profile {
+    let mut applications: Vec<ProfileEntry> = current
+        .applications
+        .iter()
+        .map(|entry| ProfileEntry {
+            app_id: entry.app_id.clone(),
+            selected: ticked.contains(&entry.app_id),
+            priority: entry.priority,
+        })
+        .filter(|entry| !current.inherits.is_empty() || entry.selected || entry.priority.is_some())
+        .collect();
+    for parent in resolved {
+        if current
+            .applications
+            .iter()
+            .any(|entry| entry.app_id == parent.app_id)
+        {
+            continue;
+        }
+        let now = ticked.contains(&parent.app_id);
+        if now != parent.selected {
+            applications.push(ProfileEntry {
+                app_id: parent.app_id.clone(),
+                selected: now,
+                priority: parent.priority,
+            });
+        }
+    }
+    for id in ticked {
+        if !resolved.iter().any(|entry| &entry.app_id == id) {
+            applications.push(ProfileEntry {
+                app_id: id.clone(),
+                selected: true,
+                priority: None,
+            });
+        }
+    }
+    Profile {
+        format: Some(PROFILE_FORMAT),
+        name: current.name.clone(),
+        description: current.description.clone(),
+        inherits: current.inherits.clone(),
+        applications,
     }
 }
 
@@ -879,5 +947,167 @@ mod tests {
         );
         let again = store.create_timestamped(&[], String::new(), now);
         assert!(matches!(again, Err(StoreError::FolderExists(_))));
+    }
+
+    fn entry(id: &str, selected: bool, priority: Option<u16>) -> ProfileEntry {
+        ProfileEntry {
+            app_id: AppId::new(id).expect("valid id"),
+            selected,
+            priority: priority
+                .map(|value| winforge_core::ids::Priority::new(value).expect("priority")),
+        }
+    }
+
+    fn child_of_base(applications: Vec<ProfileEntry>) -> (Profile, Vec<ResolvedEntry>) {
+        let base = Profile {
+            format: Some(PROFILE_FORMAT),
+            name: name("base"),
+            description: String::new(),
+            inherits: Vec::new(),
+            applications: vec![entry("vlc", true, None), entry("7zip", false, None)],
+        };
+        let child = Profile {
+            format: Some(PROFILE_FORMAT),
+            name: name("mine"),
+            description: "Mine.".to_owned(),
+            inherits: vec![name("base")],
+            applications,
+        };
+        let mut known = std::collections::BTreeMap::new();
+        known.insert(base.name.clone(), base);
+        known.insert(child.name.clone(), child.clone());
+        let resolved = winforge_core::profile::resolve(&child, &known).expect("resolves");
+        (child, resolved.applications)
+    }
+
+    #[test]
+    fn reticked_keeps_the_header_the_parents_and_the_priority_of_its_own_entries() {
+        let (child, resolved) = child_of_base(vec![entry("firefox", true, Some(5))]);
+        let result = reticked_profile(&child, &resolved, &ids(&["vlc", "firefox"]));
+        assert_eq!(result.format, Some(PROFILE_FORMAT));
+        assert_eq!(result.name, child.name);
+        assert_eq!(result.description, "Mine.");
+        assert_eq!(result.inherits, vec![name("base")]);
+        assert_eq!(result.applications, vec![entry("firefox", true, Some(5))]);
+    }
+
+    #[test]
+    fn reticked_unticks_an_own_entry_in_place_and_keeps_its_order() {
+        let (child, resolved) = child_of_base(vec![
+            entry("firefox", true, Some(5)),
+            entry("git", true, None),
+        ]);
+        let result = reticked_profile(&child, &resolved, &ids(&["vlc", "git"]));
+        assert_eq!(
+            result.applications,
+            vec![entry("firefox", false, Some(5)), entry("git", true, None)]
+        );
+    }
+
+    #[test]
+    fn reticked_writes_a_parent_application_only_where_the_tick_differs() {
+        let (child, resolved) = child_of_base(Vec::new());
+        let agree = reticked_profile(&child, &resolved, &ids(&["vlc"]));
+        assert!(agree.applications.is_empty());
+        let both = reticked_profile(&child, &resolved, &ids(&["7zip"]));
+        assert_eq!(
+            both.applications,
+            vec![entry("7zip", true, None), entry("vlc", false, None)]
+        );
+    }
+
+    #[test]
+    fn reticked_adds_a_ticked_application_nobody_names() {
+        let (child, resolved) = child_of_base(vec![entry("firefox", false, None)]);
+        let result = reticked_profile(&child, &resolved, &ids(&["vlc", "git"]));
+        assert_eq!(
+            result.applications,
+            vec![entry("firefox", false, None), entry("git", true, None)]
+        );
+    }
+
+    #[test]
+    fn rename_keeps_the_inheritance_and_the_priorities_as_it_always_did() {
+        // Pins behaviour this change did not touch: it is not coverage of `reticked_profile`.
+        let (_dir, store) = store();
+        let (child, _) = child_of_base(vec![entry("firefox", true, Some(5))]);
+        store.create(&child, &free).expect("create");
+        let stored = stored_named(&store, "mine");
+        store.rename(&stored, &name("work"), &free).expect("rename");
+        let renamed = stored_named(&store, "work");
+        let StoredState::Usable(profile) = renamed.state else {
+            panic!("the renamed profile parses");
+        };
+        assert_eq!(profile.inherits, vec![name("base")]);
+        assert_eq!(profile.applications, vec![entry("firefox", true, Some(5))]);
+    }
+
+    #[test]
+    fn reticked_stamps_the_format_it_writes() {
+        let (mut child, resolved) = child_of_base(vec![entry("firefox", true, None)]);
+        child.format = None;
+        let result = reticked_profile(&child, &resolved, &ids(&["vlc", "firefox"]));
+        assert_eq!(result.format, Some(PROFILE_FORMAT));
+    }
+
+    #[test]
+    fn reticked_gives_a_parent_application_the_priority_the_parent_declared() {
+        let mut base_entry = entry("7zip", false, Some(9));
+        base_entry.selected = false;
+        let base = Profile {
+            format: Some(PROFILE_FORMAT),
+            name: name("base"),
+            description: String::new(),
+            inherits: Vec::new(),
+            applications: vec![base_entry],
+        };
+        let child = Profile {
+            format: Some(PROFILE_FORMAT),
+            name: name("mine"),
+            description: String::new(),
+            inherits: vec![name("base")],
+            applications: vec![entry("firefox", true, None)],
+        };
+        let mut known = std::collections::BTreeMap::new();
+        known.insert(base.name.clone(), base);
+        known.insert(child.name.clone(), child.clone());
+        let resolved = winforge_core::profile::resolve(&child, &known).expect("resolves");
+        let result = reticked_profile(&child, &resolved.applications, &ids(&["firefox", "7zip"]));
+        assert_eq!(
+            result.applications,
+            vec![entry("firefox", true, None), entry("7zip", true, Some(9))]
+        );
+    }
+
+    #[test]
+    fn reticked_drops_an_unticked_entry_without_priority_when_there_is_no_parent() {
+        let current = Profile {
+            format: Some(PROFILE_FORMAT),
+            name: name("flat"),
+            description: String::new(),
+            inherits: Vec::new(),
+            applications: vec![
+                entry("firefox", true, None),
+                entry("git", true, None),
+                entry("vlc", true, Some(3)),
+            ],
+        };
+        let resolved = winforge_core::profile::resolve(
+            &current,
+            &std::collections::BTreeMap::from([(current.name.clone(), current.clone())]),
+        )
+        .expect("resolves");
+        let result = reticked_profile(&current, &resolved.applications, &ids(&["firefox"]));
+        assert_eq!(
+            result.applications,
+            vec![entry("firefox", true, None), entry("vlc", false, Some(3))]
+        );
+    }
+
+    #[test]
+    fn reticked_keeps_an_unticked_entry_without_priority_when_there_is_a_parent() {
+        let (child, resolved) = child_of_base(vec![entry("firefox", true, None)]);
+        let result = reticked_profile(&child, &resolved, &ids(&["vlc"]));
+        assert_eq!(result.applications, vec![entry("firefox", false, None)]);
     }
 }
