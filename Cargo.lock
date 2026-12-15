@@ -4807,6 +4807,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "ureq",
+ "windows-registry",
  "winforge-core",
  "winforge-detect",
  "winsafe",

@@ -81,7 +81,7 @@ pub fn is_plain_plan_id(id: &str) -> bool {
 /// one built by hand. Joined to a folder, a parent reference, a relative path or a
 /// drive-relative name would name a file outside the receipts folder. The refusal reports the
 /// `action` of the caller, so that the message says what was being attempted.
-fn plan_file_name(
+pub(crate) fn plan_file_name(
     action: IoAction,
     directory: &Path,
     plan_id: &PlanId,
@@ -452,7 +452,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 /// Reads a file as text, accepting and stripping a leading UTF-8 byte order mark, for the
 /// receipt and the resume state alike: this build is strict about its own fields, but a mark
 /// is about the editor, and Windows Notepad adds one without saying so.
-fn read_text(path: &Path) -> Result<String> {
+pub(crate) fn read_text(path: &Path) -> Result<String> {
     let text =
         fs::read_to_string(path).map_err(|error| EngineError::io(IoAction::Read, path, error))?;
     Ok(match text.strip_prefix('\u{feff}') {
@@ -461,7 +461,7 @@ fn read_text(path: &Path) -> Result<String> {
     })
 }
 
-fn parse_json<T: DeserializeOwned>(path: &Path, text: &str) -> Result<T> {
+pub(crate) fn parse_json<T: DeserializeOwned>(path: &Path, text: &str) -> Result<T> {
     serde_json::from_str(text).map_err(|source| EngineError::Json {
         path: path.to_path_buf(),
         source,

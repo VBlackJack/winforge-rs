@@ -51,6 +51,7 @@ pub mod profile_store;
 pub mod receipts;
 pub mod run_lock;
 pub mod runner;
+pub mod settings;
 pub mod stop;
 pub mod tools;
 pub mod updates;
@@ -90,6 +91,10 @@ pub use receipts::{
     mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
 pub use run_lock::{RUN_LOCK_FILE, RunLock, RunLockError, acquire_run_lock};
+pub use settings::{
+    RegistryAccess, SettingsError, SystemRegistry, apply_settings, read_settings_record,
+    settings_record_path,
+};
 pub use stop::{RunsToTheEnd, StopSignal};
 pub use tools::{MissingTool, SystemTools, ToolProbe, missing_tools, tool_name};
 pub use updates::{

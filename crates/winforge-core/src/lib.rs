@@ -45,6 +45,7 @@ pub mod plan;
 pub mod profile;
 pub mod receipt;
 pub mod setting;
+pub mod setting_record;
 pub mod source;
 pub mod version;
 

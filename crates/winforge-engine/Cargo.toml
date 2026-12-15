@@ -24,6 +24,7 @@ thiserror.workspace = true
 ureq.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
 winsafe.workspace = true
 
 [dev-dependencies]
