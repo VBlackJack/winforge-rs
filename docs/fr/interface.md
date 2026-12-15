@@ -50,6 +50,13 @@ profils enregistrés, qui sont alors absents du sélecteur.
   "Enregistrer sous". La copie élevée ne propose aucune modification, ni l'enregistrement sur
   Résultat, parce qu'elle peut tourner sous un autre compte dont les Documents ne sont pas ceux
   de la personne.
+- "Mettre à jour le profil" écrit les cases dans le fichier et rien d'autre. Les profils dont
+  il hérite restent, un ordre d'installation qu'il déclare pour une application reste, et une
+  case qui diffère de ce que donnent ses parents est écrite sur une ligne à elle. Une case qui
+  concorde avec eux n'est pas écrite, de sorte qu'une modification ultérieure du parent atteint
+  toujours le profil. "Enregistrer sous" et l'enregistrement sur la page Résultat font
+  l'inverse à dessein : ils créent un profil neuf à partir de ce qui est coché, c'est-à-dire un
+  instantané plat et sans parent.
 - Un nom de profil contient des lettres minuscules, des chiffres, des traits d'union et des
   points ; il ne peut être ni le nom d'un profil fourni, ni un nom de périphérique Windows comme
   `con` ou `nul`. Un refus est écrit à côté du champ.

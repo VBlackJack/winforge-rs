@@ -5149,3 +5149,61 @@ addition a reader can ignore, or only when a reader of the previous number would
 Until it is answered, no shape is raised for an added field, and `catalog validate` still counts
 applications and profiles only. The count of settings it should report is worth one line of code
 and is waiting on one sentence of policy, which is the right way round.
+
+## 2026-12-15 - Saving the ticks of a profile stopped throwing the rest of the file away
+
+**The defect.** Two places rewrote a saved profile by discarding the file that was read and
+building a fresh flat one out of the ticked identifiers: the window's "Update profile", and
+`winforge profiles save --update`. The helper they both called writes no `inherits` and no
+per-application order, so changing one tick on a profile that inherits another erased the
+inheritance, and changing any tick erased every order the profile declared. Four of the five
+shipped profiles inherit `base`, so a saved profile that inherits one of them is the ordinary
+case rather than an exotic one. No test gave a saved profile a parent, which is why this lived
+this long.
+
+The applications themselves were not lost. What was lost is the link: the file stopped
+following later changes to its parent, and said nothing about it.
+
+**Decided: the file records what it changes, and nothing else.** A re-save keeps the name, the
+description, the format number and the parents. Of the applications it writes the entries the
+profile already declared, keeping each order and setting only the tick, plus one entry for a tick
+that now differs from what the parents give, plus one for an application neither the profile nor
+its parents name. A tick that agrees with the parents is not written at all, so a later change to
+the parent still reaches the profile.
+
+**What was considered and dropped: refusing instead of preserving.** The window could have
+declined to rewrite a profile that declares a parent or an order, saying it is maintained by hand.
+That is a fifth of the code and it can never write a wrong file. It was dropped because
+inheritance is a shipped feature of the product being replaced rather than an edge, and a
+refusal would take away something a person can do today in exchange for correctness the
+preserving rule also provides. If the preserving rule proves too subtle to keep right, the
+refusal is the fallback and this paragraph is where it is written down.
+
+**Deliberately unchanged: "Save as" and the save on the Result page still write a flat
+snapshot.** Those buttons create a new profile out of what is ticked. A review argued the
+opposite, and on good evidence: "Save as" suggests the name `<name>-copy` and copies the source
+profile's description word for word, so it presents itself as duplicating a profile and then
+drops the parent. The answer is that a flat file is the point of that button. A profile is the
+portable artifact this product is sold on, handed to somebody else as a folder holding the
+executable and one file; a copy that kept its parent would resolve only where that parent is, so
+duplicating the link would break the one thing the copy is for. The documentation of the window
+now says the two buttons are the other way round on purpose.
+
+**A re-save stamps the format number it writes, rather than repeating the one it read.** The
+field's own documentation already said the program stamps the current number when it writes a
+file, and the first attempt propagated whatever was read, including nothing at all. A
+hand-written file carrying no number would then have been rewritten still carrying none, which
+matters for the lot after this one: a profile that gains settings but no number is read by an
+older build as the oldest format, and its settings are dropped in silence. That is precisely
+what the number exists to turn into a refusal. Stamping can never raise a file above what the
+writing build itself reads, so it costs nothing.
+
+**An own entry is never dropped from a profile that has parents, and that pin is deliberate.**
+Tick an inherited application off and the file gains an entry saying so; tick it back on and the
+entry stays, now saying `true`. The profile has stopped following its parent for that one
+application. The alternative, dropping an entry that has come to agree with the parents, was
+weighed and declined: it needs the parents resolved separately from the profile at every call
+site, and it would delete a line a person wrote about an application they did in fact make a
+decision about. A profile with no parents is the exception, because there an unticked entry with
+no order overrides nothing and says nothing at all: those are dropped, as the old helper dropped
+them, so a file does not grow with use.
