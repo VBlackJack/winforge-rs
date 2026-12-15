@@ -49,9 +49,11 @@ use winforge_core::source::{SourceKind, SourceSpec};
 use winforge_core::{Application, EnvironmentRestriction};
 
 /// The documents that carry figure markers, relative to the repository root.
-const DOCUMENTS: [&str; 2] = [ROADMAP, DECISIONS];
+const DOCUMENTS: [&str; 4] = [ROADMAP, DECISIONS, README, README_FRENCH];
 const ROADMAP: &str = "docs/roadmap.md";
 const DECISIONS: &str = "docs/decisions.md";
+const README: &str = "README.md";
+const README_FRENCH: &str = "README.fr.md";
 
 /// The Rust sources that carry figure markers, relative to the repository root, each with the
 /// number of markers it must hold. A renamed or deleted marker changes the number and fails
@@ -100,6 +102,8 @@ const MARKER_END: &str = " -->";
 /// figure is marked.
 const EXPECTED_ROADMAP_MARKERS: usize = 40;
 const EXPECTED_DECISIONS_MARKERS: usize = 43;
+const EXPECTED_README_MARKERS: usize = 4;
+const EXPECTED_README_FRENCH_MARKERS: usize = 4;
 
 /// The line that opens the freeze list in the roadmap, matched as a prefix so the heading's
 /// tail can be reworded without silently measuring nothing.
@@ -763,6 +767,8 @@ fn the_documents_carry_the_expected_number_of_markers() {
     for (file, expected) in [
         (ROADMAP, EXPECTED_ROADMAP_MARKERS),
         (DECISIONS, EXPECTED_DECISIONS_MARKERS),
+        (README, EXPECTED_README_MARKERS),
+        (README_FRENCH, EXPECTED_README_FRENCH_MARKERS),
     ] {
         assert_eq!(
             markers_in(file).len(),
@@ -809,7 +815,7 @@ fn no_markdown_file_outside_the_list_carries_a_marker() {
     // The walk is recursive and starts at the repository root: files two folders down and at
     // the root must be among those read, or a guard that stopped early would pass while
     // reading almost nothing.
-    for expected in [ROADMAP, "docs/fr/format.md", "README.md"] {
+    for expected in [ROADMAP, "docs/fr/format.md", README, README_FRENCH] {
         assert!(
             files.iter().any(|file| file == expected),
             "the Markdown walk did not reach {expected}"

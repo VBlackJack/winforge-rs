@@ -67,7 +67,7 @@ These are deliberate limits, written down so nobody has to discover them.
 The source of each application is chosen when the plan is built, in a configured order:
 winget first, then the vendor installer. If the tool the plan chose is missing, the run does not start (exit code 6); if it
 disappears during the run, that operation fails. Neither falls back to the other source. The
-shipped catalog reaches 201 of its 210 applications through winget and 21
+shipped catalog reaches 200 of its 209 applications through winget and 21 <!-- figure: catalog-applications = 209 --> <!-- figure: winget-sources = 200 --> <!-- figure: direct-sources = 21 -->
 through a vendor URL, so the other way round would mean maintaining a resolver per vendor
 for the whole catalog.
 
@@ -191,7 +191,7 @@ there. The folder holds `profile.toml`, a copy of `winforge.exe` and
   manager needs the network. If any selected application (or required dependency) has no
   vendor URL this program follows, or an installer that cannot run without a window,
   `pack` refuses the whole archive, names each application and why, and writes nothing.
-  Today that serves 7 of the 210 applications.
+  Today that serves 7 of the 209 applications. <!-- figure: direct-resolvable-unattended = 7 -->
 - **It checks before it installs.** `install --from` hashes and inspects every file again
   before the first one runs, and refuses the whole run if one is missing, changed, not an
   installer, or no longer matches the catalog's URL. It never reaches for winget, and it
