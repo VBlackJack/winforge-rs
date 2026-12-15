@@ -33,11 +33,12 @@ use winforge_core::detection::{DetectionOutcome, Inventory};
 use winforge_core::plan::PlanId;
 use winforge_detect::WindowsInventory;
 use winforge_engine::{
-    DriverSet, RunLock, SystemTools, ToolProbe, UpdateSource, WingetUpdateSource, is_elevated,
+    DriverSet, RegistryAccess, RunLock, SystemRegistry, SystemTools, ToolProbe, UpdateSource,
+    WingetUpdateSource, is_elevated,
 };
 
 use crate::bootstrap::{SystemBootstrap, WingetBootstrap};
-use crate::cli::{CatalogAction, Command, ReceiptsAction};
+use crate::cli::{CatalogAction, Command, ReceiptsAction, SettingsAction};
 use crate::data::{LoadedCatalog, Locations, load_catalog};
 use crate::error::CliError;
 use crate::exit::Exit;
@@ -61,6 +62,9 @@ pub struct Services<I: Inventory> {
     /// Downloads and deploys winget for `install --install-winget`. A test supplies a fake,
     /// so that nothing is downloaded or deployed.
     pub bootstrap: Box<dyn WingetBootstrap>,
+    /// Reads and writes the registry values the settings name. A test supplies an in-memory
+    /// fake, so that no test writes a real registry value.
+    pub registry: Box<dyn RegistryAccess>,
     /// Whether this process holds administrator rights.
     pub elevated: bool,
     /// The folder the executable is in, where a `profile.toml` is looked for.
@@ -89,6 +93,7 @@ impl Services<WindowsInventory> {
             updates: Box::new(WingetUpdateSource),
             tools: Box::new(SystemTools::new()),
             bootstrap: Box::new(SystemBootstrap),
+            registry: Box::new(SystemRegistry),
             elevated: is_elevated(),
             executable_dir: executable_dir(),
             locations: Locations::system()?,
@@ -187,6 +192,12 @@ impl<'a, I: Inventory> Session<'a, I> {
                 Some(ReceiptsAction::Show { plan_id }) => self.receipts_show(plan_id),
             },
             Some(Command::Uninstall(args)) => self.uninstall(args),
+            Some(Command::Settings(args)) => match &args.action {
+                None | Some(SettingsAction::List) => self.settings_list(),
+                Some(SettingsAction::Status { ids }) => self.settings_status(ids),
+                Some(SettingsAction::Apply { ids, yes }) => self.settings_apply(ids, *yes),
+                Some(SettingsAction::Show { plan_id }) => self.settings_show(plan_id),
+            },
             Some(Command::Catalog(args)) => match &args.action {
                 CatalogAction::Validate => self.catalog_validate(),
                 CatalogAction::ImportLegacy { root } => self.catalog_import_legacy(root),
@@ -303,6 +314,17 @@ pub(crate) enum JsonShape {
     States,
     /// The profile just saved.
     Profile,
+    /// The settings listed by `settings list` and checked by `settings status`: one shape for
+    /// both, the way [`Self::Applications`] serves `list` and `search`.
+    Settings,
+    /// The record of a settings run, printed by `settings apply` and `settings show`.
+    ///
+    /// The payload carries two format numbers: the envelope's own, and the record's, which is
+    /// the format of the file the engine writes. That is the intended three-level pattern, and
+    /// the record's number must not be stripped or renamed. The key is the first to hold an
+    /// underscore, on purpose: `record` was refused because the roadmap still promises a
+    /// startup-list record.
+    SettingsRun,
 }
 
 impl JsonShape {
@@ -321,6 +343,8 @@ impl JsonShape {
             Self::Removals => "removals",
             Self::States => "states",
             Self::Profile => "profile",
+            Self::Settings => "settings",
+            Self::SettingsRun => "settings_run",
         }
     }
 
@@ -337,7 +361,9 @@ impl JsonShape {
             | Self::Applications
             | Self::Status
             | Self::States
-            | Self::Profile => 1,
+            | Self::Profile
+            | Self::Settings
+            | Self::SettingsRun => 1,
             // Raised to 2 when its payload went from a list to an object while keeping its
             // key: a reader that checks the number must not read the old shape as the new one.
             Self::Removals => 2,

@@ -41,6 +41,8 @@ use winforge_core::detection::{
 use winforge_core::ids::AppId;
 use winforge_core::install::ExitClass;
 use winforge_core::plan::WhatRan;
+use winforge_core::setting::{KeyPath, RegistryValue, SettingHive, ValueName};
+use winforge_core::setting_record::PreviousValue;
 use winforge_core::source::{Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use winforge_core::version::Version;
 use winforge_engine::archive::{ARTIFACTS_DIRECTORY, PROFILE_FILE_NAME, write_manifest};
@@ -49,8 +51,8 @@ use winforge_engine::error::Result as EngineResult;
 use winforge_engine::verify::StreamHasher;
 use winforge_engine::{
     BootstrapArtifact, BootstrapFailure, BootstrapFiles, CheckCause, DeployFailure,
-    DownloadOptions, DriverSet, Manifest, ManifestEntry, NoUpdateSource, RunsToTheEnd, StopSignal,
-    ToolProbe,
+    DownloadOptions, DriverSet, Manifest, ManifestEntry, NoUpdateSource, RegistryAccess,
+    RunsToTheEnd, StopSignal, ToolProbe,
 };
 
 /// The application every archive test installs: a vendor installer that runs unattended and that the
@@ -167,6 +169,31 @@ impl ToolProbe for RecordingTools {
     }
 }
 
+/// A registry that holds nothing and refuses every write: no archive command reaches a
+/// registry, and none of these tests may touch a real one.
+struct EmptyRegistry;
+
+impl RegistryAccess for EmptyRegistry {
+    fn read(
+        &self,
+        _hive: SettingHive,
+        _key: &KeyPath,
+        _name: &ValueName,
+    ) -> Result<PreviousValue, String> {
+        Ok(PreviousValue::Absent)
+    }
+
+    fn write(
+        &self,
+        _hive: SettingHive,
+        _key: &KeyPath,
+        _name: &ValueName,
+        _value: &RegistryValue,
+    ) -> Result<(), String> {
+        Err("this test has no registry".to_owned())
+    }
+}
+
 /// A bootstrap that must never be reached: nothing here installs winget.
 struct NoBootstrap;
 
@@ -254,6 +281,7 @@ impl Computer {
             updates: Box::new(NoUpdateSource),
             tools: Box::new(self.tools.clone()),
             bootstrap: Box::new(NoBootstrap),
+            registry: Box::new(EmptyRegistry),
             elevated: true,
             executable_dir: None,
             locations: self.locations(),

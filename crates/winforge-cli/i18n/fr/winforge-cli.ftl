@@ -41,6 +41,11 @@ cli-command-receipts = Montre ce que les installations passées ont fait.
 cli-command-receipts-list = Liste les reçus.
 cli-command-receipts-show = Montre un reçu.
 cli-command-uninstall = Retire des applications installées par winforge.
+cli-command-settings = Liste, vérifie et applique des réglages de Windows. Sans sous-commande, les liste.
+cli-command-settings-list = Liste les réglages du catalogue. Le registre n'est pas lu.
+cli-command-settings-status = Liste les réglages et montre ce qui est en place pour chacun.
+cli-command-settings-apply = Applique des réglages au compte qui exécute ce programme, après avoir montré ce qui va changer et demandé confirmation. Les valeurs remplacées sont conservées dans un enregistrement.
+cli-command-settings-show = Affiche l'enregistrement d'une exécution de réglages.
 cli-command-catalog = Vérifie ou convertit le catalogue.
 cli-command-catalog-validate = Charge le catalogue et indique ce que ce programme ne sait pas en faire.
 cli-command-catalog-import-legacy = Convertit le catalogue du produit remplacé.
@@ -68,8 +73,13 @@ cli-arg-receipts-plan-id = L'identifiant du plan, tel que "receipts list" l'affi
 cli-arg-uninstall-apps = Les applications à retirer.
 cli-arg-uninstall-yes = Ne demande pas de confirmation.
 cli-arg-import-root = Le dossier de l'ancien produit.
+cli-arg-settings-status-ids = Les réglages à vérifier. Par défaut : tous.
+cli-arg-settings-apply-ids = Les réglages à appliquer.
+cli-arg-settings-apply-yes = Ne pas demander de confirmation.
+cli-arg-settings-show-plan-id = L'identifiant de plan de l'exécution, tel qu'elle l'a affiché.
 
 cli-value-app = APPLICATION
+cli-value-setting = RÉGLAGE
 cli-value-category = CATÉGORIE
 cli-value-profile = PROFIL
 cli-value-folder = DOSSIER
@@ -435,6 +445,41 @@ receipt-by-hand-none = { $name } ne publie aucun moyen de la retirer : utilisez 
 
 ## Désinstallation
 
+settings-none = Le catalogue ne contient aucun réglage.
+settings-entry = { $id } : { $name }
+settings-entry-description = { $description }
+settings-location = { $hive }\{ $key }, valeur { $value }
+settings-entry-location = { $location }, attendu : { $wanted }
+settings-state-holds = En place : { $current }. Déjà conforme, rien ne serait écrit.
+settings-state-differs = En place : { $current }. Il serait modifié.
+settings-state-unreadable = Illisible : { $detail }. Il serait laissé tel quel.
+settings-value-dword = le nombre { $value }
+settings-value-sz = le texte "{ $value }"
+settings-value-absent = aucune valeur
+settings-value-other = une valeur de type { $kind } que ce programme n'écrit pas
+settings-value-unknown = inconnue
+settings-apply-heading = Il a été demandé d'appliquer :
+settings-apply-entry = { $name } ({ $id }) : { $location }, attendu : { $wanted }
+settings-apply-account = Cette exécution modifie HKEY_CURRENT_USER du compte { $account }. Aucun autre compte de cet ordinateur n'est modifié.
+settings-apply-account-unknown = Cette exécution modifie HKEY_CURRENT_USER du compte qui exécute ce programme, dont le système n'a pas donné le nom. Aucun autre compte de cet ordinateur n'est modifié.
+settings-apply-elevated = Cette exécution est élevée.
+settings-apply-confirm =
+    { $count ->
+        [one] Appliquer { $count } réglage ? { $hint }
+       *[other] Appliquer { $count } réglages ? { $hint }
+    }
+settings-apply-declined = Annulé. Rien n'a été modifié.
+settings-record-title = Exécution de réglages { $id }, démarrée { $started }
+settings-record-finished = Terminée { $finished }.
+settings-record-unfinished = Cette exécution n'est pas allée à son terme.
+settings-line-written = { $name } ({ $id }) : réglé sur { $wanted }. C'était { $previous }.
+settings-line-already = { $name } ({ $id }) : déjà { $wanted }, rien d'écrit.
+settings-line-unrecorded = { $name } ({ $id }) : l'écriture n'a pas été consignée. C'était { $previous }.
+settings-line-failed = { $name } ({ $id }) : non modifié. { $detail }
+settings-record-summary = Écrits : { $written }. Déjà conformes : { $already }. En échec : { $failed }.
+settings-record-kept = L'enregistrement de cette exécution se relit avec "winforge settings show { $id }".
+settings-explorer-note = Certaines de ces modifications n'apparaissent qu'après le redémarrage de l'Explorateur, ou après une fermeture puis une réouverture de session.
+
 uninstall-list = Il a été demandé de retirer :
 uninstall-entry-registered = { $name }, en retirant l'entrée Windows nommée { $registered }
 uninstall-entry-unattended = { $name }, en lançant la méthode enregistrée par cette exécution
@@ -524,6 +569,9 @@ error-applications-not-in-catalog =
     }
 error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un nom de profil ou un fichier.
 error-no-such-category = Aucune application n'est dans la catégorie "{ $category }". Catégories : { $known }.
+error-setting-unknown = Il n'existe pas de réglage nommé { $value }. Les réglages sont : { $known }.
+error-no-settings-record = Il n'existe pas d'enregistrement de réglages pour le plan { $id }.
+error-settings-record-format = { $path } est un enregistrement de réglages au format { $found }, et cette version lit les formats { $min } à { $expected }.
 error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.
 error-no-receipt-for = Aucun reçu n'indique que winforge a installé { $id }, donc il ne le retirera pas.
 error-io = Impossible d'accéder à { $path } : { $detail }

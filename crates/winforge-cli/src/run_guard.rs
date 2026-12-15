@@ -19,9 +19,10 @@
 //! The lock lives in the receipts folder. Every command that downloads, installs, updates or
 //! removes takes it after the person has agreed and after the elevation check, and holds it to
 //! the end of the run (the session keeps it in its `run_lock` field), so that two runs of one
-//! account never write the same receipts folder or fight over the Windows Installer mutex. `plan`, `--dry-run`, `list`, `receipts`, `pack`,
-//! `catalog` and the other read-only commands never take it: they change nothing a second run
-//! could trip on.
+//! account never write the same receipts folder or fight over the Windows Installer mutex. `settings apply` takes it too, so that a
+//! settings run and an install run of one account never overlap. `plan`, `--dry-run`, `list`,
+//! `receipts`, `pack`, `catalog`, `settings list`, `settings status`, `settings show` and the
+//! other read-only commands never take it: they change nothing a second run could trip on.
 //!
 //! The code sits here and not in `install.rs` on purpose: the documentation cites lines of that
 //! file, and a hook of a few lines there keeps them where they are.

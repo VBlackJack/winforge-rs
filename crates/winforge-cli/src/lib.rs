@@ -27,7 +27,7 @@
 //! - [`cli`] declares the commands and applies the Fluent text to the parser;
 //! - [`session`] holds what a run depends on and dispatches to a command;
 //! - [`query`], [`profiles`], [`profile_edit`], [`save`], [`install`], [`archive`], [`update`], [`resume`],
-//!   [`receipts`] and [`maintenance`] are the commands;
+//!   [`receipts`], [`settings`] and [`maintenance`] are the commands;
 //! - [`render`] turns data into text and is pure;
 //! - [`progress`], [`terminal`], [`data`], [`portable`], [`locale`], [`exit`] and [`error`]
 //!   are the small parts they share.
@@ -54,6 +54,7 @@ pub mod resume;
 pub mod run_guard;
 pub mod save;
 pub mod session;
+pub mod settings;
 pub mod terminal;
 pub mod update;
 
