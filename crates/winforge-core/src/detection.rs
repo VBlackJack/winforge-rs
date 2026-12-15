@@ -19,7 +19,7 @@
 //! Two different questions live here and the plan needs both.
 //!
 //! A [`DetectionRule`] answers "is this one application present", per application, the way
-//! the catalog describes it. The shipped catalog detects 172 of its applications by a
+//! the catalog describes it. The shipped catalog detects 173 of its applications by a
 //! file, 17 by a registry key, 18 as a Store package and 1 by running a command, and none
 //! as a Windows optional feature. A Store package is read from the package API, which
 //! needs a dependency and was approved for that on 2026-12-08, pending ratification. It

@@ -554,7 +554,7 @@ struct Marker {
 }
 
 /// Every marker of one document, in file order.
-fn markers_in(file: &'static str) -> Vec<Marker> {
+fn markers_in(file: &str) -> Vec<Marker> {
     let mut found = Vec::new();
     for (index, text) in read_text(file).lines().enumerate() {
         let line = index + 1;
@@ -622,6 +622,51 @@ fn rust_files() -> Vec<String> {
     let root = repository_root();
     let mut found = Vec::new();
     walk(&root.join(RUST_ROOT), &root, &mut found);
+    found.sort();
+    found
+}
+
+/// The folders at the repository root that the Markdown walk does not enter, each with the
+/// reason. Nothing else is skipped: the walk covers the repository root and every folder
+/// under it, so a marker in `docs/release-notes/`, in `docs/fr/` or in a README is found.
+const MARKDOWN_SKIPPED: [(&str, &str); 4] = [
+    (".git", "version control internals, not documentation"),
+    ("target", "build output, regenerated and never versioned"),
+    (
+        ".claude",
+        "agent worktrees and settings: copies of the documents, never versioned",
+    ),
+    (
+        "local",
+        "private working notes, ignored by git and never published",
+    ),
+];
+
+/// Every `.md` file of the repository outside `MARKDOWN_SKIPPED`, recursively, as a path
+/// relative to the repository root with `/` separators, sorted.
+fn markdown_files() -> Vec<String> {
+    fn walk(directory: &Path, root: &Path, found: &mut Vec<String>) {
+        let entries = fs::read_dir(directory)
+            .unwrap_or_else(|error| panic!("{} is unreadable: {error}", directory.display()));
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let relative = path
+                .strip_prefix(root)
+                .expect("a walked path is under the repository root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            if path.is_dir() {
+                if !MARKDOWN_SKIPPED.iter().any(|(name, _)| *name == relative) {
+                    walk(&path, root, found);
+                }
+            } else if path.extension().is_some_and(|extension| extension == "md") {
+                found.push(relative);
+            }
+        }
+    }
+    let root = repository_root();
+    let mut found = Vec::new();
+    walk(&root, &root, &mut found);
     found.sort();
     found
 }
@@ -759,6 +804,38 @@ fn no_rust_file_outside_the_list_carries_a_marker() {
 }
 
 #[test]
+fn no_markdown_file_outside_the_list_carries_a_marker() {
+    let files = markdown_files();
+    // The walk is recursive and starts at the repository root: files two folders down and at
+    // the root must be among those read, or a guard that stopped early would pass while
+    // reading almost nothing.
+    for expected in [ROADMAP, "docs/fr/format.md", "README.md"] {
+        assert!(
+            files.iter().any(|file| file == expected),
+            "the Markdown walk did not reach {expected}"
+        );
+    }
+    for (name, _) in MARKDOWN_SKIPPED {
+        assert!(
+            !files
+                .iter()
+                .any(|file| file.starts_with(&format!("{name}/"))),
+            "the Markdown walk entered the skipped folder {name}"
+        );
+    }
+    let unlisted: Vec<String> = files
+        .iter()
+        .filter(|file| !DOCUMENTS.contains(&file.as_str()))
+        .flat_map(|file| markers_in(file))
+        .map(|marker| format!("{}:{} names `{}`", marker.file, marker.line, marker.name))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "markers in a document that DOCUMENTS does not list, add it with its count: {unlisted:#?}"
+    );
+}
+
+#[test]
 fn the_detection_rules_partition_the_catalog_exactly() {
     let catalog = catalog();
     let (mut file, mut registry, mut store_app, mut command, mut feature, mut unknown) =
@@ -873,4 +950,383 @@ fn the_english_and_french_fluent_keys_are_identical_so_counting_english_is_enoug
             "{relative} has messages without a translation: {report}"
         );
     }
+}
+
+/// The word-spelled figures: a figure whose sentence writes its number in words, as
+/// `(figure name, the word the sentence uses, why the digits are not there)`.
+///
+/// The exception is assertive. A marker of a listed figure passes when its scope holds the
+/// digits, or holds the word. And the entry itself fails the guard when no marker of that
+/// figure is found with the word and without the digits, so the day a sentence is rewritten
+/// from "the nine rules" to "the 9 rules" the entry stops being exercised and has to be
+/// deleted, instead of exempting the figure silently for ever.
+///
+/// The limit of the word check: for the values 0 and 1 the words "no", "none" and "one" appear
+/// almost everywhere in prose, so for those figures an entry documents an intent more than it
+/// verifies anything. For the other values the word is specific enough to mean the figure.
+const WORD_FIGURES: [(&str, &str, &str); 6] = [
+    (
+        "catalog-profiles",
+        "five",
+        "the roadmap says \"the five shipped profiles\" where it describes the profile picker",
+    ),
+    (
+        "registry-rules-under-uninstall",
+        "ten",
+        "the roadmap writes \"Ten catalog rules\", \"ten point at a key\" and \"those ten\"",
+    ),
+    (
+        "registry-rules-both-scopes",
+        "nine",
+        "both documents write \"the nine rules that search both scopes\" and \"nine entries\"",
+    ),
+    (
+        "registry-rules-touching-hkcu",
+        "ten",
+        "the decisions record says \"so ten rules touch HKCU\"",
+    ),
+    (
+        "detection-windows-feature-rules",
+        "none",
+        "detection.rs says \"and none as a Windows optional feature\"; the word is weak for 0",
+    ),
+    (
+        "per-user-false-with-user-profile-detection",
+        "no",
+        "winget.rs says \"no catalog entry ... declares a scope its detection contradicts\"; \
+         the word is weak for 0",
+    ),
+];
+
+/// The Rust markers that sit in a `//` block with no `///` or `//!` block above it, as
+/// `(source file, figure name, why)`. The guard reads the documentation above the marker's
+/// comment block and there is none to read. The entry is assertive too: it fails when a doc
+/// block appears above the marker (delete the entry, the guard then reads it) and when no
+/// marker matches it.
+const UNDOCUMENTED_MARKERS: [(&str, &str, &str); 2] = [
+    (
+        PLANNER_SOURCE,
+        "per-user-false-with-user-profile-detection",
+        "the marker sits in a `//` block inside a struct literal in a function body; reading \
+         that block would make its pointer sentence \"The 0 above\" vouch for itself",
+    ),
+    (
+        PLANNER_SOURCE,
+        "elevation-required-entries",
+        "same block as the marker above; the claim prose there is a `//` comment, not a doc \
+         comment",
+    ),
+];
+
+/// The lines of one document or source that a marker's claim is read from.
+struct Scope {
+    /// The first line of the text, counting from 1.
+    first: usize,
+    /// The last line of the text, counting from 1.
+    last: usize,
+    /// The text, with every figure marker removed so a marker never vouches for itself.
+    text: String,
+}
+
+/// A marker with the text its claim sits in; `None` when a Rust marker has no doc block.
+struct Claim {
+    marker: Marker,
+    scope: Option<Scope>,
+}
+
+/// The text of `line` with every Markdown figure marker removed.
+fn without_markers(line: &str) -> String {
+    let mut kept = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find(MARKER) {
+        kept.push_str(&rest[..start]);
+        let after = &rest[start..];
+        rest = after
+            .find(MARKER_END)
+            .map_or("", |end| &after[end + MARKER_END.len()..]);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+fn is_blank_line(line: &str) -> bool {
+    line.trim().is_empty()
+}
+
+fn is_heading_line(line: &str) -> bool {
+    line.trim_start().starts_with('#')
+}
+
+fn is_table_row(line: &str) -> bool {
+    line.trim_start().starts_with('|')
+}
+
+/// Whether the line opens a list item: a bullet, or a number followed by a dot.
+fn starts_list_item(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    let digits = trimmed.chars().take_while(char::is_ascii_digit).count();
+    trimmed.starts_with("- ")
+        || trimmed.starts_with("* ")
+        || (digits > 0 && trimmed[digits..].starts_with(". "))
+}
+
+/// Whether a line next to the marker's own line belongs to the same claim. A blank line, a
+/// heading and a table row end the claim, and so does the start of a list item: a bullet must
+/// not vouch for another bullet, nor a table row for another row.
+fn neighbor_in_scope(own: &str, neighbor: &str, above: bool) -> bool {
+    if is_blank_line(neighbor)
+        || is_heading_line(neighbor)
+        || is_table_row(own)
+        || is_table_row(neighbor)
+    {
+        return false;
+    }
+    // Above the marker, the own line opening an item cuts off the previous item. Below it, a
+    // neighbor opening an item is the next item.
+    !(if above {
+        starts_list_item(own)
+    } else {
+        starts_list_item(neighbor)
+    })
+}
+
+/// The marker's own line plus the line above and the line below, clipped as
+/// `neighbor_in_scope` says. `index` counts from 0.
+fn markdown_scope(lines: &[&str], index: usize) -> Scope {
+    let own = lines[index];
+    let first = if index > 0 && neighbor_in_scope(own, lines[index - 1], true) {
+        index - 1
+    } else {
+        index
+    };
+    let last = if index + 1 < lines.len() && neighbor_in_scope(own, lines[index + 1], false) {
+        index + 1
+    } else {
+        index
+    };
+    Scope {
+        first: first + 1,
+        last: last + 1,
+        text: lines[first..=last]
+            .iter()
+            .map(|line| without_markers(line))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+fn is_doc_comment_line(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    trimmed.starts_with("///") || trimmed.starts_with("//!")
+}
+
+fn is_plain_comment_line(line: &str) -> bool {
+    line.trim_start().starts_with("//") && !is_doc_comment_line(line)
+}
+
+/// The doc block directly above the plain `//` block that holds the marker at `index`, or
+/// `None` when there is no such block. The plain block itself is never read: it is pointer
+/// prose, and the text nobody reads is the one a stale quotation hides in.
+fn rust_doc_scope(lines: &[&str], index: usize) -> Option<Scope> {
+    let mut plain_start = index;
+    while plain_start > 0 && is_plain_comment_line(lines[plain_start - 1]) {
+        plain_start -= 1;
+    }
+    let mut doc_start = plain_start;
+    while doc_start > 0 && is_doc_comment_line(lines[doc_start - 1]) {
+        doc_start -= 1;
+    }
+    (doc_start < plain_start).then(|| Scope {
+        first: doc_start + 1,
+        last: plain_start,
+        text: lines[doc_start..plain_start].join("\n"),
+    })
+}
+
+/// Whether `text` holds `value` as a whole number: not inside a longer run of digits, and not
+/// as the integer or the decimal part of another number (`5` in `5.7` or in `17.5`, `4` in
+/// `4,123,955`).
+fn contains_figure(text: &str, value: &str) -> bool {
+    text.match_indices(value).any(|(position, _)| {
+        let mut before = text[..position].chars().rev();
+        let mut after = text[position + value.len()..].chars();
+        let glued_before = match before.next() {
+            Some(c) if c.is_ascii_digit() => true,
+            Some('.' | ',') => before.next().is_some_and(|c| c.is_ascii_digit()),
+            _ => false,
+        };
+        let glued_after = match after.next() {
+            Some(c) if c.is_ascii_digit() => true,
+            Some('.' | ',') => after.next().is_some_and(|c| c.is_ascii_digit()),
+            _ => false,
+        };
+        !glued_before && !glued_after
+    })
+}
+
+/// Whether `text` holds `word` as a whole word, case apart.
+fn contains_word(text: &str, word: &str) -> bool {
+    let (text, word) = (text.to_lowercase(), word.to_lowercase());
+    text.match_indices(&word).any(|(position, _)| {
+        let before = text[..position].chars().next_back();
+        let after = text[position + word.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
+}
+
+/// Every marker of the documents and of the listed Rust sources with the text it claims from.
+fn claims() -> Vec<Claim> {
+    let mut claims = Vec::new();
+    for file in DOCUMENTS {
+        let text = read_text(file);
+        let lines: Vec<&str> = text.lines().collect();
+        for marker in markers_in(file) {
+            let scope = Some(markdown_scope(&lines, marker.line - 1));
+            claims.push(Claim { marker, scope });
+        }
+    }
+    for (file, _) in RUST_SOURCES {
+        let text = read_text(file);
+        let lines: Vec<&str> = text.lines().collect();
+        for marker in rust_markers_in(file) {
+            let scope = rust_doc_scope(&lines, marker.line - 1);
+            claims.push(Claim { marker, scope });
+        }
+    }
+    claims
+}
+
+/// The failures of one claim, one line each: the file, the line, the figure, the value that
+/// was wanted and the text that was searched.
+fn claim_failures(claim: &Claim, report: &mut String) {
+    let marker = &claim.marker;
+    let Some(scope) = &claim.scope else {
+        let listed = UNDOCUMENTED_MARKERS
+            .iter()
+            .any(|(file, name, _)| *file == marker.file && *name == marker.name);
+        if !listed {
+            let _ = writeln!(
+                report,
+                "{}:{} figure `{}` = {}: no `///` or `//!` block sits above its comment block, so \
+                 there is no sentence to compare; document the item, or list the marker in \
+                 UNDOCUMENTED_MARKERS with a reason",
+                marker.file, marker.line, marker.name, marker.value
+            );
+        }
+        return;
+    };
+    let word = WORD_FIGURES
+        .iter()
+        .find(|(name, _, _)| *name == marker.name)
+        .map(|(_, word, _)| *word);
+    if contains_figure(&scope.text, &marker.value)
+        || word.is_some_and(|w| contains_word(&scope.text, w))
+    {
+        return;
+    }
+    let _ = writeln!(
+        report,
+        "{}:{} figure `{}` wants `{}` in its sentence{}, searched lines {}-{}:\n{}\n",
+        marker.file,
+        marker.line,
+        marker.name,
+        marker.value,
+        word.map_or_else(String::new, |w| format!(" or the word `{w}`")),
+        scope.first,
+        scope.last,
+        scope.text
+    );
+}
+
+/// The failures of the exception lists themselves: an entry that no marker exercises.
+fn exception_failures(claims: &[Claim], report: &mut String) {
+    for (name, word, _) in WORD_FIGURES {
+        let exercised = claims.iter().any(|claim| {
+            claim.marker.name == name
+                && claim.scope.as_ref().is_some_and(|scope| {
+                    contains_word(&scope.text, word)
+                        && !contains_figure(&scope.text, &claim.marker.value)
+                })
+        });
+        if !exercised {
+            let _ = writeln!(
+                report,
+                "WORD_FIGURES entry `{name}` (`{word}`) is stale: no marker of that figure has the \
+                 word without the digits any more, delete the entry"
+            );
+        }
+    }
+    for (file, name, _) in UNDOCUMENTED_MARKERS {
+        let exercised = claims.iter().any(|claim| {
+            claim.marker.file == file && claim.marker.name == name && claim.scope.is_none()
+        });
+        if !exercised {
+            let _ = writeln!(
+                report,
+                "UNDOCUMENTED_MARKERS entry `{file}` `{name}` is stale: no such marker without a \
+                 doc block, delete the entry"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_figure_value_appears_in_the_sentence_it_is_attached_to() {
+    let claims = claims();
+    let documented = claims
+        .iter()
+        .filter(|claim| DOCUMENTS.contains(&claim.marker.file.as_str()))
+        .count();
+    let in_rust = claims.len() - documented;
+    assert!(
+        documented > 0 && in_rust > 0,
+        "the sentence guard read {documented} Markdown markers and {in_rust} Rust markers: it \
+         is reading nothing"
+    );
+    let mut report = String::new();
+    for claim in &claims {
+        claim_failures(claim, &mut report);
+    }
+    exception_failures(&claims, &mut report);
+    assert!(
+        report.is_empty(),
+        "a marker's value is not in the sentence it is attached to, edit the sentence or the \
+         marker:\n{report}"
+    );
+}
+
+#[test]
+fn a_scope_stops_at_a_bullet_a_table_row_a_heading_and_a_blank_line() {
+    let lines = [
+        "# Title",
+        "- first bullet with 5 items",
+        "  and a wrapped end <!-- figure: a = 9 -->",
+        "- second bullet with 9 items",
+        "",
+        "| row | 3 |",
+        "| row | 4 | <!-- figure: b = 4 -->",
+        "| row | 7 |",
+    ];
+    let wrapped = markdown_scope(&lines, 2);
+    assert!(
+        contains_figure(&wrapped.text, "5"),
+        "the wrapped line above is read"
+    );
+    assert!(
+        !contains_figure(&wrapped.text, "9"),
+        "the next bullet is not read"
+    );
+    assert!(!wrapped.text.contains("figure"), "the marker is removed");
+    let row = markdown_scope(&lines, 6);
+    assert_eq!(
+        (row.first, row.last),
+        (7, 7),
+        "a table row reads itself only"
+    );
+    assert!(contains_figure("17 and 4,123,955 and 5.7", "17"));
+    assert!(!contains_figure("4,123,955 and 5.7 and 17.5", "4"));
+    assert!(!contains_figure("5.7", "5"));
+    assert!(!contains_figure("17.5", "5"));
+    assert!(contains_figure("(10.0%)", "10.0"));
+    assert!(!contains_figure("2026-12-09", "0"));
 }

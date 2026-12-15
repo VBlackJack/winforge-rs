@@ -604,9 +604,9 @@ installed and reported absent, which is the answer this project fears most.
 
 **How it was found matters more than the fix.** It did not come from a list of suspects.
 Arbitration 11 asks whether a registry rule should be able to name more than one hive, so the
-17 registry rules of the catalog were measured against both hives (this line said 19 until
-2026-12-05 and 18 until 2026-12-14, and the live number belongs in the clause rather than in the
-correction). The result was that none of them <!-- figure: detection-registry-rules = 17 -->
+17 registry rules of the catalog were measured against both hives <!-- figure: detection-registry-rules = 17 -->
+(this line said 19 until 2026-12-05 and 18 until 2026-12-14, and the live number belongs in the
+clause rather than in the correction). The result was that none of them
 is blind today, which argues the asymmetry is latent. But the same sweep put four entries in
 an "absent in both hives" column, and checking whether those four were really absent found
 that one of them was installed. A measurement aimed at one question answered a different one.
@@ -4879,3 +4879,57 @@ which is a dependency decision; and whether the workspace version moves off `0.1
 `main`, which is release work. The exit condition at the head of the freeze list does not
 settle the TOML question, contrary to what the challenge reported: it states what holds while
 the item is open and names the branch that would change it.
+
+---
+
+## 2026-12-14 - A figure's sentence has to repeat its own marker, and two sentences had stopped
+
+**Decided.** A figure marker's value must appear in the documentation text the marker is attached
+to, and a test now says so. Until tonight the guard compared the marker to a measurement and
+nothing compared the sentence to the marker, so a commit that moved a measurement forced the
+marker and left the sentence behind.
+
+**Measured, three times in one evening, before the guard existed.**
+
+- `crates/winforge-core/src/detection.rs` said the catalog detects 172 applications by a file
+  while the marker three lines below it said 173 and the catalog held 173. `6a461c2` moved
+  sentence and marker together, correctly; `0ae972e` added a file-detected entry, the guard forced
+  the marker, and the sentence kept the old number for five days.
+- `crates/winforge-engine/src/bootstrap.rs` carried a comment quoting the sentence it points at as
+  "pins a digest on only 4 of its 21 direct sources today", while the sentence said 6 and the
+  marker said 6. `5e51e84` moved sentence and quotation together; `7d065c4` moved only the
+  sentence. The rot was in the prose whose only job is to point at the prose.
+- The freeze list's hand-written count, closed earlier the same day by four measured figures.
+
+**What the design owes to a challenge.** The first design checked the paragraph the marker sits
+in. A read-only challenge measured it and found that the paragraph rule false-passes
+`docs/roadmap.md`, where a sentence saying "the five shipped profiles" is vouched for by a `5`
+fourteen lines away in a different bullet, which is the defect itself passing the check meant to
+catch it. The rule is now the marker's own line plus one line either side, clipped at a blank
+line, a heading, a table row and the start of a list item, so no bullet vouches for another and no
+table row vouches for another. That was measurable: of the markers whose digits are in scope at
+all, every one has them on the marker's line or exactly one line away, never further.
+
+**The exceptions are assertive, and that was the other thing the challenge changed.** A sentence
+may legitimately write a small number in words. Those figures are listed as a triple of figure
+name, the word used, and the reason. A marker of a listed figure passes when its scope holds the
+digits or the word, and the entry itself fails when no marker of that figure has the word without
+the digits. So the day somebody rewrites "the nine rules" as "the 9 rules", the entry stops being
+exercised and must be deleted, rather than exempting a figure for ever in silence. A bare list of
+exempt names was rejected for that reason: the figures needing exceptions are not a random sample,
+they are the small counts that move most often.
+
+**Cost.** 12 exempted markers out of 97, about an eighth. The threshold for abandoning the idea
+was a third.
+
+**What the guard found the moment it ran**, and both were real: the `detection.rs` sentence above,
+and a marker of this document whose value had just been moved two lines away from it by the same
+day's work on parentheticals. The second one was written by this session, hours before the guard
+caught it, which is the best argument for the guard that could have been asked for.
+
+**Two things it does not do, stated so they are not mistaken for covered.** The values 0 and 1
+make the word check nearly vacuous, because "no", "none" and "one" occur everywhere, so those
+entries document an intent rather than verify it. And two markers in `planner.rs` sit in a plain
+comment block inside a function body with no documentation block above them; reading that block
+instead would let a pointer sentence vouch for itself, which is exactly the `bootstrap.rs` defect,
+so they are declared exceptions instead.
