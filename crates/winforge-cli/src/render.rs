@@ -1661,7 +1661,8 @@ pub fn gaps_report(loader: &FluentLanguageLoader, catalog: &Catalog, gaps: &Cata
         "validate-title",
         revision = catalog.revision().to_owned(),
         apps = catalog.len(),
-        profiles = catalog.profiles().count()
+        profiles = catalog.profiles().count(),
+        settings = catalog.settings().count()
     )];
     lines.push(String::new());
 

@@ -118,6 +118,7 @@ table-header-left = Reste
 table-header-profile = Profil
 table-header-description = Description
 table-header-applications = Applications
+table-header-settings = Réglages
 table-header-winget-installed = winget installée
 table-header-winget-available = winget disponible
 table-header-update = Vérification
@@ -135,10 +136,13 @@ profiles-count =
        *[other] { $count } profils.
     }
 save-profile-written =
-    { $count ->
-        [one] { $path } écrit : le profil { $name } contient { $count } application. Placez ce fichier à côté de winforge et transmettez le dossier.
-       *[other] { $path } écrit : le profil { $name } contient { $count } applications. Placez ce fichier à côté de winforge et transmettez le dossier.
-    }
+    { $path } écrit : le profil { $name } contient { $apps ->
+        [one] { $apps } application
+       *[other] { $apps } applications
+    } et { $settings ->
+        [one] { $settings } réglage
+       *[other] { $settings } réglages
+    }. Placez ce fichier à côté de winforge et transmettez le dossier.
 search-none =Aucune application ne correspond à "{ $text }".
 
 status-installed = installée
@@ -522,7 +526,7 @@ removal-blocker-needs-elevation = elle demande les droits d'administrateur et ce
 
 ## Catalogue
 
-validate-title = Catalogue { $revision } : { $apps } applications, { $profiles } profils.
+validate-title = Catalogue { $revision } : { $apps } applications, { $profiles } profils, { $settings } réglages.
 validate-no-source-heading = Aucune source depuis laquelle ce programme sache installer ({ $count }) :
 validate-detection-heading = Impossible de vérifier si elles sont installées ({ $count }) :
 validate-unattended-heading = Installeur qui ne peut pas s'exécuter sans fenêtre ({ $count }) :
@@ -935,10 +939,13 @@ profiles-problem = { $name } ({ $path }) est inutilisable : { $problem }
 profiles-problem-unknown-apps = il coche des applications que ce catalogue n'a pas : { $apps }
 profiles-problem-empty = il ne coche ni application ni réglage
 profiles-saved =
-    { $count ->
-        [one] { $path } enregistré : le profil { $name } contient { $count } application.
-       *[other] { $path } enregistré : le profil { $name } contient { $count } applications.
-    }
+    { $path } enregistré : le profil { $name } contient { $apps ->
+        [one] { $apps } application
+       *[other] { $apps } applications
+    } et { $settings ->
+        [one] { $settings } réglage
+       *[other] { $settings } réglages
+    }.
 profiles-saved-per-user = { $app } est installée uniquement pour le compte qui lance WinForge : les autres comptes de cet ordinateur ne l'auront pas.
 profiles-renamed = Le profil { $old } s'appelle maintenant { $new } : { $path }
 profiles-delete-confirm = Supprimer le profil { $name } ({ $path }) ? { $hint }

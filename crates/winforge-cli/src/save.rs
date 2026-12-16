@@ -51,6 +51,10 @@ pub struct SavedProfile {
     pub name: ProfileName,
     /// How many applications the file holds, all of them ticked.
     pub applications: usize,
+    /// How many settings the profile ticks. An entry the file names but leaves unticked is not
+    /// counted.
+    #[serde(default)]
+    pub settings: usize,
 }
 
 /// The file a destination stands for: `profile.toml` inside it when it is a folder or is
@@ -155,6 +159,15 @@ pub(crate) fn flat_profile(
     }
 }
 
+/// How many settings a profile ticks.
+pub(crate) fn ticked_count(profile: &Profile) -> usize {
+    profile
+        .settings
+        .iter()
+        .filter(|setting| setting.selected)
+        .count()
+}
+
 /// The entries of a profile for settings that are all ticked.
 pub(crate) fn ticked_settings(ids: &[SettingId]) -> Vec<ProfileSetting> {
     ids.iter()
@@ -226,6 +239,7 @@ impl<I: Inventory> Session<'_, I> {
             path,
             name,
             applications: profile.applications.len(),
+            settings: ticked_count(&profile),
         };
         if self.options.json {
             self.json(JsonShape::Profile, &saved)?;
@@ -235,7 +249,8 @@ impl<I: Inventory> Session<'_, I> {
                 "save-profile-written",
                 path = saved.path.display().to_string(),
                 name = saved.name.to_string(),
-                count = saved.applications
+                apps = saved.applications,
+                settings = saved.settings
             );
             self.term.say(&text)?;
         }

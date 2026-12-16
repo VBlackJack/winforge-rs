@@ -290,8 +290,11 @@ impl<'a, I: Inventory> Session<'a, I> {
 ///
 /// A reader checks `format` before it reads the payload, and refuses a number it does not
 /// know, as this program refuses a file written by a later build. Each shape starts at 1 and
-/// is raised here, and only here, when that shape changes. A single receipt and a list of
-/// receipts are two shapes even though the inner type is the same.
+/// its number is raised here, and only here, when a reader of the previous number would get a
+/// wrong answer, a wrong value or silence about something it was asked to act on: a key
+/// renamed, retyped or removed, or a changed meaning. A key added to a shape does not raise
+/// it, which is why a reader must ignore the keys it does not know. A single receipt and a
+/// list of receipts are two shapes even though the inner type is the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum JsonShape {
     /// A plan of installs, updates or a resumed run.

@@ -64,7 +64,7 @@ erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide.
 | Manifeste d'archive | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 seulement, lu comme `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, tous deux à 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Sortie lisible par un programme | sortie standard, sous `--json` | 1 pour chaque forme sauf une, 2 pour `removals` | rien dans ce programme ne la relit | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Cinq choses de ce tableau méritent une seconde lecture.
+Six choses de ce tableau méritent une seconde lecture.
 
 **Un numéro absent vaut format 1, pour les fichiers TOML seulement.** Une personne qui écrit un
 fichier de catalogue ou un profil à la main n'a pas à le marquer, et le programme le marque quand
@@ -91,6 +91,17 @@ cette version est marqué 2 qu'il nomme un réglage ou non. Un numéro qui dépe
 a été pesé puis écarté : le jour où il aurait été écrit, rien dans le programme ne savait
 produire un profil nommant un réglage, donc la branche qui écrit 2 n'avait aucun test capable
 de l'atteindre.
+
+**Ce que promet un numéro, tranché le 2026-12-16.** Il promet qu'un lecteur qui connaît le
+numéro n'obtiendra pas une mauvaise réponse : ni une valeur fausse, ni le silence sur une chose
+qu'on lui a demandé de traiter. Il ne promet pas l'inventaire des clés. Une forme qui gagne un
+champ qu'un lecteur du numéro précédent ignore sans dommage garde donc son numéro, tandis
+qu'une clé renommée, retypée, retirée ou dont le sens change le relève, tout comme un champ
+qu'un lecteur plus ancien aurait dû traiter, ce qui est la raison du passage du numéro du
+profil. Pour la sortie lisible par un programme, cela met une obligation sur le lecteur, et
+elle est écrite ici parce que rien d'autre ne l'énonce : **un lecteur de `--json` doit ignorer
+les clés qu'il ne connaît pas.** Le numéro lui dit ce que veulent dire les clés qu'il
+reconnaît, et rien du tout sur la présence des autres.
 
 **Un enregistrement de réglages porte le nom d'un reçu et n'en est pas un.** Les deux s'appellent
 `<id de plan>.json`, et ce sont les dossiers qui les distinguent : un enregistrement vit dans

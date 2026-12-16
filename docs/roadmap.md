@@ -2021,7 +2021,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
   constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:304`);
-  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3313`) walks it and asserts
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3573`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
   (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
@@ -2030,7 +2030,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3164`, 27 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3424`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
   blind. The window's list (`winforge-gui/tests/engine_causes.rs:301`, 33 entries) is matched as
@@ -2156,11 +2156,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   them, and that pasting the English value of one of those into the French file would pass.
   That last consequence is false and is retracted here. `assert_rendered` in the test module
   of `crates/winforge-cli/src/render.rs` ends with `assert_ne!(english, french, "{variant} is
-  not translated")` at `render.rs:2929`, and all twelve blockers reach it through three
-  tests: the obstacles at `render.rs:3189` (which walks `DetectionObstacle::ALL` and then
-  checks `DetectionObstacle::Unknown` on its own at `:3200`), the failures at `:3219` (every
+  not translated")` at `render.rs:2930`, and all twelve blockers reach it through three
+  tests: the obstacles at `render.rs:3190` (which walks `DetectionObstacle::ALL` and then
+  checks `DetectionObstacle::Unknown` on its own at `:3201`), the failures at `:3220` (every
   typed failure but `Other`, whose untranslated detail gets its own equality assertion), and
-  `DetectionBlocker::Unknown` at `:3262`. An English value pasted into the French file makes
+  `DetectionBlocker::Unknown` at `:3263`. An English value pasted into the French file makes
   the two sides equal, so those tests go red.
   What the word list is for is a narrower case, and the comment above
   `every_skip_reason_reads_in_french` says so: four keys interpolate a clause that is itself
@@ -2171,7 +2171,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   list can see it. Its subject is half-translated French, not a wholesale paste.
   One case was blind to both instruments until today: `plan-skipped-excluded`, English "not
   installed on this kind of computer: { $environment }" at
-  `crates/winforge-cli/i18n/en/winforge-cli.ftl:241`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
+  `crates/winforge-cli/i18n/en/winforge-cli.ftl:245`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
   none of the fourteen phrases matched it.
   What changed today: a new test, `every_swept_english_case_holds_a_listed_phrase`, is the
   converse of the certification that each entry occurs in the English messages. For every
@@ -2193,7 +2193,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `ALL` (`crates/winforge-core/src/detection.rs:358-365`), so
   `DetectionBlocker::Unsupported { obstacle: DetectionObstacle::Unknown }` is a reachable
   rendering that the blocker sweep never walked, although the sweep through both languages at
-  `render.rs:3189` did check it. It is now in the sweep. A fragility is also halved: the
+  `render.rs:3190` did check it. It is now in the sweep. A fragility is also halved: the
   three obstacle messages at `en/winforge-cli.ftl:179-181` all read "is not implemented
   yet", so all three rested on the single phrase `not implemented`; `is not` now matches
   them too, so rewording one English sentence no longer silently empties a quarter of that
@@ -2213,7 +2213,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:550` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:554` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2222,7 +2222,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   (`crates/winforge-core/src/profile.rs:55`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
   `skip_serializing_if`, so a String at its default value is written out as
   `description = ""`. It is reachable by the most ordinary invocation:
-  `crates/winforge-cli/src/save.rs:217` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
+  `crates/winforge-cli/src/save.rs:230` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
   supplies text (`crates/winforge-gui/src/app.rs:2113`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
@@ -2320,7 +2320,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
 
 - **A shared ancestor reached down two branches overwrites a nearer declaration. Found on
   2026-12-16 by the review of the profile settings work.** `collect`
-  (`crates/winforge-core/src/profile.rs:215`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
+  (`crates/winforge-core/src/profile.rs:218`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
   the profiles it has already collected: `lineage` is deduped, collection is not, and `visiting`
   is popped on the way out, so a cycle is still refused while a diamond is walked twice. With
   `top` inheriting `left` and `right`, both inheriting `base`, `base` ticking an entry and `left`
@@ -2344,6 +2344,12 @@ drifted into the cited line rather than on the construct the sentence names, so 
   structure adds a key to a machine-readable shape, and whether such an addition raises the
   shape's number is the question that is deliberately not settled. This is now the second thing
   waiting on that one sentence of policy, after the counts of `catalog validate`.
+  **Repaired on 2026-12-16**, once that question was answered: the structure carries the count,
+  both sentences name both numbers in both languages, and no format number moved. One
+  correction to this item as it was first written: the human half never needed the shape change
+  at all. Both sentences are rendered from values in scope at the call rather than from the
+  structure, so the sentence a person reads could have been repaired at any point while the
+  question was open. Filing it behind the arbitration was the mistake, not the arbitration.
 
 - **The store judges what a profile declares, the three other refusals judge what it resolves to.
   Found on 2026-12-16 by the same review.** `check_not_empty` in the profile store reads the
@@ -2863,7 +2869,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   through `write_json`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
-  the header, from three call sites (`crates/winforge-cli/src/save.rs:221`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
+  the header, from three call sites (`crates/winforge-cli/src/save.rs:234`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
   `crates/winforge-engine/src/profile_store.rs:308`, which the window reaches through the profile store, <!-- cite: crates/winforge-engine/src/profile_store.rs = profile_to_toml(profile).map_err(|error| StoreError::Serialize { -->
   and `archive.rs:88` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised

@@ -53,6 +53,9 @@ pub struct ProfileListEntry {
     /// How many applications the profile selects once what it inherits is added and what
     /// is not ticked is left out.
     pub applications: usize,
+    /// How many settings the profile ticks once what it inherits is added.
+    #[serde(default)]
+    pub settings: usize,
     /// Where the profile comes from.
     #[serde(default)]
     pub origin: ProfileOrigin,
@@ -108,6 +111,7 @@ impl<I: Inventory> Session<'_, I> {
                     name: profile.name.clone(),
                     description: profile.description.clone(),
                     applications: resolved.selected().count(),
+                    settings: resolved.settings.len(),
                     origin: ProfileOrigin::Shipped,
                     path: None,
                     problem: None,
@@ -147,6 +151,7 @@ impl<I: Inventory> Session<'_, I> {
             fl!(self.loader, "table-header-origin"),
             fl!(self.loader, "table-header-description"),
             fl!(self.loader, "table-header-applications"),
+            fl!(self.loader, "table-header-settings"),
         ]];
         // A shipped profile reads in the language of the person; a profile of the data that
         // happens to bear a shipped name but says something else keeps its own text.
@@ -156,6 +161,7 @@ impl<I: Inventory> Session<'_, I> {
                 self.origin_word(entry.origin),
                 self.describe(shipped.as_ref(), entry),
                 entry.applications.to_string(),
+                entry.settings.to_string(),
             ]);
         }
         for line in table(&rows) {
@@ -205,6 +211,7 @@ impl<I: Inventory> Session<'_, I> {
             name,
             description,
             applications: 0,
+            settings: 0,
             origin: ProfileOrigin::User,
             path: Some(stored.file.clone()),
             problem: Some(problem),
@@ -219,8 +226,9 @@ impl<I: Inventory> Session<'_, I> {
                 let mut copy = catalog.clone();
                 copy.insert_profile(profile.clone());
                 let resolved = copy.resolve_profile(&profile.name);
-                let (applications, problem) = match resolved {
+                let (applications, settings, problem) = match resolved {
                     Err(error) => (
+                        0,
                         0,
                         Some(crate::render::core_cause_text(&self.loader, &error.cause())),
                     ),
@@ -234,6 +242,7 @@ impl<I: Inventory> Session<'_, I> {
                         if !unknown.is_empty() {
                             (
                                 0,
+                                0,
                                 Some(fl!(
                                     self.loader,
                                     "profiles-problem-unknown-apps",
@@ -241,9 +250,9 @@ impl<I: Inventory> Session<'_, I> {
                                 )),
                             )
                         } else if ticked.is_empty() && resolved.settings.is_empty() {
-                            (0, Some(fl!(self.loader, "profiles-problem-empty")))
+                            (0, 0, Some(fl!(self.loader, "profiles-problem-empty")))
                         } else {
-                            (ticked.len(), None)
+                            (ticked.len(), resolved.settings.len(), None)
                         }
                     }
                 };
@@ -251,6 +260,7 @@ impl<I: Inventory> Session<'_, I> {
                     name: profile.name.clone(),
                     description: profile.description.clone(),
                     applications,
+                    settings,
                     origin: ProfileOrigin::User,
                     path: Some(stored.file.clone()),
                     problem,

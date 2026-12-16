@@ -156,10 +156,13 @@ impl ProfileSource for BTreeMap<ProfileName, Profile> {
 
 /// Flattens `profile` and everything it inherits.
 ///
-/// Parents are applied furthest first, so an entry declared closer to `profile` replaces
-/// the same application declared further away. Entries are returned in installation
-/// order: by priority, then by identifier so that two runs of the same profile produce
-/// the same plan.
+/// Parents are applied furthest first, so along a single chain an entry declared closer to
+/// `profile` replaces the same application declared further away. That does not hold in a
+/// diamond: a shared ancestor reached down two branches is collected twice and the further
+/// declaration overwrites a nearer one, see
+/// `a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today`. Entries are
+/// returned in installation order: by priority, then by identifier so that two runs of the
+/// same profile produce the same plan.
 ///
 /// # Errors
 ///
