@@ -20,7 +20,8 @@ with that selection already loaded and one primary button. Choosing applications
 different entry point, not a step on the way.
 
 A `profile.toml` that cannot be used is not half loaded. It is refused with a banner that
-says why: it cannot be read, it inherits from a profile that is not there, it ticks nothing,
+says why: it cannot be read, it inherits from a profile that is not there, it ticks neither an
+application nor a setting,
 or it ticks an application the catalog does not have (one the person could not untick,
 since it has no row, and which would fail every plan). The same rule applies to the saved
 profiles, which are then left out of the chooser.
@@ -55,7 +56,15 @@ profiles, which are then left out of the chooser.
   a shipped profile, nor a Windows device name such as `con` or `nul`. A refusal is written
   beside the field.
 - A saved profile that cannot be used (unreadable, naming an application the catalog no longer
-  has, ticking nothing) stays in the chooser, greyed, with its reason, and can be deleted.
+  has, ticking neither an application nor a setting) stays in the chooser, greyed, with its
+  reason, and can be deleted.
+- A profile ticks Windows settings as well as applications, and one that ticks only settings
+  is a usable profile: it is offered in the chooser, listed without a problem, and shows no
+  ticked application. The settings it names cannot be seen or changed here yet, and are
+  applied by `winforge settings apply --profile <name>`. The buttons that edit a profile still
+  need at least one ticked application, and say so, so such a profile is offered and kept but
+  is not re-saved from here. Tick an application and "Update profile" writes that tick and
+  leaves the settings exactly as the file has them, since nothing in the window can edit one.
 - Saved profiles live in a `WinForge` folder in the account's Documents, one folder each
   holding a `profile.toml`, the same place `winforge profiles` reads. An update refuses to write
   over a file that changed since the window read it.

@@ -32,13 +32,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
 use crate::ids::{AppId, Priority, ProfileName};
+use crate::setting::SettingId;
 
 /// The format of a profile file that this build reads and writes.
 ///
 /// A file that carries no number is format 1, so the number is optional when a person writes a
 /// file and stamped when the program does. A number above this one is refused when the file is
 /// read, by `catalog::toml_io::parse_profile`.
-pub const PROFILE_FORMAT: u32 = 1;
+pub const PROFILE_FORMAT: u32 = 2;
 
 /// A selection of applications, possibly built on other profiles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +60,23 @@ pub struct Profile {
     /// The applications this profile names itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub applications: Vec<ProfileEntry>,
+    /// The settings this profile names itself. Declared after `inherits` on purpose: the TOML
+    /// writer emits fields in declaration order and refuses a plain value after a table.
+    /// `inherits` serialises as an inline array, which is a value, so declaring this above
+    /// it fails at write time. Between `inherits` and `applications` both are arrays of
+    /// tables and it would serialise; it sits last so that the file reads applications first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<ProfileSetting>,
+}
+
+/// One setting in a profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileSetting {
+    /// The setting named.
+    pub setting_id: SettingId,
+    /// Whether it is ticked when the profile is opened.
+    #[serde(default = "default_true")]
+    pub selected: bool,
 }
 
 /// One application in a profile.
@@ -85,8 +103,14 @@ pub struct ResolvedProfile {
     pub name: ProfileName,
     /// Its description.
     pub description: String,
-    /// Every entry, the nearest declaration of each application winning.
+    /// Every entry, the nearest declaration of each application winning along a chain. In a
+    /// diamond a shared ancestor is walked once per branch and the later visit overwrites a
+    /// nearer declaration, see `a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today`.
     pub applications: Vec<ResolvedEntry>,
+    /// The ticked settings, the nearest declaration of each winning along a chain, sorted by
+    /// identifier. In a diamond the same defect applies as for the applications, see
+    /// `a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today`.
+    pub settings: Vec<SettingId>,
     /// The profiles it was built from, furthest first, for the interface to show.
     pub lineage: Vec<ProfileName>,
 }
@@ -147,9 +171,20 @@ pub fn resolve(
     source: &dyn ProfileSource,
 ) -> Result<ResolvedProfile, CoreError> {
     let mut entries: BTreeMap<AppId, ResolvedEntry> = BTreeMap::new();
+    let mut setting_flags: BTreeMap<SettingId, bool> = BTreeMap::new();
     let mut lineage = Vec::new();
     let mut visiting = Vec::new();
-    collect(profile, source, &mut entries, &mut lineage, &mut visiting)?;
+    let mut walk = Walk {
+        entries: &mut entries,
+        setting_flags: &mut setting_flags,
+        lineage: &mut lineage,
+        visiting: &mut visiting,
+    };
+    collect(profile, source, &mut walk)?;
+    let settings: Vec<SettingId> = setting_flags
+        .into_iter()
+        .filter_map(|(id, selected)| selected.then_some(id))
+        .collect();
 
     let mut applications: Vec<ResolvedEntry> = entries.into_values().collect();
     applications.sort_by(|left, right| {
@@ -164,37 +199,44 @@ pub fn resolve(
         name: profile.name.clone(),
         description: profile.description.clone(),
         applications,
+        settings,
         lineage,
     })
+}
+
+/// The state [`collect`] accumulates while it walks the inheritance tree.
+struct Walk<'a> {
+    entries: &'a mut BTreeMap<AppId, ResolvedEntry>,
+    setting_flags: &'a mut BTreeMap<SettingId, bool>,
+    lineage: &'a mut Vec<ProfileName>,
+    visiting: &'a mut Vec<ProfileName>,
 }
 
 fn collect(
     profile: &Profile,
     source: &dyn ProfileSource,
-    entries: &mut BTreeMap<AppId, ResolvedEntry>,
-    lineage: &mut Vec<ProfileName>,
-    visiting: &mut Vec<ProfileName>,
+    walk: &mut Walk<'_>,
 ) -> Result<(), CoreError> {
-    if visiting.contains(&profile.name) {
-        let mut chain: Vec<String> = visiting.iter().map(ToString::to_string).collect();
+    if walk.visiting.contains(&profile.name) {
+        let mut chain: Vec<String> = walk.visiting.iter().map(ToString::to_string).collect();
         chain.push(profile.name.to_string());
         return Err(CoreError::ProfileCycle(chain.join(" -> ")));
     }
-    visiting.push(profile.name.clone());
+    walk.visiting.push(profile.name.clone());
 
     for parent_name in &profile.inherits {
         let parent = source
             .profile(parent_name)
             .ok_or_else(|| CoreError::UnknownProfile(parent_name.to_string()))?;
-        collect(parent, source, entries, lineage, visiting)?;
+        collect(parent, source, walk)?;
     }
 
-    if !lineage.contains(&profile.name) {
-        lineage.push(profile.name.clone());
+    if !walk.lineage.contains(&profile.name) {
+        walk.lineage.push(profile.name.clone());
     }
 
     for entry in &profile.applications {
-        entries.insert(
+        walk.entries.insert(
             entry.app_id.clone(),
             ResolvedEntry {
                 app_id: entry.app_id.clone(),
@@ -205,7 +247,12 @@ fn collect(
         );
     }
 
-    visiting.pop();
+    for setting in &profile.settings {
+        walk.setting_flags
+            .insert(setting.setting_id.clone(), setting.selected);
+    }
+
+    walk.visiting.pop();
     Ok(())
 }
 
@@ -213,9 +260,10 @@ fn collect(
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Profile, ProfileEntry, resolve};
+    use super::{Profile, ProfileEntry, ProfileSetting, resolve};
     use crate::error::CoreError;
     use crate::ids::{AppId, Priority, ProfileName};
+    use crate::setting::SettingId;
 
     fn profile(name: &str, inherits: &[&str], apps: &[(&str, bool)]) -> Profile {
         Profile {
@@ -234,7 +282,23 @@ mod tests {
                     priority: None,
                 })
                 .collect(),
+            settings: Vec::new(),
         }
+    }
+
+    fn with_settings(mut profile: Profile, settings: &[(&str, bool)]) -> Profile {
+        profile.settings = settings
+            .iter()
+            .map(|(id, selected)| ProfileSetting {
+                setting_id: SettingId::new(*id).unwrap(),
+                selected: *selected,
+            })
+            .collect();
+        profile
+    }
+
+    fn setting_ids(resolved: &super::ResolvedProfile) -> Vec<&str> {
+        resolved.settings.iter().map(SettingId::as_str).collect()
     }
 
     fn source(profiles: Vec<Profile>) -> BTreeMap<ProfileName, Profile> {
@@ -344,5 +408,126 @@ mod tests {
         let resolved = resolve(&top, &source).unwrap();
         assert_eq!(resolved.applications.len(), 1);
         assert_eq!(resolved.lineage.len(), 4);
+    }
+
+    #[test]
+    fn a_child_adds_a_setting_its_parent_does_not_name() {
+        let base = with_settings(profile("base", &[], &[]), &[("show-file-extensions", true)]);
+        let child = with_settings(profile("child", &["base"], &[]), &[("dark-mode", true)]);
+        let source = source(vec![base, child.clone()]);
+
+        let resolved = resolve(&child, &source).unwrap();
+        assert_eq!(
+            setting_ids(&resolved),
+            ["dark-mode", "show-file-extensions"]
+        );
+    }
+
+    #[test]
+    fn a_child_unticks_a_setting_its_parent_ticks() {
+        let base = with_settings(
+            profile("base", &[], &[]),
+            &[("dark-mode", true), ("show-file-extensions", true)],
+        );
+        let child = with_settings(profile("child", &["base"], &[]), &[("dark-mode", false)]);
+        let source = source(vec![base, child.clone()]);
+
+        let resolved = resolve(&child, &source).unwrap();
+        assert_eq!(setting_ids(&resolved), ["show-file-extensions"]);
+    }
+
+    #[test]
+    fn a_diamond_does_not_duplicate_a_setting() {
+        let base = with_settings(profile("base", &[], &[]), &[("dark-mode", true)]);
+        let left = profile("left", &["base"], &[]);
+        let right = profile("right", &["base"], &[]);
+        let top = profile("top", &["left", "right"], &[]);
+        let source = source(vec![base, left, right, top.clone()]);
+
+        let resolved = resolve(&top, &source).unwrap();
+        assert_eq!(setting_ids(&resolved), ["dark-mode"]);
+    }
+
+    /// The diamond `top -> [left, right] -> base`, where `base` ticks an entry and `left`
+    /// unticks it.
+    fn unticked_in_left_diamond(
+        base: Profile,
+        left: Profile,
+    ) -> (Profile, BTreeMap<ProfileName, Profile>) {
+        let right = profile("right", &["base"], &[]);
+        let top = profile("top", &["left", "right"], &[]);
+        let source = source(vec![base, left, right, top.clone()]);
+        (top, source)
+    }
+
+    #[test]
+    fn a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today() {
+        let base = with_settings(profile("base", &[], &[]), &[("dark-mode", true)]);
+        let left = with_settings(profile("left", &["base"], &[]), &[("dark-mode", false)]);
+        let (top, source) = unticked_in_left_diamond(base, left);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        // This pins a KNOWN DEFECT. `left` is nearer to `top` than `base` is, so its
+        // unticking ought to win and the setting ought to come out unticked. The walk visits
+        // `base` a second time through `right` and that visit overwrites it. The lot that
+        // repairs the walk is expected to change this assertion to an empty list.
+        assert_eq!(setting_ids(&resolved), ["dark-mode"]);
+    }
+
+    #[test]
+    fn a_shared_ancestor_reached_twice_overrides_a_nearer_application_unticking_today() {
+        let base = profile("base", &[], &[("vlc", true)]);
+        let left = profile("left", &["base"], &[("vlc", false)]);
+        let (top, source) = unticked_in_left_diamond(base, left);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        // This pins a KNOWN DEFECT. `left` is nearer to `top` than `base` is, so its
+        // unticking ought to win and `vlc` ought to come out unticked, declared in `left`.
+        // The walk visits `base` a second time through `right` and that visit overwrites it.
+        // The lot that repairs the walk is expected to change these assertions.
+        let entry = &resolved.applications[0];
+        assert!(entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "base");
+    }
+
+    #[test]
+    fn settings_come_out_sorted_by_identifier() {
+        let mine = with_settings(
+            profile("mine", &[], &[]),
+            &[("zebra", true), ("alpha", true), ("middle", true)],
+        );
+        let source = source(vec![mine.clone()]);
+
+        let resolved = resolve(&mine, &source).unwrap();
+        assert_eq!(setting_ids(&resolved), ["alpha", "middle", "zebra"]);
+    }
+
+    #[test]
+    fn a_setting_flagged_unselected_in_a_file_is_not_ticked() {
+        let mine = with_settings(
+            profile("mine", &[], &[]),
+            &[("kept", true), ("dropped", false)],
+        );
+        let source = source(vec![mine.clone()]);
+
+        let resolved = resolve(&mine, &source).unwrap();
+        assert_eq!(setting_ids(&resolved), ["kept"]);
+    }
+
+    #[test]
+    fn a_profile_naming_a_setting_is_written_with_format_two_and_read_back() {
+        let mut mine = with_settings(
+            profile("mine", &[], &[("firefox", true)]),
+            &[("dark-mode", true), ("dropped", false)],
+        );
+        mine.format = Some(super::PROFILE_FORMAT);
+        let text = crate::catalog::toml_io::profile_to_toml(&mine).unwrap();
+        assert!(text.contains("format = 2"), "{text}");
+
+        let back = crate::catalog::toml_io::parse_profile(&text, std::path::Path::new("mine.toml"))
+            .unwrap();
+        assert_eq!(back, mine);
     }
 }

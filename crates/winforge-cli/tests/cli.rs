@@ -6960,3 +6960,391 @@ fn the_settings_commands_speak_french_when_asked() {
         refused.err
     );
 }
+
+/// A profile file naming `apps` (all ticked) and `settings` (identifier and tick), written
+/// into the harness folder, by hand as a person would.
+fn write_settings_profile(
+    harness: &Harness,
+    file: &str,
+    apps: &[&str],
+    settings: &[(&str, bool)],
+) -> PathBuf {
+    let mut text = String::from("format = 2\nname = \"with-settings\"\n");
+    for app in apps {
+        text.push_str("\n[[applications]]\napp_id = \"");
+        text.push_str(app);
+        text.push_str("\"\n");
+    }
+    for (setting, selected) in settings {
+        text.push_str("\n[[settings]]\nsetting_id = \"");
+        text.push_str(setting);
+        text.push_str("\"\nselected = ");
+        text.push_str(&selected.to_string());
+        text.push('\n');
+    }
+    let path = harness.root.path().join(file);
+    fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn settings_apply_with_a_profile_writes_exactly_the_settings_it_ticks() {
+    let harness = Harness::new();
+    // The third one is named but unticked: nothing else can write a file like this.
+    let file = write_settings_profile(
+        &harness,
+        "two-of-three.toml",
+        &[],
+        &[
+            ("show-file-extensions", true),
+            ("compact-explorer-view", true),
+            ("console-font-consolas", false),
+        ],
+    );
+    let outcome = harness.run(&["settings", "apply", "--profile", arg(&file), "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let mut written = harness.registry.writes();
+    written.sort();
+    assert_eq!(written, ["HideFileExt", "UseCompactMode"]);
+}
+
+#[test]
+fn settings_apply_with_a_profile_that_ticks_no_setting_is_refused_and_writes_nothing() {
+    let harness = Harness::new();
+    let applications_only = write_settings_profile(&harness, "apps.toml", &["vlc"], &[]);
+    let all_unticked = write_settings_profile(
+        &harness,
+        "unticked.toml",
+        &["vlc"],
+        &[("show-file-extensions", false)],
+    );
+    let nothing = write_settings_profile(&harness, "nothing.toml", &[], &[]);
+    for file in [&applications_only, &all_unticked, &nothing] {
+        let apply = harness.run(&["settings", "apply", "--profile", arg(file), "--yes"], "");
+        let said = format!("{}{}", apply.out, apply.err);
+        assert_eq!(apply.exit, Exit::Failure, "{said}");
+        assert!(said.contains(arg(file)), "{said}");
+        assert!(said.contains("ticks no setting"), "{said}");
+        let status = harness.run(&["settings", "status", "--profile", arg(file)], "");
+        assert_eq!(status.exit, Exit::Failure, "{}", status.err);
+        assert!(status.err.contains("ticks no setting"), "{}", status.err);
+    }
+    assert!(
+        harness.registry.writes().is_empty(),
+        "no setting of the catalog was written"
+    );
+    assert!(!harness.locations().settings_records.exists());
+}
+
+#[test]
+fn settings_with_a_profile_and_positional_identifiers_together_is_a_usage_error() {
+    let harness = Harness::new();
+    let file = write_settings_profile(&harness, "p.toml", &[], &[("show-file-extensions", true)]);
+    for verb in ["apply", "status"] {
+        let outcome = harness.run(
+            &[
+                "settings",
+                verb,
+                "--profile",
+                arg(&file),
+                "show-file-extensions",
+            ],
+            "",
+        );
+        assert_eq!(outcome.exit, Exit::Usage, "{verb}: {}", outcome.err);
+    }
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn settings_status_with_a_profile_reports_only_the_settings_it_ticks() {
+    let harness = Harness::new();
+    let file = write_settings_profile(
+        &harness,
+        "p.toml",
+        &[],
+        &[
+            ("console-font-consolas", true),
+            ("compact-explorer-view", false),
+        ],
+    );
+    let outcome = harness.run(
+        &["--json", "settings", "status", "--profile", arg(&file)],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let payload = envelope_payload(&outcome.out, "settings");
+    let shown: Vec<&str> = payload
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["setting_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(shown, ["console-font-consolas"]);
+}
+
+#[test]
+fn a_setting_a_profile_names_that_the_catalog_lacks_is_refused_naming_the_profile() {
+    let harness = Harness::new();
+    let file = write_settings_profile(
+        &harness,
+        "broken.toml",
+        &[],
+        &[("show-file-extensions", true), ("no-such-setting", true)],
+    );
+    let outcome = harness.run(&["settings", "apply", "--profile", arg(&file), "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    assert!(outcome.err.contains("no-such-setting"), "{}", outcome.err);
+    assert!(outcome.err.contains(arg(&file)), "{}", outcome.err);
+    assert!(
+        !outcome.err.contains("There is no setting named"),
+        "the sentence about a typed name is the wrong one: {}",
+        outcome.err
+    );
+    assert!(
+        harness.registry.writes().is_empty(),
+        "one unknown name stops the run before any write"
+    );
+}
+
+#[test]
+fn save_profile_writes_the_settings_of_the_profile_it_starts_from() {
+    let harness = Harness::new();
+    let source = write_settings_profile(
+        &harness,
+        "source.toml",
+        &["vlc"],
+        &[
+            ("show-file-extensions", true),
+            ("console-font-consolas", false),
+        ],
+    );
+    let file = harness.root.path().join("copy.toml");
+    let outcome = harness.run(
+        &[
+            "save-profile",
+            arg(&file),
+            "--profile",
+            arg(&source),
+            "--name",
+            "copy",
+        ],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(saved.format, Some(2));
+    let settings: Vec<(&str, bool)> = saved
+        .settings
+        .iter()
+        .map(|setting| (setting.setting_id.as_str(), setting.selected))
+        .collect();
+    assert_eq!(settings, [("show-file-extensions", true)]);
+}
+
+#[test]
+fn install_with_a_profile_says_what_it_does_not_apply_and_applies_no_setting() {
+    let harness = Harness::new();
+    let file = write_settings_profile(
+        &harness,
+        "mixed.toml",
+        &["vlc"],
+        &[
+            ("show-file-extensions", true),
+            ("compact-explorer-view", true),
+        ],
+    );
+    let outcome = harness.run(&["install", "--profile", arg(&file), "--dry-run"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("also names 2 settings"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains(&format!("winforge settings apply --profile {}", arg(&file))),
+        "{}",
+        outcome.out
+    );
+    assert!(harness.registry.writes().is_empty());
+
+    let none = write_settings_profile(&harness, "plain.toml", &["vlc"], &[]);
+    let quiet = harness.run(&["install", "--profile", arg(&none), "--dry-run"], "");
+    assert!(!quiet.out.contains("also names"), "{}", quiet.out);
+}
+
+#[test]
+fn plan_and_update_with_a_profile_say_what_they_do_not_apply_and_still_report() {
+    let harness = Harness::new();
+    let file = write_settings_profile(
+        &harness,
+        "mixed.toml",
+        &["vlc"],
+        &[("show-file-extensions", true)],
+    );
+    for verb in ["plan", "update"] {
+        let arguments: Vec<&str> = if verb == "plan" {
+            vec![verb, "--profile", arg(&file)]
+        } else {
+            vec![verb, "--dry-run", "--profile", arg(&file)]
+        };
+        let outcome = harness.run(&arguments, "");
+        assert!(
+            outcome.out.contains("also names 1 setting."),
+            "{verb}: {}{}",
+            outcome.out,
+            outcome.err
+        );
+        assert!(
+            outcome
+                .out
+                .contains(&format!("winforge settings apply --profile {}", arg(&file))),
+            "{verb}: {}",
+            outcome.out
+        );
+        assert!(
+            outcome.out.to_lowercase().contains("vlc"),
+            "{verb} still reports the plan: {}",
+            outcome.out
+        );
+        assert!(harness.registry.writes().is_empty());
+    }
+}
+
+#[test]
+fn install_with_a_profile_in_json_says_the_settings_line_on_the_error_stream() {
+    let harness = Harness::new();
+    let file = write_settings_profile(
+        &harness,
+        "mixed.toml",
+        &["vlc"],
+        &[("show-file-extensions", true)],
+    );
+    let outcome = harness.run(
+        &["--json", "install", "--profile", arg(&file), "--dry-run"],
+        "",
+    );
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.err.contains("also names 1 setting."),
+        "{}",
+        outcome.err
+    );
+    assert!(!outcome.out.contains("also names"), "{}", outcome.out);
+    serde_json::from_str::<serde_json::Value>(&outcome.out)
+        .unwrap_or_else(|error| panic!("not one JSON document: {error}: {}", outcome.out));
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn install_with_a_profile_that_names_only_settings_prints_the_line_and_is_not_refused() {
+    let harness = Harness::new();
+    let file = write_settings_profile(
+        &harness,
+        "only.toml",
+        &[],
+        &[("show-file-extensions", true)],
+    );
+    let outcome = harness.run(&["install", "--profile", arg(&file), "--yes"], "");
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("also names 1 setting."),
+        "{}",
+        outcome.out
+    );
+    assert!(harness.registry.writes().is_empty());
+}
+
+#[test]
+fn a_profile_naming_nothing_at_all_is_still_refused_by_install() {
+    let harness = Harness::new();
+    let file = write_settings_profile(&harness, "nothing.toml", &[], &[]);
+    let outcome = harness.run(&["install", "--profile", arg(&file), "--yes"], "");
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    assert!(
+        outcome.err.contains("Nothing is selected"),
+        "{}",
+        outcome.err
+    );
+}
+
+/// A saved profile that names settings and no application.
+fn write_saved_settings_only(harness: &Harness, folder: &str) -> PathBuf {
+    let directory = saved_folder(harness).join(folder);
+    fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("profile.toml");
+    fs::write(
+        &file,
+        format!(
+            "format = 2\nname = \"{folder}\"\ndescription = \"by hand\"\n\n[[settings]]\nsetting_id = \"show-file-extensions\"\n"
+        ),
+    )
+    .unwrap();
+    file
+}
+
+#[test]
+fn a_saved_profile_naming_only_a_setting_is_listed_without_a_problem() {
+    let harness = Harness::new();
+    write_saved_settings_only(&harness, "explorer");
+    let entries = profile_entries(&harness);
+    let explorer = entries
+        .iter()
+        .find(|entry| entry.name.as_str() == "explorer")
+        .expect("listed");
+    assert_eq!(explorer.problem, None);
+}
+
+#[test]
+fn profiles_save_keeps_the_settings_of_the_profile_it_starts_from_and_accepts_a_settings_only_one()
+{
+    let harness = Harness::new();
+    write_saved_settings_only(&harness, "explorer");
+    let outcome = harness.run(&["profiles", "save", "copy", "--from", "explorer"], "");
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let copy = read_profile(&saved_folder(&harness).join("copy").join("profile.toml")).unwrap();
+    assert!(copy.applications.is_empty());
+    assert_eq!(copy.settings.len(), 1);
+}
+
+#[test]
+fn profiles_save_update_accepts_a_stored_profile_whose_only_ticks_are_settings() {
+    let harness = Harness::new();
+    let file = write_saved_settings_only(&harness, "explorer");
+
+    let outcome = harness.run(&["profiles", "save", "explorer", "--update"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let kept = read_profile(&file).unwrap();
+    assert!(kept.applications.is_empty());
+    assert_eq!(kept.settings.len(), 1, "the saved setting is kept");
+}
+
+#[test]
+fn profiles_save_with_nothing_to_tick_is_still_refused() {
+    let harness = Harness::new();
+    let file = write_settings_profile(&harness, "nothing.toml", &[], &[]);
+    let outcome = harness.run(&["profiles", "save", "empty", "--from", arg(&file)], "");
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    assert!(!saved_folder(&harness).join("empty").exists());
+}

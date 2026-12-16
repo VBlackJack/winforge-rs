@@ -291,7 +291,7 @@ after-start-over = Choisir d'autres applications
 
 # Messages au-dessus d'une page.
 banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail } Choisissez plutôt des applications ci-dessous.
-banner-profile-empty = Le profil { $path } ne coche aucune application. Choisissez plutôt des applications ci-dessous.
+banner-profile-empty = Le profil { $path } ne coche ni application ni réglage. Choisissez plutôt des applications ci-dessous.
 banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté de winforge-gui.exe et transmettez le dossier.
 banner-resume-interrupted =
     { $count ->
@@ -620,7 +620,7 @@ apps-profile-nothing-ticked = Cochez au moins une application pour enregistrer o
 apps-profile-unchanged = Les cases cochées sont celles du profil : il n'y a rien à mettre à jour.
 apps-profile-delete-ask = Supprimer le profil { $name } ? Son fichier sera effacé et cette action est irréversible.
 apps-profile-problem = Le profil enregistré { $path } est inutilisable : { $detail }
-apps-profile-problem-empty = Le profil enregistré { $path } ne coche aucune application.
+apps-profile-problem-empty = Le profil enregistré { $path } ne coche ni application ni réglage.
 apps-row-per-user = Installée uniquement pour le compte qui lance WinForge : les autres comptes de cet ordinateur ne l'auront pas.
 banner-profile-updated = Le profil { $name } a été mis à jour.
 banner-profile-renamed = Le profil { $from } s'appelle maintenant { $to }.
@@ -637,5 +637,5 @@ store-folder-exists = Le dossier { $path } existe déjà : rien n'y a été écr
 store-not-found = Aucun profil enregistré ne s'appelle { $name }.
 store-ambiguous = { $count } profils enregistrés s'appellent { $name }.
 store-changed = Le fichier { $path } a changé depuis que WinForge l'a lu. La liste a été relue : vérifiez le profil, puis réessayez.
-store-empty = Cochez d'abord au moins une application : un profil ne peut pas être vide.
+store-empty = Cochez d'abord au moins une application : un profil doit cocher une application ou un réglage.
 store-serialize = Le profil n'a pas pu être transformé en fichier TOML : { $detail }

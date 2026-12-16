@@ -25,7 +25,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
@@ -171,7 +171,10 @@ impl ToolProbe for RecordingTools {
 
 /// A registry that holds nothing and refuses every write: no archive command reaches a
 /// registry, and none of these tests may touch a real one.
-struct EmptyRegistry;
+struct EmptyRegistry {
+    /// How many writes were attempted, which is none for a command that applies nothing.
+    attempts: Arc<AtomicUsize>,
+}
 
 impl RegistryAccess for EmptyRegistry {
     fn read(
@@ -190,6 +193,7 @@ impl RegistryAccess for EmptyRegistry {
         _name: &ValueName,
         _value: &RegistryValue,
     ) -> Result<(), String> {
+        self.attempts.fetch_add(1, Ordering::SeqCst);
         Err("this test has no registry".to_owned())
     }
 }
@@ -239,6 +243,7 @@ struct Computer {
     present: bool,
     driver: RecordingDirect,
     tools: RecordingTools,
+    registry_writes: Arc<AtomicUsize>,
 }
 
 impl Computer {
@@ -248,6 +253,7 @@ impl Computer {
             present: false,
             driver: RecordingDirect::default(),
             tools: RecordingTools::default(),
+            registry_writes: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -281,7 +287,9 @@ impl Computer {
             updates: Box::new(NoUpdateSource),
             tools: Box::new(self.tools.clone()),
             bootstrap: Box::new(NoBootstrap),
-            registry: Box::new(EmptyRegistry),
+            registry: Box::new(EmptyRegistry {
+                attempts: Arc::clone(&self.registry_writes),
+            }),
             elevated: true,
             executable_dir: None,
             locations: self.locations(),
@@ -952,4 +960,147 @@ fn install_from_discards_its_copy_after_a_clean_run() {
         outcome.err
     );
     assert_eq!(staged_copies(&bytes), 0);
+}
+
+/// The profile of an archive that names `APP` and two settings, as `pack` writes it for a
+/// selection that ticks settings.
+fn write_profile_with_settings(folder: &Path) {
+    fs::write(
+        folder.join(PROFILE_FILE_NAME),
+        format!(
+            "format = 2\nname = \"archive\"\n\n[[applications]]\napp_id = \"{APP}\"\n\n[[settings]]\nsetting_id = \"show-file-extensions\"\n\n[[settings]]\nsetting_id = \"compact-explorer-view\"\n"
+        ),
+    )
+    .unwrap();
+}
+
+/// An archive of `APP` whose profile also ticks two settings.
+fn archive_with_settings(computer: &Computer) -> PathBuf {
+    let folder = computer.folder("archive");
+    let bytes = installer_bytes();
+    write_archive(&folder, &entry_for(&bytes), &bytes);
+    write_profile_with_settings(&folder);
+    folder
+}
+
+#[test]
+fn install_from_an_archive_whose_profile_ticks_settings_says_they_are_not_applied() {
+    let computer = Computer::new();
+    let folder = archive_with_settings(&computer);
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("also names 2 settings"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains(&format!(
+            "winforge settings apply --profile {}",
+            folder.join(PROFILE_FILE_NAME).display()
+        )),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(computer.installs().len(), 1, "the application is installed");
+    assert_eq!(computer.registry_writes.load(Ordering::SeqCst), 0);
+    assert!(
+        !computer.locations().settings_records.exists(),
+        "no settings record was written"
+    );
+}
+
+#[test]
+fn install_from_says_nothing_about_settings_for_a_profile_that_ticks_none() {
+    let computer = Computer::new();
+    let folder = computer.folder("archive");
+    let bytes = installer_bytes();
+    write_archive(&folder, &entry_for(&bytes), &bytes);
+
+    let outcome = computer.run(&["install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!outcome.out.contains("also names"), "{}", outcome.out);
+}
+
+#[test]
+fn install_from_in_json_says_the_settings_line_on_the_error_stream_and_keeps_the_document() {
+    let computer = Computer::new();
+    let folder = archive_with_settings(&computer);
+
+    let outcome = computer.run(&[
+        "--json",
+        "install",
+        "--from",
+        &as_text(&folder),
+        "--dry-run",
+    ]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("also names 2 settings"),
+        "{}",
+        outcome.err
+    );
+    assert!(!outcome.out.contains("also names"), "{}", outcome.out);
+    serde_json::from_str::<serde_json::Value>(&outcome.out).unwrap_or_else(|error| {
+        panic!(
+            "the output is not one JSON document: {error}: {}",
+            outcome.out
+        )
+    });
+    assert_eq!(computer.registry_writes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn install_from_with_an_explicit_profile_names_that_file_in_the_settings_line() {
+    let computer = Computer::new();
+    let folder = archive_with_settings(&computer);
+    let explicit = computer.folder("other.toml");
+    fs::copy(folder.join(PROFILE_FILE_NAME), &explicit).unwrap();
+
+    let outcome = computer.run(&[
+        "install",
+        "--from",
+        &as_text(&folder),
+        "--profile",
+        &as_text(&explicit),
+        "--yes",
+    ]);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains(&format!(
+            "winforge settings apply --profile {}",
+            explicit.display()
+        )),
+        "{}",
+        outcome.out
+    );
 }

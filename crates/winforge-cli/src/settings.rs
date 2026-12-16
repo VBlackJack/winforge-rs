@@ -21,6 +21,8 @@
 //! typed, says what is about to happen, asks, and prints what the engine kept. `list`,
 //! `status` and `show` never take the run lock; `apply` does, after the question.
 
+use std::path::Path;
+
 use i18n_embed_fl::fl;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -97,9 +99,13 @@ impl<I: Inventory> Session<'_, I> {
         Ok(Exit::Success)
     }
 
-    pub(crate) fn settings_status(&mut self, ids: &[String]) -> Result<Exit, CliError> {
+    pub(crate) fn settings_status(
+        &mut self,
+        ids: &[String],
+        profile: Option<&Path>,
+    ) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
-        let settings = resolve_settings(&loaded.catalog, ids)?;
+        let settings = self.settings_asked_for(&loaded.catalog, ids, profile)?;
         let entries: Vec<SettingEntry> = settings
             .iter()
             .map(|setting| {
@@ -176,11 +182,16 @@ impl<I: Inventory> Session<'_, I> {
         Ok(())
     }
 
-    pub(crate) fn settings_apply(&mut self, ids: &[String], yes: bool) -> Result<Exit, CliError> {
+    pub(crate) fn settings_apply(
+        &mut self,
+        ids: &[String],
+        profile: Option<&Path>,
+        yes: bool,
+    ) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
         // Every name is resolved before anything is written, so one unknown name stops the
         // run instead of half of it.
-        let settings = resolve_settings(&loaded.catalog, ids)?;
+        let settings = self.settings_asked_for(&loaded.catalog, ids, profile)?;
         self.say_settings_list(&settings)?;
 
         if !yes {
@@ -285,6 +296,73 @@ impl<I: Inventory> Session<'_, I> {
         }
         Ok(Exit::Success)
     }
+}
+
+impl<I: Inventory> Session<'_, I> {
+    /// The settings a `settings` command was asked for: the ones a profile ticks when
+    /// `profile` is given, otherwise the ones `ids` name, or all of the catalog's when none
+    /// was named.
+    fn settings_asked_for(
+        &self,
+        catalog: &winforge_core::catalog::Catalog,
+        ids: &[String],
+        profile: Option<&Path>,
+    ) -> Result<Vec<Setting>, CliError> {
+        match profile {
+            Some(value) => {
+                let selection = self.select(catalog, Some(value), &[]).map_err(|error| {
+                    // A profile that ticks nothing at all is a profile that ticks no setting.
+                    if matches!(error, CliError::NothingSelected) {
+                        CliError::ProfileTicksNoSetting {
+                            profile: value.display().to_string(),
+                        }
+                    } else {
+                        error
+                    }
+                })?;
+                settings_of_profile(
+                    &selection.catalog,
+                    &value.display().to_string(),
+                    &selection.settings,
+                )
+            }
+            None => resolve_settings(catalog, ids),
+        }
+    }
+}
+
+/// The settings a profile ticks, from the catalog.
+///
+/// This is the one road from a profile to the registry, and it never reaches
+/// [`resolve_settings`]: an empty list there means "every setting", and a profile that ticks
+/// none must not write the whole catalog.
+fn settings_of_profile(
+    catalog: &winforge_core::catalog::Catalog,
+    profile: &str,
+    ticked: &[SettingId],
+) -> Result<Vec<Setting>, CliError> {
+    if ticked.is_empty() {
+        return Err(CliError::ProfileTicksNoSetting {
+            profile: profile.to_owned(),
+        });
+    }
+    ticked
+        .iter()
+        .map(|id| {
+            catalog
+                .settings()
+                .find(|setting| &setting.id == id)
+                .cloned()
+                .ok_or_else(|| CliError::ProfileSettingUnknown {
+                    profile: profile.to_owned(),
+                    value: id.to_string(),
+                    known: catalog
+                        .settings()
+                        .map(|setting| setting.id.to_string())
+                        .collect(),
+                })
+        })
+        .collect()
 }
 
 /// The settings `ids` name, in the order given and each once, or all of the catalog's when

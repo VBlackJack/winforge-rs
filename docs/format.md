@@ -53,14 +53,14 @@ refusal, not a complaint about invalid TOML.
 | Receipt | `receipts/<plan id>.json` | 2 (`RECEIPT_FORMAT`) | 2 only, read as `MIN_RECEIPT_FORMAT..=RECEIPT_FORMAT`, both 2 | `winforge-engine/src/receipts.rs`, `read_receipt` |
 | Resume state | `receipts/<plan id>.resume.json` | 1 (`RESUME_FORMAT`) | 1 only, read as `MIN_RESUME_FORMAT..=RESUME_FORMAT`, both 1 | `winforge-engine/src/receipts.rs`, `read_resume` |
 | Catalog application | `<catalog root>/apps/<id>.toml` | 1 (`APPLICATION_FORMAT`), and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Catalog profile | `<catalog root>/profiles/<name>.toml`, keyed by the name the file declares | 1 (`PROFILE_FORMAT`), and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 1 (`PROFILE_FORMAT` again, the same constant) | same rule, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Catalog profile | `<catalog root>/profiles/<name>.toml`, keyed by the name the file declares | 2 (`PROFILE_FORMAT`), and the field is optional | 1 and 2, or no field at all; 0 and anything above 2 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 2 (`PROFILE_FORMAT` again, the same constant) | the same two numbers, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Catalog setting | `<catalog root>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Settings record | `settings-records/<plan id>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 only, read as `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, both 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
 | Archive manifest | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 only, read as `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, both 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Machine-readable output | standard output, under `--json` | 1 for every shape but one, 2 for `removals` | nothing in this program reads it back | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Four things in that table are worth reading twice.
+Five things in that table are worth reading twice.
 
 **A missing number is format 1, for the TOML files only.** A person writing a catalog file or a
 profile by hand does not have to stamp it, and the program stamps it when it writes one. The
@@ -73,8 +73,17 @@ published, so no receipt in format 1 can exist. Every other shape still has 1 as
 **The machine-readable output is the only numbered shape this program never reads back.** Its
 number is for whoever parses it, and one of its fourteen shapes has already been raised:
 `removals` went to 2 when its payload changed from a list to an object while keeping its key,
-so that a reader checking the number could not read the old shape as the new one. Those two are
-the only numbers in the whole table that have ever moved, the receipt's and that one.
+so that a reader checking the number could not read the old shape as the new one. Three numbers in
+the whole table have ever moved: the receipt's, that one, and the profile's.
+
+**The profile's number went to 2 because a profile can name settings.** A profile this build
+writes can carry a list of settings, and a build that reads format 1 only would read such a file
+as a profile that names none: it would install the applications, apply nothing, and say nothing
+about it. The number turns that silence into a refusal. It was raised in one step rather than per
+file, so every profile this build writes is stamped 2 whether it names a setting or not. A number
+that depended on the contents was weighed and dropped: on the day it would have been written,
+nothing in the program could produce a profile naming a setting, so the branch that writes 2 had
+no test that could reach it.
 
 **A settings record is named like a receipt and is not one.** Both are `<plan id>.json`, and the
 two folders are what tells them apart: a record lives in `settings-records` and a receipt in

@@ -74,6 +74,7 @@ cli-arg-import-root = The folder of the old product.
 cli-arg-settings-status-ids = The settings to check. Default: all of them.
 cli-arg-settings-apply-ids = The settings to apply.
 cli-arg-settings-apply-yes = Do not ask for confirmation.
+cli-arg-settings-profile = A shipped profile name, a saved profile name or a profile file: the settings it ticks are used in place of the ones named.
 cli-arg-settings-show-plan-id = The plan identifier of the run, as the run printed it.
 
 cli-value-app = APP
@@ -300,6 +301,11 @@ install-confirm =
     }
 install-declined = Cancelled. Nothing was installed.
 install-nothing-to-do = There is nothing to install.
+profile-settings-not-applied-note =
+    { $count ->
+        [one] The profile { $profile } also names { $count } setting. Install does not apply it; "winforge settings apply --profile { $profile }" does.
+       *[other] The profile { $profile } also names { $count } settings. Install does not apply them; "winforge settings apply --profile { $profile }" does.
+    }
 install-needs-elevation =
     { $count ->
         [one] Nothing was installed: { $apps } needs administrator rights, so close winforge and open it again with "Run as administrator".
@@ -512,9 +518,11 @@ error-applications-not-in-catalog =
         [one] { $apps } is not in the catalog, so nothing was written: a file handed to somebody else must not name an application this program does not have. Check the spelling, or find it with "winforge search".
        *[other] { $apps } are not in the catalog, so nothing was written: a file handed to somebody else must not name applications this program does not have. Check the spelling, or find them with "winforge search".
     }
-error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a profile name or a file.
+error-nothing-selected = Nothing is selected: name some applications, or pass --profile with a profile that ticks an application or a setting.
 error-no-such-category = No application is in the category "{ $category }". Categories: { $known }.
 error-setting-unknown = There is no setting named { $value }. The settings are: { $known }.
+error-profile-setting-unknown = The profile { $profile } names a setting the catalog does not have: { $value }. The settings are: { $known }. Nothing was changed.
+error-profile-ticks-no-setting = The profile { $profile } ticks no setting, so there is nothing to check or apply. Nothing was changed.
 error-no-settings-record = There is no settings record for plan { $id }.
 error-settings-record-format = { $path } is a settings record in format { $found }, and this version reads formats { $min } to { $expected }.
 error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.
@@ -861,7 +869,7 @@ profiles-origin-overlay = catalog folder
 profiles-origin-user = saved
 profiles-problem = { $name } ({ $path }) cannot be used: { $problem }
 profiles-problem-unknown-apps = it ticks applications this catalog does not have: { $apps }
-profiles-problem-empty = it ticks no application
+profiles-problem-empty = it ticks neither an application nor a setting
 profiles-saved =
     { $count ->
         [one] Saved { $path }: the profile { $name } holds { $count } application.
@@ -882,7 +890,7 @@ error-store-folder-exists = The folder { $path } already exists and is not writt
 error-store-not-found = No saved profile is named "{ $name }". "winforge profiles" lists them.
 error-store-ambiguous = Several saved profiles are named "{ $name }": { $files }. Remove or rename the extra ones by hand.
 error-store-changed = The file { $path } changed since it was read. Nothing was written; run the command again.
-error-store-empty = The profile would tick no application. Nothing was written.
+error-store-empty = The profile would tick neither an application nor a setting. Nothing was written.
 error-store-io = Cannot access { $path }: { $detail }
 error-store-serialize = The profile could not be turned into a file: { $detail }
 error-profile-in-both = "{ $name }" is both a profile of the catalog and a saved profile ({ $path }), so it is not clear which one is meant. Rename the saved one, or pass the path of the file.

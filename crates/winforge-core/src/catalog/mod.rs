@@ -496,6 +496,7 @@ mod tests {
                 selected: true,
                 priority: None,
             }],
+            settings: Vec::new(),
         });
         let resolved = catalog
             .resolve_profile(&crate::ids::ProfileName::new("base").unwrap())

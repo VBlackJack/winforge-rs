@@ -395,6 +395,7 @@ fn catalog_profile() -> Profile {
                 priority: None,
             },
         ],
+        settings: Vec::new(),
     }
 }
 
@@ -418,6 +419,7 @@ fn portable_profile() -> Profile {
                 priority: Some(priority(12)),
             },
         ],
+        settings: Vec::new(),
     }
 }
 
@@ -760,6 +762,7 @@ fn an_unknown_field_in_a_catalog_profile_file_is_ignored() {
             selected: true,
             priority: None,
         }],
+        settings: Vec::new(),
     };
     assert_eq!(parsed, expected);
 }
@@ -779,6 +782,7 @@ fn an_unknown_field_in_a_portable_profile_is_ignored() {
             selected: true,
             priority: None,
         }],
+        settings: Vec::new(),
     };
     assert_eq!(parsed, expected);
 }

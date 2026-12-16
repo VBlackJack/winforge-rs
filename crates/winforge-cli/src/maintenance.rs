@@ -253,6 +253,7 @@ mod tests {
                 selected: true,
                 priority: None,
             }],
+            settings: Vec::new(),
         });
         let problems = catalog_problems(&catalog);
         assert_eq!(problems.len(), 1);
@@ -271,6 +272,7 @@ mod tests {
             description: String::new(),
             inherits: vec![ProfileName::new("no-such-profile").unwrap()],
             applications: Vec::new(),
+            settings: Vec::new(),
         });
         let problems = catalog_problems(&catalog);
         assert!(matches!(&problems[0], Problem::ProfileUnresolved { .. }));

@@ -116,3 +116,61 @@ fn a_portable_profile_of_known_applications_still_loads() {
         other => panic!("the profile should load, got {other:?}"),
     }
 }
+
+/// Writes a profile named `name` that ticks no application and names `settings`.
+fn write_settings_only_profile(folder: &Path, name: &str, settings: &[&str]) -> PathBuf {
+    fs::create_dir_all(folder).expect("the folder is created");
+    let mut text = format!("name = \"{name}\"\n");
+    for id in settings {
+        write!(text, "\n[[settings]]\nsetting_id = \"{id}\"\n")
+            .expect("writing to a string cannot fail");
+    }
+    let path = folder.join(PROFILE_FILE);
+    fs::write(&path, text).expect("the profile is written");
+    path
+}
+
+#[test]
+fn a_portable_profile_naming_only_a_setting_loads_with_no_ticked_application() {
+    let catalog = shipped_catalog().expect("the shipped catalog parses");
+    let directory = TempDir::new().expect("a temporary folder");
+    write_settings_only_profile(directory.path(), "explorer", &["show-file-extensions"]);
+
+    match Launch::read(Some(directory.path()), None, &catalog) {
+        Launch::Portable(choice) => assert!(choice.selection.is_empty()),
+        other => panic!("a settings-only profile should load, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_saved_profile_naming_only_a_setting_is_listed_without_a_problem() {
+    let catalog = shipped_catalog().expect("the shipped catalog parses");
+    let directory = TempDir::new().expect("a temporary folder");
+    write_settings_only_profile(
+        &directory.path().join("explorer"),
+        "explorer",
+        &["show-file-extensions"],
+    );
+
+    let found = user_profiles(&catalog, &ProfileStore::new(directory.path()));
+    let explorer = found
+        .iter()
+        .find(|choice| choice.name.as_str() == "explorer")
+        .expect("the profile is listed");
+    assert_eq!(explorer.problem, None);
+    assert!(explorer.selection.is_empty());
+}
+
+#[test]
+fn a_portable_profile_naming_nothing_at_all_is_still_refused_as_empty() {
+    let catalog = shipped_catalog().expect("the shipped catalog parses");
+    let directory = TempDir::new().expect("a temporary folder");
+    write_profile(directory.path(), "quiet", &[]);
+
+    match Launch::read(Some(directory.path()), None, &catalog) {
+        Launch::Rejected(Banner::ProfileRejected { problem, .. }) => {
+            assert_eq!(problem, ProfileProblem::Empty);
+        }
+        other => panic!("the profile should be rejected, got {other:?}"),
+    }
+}

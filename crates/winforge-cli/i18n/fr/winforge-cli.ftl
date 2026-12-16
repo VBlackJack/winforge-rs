@@ -76,6 +76,7 @@ cli-arg-import-root = Le dossier de l'ancien produit.
 cli-arg-settings-status-ids = Les réglages à vérifier. Par défaut : tous.
 cli-arg-settings-apply-ids = Les réglages à appliquer.
 cli-arg-settings-apply-yes = Ne pas demander de confirmation.
+cli-arg-settings-profile = Un nom de profil livré, un nom de profil enregistré ou un fichier de profil : les réglages qu'il coche sont utilisés à la place de ceux nommés.
 cli-arg-settings-show-plan-id = L'identifiant de plan de l'exécution, tel qu'elle l'a affiché.
 
 cli-value-app = APPLICATION
@@ -312,6 +313,11 @@ install-confirm =
     }
 install-declined = Annulé. Rien n'a été installé.
 install-nothing-to-do = Il n'y a rien à installer.
+profile-settings-not-applied-note =
+    { $count ->
+        [one] Le profil { $profile } nomme aussi { $count } réglage. L'installation ne l'applique pas ; "winforge settings apply --profile { $profile }" le fait.
+       *[other] Le profil { $profile } nomme aussi { $count } réglages. L'installation ne les applique pas ; "winforge settings apply --profile { $profile }" le fait.
+    }
 install-needs-elevation =
     { $count ->
         [one] Rien n'a été installé : { $apps } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
@@ -567,9 +573,11 @@ error-applications-not-in-catalog =
         [one] { $apps } n'est pas dans le catalogue, donc rien n'a été écrit : un fichier transmis à quelqu'un d'autre ne doit pas nommer une application que ce programme n'a pas. Vérifiez l'orthographe, ou cherchez-la avec "winforge search".
        *[other] { $apps } ne sont pas dans le catalogue, donc rien n'a été écrit : un fichier transmis à quelqu'un d'autre ne doit pas nommer des applications que ce programme n'a pas. Vérifiez l'orthographe, ou cherchez-les avec "winforge search".
     }
-error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un nom de profil ou un fichier.
+error-nothing-selected = Rien n'est sélectionné : nommez des applications, ou passez --profile avec un profil qui coche une application ou un réglage.
 error-no-such-category = Aucune application n'est dans la catégorie "{ $category }". Catégories : { $known }.
 error-setting-unknown = Il n'existe pas de réglage nommé { $value }. Les réglages sont : { $known }.
+error-profile-setting-unknown = Le profil { $profile } nomme un réglage que le catalogue n'a pas : { $value }. Les réglages sont : { $known }. Rien n'a été modifié.
+error-profile-ticks-no-setting = Le profil { $profile } ne coche aucun réglage, il n'y a donc rien à vérifier ni à appliquer. Rien n'a été modifié.
 error-no-settings-record = Il n'existe pas d'enregistrement de réglages pour le plan { $id }.
 error-settings-record-format = { $path } est un enregistrement de réglages au format { $found }, et cette version lit les formats { $min } à { $expected }.
 error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.
@@ -925,7 +933,7 @@ profiles-origin-overlay = dossier de catalogue
 profiles-origin-user = enregistré
 profiles-problem = { $name } ({ $path }) est inutilisable : { $problem }
 profiles-problem-unknown-apps = il coche des applications que ce catalogue n'a pas : { $apps }
-profiles-problem-empty = il ne coche aucune application
+profiles-problem-empty = il ne coche ni application ni réglage
 profiles-saved =
     { $count ->
         [one] { $path } enregistré : le profil { $name } contient { $count } application.
@@ -946,7 +954,7 @@ error-store-folder-exists = Le dossier { $path } existe déjà et on n'écrit pa
 error-store-not-found = Aucun profil enregistré ne s'appelle "{ $name }". "winforge profiles" les liste.
 error-store-ambiguous = Plusieurs profils enregistrés s'appellent "{ $name }" : { $files }. Supprimez ou renommez les autres à la main.
 error-store-changed = Le fichier { $path } a changé depuis sa lecture. Rien n'a été écrit ; relancez la commande.
-error-store-empty = Le profil ne cocherait aucune application. Rien n'a été écrit.
+error-store-empty = Le profil ne cocherait ni application ni réglage. Rien n'a été écrit.
 error-store-io = Impossible d'accéder à { $path } : { $detail }
 error-store-serialize = Le profil n'a pas pu être transformé en fichier : { $detail }
 error-profile-in-both = "{ $name }" est à la fois un profil du catalogue et un profil enregistré ({ $path }) : on ne sait pas lequel est visé. Renommez le profil enregistré, ou passez le chemin du fichier.
