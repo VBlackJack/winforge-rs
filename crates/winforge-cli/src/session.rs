@@ -194,8 +194,12 @@ impl<'a, I: Inventory> Session<'a, I> {
             Some(Command::Uninstall(args)) => self.uninstall(args),
             Some(Command::Settings(args)) => match &args.action {
                 None | Some(SettingsAction::List) => self.settings_list(),
-                Some(SettingsAction::Status { ids }) => self.settings_status(ids),
-                Some(SettingsAction::Apply { ids, yes }) => self.settings_apply(ids, *yes),
+                Some(SettingsAction::Status { ids, profile }) => {
+                    self.settings_status(ids, profile.as_deref())
+                }
+                Some(SettingsAction::Apply { ids, profile, yes }) => {
+                    self.settings_apply(ids, profile.as_deref(), *yes)
+                }
                 Some(SettingsAction::Show { plan_id }) => self.settings_show(plan_id),
             },
             Some(Command::Catalog(args)) => match &args.action {

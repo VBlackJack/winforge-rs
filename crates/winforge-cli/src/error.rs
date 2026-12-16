@@ -152,6 +152,24 @@ pub enum CliError {
         /// The settings the catalog has, to name in the message.
         known: Vec<String>,
     },
+    /// A profile names a setting the catalog does not have. The profile is named because it is
+    /// what is broken, not what was typed.
+    #[error("profile {profile:?} names an unknown setting: {value:?}")]
+    ProfileSettingUnknown {
+        /// What `--profile` was given.
+        profile: String,
+        /// The setting the profile names.
+        value: String,
+        /// The settings the catalog has, to name in the message.
+        known: Vec<String>,
+    },
+    /// A profile given to `settings` ticks no setting. It is refused rather than read as
+    /// "every setting", which is what no names at all mean.
+    #[error("profile {profile:?} ticks no setting")]
+    ProfileTicksNoSetting {
+        /// What `--profile` was given.
+        profile: String,
+    },
     /// No settings record has that plan identifier.
     #[error("no settings record for plan {0:?}")]
     NoSettingsRecord(String),

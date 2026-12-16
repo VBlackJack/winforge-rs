@@ -80,6 +80,7 @@ fn small_catalog() -> winforge_core::catalog::Catalog {
                 priority: None,
             })
             .collect(),
+        settings: Vec::new(),
     });
     catalog
 }

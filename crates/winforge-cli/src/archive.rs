@@ -241,7 +241,7 @@ impl<I: Inventory> Session<'_, I> {
         // The verified copy is kept for diagnosis after a run that failed, stopped or left a
         // restart pending, and discarded for one that never started: declined, refused, dry,
         // or busy.
-        let result = self.run_from(args, folder, &plan, &selection, downloads);
+        let result = self.run_from(args, folder, &profile, &plan, &selection, downloads);
         let never_started = matches!(
             result,
             Ok(Started::No(_))
@@ -258,10 +258,12 @@ impl<I: Inventory> Session<'_, I> {
         &mut self,
         args: &InstallArgs,
         folder: &Path,
+        profile: &Path,
         plan: &Plan,
         selection: &Selection,
         downloads: DownloadSet,
     ) -> Result<Started, CliError> {
+        self.say_profile_settings(selection, Some(profile))?;
         let report = plan_report(&self.loader, plan, &selection.catalog);
         if args.dry_run {
             if self.options.json {

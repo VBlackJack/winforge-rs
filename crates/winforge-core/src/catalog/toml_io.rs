@@ -656,6 +656,7 @@ mod tests {
                     priority: None,
                 },
             ],
+            settings: Vec::new(),
         };
         let path = write_profile(directory.path(), &original).unwrap();
         assert_eq!(read_profile(&path).unwrap(), original);
@@ -702,6 +703,7 @@ mod tests {
                 description: String::new(),
                 inherits: Vec::new(),
                 applications: Vec::new(),
+                settings: Vec::new(),
             },
         )
         .unwrap();

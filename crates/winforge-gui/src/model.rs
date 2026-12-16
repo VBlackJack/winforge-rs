@@ -205,8 +205,8 @@ pub fn read_profile_file(
     usable_choice(catalog, &profile, origin)
 }
 
-/// Flattens `profile` and checks that the window can use it: it ticks something, and everything
-/// it ticks is in the catalog.
+/// Flattens `profile` and checks that the window can use it: it ticks an application or a
+/// setting, and every application it ticks is in the catalog.
 fn usable_choice(
     catalog: &Catalog,
     profile: &Profile,
@@ -214,7 +214,11 @@ fn usable_choice(
 ) -> Result<ProfileChoice, ProfileProblem> {
     let choice = flatten(catalog, profile, origin)
         .map_err(|error| ProfileProblem::Unresolvable(error.cause()))?;
-    if choice.selection.is_empty() {
+    // A profile that ticks only settings is legitimate: the window has no settings page yet, so
+    // it shows no ticked application, but it is not broken.
+    let ticks_setting =
+        resolve_in(catalog, profile).is_ok_and(|resolved| !resolved.settings.is_empty());
+    if choice.selection.is_empty() && !ticks_setting {
         return Err(ProfileProblem::Empty);
     }
     // An id the catalog lacks has no row on the Applications page, so it could never be

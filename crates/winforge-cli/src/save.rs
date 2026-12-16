@@ -29,7 +29,8 @@ use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::profile_to_toml;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::ProfileName;
-use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
+use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry, ProfileSetting};
+use winforge_core::setting::SettingId;
 
 use crate::cli::SaveProfileArgs;
 use crate::error::CliError;
@@ -150,7 +151,18 @@ pub(crate) fn flat_profile(
         description,
         inherits: Vec::new(),
         applications,
+        settings: ticked_settings(&selection.settings),
     }
+}
+
+/// The entries of a profile for settings that are all ticked.
+pub(crate) fn ticked_settings(ids: &[SettingId]) -> Vec<ProfileSetting> {
+    ids.iter()
+        .map(|id| ProfileSetting {
+            setting_id: id.clone(),
+            selected: true,
+        })
+        .collect()
 }
 
 /// Writes `text` to `path`, creating the folder it is in. Without `force`, a file already

@@ -260,7 +260,7 @@ after-start-over = Choose more applications
 
 # Messages above a page.
 banner-profile-unreadable = The profile { $path } could not be used: { $detail } Choose applications below instead.
-banner-profile-empty = The profile { $path } does not tick any application. Choose applications below instead.
+banner-profile-empty = The profile { $path } ticks neither an application nor a setting. Choose applications below instead.
 banner-profile-saved = Saved as { $path }. Put that file next to winforge-gui.exe and hand the folder on.
 banner-show-folder = Show the folder
 banner-resume-interrupted =
@@ -583,7 +583,7 @@ apps-profile-nothing-ticked = Tick at least one application to save or update a 
 apps-profile-unchanged = The ticks are the ones of the profile: there is nothing to update.
 apps-profile-delete-ask = Delete the profile { $name }? Its file will be removed and this cannot be undone.
 apps-profile-problem = The saved profile { $path } cannot be used: { $detail }
-apps-profile-problem-empty = The saved profile { $path } ticks no application.
+apps-profile-problem-empty = The saved profile { $path } ticks neither an application nor a setting.
 apps-row-per-user = Installed only for the account running WinForge: other users of this computer will not have it.
 banner-profile-updated = The profile { $name } was updated.
 banner-profile-renamed = The profile { $from } is now called { $to }.
@@ -600,5 +600,5 @@ store-folder-exists = The folder { $path } already exists, so nothing was writte
 store-not-found = No saved profile is named { $name }.
 store-ambiguous = { $count } saved profiles are named { $name }.
 store-changed = The file { $path } changed since WinForge read it. The list was read again: check the profile, then try again.
-store-empty = Tick at least one application first: a profile cannot be empty.
+store-empty = Tick at least one application first: a profile must tick an application or a setting.
 store-serialize = The profile could not be turned into a TOML file: { $detail }

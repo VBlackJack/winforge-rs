@@ -30,6 +30,7 @@ use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::profile::{Profile, ResolvedEntry, resolve};
+use winforge_core::setting::SettingId;
 use winforge_engine::profile_store::{
     ProfileStore, StoreError, StoredProfile, StoredState, Taken, flat_profile, reticked_profile,
 };
@@ -40,7 +41,7 @@ use crate::exit::Exit;
 use crate::install::{ProfileSource, RealFiles, Selection, resolve_profile_source_in, select_in};
 use crate::profiles::listing_name;
 use crate::query::parse_app_id;
-use crate::save::{SavedProfile, unknown_applications};
+use crate::save::{SavedProfile, ticked_settings, unknown_applications};
 use crate::session::{JsonShape, Session};
 
 /// A profile name typed on the command line.
@@ -148,6 +149,19 @@ fn resolved_parents(
     }
 }
 
+/// Whether the profile `profiles save` is about to write ticks a setting: an update keeps the
+/// settings the saved file names, a new profile takes the ones of the profile it starts from.
+fn ticks_a_setting(existing: Option<&StoredProfile>, named: &[SettingId]) -> bool {
+    match existing {
+        Some(StoredProfile {
+            state: StoredState::Usable(profile),
+            ..
+        }) => profile.settings.iter().any(|setting| setting.selected),
+        Some(_) => false,
+        None => !named.is_empty(),
+    }
+}
+
 /// The profile to write over `stored` once `ids` are ticked: the loaded one with only its
 /// ticks changed, or a flat one when the file did not parse and there is nothing to keep.
 fn rewritten(
@@ -213,12 +227,13 @@ impl<I: Inventory> Session<'_, I> {
             None
         };
         // Nothing new to name is fine for an update: it only removes or keeps what is ticked.
-        let named: Vec<AppId> = if args.update && args.source.is_none() && args.apps.is_empty() {
-            Vec::new()
-        } else {
-            self.select(catalog, args.source.as_deref(), &args.apps)?
-                .ids
-        };
+        let (named, named_settings): (Vec<AppId>, Vec<SettingId>) =
+            if args.update && args.source.is_none() && args.apps.is_empty() {
+                (Vec::new(), Vec::new())
+            } else {
+                let selection = self.select(catalog, args.source.as_deref(), &args.apps)?;
+                (selection.ids, selection.settings)
+            };
         let resolved = resolved_parents(catalog, existing.as_ref())?;
         let mut chosen: Vec<AppId> = match (&resolved, &args.source) {
             (Some(entries), None) => entries
@@ -237,7 +252,7 @@ impl<I: Inventory> Session<'_, I> {
             .into_iter()
             .filter(|id| !removed.contains(id))
             .collect();
-        if ids.is_empty() {
+        if ids.is_empty() && !ticks_a_setting(existing.as_ref(), &named_settings) {
             return Err(CliError::NothingSelected);
         }
 
@@ -258,7 +273,9 @@ impl<I: Inventory> Session<'_, I> {
                 (None, Some(source)) => source_description(catalog, &store, source)?,
                 (None, None) => String::new(),
             };
-            store.create(&flat_profile(name.clone(), description, &ids), &taken)?
+            let mut created = flat_profile(name.clone(), description, &ids);
+            created.settings = ticked_settings(&named_settings);
+            store.create(&created, &taken)?
         };
 
         let saved = SavedProfile {

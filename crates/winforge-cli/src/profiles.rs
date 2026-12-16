@@ -240,7 +240,7 @@ impl<I: Inventory> Session<'_, I> {
                                     apps = unknown.join(", ")
                                 )),
                             )
-                        } else if ticked.is_empty() {
+                        } else if ticked.is_empty() && resolved.settings.is_empty() {
                             (0, Some(fl!(self.loader, "profiles-problem-empty")))
                         } else {
                             (ticked.len(), None)

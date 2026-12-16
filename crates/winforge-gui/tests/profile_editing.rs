@@ -65,6 +65,7 @@ fn catalog() -> Catalog {
             &[app_id("alpha"), app_id("beta")],
         )
         .applications,
+        settings: Vec::new(),
     });
     catalog
 }
@@ -296,6 +297,7 @@ fn save_inheriting(dir: &TempDir, name: &str, own: Vec<ProfileEntry>) -> PathBuf
         description: "Mine".to_owned(),
         inherits: vec![ProfileName::new(SHIPPED).unwrap()],
         applications: own,
+        settings: Vec::new(),
     };
     store(dir).create(&profile, &|_| None).unwrap()
 }
@@ -388,6 +390,7 @@ fn ticking_what_only_the_parent_names_keeps_the_order_the_parent_gave_it() {
             own_entry("alpha", true, None),
             own_entry("gamma", false, Some(7)),
         ],
+        settings: Vec::new(),
     });
     let profile = Profile {
         format: None,
@@ -395,6 +398,7 @@ fn ticking_what_only_the_parent_names_keeps_the_order_the_parent_gave_it() {
         description: "Mine".to_owned(),
         inherits: vec![ProfileName::new("ranked").unwrap()],
         applications: vec![own_entry("beta", true, None)],
+        settings: Vec::new(),
     };
     let file = store(&dir).create(&profile, &|_| None).unwrap();
     let mut app = app_with(config(

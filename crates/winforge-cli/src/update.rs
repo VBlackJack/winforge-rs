@@ -48,6 +48,7 @@ impl<I: Inventory> Session<'_, I> {
         self.warn_about_waiting_resume()?;
         let loaded = self.load_catalog()?;
         let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
+        self.say_profile_settings(&selection, args.profile.as_deref())?;
 
         let applications: Vec<&Application> = selection
             .ids

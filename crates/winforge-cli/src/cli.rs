@@ -332,12 +332,18 @@ pub enum SettingsAction {
     Status {
         /// The settings, or all of them.
         ids: Vec<String>,
+        /// A profile whose ticked settings are checked instead of the ones named.
+        #[arg(long, conflicts_with = "ids")]
+        profile: Option<PathBuf>,
     },
     /// Apply settings, keeping a record of what they replaced.
     Apply {
         /// The settings to apply.
-        #[arg(required = true)]
+        #[arg(required_unless_present = "profile")]
         ids: Vec<String>,
+        /// A profile whose ticked settings are applied instead of the ones named.
+        #[arg(long, conflicts_with = "ids")]
+        profile: Option<PathBuf>,
         /// Do not ask for confirmation.
         #[arg(long)]
         yes: bool,
@@ -534,6 +540,9 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("receipts show", "plan_id") => fl!(loader, "cli-arg-receipts-plan-id"),
         ("uninstall", "apps") => fl!(loader, "cli-arg-uninstall-apps"),
         ("uninstall", "yes") => fl!(loader, "cli-arg-uninstall-yes"),
+        ("settings status" | "settings apply", "profile") => {
+            fl!(loader, "cli-arg-settings-profile")
+        }
         ("settings status", "ids") => fl!(loader, "cli-arg-settings-status-ids"),
         ("settings apply", "ids") => fl!(loader, "cli-arg-settings-apply-ids"),
         ("settings apply", "yes") => fl!(loader, "cli-arg-settings-apply-yes"),
@@ -986,13 +995,15 @@ mod tests {
         let Some(Command::Settings(all)) = parse(&["settings", "status"]).unwrap().command else {
             panic!("expected settings");
         };
-        assert!(matches!(all.action, Some(SettingsAction::Status { ids }) if ids.is_empty()));
+        assert!(matches!(all.action, Some(SettingsAction::Status { ids, .. }) if ids.is_empty()));
         let Some(Command::Settings(some)) =
             parse(&["settings", "status", "a", "b"]).unwrap().command
         else {
             panic!("expected settings");
         };
-        assert!(matches!(some.action, Some(SettingsAction::Status { ids }) if ids == ["a", "b"]));
+        assert!(
+            matches!(some.action, Some(SettingsAction::Status { ids, .. }) if ids == ["a", "b"])
+        );
         let Some(Command::Settings(show)) = parse(&["settings", "show", "20261203T101500Z"])
             .unwrap()
             .command
@@ -1015,8 +1026,25 @@ mod tests {
         };
         assert!(matches!(
             applied.action,
-            Some(SettingsAction::Apply { ids, yes: true }) if ids == ["a", "b"]
+            Some(SettingsAction::Apply { ids, yes: true, .. }) if ids == ["a", "b"]
         ));
+    }
+
+    #[test]
+    fn settings_take_a_profile_instead_of_identifiers_and_never_both() {
+        let Some(Command::Settings(applied)) = parse(&["settings", "apply", "--profile", "mine"])
+            .unwrap()
+            .command
+        else {
+            panic!("expected settings");
+        };
+        assert!(matches!(
+            applied.action,
+            Some(SettingsAction::Apply { ids, profile: Some(_), .. }) if ids.is_empty()
+        ));
+        assert!(parse(&["settings", "status", "--profile", "mine"]).is_ok());
+        assert!(parse(&["settings", "apply", "--profile", "mine", "a"]).is_err());
+        assert!(parse(&["settings", "status", "--profile", "mine", "a"]).is_err());
     }
 
     #[test]

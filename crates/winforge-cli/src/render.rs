@@ -2412,6 +2412,39 @@ fn store_error_text(loader: &FluentLanguageLoader, error: &StoreError, renaming:
     }
 }
 
+/// The sentence for a refusal about the settings a command was asked for: a name that was
+/// typed, or a name or an absence in a profile, which is a different sentence because a file is
+/// what is broken.
+fn setting_error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
+    match error {
+        CliError::UnknownSetting { value, known } => fl!(
+            loader,
+            "error-setting-unknown",
+            value = value.clone(),
+            known = known.join(", ")
+        ),
+        CliError::ProfileSettingUnknown {
+            profile,
+            value,
+            known,
+        } => fl!(
+            loader,
+            "error-profile-setting-unknown",
+            profile = profile.clone(),
+            value = value.clone(),
+            known = known.join(", ")
+        ),
+        CliError::ProfileTicksNoSetting { profile } => {
+            fl!(
+                loader,
+                "error-profile-ticks-no-setting",
+                profile = profile.clone()
+            )
+        }
+        other => other.to_string(),
+    }
+}
+
 /// What a user is told when a command fails.
 #[must_use]
 pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
@@ -2494,12 +2527,9 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
         CliError::ReceiptNotFound(id) => fl!(loader, "error-receipt-not-found", id = id.clone()),
         CliError::NoReceiptFor(id) => fl!(loader, "error-no-receipt-for", id = id.clone()),
         CliError::Settings(source) => settings_error_text(loader, source),
-        CliError::UnknownSetting { value, known } => fl!(
-            loader,
-            "error-setting-unknown",
-            value = value.clone(),
-            known = known.join(", ")
-        ),
+        CliError::UnknownSetting { .. }
+        | CliError::ProfileSettingUnknown { .. }
+        | CliError::ProfileTicksNoSetting { .. } => setting_error_text(loader, error),
         CliError::NoSettingsRecord(id) => fl!(loader, "error-no-settings-record", id = id.clone()),
         CliError::Io { path, source } => fl!(
             loader,

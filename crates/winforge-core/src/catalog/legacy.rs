@@ -1804,6 +1804,7 @@ fn convert_profile(value: &Value, report: &mut ImportReport) -> Result<Profile, 
         description: text(object, "Description").unwrap_or_default().to_owned(),
         inherits,
         applications,
+        settings: Vec::new(),
     })
 }
 

@@ -39,6 +39,7 @@ use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
 use winforge_core::plan::{OperationKind, Plan, ResumeState};
 use winforge_core::receipt::Receipt;
+use winforge_core::setting::SettingId;
 use winforge_core::source::SourceKind;
 use winforge_engine::profile_store::{ProfileStore, StoreError};
 use winforge_engine::{
@@ -143,6 +144,9 @@ pub struct Selection {
     pub catalog: Catalog,
     /// The applications asked for, each once, in the order they were named.
     pub ids: Vec<AppId>,
+    /// The settings the profile ticks, sorted by identifier. Installing ignores them: they are
+    /// carried so that a profile written from this selection keeps them.
+    pub settings: Vec<SettingId>,
 }
 
 /// What a `--profile` value points at.
@@ -295,7 +299,7 @@ pub fn resolve_profile_source_in(
 /// is neither a file nor a profile, [`CliError::Profile`] when the file cannot be read or
 /// parsed, [`CliError::Catalog`] when the profile inherits one that does not exist or loops,
 /// [`CliError::InvalidApplication`] for a name that is not an identifier, and
-/// [`CliError::NothingSelected`] when there is nothing at all.
+/// [`CliError::NothingSelected`] when there is neither an application nor a setting.
 pub fn select(
     base: &Catalog,
     profile: Option<&Path>,
@@ -317,6 +321,7 @@ pub fn select_in(
     applications: &[String],
 ) -> Result<Selection, CliError> {
     let mut catalog = base.clone();
+    let mut settings: Vec<SettingId> = Vec::new();
     let mut ids: Vec<AppId> = Vec::new();
     let mut push = |id: AppId| {
         if !ids.contains(&id) {
@@ -338,6 +343,7 @@ pub fn select_in(
             ProfileSource::Shipped(name) => name,
         };
         let resolved = catalog.resolve_profile(&name)?;
+        settings.clone_from(&resolved.settings);
         let ticked: Vec<_> = resolved.selected().cloned().collect();
         for entry in ticked {
             if let Some(priority) = entry.priority
@@ -353,10 +359,14 @@ pub fn select_in(
     for text in applications {
         push(parse_app_id(text)?);
     }
-    if ids.is_empty() {
+    if ids.is_empty() && settings.is_empty() {
         return Err(CliError::NothingSelected);
     }
-    Ok(Selection { catalog, ids })
+    Ok(Selection {
+        catalog,
+        ids,
+        settings,
+    })
 }
 
 /// Builds the plan for a selection.
@@ -509,10 +519,35 @@ impl<'a> DownloadReporter<'a> {
 }
 
 impl<I: Inventory> Session<'_, I> {
+    /// Says how many settings the profile ticks and the command that applies them, because
+    /// `install` applies none. Nothing is said for a profile that ticks none. In JSON mode the
+    /// line goes to the error stream like every other narration (see `Terminal::narration`),
+    /// so the document on the output stream stays whole.
+    pub(crate) fn say_profile_settings(
+        &mut self,
+        selection: &Selection,
+        profile: Option<&Path>,
+    ) -> Result<(), CliError> {
+        let Some(profile) = profile else {
+            return Ok(());
+        };
+        if selection.settings.is_empty() {
+            return Ok(());
+        }
+        let line = fl!(
+            self.loader,
+            "profile-settings-not-applied-note",
+            count = selection.settings.len(),
+            profile = profile.display().to_string()
+        );
+        self.term.say(&line)
+    }
+
     pub(crate) fn plan(&mut self, args: &PlanArgs) -> Result<Exit, CliError> {
         let loaded = self.load_catalog()?;
         let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let plan = plan_for(&selection, &self.services.inventory)?;
+        self.say_profile_settings(&selection, args.profile.as_deref())?;
         if self.options.json {
             self.json(JsonShape::Plan, &plan)?;
         } else {
@@ -530,6 +565,7 @@ impl<I: Inventory> Session<'_, I> {
         let loaded = self.load_catalog()?;
         let selection = self.select(&loaded.catalog, args.profile.as_deref(), &args.apps)?;
         let plan = plan_for(&selection, &self.services.inventory)?;
+        self.say_profile_settings(&selection, args.profile.as_deref())?;
 
         if args.dry_run {
             if self.options.json {

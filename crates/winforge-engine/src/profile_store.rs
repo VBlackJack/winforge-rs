@@ -85,6 +85,7 @@ pub fn flat_profile(name: ProfileName, description: String, ids: &[AppId]) -> Pr
                 priority: None,
             })
             .collect(),
+        settings: Vec::new(),
     }
 }
 
@@ -105,6 +106,9 @@ pub fn flat_profile(name: ProfileName, description: String, ids: &[AppId]) -> Pr
 ///    the parent's wholesale, and none when they agree, so a later change to the parent
 ///    still flows through;
 /// 3. an application named nowhere yet and ticked gets a new ticked entry with no priority.
+///
+/// The settings `current` names are kept as they were found: nothing in the window can tick
+/// a setting, so there is nothing to edit and what was not edited is kept.
 #[must_use]
 pub fn reticked_profile(
     current: &Profile,
@@ -153,6 +157,7 @@ pub fn reticked_profile(
         description: current.description.clone(),
         inherits: current.inherits.clone(),
         applications,
+        settings: current.settings.clone(),
     }
 }
 
@@ -242,8 +247,8 @@ pub enum StoreError {
     /// The file is not what it was when it was loaded.
     #[error("{} changed since it was loaded", .0.display())]
     Changed(PathBuf),
-    /// The profile has no ticked application.
-    #[error("the profile has no ticked application")]
+    /// The profile has neither a ticked application nor a ticked setting.
+    #[error("the profile has neither a ticked application nor a ticked setting")]
     Empty,
     /// A file or a folder could not be read or written.
     #[error("cannot access {}: {detail}", path.display())]
@@ -290,7 +295,9 @@ fn check_reserved(name: &ProfileName) -> Result<(), StoreError> {
 }
 
 fn check_not_empty(profile: &Profile) -> Result<(), StoreError> {
-    if profile.applications.iter().any(|entry| entry.selected) {
+    let ticks_application = profile.applications.iter().any(|entry| entry.selected);
+    let ticks_setting = profile.settings.iter().any(|setting| setting.selected);
+    if ticks_application || ticks_setting {
         Ok(())
     } else {
         Err(StoreError::Empty)
@@ -965,6 +972,7 @@ mod tests {
             description: String::new(),
             inherits: Vec::new(),
             applications: vec![entry("vlc", true, None), entry("7zip", false, None)],
+            settings: Vec::new(),
         };
         let child = Profile {
             format: Some(PROFILE_FORMAT),
@@ -972,6 +980,7 @@ mod tests {
             description: "Mine.".to_owned(),
             inherits: vec![name("base")],
             applications,
+            settings: Vec::new(),
         };
         let mut known = std::collections::BTreeMap::new();
         known.insert(base.name.clone(), base);
@@ -1060,6 +1069,7 @@ mod tests {
             description: String::new(),
             inherits: Vec::new(),
             applications: vec![base_entry],
+            settings: Vec::new(),
         };
         let child = Profile {
             format: Some(PROFILE_FORMAT),
@@ -1067,6 +1077,7 @@ mod tests {
             description: String::new(),
             inherits: vec![name("base")],
             applications: vec![entry("firefox", true, None)],
+            settings: Vec::new(),
         };
         let mut known = std::collections::BTreeMap::new();
         known.insert(base.name.clone(), base);
@@ -1091,6 +1102,7 @@ mod tests {
                 entry("git", true, None),
                 entry("vlc", true, Some(3)),
             ],
+            settings: Vec::new(),
         };
         let resolved = winforge_core::profile::resolve(
             &current,
@@ -1109,5 +1121,53 @@ mod tests {
         let (child, resolved) = child_of_base(vec![entry("firefox", true, None)]);
         let result = reticked_profile(&child, &resolved, &ids(&["vlc"]));
         assert_eq!(result.applications, vec![entry("firefox", false, None)]);
+    }
+
+    fn naming_settings(text: &str, settings: &[(&str, bool)]) -> Profile {
+        let mut profile = flat_profile(name(text), String::new(), &[]);
+        profile.settings = settings
+            .iter()
+            .map(|(id, selected)| winforge_core::profile::ProfileSetting {
+                setting_id: winforge_core::SettingId::new(*id).expect("valid id"),
+                selected: *selected,
+            })
+            .collect();
+        profile
+    }
+
+    #[test]
+    fn a_profile_ticking_only_a_setting_is_accepted_by_create_and_update() {
+        let (_dir, store) = store();
+        let settings_only = naming_settings("explorer", &[("show-file-extensions", true)]);
+        store.create(&settings_only, &free).expect("create");
+        let stored = stored_named(&store, "explorer");
+        assert_eq!(stored.state, StoredState::Usable(settings_only.clone()));
+        store.update(&stored, &settings_only).expect("update");
+    }
+
+    #[test]
+    fn a_profile_whose_only_setting_is_unticked_is_still_empty() {
+        let (_dir, store) = store();
+        let unticked = naming_settings("explorer", &[("show-file-extensions", false)]);
+        assert!(matches!(
+            store.create(&unticked, &free),
+            Err(StoreError::Empty)
+        ));
+    }
+
+    #[test]
+    fn reticked_keeps_the_settings_verbatim() {
+        let mut current = naming_settings(
+            "mine",
+            &[("show-file-extensions", true), ("dark-mode", false)],
+        );
+        current.applications = vec![entry("firefox", true, None)];
+        let resolved = winforge_core::profile::resolve(
+            &current,
+            &std::collections::BTreeMap::from([(current.name.clone(), current.clone())]),
+        )
+        .expect("resolves");
+        let result = reticked_profile(&current, &resolved.applications, &ids(&["firefox"]));
+        assert_eq!(result.settings, current.settings);
     }
 }
