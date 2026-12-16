@@ -5207,3 +5207,88 @@ site, and it would delete a line a person wrote about an application they did in
 decision about. A profile with no parents is the exception, because there an unticked entry with
 no order overrides nothing and says nothing at all: those are dropped, as the old helper dropped
 them, so a file does not grow with use.
+
+## 2026-12-16 - A profile names Windows settings, and a profile that names only settings is still a profile
+
+**Decided.** A profile carries a list of settings beside its list of applications, each with a
+tick, and the settings resolve through inheritance exactly as the applications do: keyed by
+identifier, the nearest declaration replacing the furthest, the ticked ones collected in
+identifier order. A profile that ticks settings and no application is valid. The store writes
+it, the window offers it in the chooser, and `winforge profiles` lists it without a problem.
+
+**The field is declared after `applications`, and that is not taste.** The profile serialiser is
+`toml::to_string_pretty`, which emits fields in declaration order, and TOML refuses a value
+after a table. Declared above `inherits`, which serialises as an inline array and so is a value,
+a list of settings is a runtime serialisation failure rather than a compile error, found by
+whichever test happens to write a profile first. Between `inherits` and `applications` it would
+in fact serialise, both of those being arrays of tables; the field goes last anyway, so there is
+one rule to remember rather than two. The ordering is a correctness constraint wearing the clothes of a style choice,
+so it is written down here rather than left to the next person to rediscover.
+
+**The format number was raised, and the question left open about added fields does not reach
+this one.** That question, taken up and deliberately not settled on 2026-12-15, is whether a
+shape's number rises for a field a reader of the previous number can ignore. A profile's
+settings are not such a field. A build reading format 1 only would read a profile that names
+settings as a profile that names none: it would install the applications, apply nothing, and say
+nothing about what it skipped. That is the case the number exists for, and it falls on the side
+of the line both readings of the open question agree about. Nothing here settles that question
+for the shapes it was asked about.
+
+**What this lot could have shipped and did not.** `settings apply` with no identifier means
+every setting in the catalog, and the resolver implements that by reading an empty list as
+"all". Handed a profile that ticks no setting, `--profile` would have called the same resolver
+with the same empty list and written every setting in the catalog to the registry: the largest
+action this program can take, produced by the smallest profile a person can save. A profile that
+ticks no setting is refused by name instead. The test that pins that refusal is the one test in
+this lot worth more than the rest of them together, and it was written because the design review
+read the resolver rather than its signature.
+
+**Every verb that takes a profile and does not apply its settings says so once.** `install`,
+`install --from`, `plan` and `update` all build a selection from a resolved profile and all
+ignore its settings, so each of them says in one line how many it is not applying and which
+command applies them. The rule is per verb rather than per call site on purpose: before this
+lot a profile that ticked nothing but settings was refused outright, so a silent empty plan is
+a silence this work introduced, and fixing it in one verb would have left the others to be
+found one at a time by whoever hit them.
+
+**An offline archive carries the settings of the profile it was packed from, and installing
+from it says so.** `pack` and `save-profile` write the same flat profile, so the moment a saved
+profile could name a setting, an archive's own `profile.toml` could too. Installing from an
+archive applies none of them, exactly as installing from a profile does, and says the same line.
+The first attempt named the archive folder in that line, which was wrong: a `--profile` value
+that exists on disk is read as a profile file, so the command printed for the person to run
+would have found a directory and failed. It names the profile file inside the archive.
+
+**The line is said under `--json` as well, and the reason it was not is worth recording.** It
+was suppressed there on the belief that a line of prose would break the document. That was never
+true: narration under `--json` goes to the error stream, where the plan report and the
+nothing-to-do line already go, and the document on the output stream is untouched. A guard put
+there for a reason nobody checked made the `--json` caller the only one told nothing about the
+settings it had skipped.
+
+**Four places called a profile empty, and all four had to move in one step.** The store refused
+it, the window called it a problem, `winforge profiles` printed a problem for it, and
+`profiles save --update` refused it as nothing selected. Moving the store alone would have
+produced a profile the store accepts and everything else calls broken, which is worse than the
+refusal it replaces. Six message strings went false with them, in English and in French.
+
+**A fifth gate was found and deliberately left.** The window's edit buttons need at least one
+ticked application, and their notice still says so. That gate is about what the window can write
+rather than about what a profile may be: the window cannot show a setting, so updating a profile
+from an empty tick list would mean saving a file whose contents a person cannot see. The store
+accepts such a file and the buttons do not offer to write one, which is the safe way round, and
+the documentation of the window now says which. It stops being the safe way round on the day the
+window grows a settings page, and that is the lot that should move it.
+
+**The window still cannot see a setting, and that is not an error.** A profile that names
+settings is chosen, kept and re-saved correctly by a window that shows none of them, because
+"Update profile" writes the ticks of the applications and leaves the rest of the file exactly as
+it found it. The settings page of the window is a later lot. Until it exists, the settings a
+profile names are applied from the command line, and the documentation of the window says so.
+
+**The guard over the format page cannot see this number move, and that is by design.** It
+asserts that every format constant is named on that page, by name and never by value, so that a
+number written in prose cannot come to pin a number in the code. The two profile rows are
+therefore corrected by hand in this change, and nothing would have failed had they been
+forgotten. The gap is recorded on the roadmap rather than closed, because closing it means
+letting the prose pin the code, which is the one thing that guard was built not to do.

@@ -20,7 +20,8 @@ plan**, avec cette sélection déjà chargée et un seul bouton principal. Chois
 applications est un autre point d'entrée, pas une étape du chemin.
 
 Un `profile.toml` inutilisable n'est pas chargé à moitié. Il est refusé par un bandeau qui dit
-pourquoi : il ne peut pas être lu, il hérite d'un profil qui n'existe pas, il ne coche rien,
+pourquoi : il ne peut pas être lu, il hérite d'un profil qui n'existe pas, il ne coche ni
+application ni réglage,
 ou il coche une application que le catalogue n'a pas (que la personne ne pourrait pas
 décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
 profils enregistrés, qui sont alors absents du sélecteur.
@@ -61,7 +62,17 @@ profils enregistrés, qui sont alors absents du sélecteur.
   points ; il ne peut être ni le nom d'un profil fourni, ni un nom de périphérique Windows comme
   `con` ou `nul`. Un refus est écrit à côté du champ.
 - Un profil enregistré inutilisable (illisible, citant une application que le catalogue n'a
-  plus, ne cochant rien) reste dans le sélecteur, grisé, avec sa raison, et peut être supprimé.
+  plus, ne cochant ni application ni réglage) reste dans le sélecteur, grisé, avec sa raison, et
+  peut être supprimé.
+- Un profil coche des réglages Windows aussi bien que des applications, et un profil qui ne
+  coche que des réglages est un profil utilisable : il est proposé dans le sélecteur, listé
+  sans problème, et n'affiche aucune application cochée. Les réglages qu'il nomme ne peuvent
+  pas encore être vus ni modifiés ici, et s'appliquent par
+  `winforge settings apply --profile <nom>`. Les boutons qui modifient un profil exigent
+  toujours au moins une application cochée, et le disent, de sorte qu'un tel profil est
+  proposé et conservé mais n'est pas réenregistré d'ici. Cochez une application et "Mettre à
+  jour le profil" écrit cette case et laisse les réglages tels que le fichier les porte,
+  puisque rien dans la fenêtre ne sait en modifier un.
 - Les profils enregistrés vivent dans un dossier `WinForge` des Documents du compte, un dossier
   chacun contenant un `profile.toml`, au même endroit que celui que lit `winforge profiles`. Une
   mise à jour refuse d'écrire sur un fichier modifié depuis que la fenêtre l'a lu.

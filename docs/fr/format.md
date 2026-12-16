@@ -57,14 +57,14 @@ erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide.
 | Reçu | `receipts/<id de plan>.json` | 2 (`RECEIPT_FORMAT`) | 2 seulement, lu comme `MIN_RECEIPT_FORMAT..=RECEIPT_FORMAT`, tous deux à 2 | `winforge-engine/src/receipts.rs`, `read_receipt` |
 | État de reprise | `receipts/<id de plan>.resume.json` | 1 (`RESUME_FORMAT`) | 1 seulement, lu comme `MIN_RESUME_FORMAT..=RESUME_FORMAT`, tous deux à 1 | `winforge-engine/src/receipts.rs`, `read_resume` |
 | Application du catalogue | `<racine du catalogue>/apps/<id>.toml` | 1 (`APPLICATION_FORMAT`), et le champ est facultatif | 1 seulement, ou pas de champ du tout ; 0 et tout ce qui dépasse 1 sont refusés | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Profil du catalogue | `<racine du catalogue>/profiles/<nom>.toml`, indexé par le nom que le fichier déclare | 1 (`PROFILE_FORMAT`), et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Profil enregistré ou portable | `profile.toml`, dans une archive et dans chaque dossier du magasin de profils enregistrés | 1 (`PROFILE_FORMAT` encore, la même constante) | même règle, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Profil du catalogue | `<racine du catalogue>/profiles/<nom>.toml`, indexé par le nom que le fichier déclare | 2 (`PROFILE_FORMAT`), et le champ est facultatif | 1 et 2, ou pas de champ du tout ; 0 et tout ce qui dépasse 2 sont refusés | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Profil enregistré ou portable | `profile.toml`, dans une archive et dans chaque dossier du magasin de profils enregistrés | 2 (`PROFILE_FORMAT` encore, la même constante) | les deux mêmes numéros, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Réglage du catalogue | `<racine du catalogue>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Enregistrement des réglages | `settings-records/<id de plan>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 seulement, lu comme `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, tous deux à 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
 | Manifeste d'archive | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 seulement, lu comme `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, tous deux à 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Sortie lisible par un programme | sortie standard, sous `--json` | 1 pour chaque forme sauf une, 2 pour `removals` | rien dans ce programme ne la relit | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Quatre choses de ce tableau méritent une seconde lecture.
+Cinq choses de ce tableau méritent une seconde lecture.
 
 **Un numéro absent vaut format 1, pour les fichiers TOML seulement.** Une personne qui écrit un
 fichier de catalogue ou un profil à la main n'a pas à le marquer, et le programme le marque quand
@@ -79,8 +79,18 @@ encore 1 pour plancher.
 jamais.** Son numéro est pour qui l'analyse, et l'une de ses quatorze formes a déjà été relevée :
 `removals` est passée à 2 quand sa charge utile est devenue un objet au lieu d'une liste tout en
 gardant sa clé, pour qu'un lecteur qui contrôle le numéro ne puisse pas lire l'ancienne forme
-comme la nouvelle. Ce sont les deux seuls numéros de tout le tableau à avoir jamais bougé, celui
-du reçu et celui-là.
+comme la nouvelle. Trois numéros de tout le tableau ont bougé : celui du reçu, celui-là, et celui
+du profil.
+
+**Le numéro du profil est passé à 2 parce qu'un profil peut nommer des réglages.** Un profil
+écrit par cette version peut porter une liste de réglages, et une version qui ne lit que le
+format 1 lirait un tel fichier comme un profil qui n'en nomme aucun : elle installerait les
+applications, n'appliquerait rien, et n'en dirait rien. Le numéro transforme ce silence en
+refus. Il a été relevé d'un coup plutôt que fichier par fichier, donc tout profil écrit par
+cette version est marqué 2 qu'il nomme un réglage ou non. Un numéro qui dépendrait du contenu
+a été pesé puis écarté : le jour où il aurait été écrit, rien dans le programme ne savait
+produire un profil nommant un réglage, donc la branche qui écrit 2 n'avait aucun test capable
+de l'atteindre.
 
 **Un enregistrement de réglages porte le nom d'un reçu et n'en est pas un.** Les deux s'appellent
 `<id de plan>.json`, et ce sont les dossiers qui les distinguent : un enregistrement vit dans

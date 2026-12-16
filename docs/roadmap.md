@@ -494,9 +494,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
-  The assumption is one constant: `crates/winforge-cli/src/install.rs:71` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
+  The assumption is one constant: `crates/winforge-cli/src/install.rs:72` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
-  at `install.rs:313`, `resume.rs:80` and `update.rs:76`, by the two readers of the offline
+  at `install.rs:383`, `resume.rs:80` and `update.rs:77`, by the two readers of the offline
   archive at `archive.rs:123` and `archive.rs:220` of the command line, and the window answers the same
   from `crates/winforge-gui/src/machine.rs:226`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
@@ -852,8 +852,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   runs, not one failure per entry, and a run on the default thread count can fail more than one
   test; no per-run breakdown was recorded. The failing test differed from run to run and every
   failure was a `shows(...)` on a message carrying a placeable: `"3 to install, 2 skipped"` at
-  `interface.rs:391`, `"Browsers (1)"` at `:151`, `"Already installed, version 3.0.20."` at
-  `:233`, and two different lines of
+  `interface.rs:397`, `"Browsers (1)"` at `:156`, `"Already installed, version 3.0.20."` at
+  `:242`, and two different lines of
   `a_download_and_an_installation_are_different_states_on_the_progress_screen`. Three runs each
   were also made at `--test-threads=1`, 2, 4, 8, 16 and 32; those samples are too small to
   compare settings and no rate is claimed from them. Three runs can show that a defect exists
@@ -2156,11 +2156,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   them, and that pasting the English value of one of those into the French file would pass.
   That last consequence is false and is retracted here. `assert_rendered` in the test module
   of `crates/winforge-cli/src/render.rs` ends with `assert_ne!(english, french, "{variant} is
-  not translated")` at `render.rs:2670`, and all twelve blockers reach it through three
-  tests: the obstacles at `render.rs:2930` (which walks `DetectionObstacle::ALL` and then
-  checks `DetectionObstacle::Unknown` on its own at `:2941`), the failures at `:2960` (every
+  not translated")` at `render.rs:2929`, and all twelve blockers reach it through three
+  tests: the obstacles at `render.rs:3189` (which walks `DetectionObstacle::ALL` and then
+  checks `DetectionObstacle::Unknown` on its own at `:3200`), the failures at `:3219` (every
   typed failure but `Other`, whose untranslated detail gets its own equality assertion), and
-  `DetectionBlocker::Unknown` at `:3003`. An English value pasted into the French file makes
+  `DetectionBlocker::Unknown` at `:3262`. An English value pasted into the French file makes
   the two sides equal, so those tests go red.
   What the word list is for is a narrower case, and the comment above
   `every_skip_reason_reads_in_french` says so: four keys interpolate a clause that is itself
@@ -2171,7 +2171,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   list can see it. Its subject is half-translated French, not a wholesale paste.
   One case was blind to both instruments until today: `plan-skipped-excluded`, English "not
   installed on this kind of computer: { $environment }" at
-  `crates/winforge-cli/i18n/en/winforge-cli.ftl:240`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
+  `crates/winforge-cli/i18n/en/winforge-cli.ftl:241`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
   none of the fourteen phrases matched it.
   What changed today: a new test, `every_swept_english_case_holds_a_listed_phrase`, is the
   converse of the certification that each entry occurs in the English messages. For every
@@ -2192,8 +2192,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   One sweep was widened by one case. `DetectionObstacle::Unknown` is deliberately absent from
   `ALL` (`crates/winforge-core/src/detection.rs:358-365`), so
   `DetectionBlocker::Unsupported { obstacle: DetectionObstacle::Unknown }` is a reachable
-  rendering that the blocker sweep never walked, although the differential test at
-  `render.rs:2930` did check it. It is now in the sweep. A fragility is also halved: the
+  rendering that the blocker sweep never walked, although the sweep through both languages at
+  `render.rs:3189` did check it. It is now in the sweep. A fragility is also halved: the
   three obstacle messages at `en/winforge-cli.ftl:179-181` all read "is not implemented
   yet", so all three rested on the single phrase `not implemented`; `is not` now matches
   them too, so rewording one English sentence no longer silently empties a quarter of that
@@ -2213,16 +2213,16 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:544` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:550` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
 
 - **A saved portable profile can carry an empty description.** `Profile::description`
-  (`crates/winforge-core/src/profile.rs:54`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
+  (`crates/winforge-core/src/profile.rs:55`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
   `skip_serializing_if`, so a String at its default value is written out as
   `description = ""`. It is reachable by the most ordinary invocation:
-  `crates/winforge-cli/src/save.rs:205` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
+  `crates/winforge-cli/src/save.rs:217` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
   supplies text (`crates/winforge-gui/src/app.rs:2113`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
@@ -2318,6 +2318,86 @@ drifted into the cited line rather than on the construct the sentence names, so 
   entry cannot be flushed from the standard library, so a write-through move would be needed to
   close the window completely, and neither `std` nor the crates already pinned here offer one.
 
+- **A shared ancestor reached down two branches overwrites a nearer declaration. Found on
+  2026-12-16 by the review of the profile settings work.** `collect`
+  (`crates/winforge-core/src/profile.rs:215`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
+  the profiles it has already collected: `lineage` is deduped, collection is not, and `visiting`
+  is popped on the way out, so a cycle is still refused while a diamond is walked twice. With
+  `top` inheriting `left` and `right`, both inheriting `base`, `base` ticking an entry and `left`
+  unticking it, the second visit to `base` overwrites what `left` said and the entry comes out
+  ticked. The nearer declaration loses to the further one, which is the opposite of the rule this
+  program documents and of what every linear chain does.
+  It is a resolution defect, not a format one: it predates the settings work, applies to
+  applications first, and the settings resolution mirrors it faithfully because it reuses the same
+  walk. Both diamond tests were blind to it, each declaring the entry in `base` only, so the
+  assertion held under any walk order. Two tests now pin the wrong answer on a fixture where the
+  two branches disagree, named so that repairing the walk fails them loudly. Fixing it is its own
+  lot: a visited set changes which applications a diamond selects, which is a behaviour change for
+  anybody whose profiles inherit two parents, and it wants its own design and its own challenge.
+
+- **The sentence that says what was saved counts applications only. Found on 2026-12-16 by the
+  same review.** `profiles save --from` and `save-profile --profile` both report through a
+  structure carrying one number, the count of applications, so saving a profile that ticks only
+  settings says it holds no applications and says nothing about the settings it did write. Both
+  languages say it alike, so this is not a translation gap. The repair is one field, and it is
+  held by the arbitration recorded in `docs/decisions.md` on 2026-12-15: adding a count to that
+  structure adds a key to a machine-readable shape, and whether such an addition raises the
+  shape's number is the question that is deliberately not settled. This is now the second thing
+  waiting on that one sentence of policy, after the counts of `catalog validate`.
+
+- **The store judges what a profile declares, the three other refusals judge what it resolves to.
+  Found on 2026-12-16 by the same review.** `check_not_empty` in the profile store reads the
+  profile's own entries; the window, `winforge profiles` and `profiles save --update` all read
+  the resolved result. A profile that declares nothing itself but inherits a parent that ticks
+  something is therefore listed without a problem, loads in the window and is accepted on the
+  command line, while the store refuses to write it as empty. The hole predates the settings work
+  and is reproduced symmetrically by it rather than widened. Not fixed here because the fix is a
+  choice between two rules, not a repair: either the store resolves before judging, which gives it
+  a reason to know about catalogs, or the other three stop resolving, which makes a profile that
+  only inherits look broken to a person who can see that it is not.
+
+- **The format refusal says "format", singular, for a shape that now reads two numbers. Found on
+  2026-12-16 by the same review.** The TOML refusal reads "the file is in X format N, and this
+  build reads format M". With the profile's number at 2 and its reader accepting 1 and 2, the
+  sentence is imprecise where it used to be exact for every shape that borrows it. One message
+  pair in two languages, shared by four shapes, so correcting it for the profile means saying
+  "reads format M and below" for all of them. Left because it is the message of a refusal nobody
+  can reach until a build that writes format 3 exists.
+
+- **The window resolves every saved profile twice to decide whether it is usable. Found on
+  2026-12-16 by the same review.** `usable_choice` calls the resolver a second time to read the
+  settings, after the flattening has already resolved and discarded them, and each call clones
+  every catalog profile into a fresh map. The cost doubles, once per profile in the chooser. Left
+  because it is a cost, not a defect, and because threading the resolved value out of the
+  flattening touches the window's central data path; it is the kind of change that belongs on its
+  own, not in the last hour before a merge.
+
+- **A file with no format number may carry settings, and nothing refuses it. Found on 2026-12-16
+  by the same review.** A missing number is format 1 for the TOML files, so a hand-written profile
+  that names settings and stamps nothing parses and resolves. That is the forgiving half of the
+  decision of 2026-12-07 working as intended, and the number is there to stop an older build from
+  misreading a newer file rather than to police a person's own file. It is recorded because it
+  means the reader never checks a declared number against the contents it finds, so the two can
+  disagree in that one direction without a word.
+
+- **A line reference in prose that carries no citation marker rots in silence. Twelve were found
+  stale on 2026-12-16 and repaired.** The citation guard checks the line a marker names and
+  nothing else, so a sentence naming three lines has at most one of them guarded and a sentence
+  naming none has none at all. Counted the same day: this document holds 134 references of the
+  shape `file:line` and 64 citation markers, so most of them are read by a person and by nothing
+  else. Of the twelve repaired, two stood beside a guarded reference in the same sentence, three
+  were the window assertions of one measurement paragraph, six were a single cluster in the
+  renderer's test module that had drifted together by about 260 lines, and one credited one line
+  with two assertions that are in fact separate. Every one of the twelve was already stale before
+  that day's work, and not one of them failed anything.
+  Not closed, and the reason is a cost nobody has measured: marking all 134 means a marker on
+  every such sentence, each of which has to be kept unique in its own file and is itself a thing
+  that can go wrong. What is cheap instead is the sweep that found these: it reads every
+  reference in the document and compares it with the file it names, and it was written for this
+  repair rather than committed. Writing it as a seventh step of the gate is the obvious move
+  and is not taken yet, because the sweep cannot tell a reference that drifted from one that
+  was always approximate, and this document holds both.
+
 ## Before the first release freezes the on-disk format
 
 The receipt format number was checked with `!=` until 2026-12-07, and is now checked against a
@@ -2380,6 +2460,17 @@ on 2026-12-14, when the total and the closed count were each short by one. That 
 mode a count written by hand has and a measured figure does not. The paragraph above was written
 against the hand count, so every total and every ordinal in it is one behind the list.
 The corrections are marked where they land.
+
+That guard reads the format page for constant names and never for their values, by design: a
+number written in prose must not be able to pin a number in the code, or the page becomes a
+second definition of it. The cost of that choice is that a row's number is prose like any
+other: when the profile's number was raised to 2 on 2026-12-16, both profile rows of the page
+were corrected by hand in the same change, and nothing would have failed had they been
+forgotten. What would close
+the gap is a guard that reads each row's number out of the constant that row names, which is
+the one thing this family of guards has deliberately never done. It is recorded here rather
+than opened as an item on the list, because it changes no serialised shape, no file name and
+no parsing rule, which is this list's own test for what belongs on it.
 
 - **Closed on 2026-12-07: the resume state declared no format number, and its verb could be
   absent.** It now carries one, required, with its own constant pair starting at 1 rather than
@@ -2772,9 +2863,9 @@ The corrections are marked where they land.
   through `write_json`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
-  the header, from three call sites (`crates/winforge-cli/src/save.rs:209`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-engine/src/profile_store.rs:301`, which the window reaches through the profile store, <!-- cite: crates/winforge-engine/src/profile_store.rs = profile_to_toml(profile).map_err(|error| StoreError::Serialize { -->
-  and `archive.rs:87` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
+  the header, from three call sites (`crates/winforge-cli/src/save.rs:221`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
+  `crates/winforge-engine/src/profile_store.rs:308`, which the window reaches through the profile store, <!-- cite: crates/winforge-engine/src/profile_store.rs = profile_to_toml(profile).map_err(|error| StoreError::Serialize { -->
+  and `archive.rs:88` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
   `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:394`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
@@ -2870,10 +2961,11 @@ The corrections are marked where they land.
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
   and by `crates/winforge-cli/tests/cli.rs:1392`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:239` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
-  listed as one, which guards the command line constant. `format_fixtures.rs:759` is not one of
-  those guards: it asserts `!marker.ends_with(".resume.json")`, so changing `TAKEN_UP_SUFFIX` to
-  `".done"` or `".taken"` leaves it green. It checks a property, that the marker does not end in
-  the suffix and does not have the `json` extension, which is what the two scanners depend on,
+  listed as one, which guards the command line constant. `format_fixtures.rs:758` and `:764` are
+  not among those guards: the first asserts the marker has no `json` extension and the second
+  that it does not end in `.resume.json`, so changing `TAKEN_UP_SUFFIX` to `".done"` or
+  `".taken"` leaves both green. They check a property, that the marker does not end in the
+  suffix and does not have the `json` extension, which is what the two scanners depend on,
   and not the literal. So what is left of this item is not an
   unguarded freeze risk but tidiness: one declaration instead of four. The drift that stays
   silent is changing an occurrence together with its guarding literal, which is a deliberate
@@ -3120,7 +3212,7 @@ The corrections are marked where they land.
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:882`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:918`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:1641`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
