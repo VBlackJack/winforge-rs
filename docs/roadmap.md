@@ -2219,7 +2219,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   is test coverage, and no format depends on it.
 
 - **A saved portable profile can carry an empty description.** `Profile::description`
-  (`crates/winforge-core/src/profile.rs:55`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
+  (`crates/winforge-core/src/profile.rs:59`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
   `skip_serializing_if`, so a String at its default value is written out as
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:230` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
@@ -2320,7 +2320,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
 
 - **A shared ancestor reached down two branches overwrites a nearer declaration. Found on
   2026-12-16 by the review of the profile settings work.** `collect`
-  (`crates/winforge-core/src/profile.rs:218`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
+  (`crates/winforge-core/src/profile.rs:253`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
   the profiles it has already collected: `lineage` is deduped, collection is not, and `visiting`
   is popped on the way out, so a cycle is still refused while a diamond is walked twice. With
   `top` inheriting `left` and `right`, both inheriting `base`, `base` ticking an entry and `left`
@@ -2334,6 +2334,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
   two branches disagree, named so that repairing the walk fails them loudly. Fixing it is its own
   lot: a visited set changes which applications a diamond selects, which is a behaviour change for
   anybody whose profiles inherit two parents, and it wants its own design and its own challenge.
+  **Repaired on 2026-12-16, and this item prescribed the wrong repair.** A visited set keyed by
+  profile name is not the fix and would have been a second defect: a shared ancestor marked
+  collected at distance four down a long branch is then never seen at distance two down a short
+  one, so a declaration between them still wins. What went in instead is a distance beside each
+  recorded value, written unless a strictly nearer declaration is already there. The same lot also
+  repaired a second defect this item did not see: between two branches of unequal depth, with no
+  shared ancestor and no duplication at all, it was walk order and not distance that decided.
 
 - **The sentence that says what was saved counts applications only. Found on 2026-12-16 by the
   same review.** `profiles save --from` and `save-profile --profile` both report through a
@@ -2403,6 +2410,43 @@ drifted into the cited line rather than on the construct the sentence names, so 
   repair rather than committed. Writing it as a seventh step of the gate is the obvious move
   and is not taken yet, because the sweep cannot tell a reference that drifted from one that
   was always approximate, and this document holds both.
+
+- **Two declarations at the same distance are settled by the order the walk reaches them, which
+  is not always the order they are declared in. Found on 2026-12-16 by the review of the
+  resolution repair, and left on purpose.** The repair of that day weighs each declaration by its
+  distance, so a strictly nearer one always wins and no graph can make a further one win. It says
+  nothing about a tie, and the tie is broken by whichever declaration the walk writes last. Those
+  two orders part company as soon as a profile with two parents is itself a parent. With `shared`
+  ticking an application, `x` unticking it, `a` inheriting `["shared", "x"]`, `b` inheriting
+  `["shared"]` and `top` inheriting `["a", "b"]`: resolving `a` gives the unticked answer, because
+  `x` is declared later; resolving `top` gives the ticked one, because the second branch reaches
+  `shared` again at the same distance and writes last. A second branch that merely also inherits
+  `shared` undoes `x`'s override. Settling it needs precedence over whole paths rather than over
+  distances, which is a different rule and a different lot; the behaviour is pinned by a test so
+  that lot fails loudly, and the doc comments say what the code does rather than what one would
+  wish. The shipped catalog cannot produce the shape: every shipped profile has exactly one
+  parent, so it takes a hand-written or saved profile inheriting two parents, one of which
+  inherits two.
+
+- **A profile's own record of which entries it overrides names seven applications and measures
+  one. Found on 2026-12-16 while establishing what the diamond repair changes, and the first
+  measurement of it was wrong twice over.** `docs/decisions.md` records that `personnel` ticks the
+  power-user tools of `base` (PowerToys, Everything, Notepad++, ShareX, WizTree, HWiNFO,
+  CrystalDiskInfo) "by overriding the base entries". Measured against the two files: `everything`
+  is the only real override, declared unticked in `base` and ticked in `personnel`. `powertoys`
+  and `notepad-plus-plus` are already ticked in `base` and are not declared in `personnel` at all,
+  so no override is involved. And `sharex`, `wiztree`, `hwinfo64` and `crystal-disk-info` are all
+  declared `selected = false` in both files, so for four of the seven the document says ticked
+  where the files say unticked. The paragraph matters more than a usual inaccuracy because it is
+  this project's record of which entries a diamond can undo, which is exactly what the repair of
+  that day changes. Not corrected in that lot, because a correction has to say what the profile
+  does tick, and that is a reading of the catalog rather than a rewording.
+  The first version of this item claimed three of the seven were declared in neither file. That
+  was wrong, and wrong for a reason worth recording: the identifiers were typed from the
+  document's prose (`notepadplusplus`, `hwinfo`, `crystaldiskinfo`) instead of read from the
+  files, where they are `notepad-plus-plus`, `hwinfo64` and `crystal-disk-info`, so three greps
+  matched nothing and the nothing was read as absence. A measurement that cannot tell "absent"
+  from "I asked the wrong question" is not a measurement.
 
 ## Before the first release freezes the on-disk format
 
