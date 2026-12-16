@@ -2041,7 +2041,7 @@ three.
 
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
-(`winforge-cli/src/render.rs:3195`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`winforge-cli/src/render.rs:3573`) and `every_skip_reason_has_a_sentence_in_both_languages`
 (`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
@@ -5150,6 +5150,10 @@ Until it is answered, no shape is raised for an added field, and `catalog valida
 applications and profiles only. The count of settings it should report is worth one line of code
 and is waiting on one sentence of policy, which is the right way round.
 
+**Answered on 2026-12-16**, in the entry of that date: a number rises only when a reader of
+the previous one would get a wrong answer. The counts that were waiting are written in the
+lot that answered it, and no number moved for any of them.
+
 ## 2026-12-15 - Saving the ticks of a profile stopped throwing the rest of the file away
 
 **The defect.** Two places rewrote a saved profile by discarding the file that was read and
@@ -5292,3 +5296,86 @@ number written in prose cannot come to pin a number in the code. The two profile
 therefore corrected by hand in this change, and nothing would have failed had they been
 forgotten. The gap is recorded on the roadmap rather than closed, because closing it means
 letting the prose pin the code, which is the one thing that guard was built not to do.
+
+## 2026-12-16 - A format number rises when a reader would get it wrong, not when a shape gains a field
+
+**Decided.** A number rises only when a reader of the previous number would get a wrong answer:
+a wrong value, or silence about something it was asked to act on. An addition such a reader
+ignores harmlessly does not raise it. One test for both families, with a rider each. For the
+files this program reads back, the reader whose misreading is being prevented is one of this
+program's own older builds, which is the only reader that exists. For the machine-readable
+output it is a stranger's parser, and in practice that means an added key never raises a shape's
+number, while a key renamed, retyped, removed or given another meaning does.
+
+The question had been open since 2026-12-15 and the entry that opened it is deliberately left
+standing above, because what it refused to settle on the day is part of the record.
+
+**The rule takes on an obligation, and the obligation is what makes it fair.** A reader of
+`--json` must ignore keys it does not know. Nothing said so until today: the format page
+described the shapes and never the contract, and the published pre-release's own notes name the
+profile, the receipts, the resume state and the configuration, and never mention `--json` at
+all. So the sentence is now on the format page in both languages. Without it the decision would
+be a rule written against a reader who was never told, which is the one shape of this decision
+that would be indefensible.
+
+**Why not "any addition raises it".** Three reasons, in the order they weighed.
+
+The cost is not one integer. This program promises no migration: a refusal names both numbers
+and stops, and there is nothing to soften it. On disk, raising a number for a field an older
+build would have ignored turns a working read into a hard stop. Under `--json` it is worse,
+because no range is published there and there is no minimum constant beside the current one, as
+there is for the receipt, the resume state and the manifest. A reader built on the invitation
+this project issued on 2026-12-07, to refuse a payload from a build it does not know, would be
+refused by the first raise. That cost was already measured once: counting settings in `catalog
+validate` was held back precisely because it would have meant refusing the payload for every
+reader that could in fact still read it.
+
+The promise it claims to make is already false. A hand-written profile that names settings and
+stamps no number parses and resolves, because a missing number is format 1 for the TOML files
+and the reader never compares the number it read with the contents it found. A file stamped 1
+can legally carry a format 2 feature today. "A number means this is exactly the shape I
+describe" would need a contents check nobody has designed or costed, and the nearest relative of
+that idea, a number that depends on the contents, was weighed and dropped earlier this month for
+its own reasons. A rule whose stated meaning the code cannot deliver is worse than a rule with a
+judgement in it. Nothing in the tree enforces exactness in the other direction either: the only
+two uses of `deny_unknown_fields` are on a shape that carries no number at all, so an older
+build structurally does ignore a field it does not know.
+
+The two near misses of this month are evidence for the judgement rather than against it. Both
+were caught by asking exactly the question this rule asks. A profile naming settings would have
+been read by an older build as a profile naming none, so its number moved. A profile ticking no
+setting would have reached a resolver that reads an empty list as "every setting in the
+catalog", so it is refused by name. The test found them both before either shipped.
+
+**The strongest case against, which is a real one.** A number that does not move for an added
+field is a number a reader can decide less with: it no longer tells them what is in the
+document, so they must tolerate anything or diff the keys themselves, which is the work the
+number was supposed to save. And the expensive half moves onto us, as a judgement about somebody
+else's program, made by people who had this very format page wrong for a day with nothing
+noticing and whose guard over it cannot see a machine-readable number move at all. The answer is
+that the mechanical rule does not buy the reader protection while nothing is promised across the
+pre-release; it buys them refusals. But the case is good enough that it is written down here
+rather than summarised away, and good enough that the revisiting conditions below are short and
+concrete rather than a gesture.
+
+**What is revisited, and on what.** Any numbered shape's reader gaining `deny_unknown_fields`, a
+strict schema or a published JSON Schema, which would make an addition breaking by construction
+and carry the rule with it. A named external consumer that pins numbers exactly. A refusal to
+publish the ignore-unknown-keys sentence, which flips the machine-readable half back. One
+escape: an addition judged ignorable that reaches a published build and makes an older reader
+act wrongly or go silent. The freeze at v1.0, where every shape gains a fixture and a minimum
+constant beside the envelope's number becomes cheap, which would weaken the first reason above
+considerably. And the day anything inside this program reads its own `--json` back, which would
+move that shape into the family that is read back.
+
+**Not decided here, because it is not mine to decide.** Whether to amend the published notes of
+`v0.1.0-pre.1` to say what the machine-readable numbers promise. That body names only the
+on-disk formats. Editing a statement already published in somebody's name is theirs.
+
+**Unblocked by this, with no number moved:** the settings count of `catalog validate`, the
+settings count of `winforge profiles`, and the saved-profile sentence, which counted
+applications only and told a person who had just saved a profile of nothing but settings that it
+held none. The last of those turned out not to need a shape change for its human half at all:
+both sentences are rendered from values in scope at the call, not from the structure, so the
+sentence could have been repaired at any point while the question was open. It was not, which is
+its own small lesson about how long a thing waits once it has been filed behind a question.

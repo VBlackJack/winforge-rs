@@ -60,7 +60,7 @@ refusal, not a complaint about invalid TOML.
 | Archive manifest | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 only, read as `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, both 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Machine-readable output | standard output, under `--json` | 1 for every shape but one, 2 for `removals` | nothing in this program reads it back | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Five things in that table are worth reading twice.
+Six things in that table are worth reading twice.
 
 **A missing number is format 1, for the TOML files only.** A person writing a catalog file or a
 profile by hand does not have to stamp it, and the program stamps it when it writes one. The
@@ -84,6 +84,16 @@ file, so every profile this build writes is stamped 2 whether it names a setting
 that depended on the contents was weighed and dropped: on the day it would have been written,
 nothing in the program could produce a profile naming a setting, so the branch that writes 2 had
 no test that could reach it.
+
+**What a number promises, decided on 2026-12-16.** It promises that a reader who knows the
+number will not get a wrong answer: not a wrong value, and not silence about something it was
+asked to act on. It does not promise an inventory of keys. A shape that gains a field which a
+reader of the previous number ignores harmlessly therefore keeps its number, while a key that
+is renamed, retyped, removed or given another meaning raises it, and so does a field an older
+reader would have had to act on, which is why the profile's number moved. For the
+machine-readable output this puts an obligation on the reader, and it is written here because
+nothing else states it: **a reader of `--json` must ignore keys it does not know.** The number
+tells it what the keys it recognises mean, and nothing at all about whether others are there.
 
 **A settings record is named like a receipt and is not one.** Both are `<plan id>.json`, and the
 two folders are what tells them apart: a record lives in `settings-records` and a receipt in
