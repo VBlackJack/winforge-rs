@@ -5002,7 +5002,7 @@ fn the_success_message_counts_in_both_languages() {
     let english = harness.run(&["save-profile", arg(&one), "--name", "solo", "vlc"], "");
     assert_eq!(english.exit, Exit::Success, "{}", english.err);
     assert!(
-        english.out.contains("holds 1 application."),
+        english.out.contains("holds 1 application and 0 settings."),
         "{}",
         english.out
     );
@@ -5014,7 +5014,7 @@ fn the_success_message_counts_in_both_languages() {
         "",
     );
     assert!(
-        several.out.contains("holds 2 applications."),
+        several.out.contains("holds 2 applications and 0 settings."),
         "{}",
         several.out
     );
@@ -5032,7 +5032,9 @@ fn the_success_message_counts_in_both_languages() {
         "",
     );
     assert!(
-        french_one.out.contains("contient 1 application."),
+        french_one
+            .out
+            .contains("contient 1 application et 0 réglage."),
         "{}",
         french_one.out
     );
@@ -5050,7 +5052,9 @@ fn the_success_message_counts_in_both_languages() {
         "",
     );
     assert!(
-        french_two.out.contains("contient 2 applications."),
+        french_two
+            .out
+            .contains("contient 2 applications et 0 réglage."),
         "{}",
         french_two.out
     );
@@ -7338,6 +7342,51 @@ fn profiles_save_update_accepts_a_stored_profile_whose_only_ticks_are_settings()
     let kept = read_profile(&file).unwrap();
     assert!(kept.applications.is_empty());
     assert_eq!(kept.settings.len(), 1, "the saved setting is kept");
+    assert!(
+        outcome.out.contains("holds 0 applications and 1 setting."),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn profiles_save_update_reports_the_settings_the_profile_ticks_in_both_languages_and_in_json() {
+    let harness = Harness::new();
+    write_saved_settings_only(&harness, "explorer");
+    // A profile that names a second setting without ticking it: the update keeps the entry,
+    // and the count is the ticked ones only.
+    let directory = saved_folder(&harness).join("mixed");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(
+        directory.join("profile.toml"),
+        "format = 2\nname = \"mixed\"\ndescription = \"by hand\"\n\n[[settings]]\nsetting_id = \"show-file-extensions\"\n\n[[settings]]\nsetting_id = \"compact-explorer-view\"\nselected = false\n",
+    )
+    .unwrap();
+
+    let english = harness.run(&["profiles", "save", "explorer", "--update"], "");
+    assert_eq!(
+        english.exit,
+        Exit::Success,
+        "{}{}",
+        english.out,
+        english.err
+    );
+    assert!(
+        english.out.contains("holds 0 applications and 1 setting."),
+        "{}",
+        english.out
+    );
+    let french = harness.run_in("fr", &["profiles", "save", "explorer", "--update"], "");
+    assert!(
+        french.out.contains("contient 0 application et 1 réglage."),
+        "{}",
+        french.out
+    );
+    let json = harness.run(&["--json", "profiles", "save", "mixed", "--update"], "");
+    assert_eq!(json.exit, Exit::Success, "{}{}", json.out, json.err);
+    let saved: SavedProfile =
+        serde_json::from_value(envelope_payload(&json.out, "profile")).unwrap();
+    assert_eq!((saved.applications, saved.settings), (0, 1));
 }
 
 #[test]
@@ -7347,4 +7396,269 @@ fn profiles_save_with_nothing_to_tick_is_still_refused() {
     let outcome = harness.run(&["profiles", "save", "empty", "--from", arg(&file)], "");
     assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert!(!saved_folder(&harness).join("empty").exists());
+}
+
+#[test]
+fn validate_in_json_counts_the_settings_of_the_catalog_and_stays_at_format_one() {
+    let harness = Harness::new();
+    let outcome = harness.run(&["--json", "catalog", "validate"], "");
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    // The payload helper also asserts that the shape's format number is still 1.
+    let value = envelope_payload(&outcome.out, "validation");
+    assert_eq!(value["settings"], 3);
+
+    let text = harness.run(&["catalog", "validate"], "");
+    assert!(text.out.contains("3 settings."), "{}", text.out);
+}
+
+#[test]
+fn profiles_in_json_counts_the_settings_a_profile_inherits() {
+    let harness = Harness::new();
+    let overlay = harness.root.path().join("overlay");
+    fs::create_dir_all(overlay.join("profiles")).unwrap();
+    fs::write(
+        overlay.join("profiles").join("with-setting.toml"),
+        "name = \"with-setting\"\ndescription = \"ticks a setting\"\n\n[[settings]]\nsetting_id = \"show-file-extensions\"\n",
+    )
+    .unwrap();
+    fs::write(
+        overlay.join("profiles").join("shipped-child.toml"),
+        "name = \"shipped-child\"\ndescription = \"declares nothing\"\ninherits = [\"with-setting\"]\n",
+    )
+    .unwrap();
+    let directory = saved_folder(&harness).join("saved-child");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(
+        directory.join("profile.toml"),
+        "format = 2\nname = \"saved-child\"\ndescription = \"declares nothing\"\ninherits = [\"with-setting\"]\n\n[[applications]]\napp_id = \"vlc\"\n",
+    )
+    .unwrap();
+
+    let outcome = harness.run(
+        &["--catalog", overlay.to_str().unwrap(), "--json", "profiles"],
+        "",
+    );
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let entries: Vec<ProfileListEntry> =
+        serde_json::from_value(envelope_payload(&outcome.out, "profiles")).unwrap();
+    let settings_of = |name: &str| {
+        entries
+            .iter()
+            .find(|entry| entry.name.as_str() == name)
+            .unwrap_or_else(|| panic!("{name} is not listed"))
+            .settings
+    };
+    assert_eq!(settings_of("with-setting"), 1);
+    assert_eq!(settings_of("shipped-child"), 1, "the inherited tick counts");
+    assert_eq!(settings_of("saved-child"), 1, "the inherited tick counts");
+}
+
+#[test]
+fn profiles_in_json_counts_the_settings_each_profile_ticks_and_stays_at_format_one() {
+    let harness = Harness::new();
+    write_saved_settings_only(&harness, "explorer");
+    write_saved(&harness, "mine", "mine", &["vlc"]);
+    let entries = profile_entries(&harness);
+    let explorer = entries
+        .iter()
+        .find(|entry| entry.name.as_str() == "explorer")
+        .expect("listed");
+    assert_eq!((explorer.applications, explorer.settings), (0, 1));
+    let mine = entries
+        .iter()
+        .find(|entry| entry.name.as_str() == "mine")
+        .expect("listed");
+    assert_eq!((mine.applications, mine.settings), (1, 0));
+
+    let text = harness.run(&["profiles"], "");
+    assert!(text.out.contains("Settings"), "{}", text.out);
+    let french = harness.run_in("fr", &["profiles"], "");
+    assert!(french.out.contains("Réglages"), "{}", french.out);
+}
+
+#[test]
+fn save_profile_names_both_counts_in_the_sentence_and_in_the_payload() {
+    let harness = Harness::new();
+    let settings_source = write_settings_profile(
+        &harness,
+        "settings-source.toml",
+        &[],
+        &[("show-file-extensions", true)],
+    );
+    let apps_source = write_settings_profile(&harness, "apps-source.toml", &["vlc"], &[]);
+    let both_source = write_settings_profile(
+        &harness,
+        "both-source.toml",
+        &["vlc", "7-zip"],
+        &[
+            ("show-file-extensions", true),
+            ("compact-explorer-view", true),
+        ],
+    );
+    let target = harness.root.path().join("target.toml");
+    let save = |language: &str, json: bool, source: &Path| {
+        let mut args = vec![
+            "save-profile",
+            arg(&target),
+            "--force",
+            "--name",
+            "copy",
+            "--profile",
+            arg(source),
+        ];
+        if json {
+            args.insert(0, "--json");
+        }
+        harness.run_in(language, &args, "")
+    };
+
+    let outcome = save("en", false, &settings_source);
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("holds 0 applications and 1 setting."),
+        "{}",
+        outcome.out
+    );
+    let outcome = save("en", false, &apps_source);
+    assert!(
+        outcome.out.contains("holds 1 application and 0 settings."),
+        "{}",
+        outcome.out
+    );
+    let outcome = save("en", false, &both_source);
+    assert!(
+        outcome.out.contains("holds 2 applications and 2 settings."),
+        "{}",
+        outcome.out
+    );
+
+    for (source, applications, settings) in [
+        (&settings_source, 0, 1),
+        (&apps_source, 1, 0),
+        (&both_source, 2, 2),
+    ] {
+        let json = save("en", true, source);
+        let saved: SavedProfile =
+            serde_json::from_value(envelope_payload(&json.out, "profile")).unwrap();
+        assert_eq!(
+            (saved.applications, saved.settings),
+            (applications, settings)
+        );
+    }
+
+    let french = save("fr", false, &settings_source);
+    assert!(
+        french.out.contains("contient 0 application et 1 réglage."),
+        "{}",
+        french.out
+    );
+    let french = save("fr", false, &apps_source);
+    assert!(
+        french.out.contains("contient 1 application et 0 réglage."),
+        "{}",
+        french.out
+    );
+    let french = save("fr", false, &both_source);
+    assert!(
+        french
+            .out
+            .contains("contient 2 applications et 2 réglages."),
+        "{}",
+        french.out
+    );
+}
+
+#[test]
+fn profiles_save_names_both_counts_in_the_sentence_and_in_the_payload() {
+    let harness = Harness::new();
+    let settings_source = write_settings_profile(
+        &harness,
+        "settings-source.toml",
+        &[],
+        &[("show-file-extensions", true)],
+    );
+    let apps_source = write_settings_profile(&harness, "apps-source.toml", &["vlc"], &[]);
+    let both_source = write_settings_profile(
+        &harness,
+        "both-source.toml",
+        &["vlc", "7-zip"],
+        &[
+            ("show-file-extensions", true),
+            ("compact-explorer-view", true),
+        ],
+    );
+    let save = |language: &str, json: bool, name: &str, source: &Path| {
+        let mut args = vec!["profiles", "save", name, "--from", arg(source)];
+        if json {
+            args.insert(0, "--json");
+        }
+        harness.run_in(language, &args, "")
+    };
+
+    let outcome = save("en", false, "en-setting", &settings_source);
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("holds 0 applications and 1 setting."),
+        "{}",
+        outcome.out
+    );
+    let outcome = save("en", false, "en-app", &apps_source);
+    assert!(
+        outcome.out.contains("holds 1 application and 0 settings."),
+        "{}",
+        outcome.out
+    );
+    let outcome = save("en", false, "en-both", &both_source);
+    assert!(
+        outcome.out.contains("holds 2 applications and 2 settings."),
+        "{}",
+        outcome.out
+    );
+
+    for (name, source, applications, settings) in [
+        ("json-setting", &settings_source, 0, 1),
+        ("json-app", &apps_source, 1, 0),
+        ("json-both", &both_source, 2, 2),
+    ] {
+        let json = save("en", true, name, source);
+        let saved: SavedProfile =
+            serde_json::from_value(envelope_payload(&json.out, "profile")).unwrap();
+        assert_eq!(
+            (saved.applications, saved.settings),
+            (applications, settings)
+        );
+    }
+
+    let french = save("fr", false, "fr-setting", &settings_source);
+    assert!(
+        french.out.contains("contient 0 application et 1 réglage."),
+        "{}",
+        french.out
+    );
+    let french = save("fr", false, "fr-app", &apps_source);
+    assert!(
+        french.out.contains("contient 1 application et 0 réglage."),
+        "{}",
+        french.out
+    );
+    let french = save("fr", false, "fr-both", &both_source);
+    assert!(
+        french
+            .out
+            .contains("contient 2 applications et 2 réglages."),
+        "{}",
+        french.out
+    );
 }

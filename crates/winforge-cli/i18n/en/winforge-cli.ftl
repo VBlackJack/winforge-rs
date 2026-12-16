@@ -116,6 +116,7 @@ table-header-left = Left
 table-header-profile = Profile
 table-header-description = Description
 table-header-applications = Applications
+table-header-settings = Settings
 table-header-winget-installed = winget installed
 table-header-winget-available = winget available
 table-header-update = Update check
@@ -133,10 +134,13 @@ profiles-count =
        *[other] { $count } profiles.
     }
 save-profile-written =
-    { $count ->
-        [one] Wrote { $path }: the profile { $name } holds { $count } application. Put that file next to winforge and hand the folder on.
-       *[other] Wrote { $path }: the profile { $name } holds { $count } applications. Put that file next to winforge and hand the folder on.
-    }
+    Wrote { $path }: the profile { $name } holds { $apps ->
+        [one] { $apps } application
+       *[other] { $apps } applications
+    } and { $settings ->
+        [one] { $settings } setting
+       *[other] { $settings } settings
+    }. Put that file next to winforge and hand the folder on.
 search-none =No application matches "{ $text }".
 
 status-installed = installed
@@ -477,7 +481,7 @@ removal-blocker-needs-elevation = it needs administrator rights and this run doe
 
 ## Catalog
 
-validate-title = Catalog { $revision }: { $apps } applications, { $profiles } profiles.
+validate-title = Catalog { $revision }: { $apps } applications, { $profiles } profiles, { $settings } settings.
 validate-no-source-heading = No source this program can install from ({ $count }):
 validate-detection-heading = Whether they are installed cannot be checked ({ $count }):
 validate-unattended-heading = Installer cannot run without a window ({ $count }):
@@ -871,10 +875,13 @@ profiles-problem = { $name } ({ $path }) cannot be used: { $problem }
 profiles-problem-unknown-apps = it ticks applications this catalog does not have: { $apps }
 profiles-problem-empty = it ticks neither an application nor a setting
 profiles-saved =
-    { $count ->
-        [one] Saved { $path }: the profile { $name } holds { $count } application.
-       *[other] Saved { $path }: the profile { $name } holds { $count } applications.
-    }
+    Saved { $path }: the profile { $name } holds { $apps ->
+        [one] { $apps } application
+       *[other] { $apps } applications
+    } and { $settings ->
+        [one] { $settings } setting
+       *[other] { $settings } settings
+    }.
 profiles-saved-per-user = { $app } is installed only for the account running WinForge: other users of this computer will not have it.
 profiles-renamed = The profile { $old } is now { $new }: { $path }
 profiles-delete-confirm = Delete the profile { $name } ({ $path })? { $hint }

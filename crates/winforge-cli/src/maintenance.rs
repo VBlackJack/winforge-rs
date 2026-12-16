@@ -108,6 +108,7 @@ impl<I: Inventory> Session<'_, I> {
                 "revision": catalog.revision(),
                 "applications": catalog.len(),
                 "profiles": catalog.profiles().count(),
+                "settings": catalog.settings().count(),
                 "gaps": {
                     "no_supported_source": gaps.no_supported_source,
                     "detection_unsupported": gaps

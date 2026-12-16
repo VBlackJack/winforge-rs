@@ -41,7 +41,7 @@ use crate::exit::Exit;
 use crate::install::{ProfileSource, RealFiles, Selection, resolve_profile_source_in, select_in};
 use crate::profiles::listing_name;
 use crate::query::parse_app_id;
-use crate::save::{SavedProfile, ticked_settings, unknown_applications};
+use crate::save::{SavedProfile, ticked_count, ticked_settings, unknown_applications};
 use crate::session::{JsonShape, Session};
 
 /// A profile name typed on the command line.
@@ -198,6 +198,22 @@ impl<I: Inventory> Session<'_, I> {
         select_in(base, Some(&self.store()), profile, applications)
     }
 
+    /// Prints the sentence that says what `profiles save` wrote, or its `--json` payload.
+    fn report_saved(&mut self, saved: &SavedProfile) -> Result<(), CliError> {
+        if self.options.json {
+            return self.json(JsonShape::Profile, saved);
+        }
+        let text = fl!(
+            self.loader,
+            "profiles-saved",
+            path = saved.path.display().to_string(),
+            name = saved.name.to_string(),
+            apps = saved.applications,
+            settings = saved.settings
+        );
+        self.term.say(&text)
+    }
+
     pub(crate) fn profiles_action(&mut self, action: &ProfilesAction) -> Result<Exit, CliError> {
         match action {
             ProfilesAction::Save(args) => self.profiles_save(args),
@@ -258,7 +274,7 @@ impl<I: Inventory> Session<'_, I> {
 
         let shipped = shipped_catalog().ok();
         let taken = taken_by(shipped.as_ref(), catalog);
-        let path = if let Some(stored) = existing {
+        let (path, written) = if let Some(stored) = existing {
             let description = match (&args.description, &stored.state) {
                 (Some(text), _) => text.clone(),
                 (None, StoredState::Usable(profile)) => profile.description.clone(),
@@ -266,7 +282,7 @@ impl<I: Inventory> Session<'_, I> {
             };
             let new = rewritten(&stored, resolved.as_deref(), &name, description, &ids);
             store.update(&stored, &new)?;
-            stored.file
+            (stored.file, new)
         } else {
             let description = match (&args.description, args.source.as_deref()) {
                 (Some(text), _) => text.clone(),
@@ -275,26 +291,17 @@ impl<I: Inventory> Session<'_, I> {
             };
             let mut created = flat_profile(name.clone(), description, &ids);
             created.settings = ticked_settings(&named_settings);
-            store.create(&created, &taken)?
+            let file = store.create(&created, &taken)?;
+            (file, created)
         };
 
         let saved = SavedProfile {
             path,
             name,
             applications: ids.len(),
+            settings: ticked_count(&written),
         };
-        if self.options.json {
-            self.json(JsonShape::Profile, &saved)?;
-        } else {
-            let text = fl!(
-                self.loader,
-                "profiles-saved",
-                path = saved.path.display().to_string(),
-                name = saved.name.to_string(),
-                count = saved.applications
-            );
-            self.term.say(&text)?;
-        }
+        self.report_saved(&saved)?;
         for id in &ids {
             if let Some(application) = catalog.application(id)
                 && application.install.per_user
