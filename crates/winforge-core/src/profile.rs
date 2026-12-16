@@ -18,8 +18,12 @@
 //!
 //! Inheritance is a shipped feature of the product being replaced, so it is here from the
 //! start: a profile can include everything one or more parents list. Resolution flattens
-//! the tree, keeps the nearest entry when a parent and a child both name an application,
-//! and refuses a cycle.
+//! the tree and refuses a cycle. When several profiles name the same application, the
+//! nearest declaration wins. Nearness is the number of `inherits` steps from the resolved
+//! profile, and a strictly nearer declaration always wins. Among declarations at the same
+//! distance the one the walk reaches last wins: that is the one declared later in `inherits`,
+//! except when a later branch reaches the same profile again at that distance, see
+//! `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`.
 //!
 //! A profile is also the portable artifact the product is sold on. Put `winforge.exe` and
 //! a `profile.toml` in the same folder, hand the folder to somebody, and a double click
@@ -103,13 +107,21 @@ pub struct ResolvedProfile {
     pub name: ProfileName,
     /// Its description.
     pub description: String,
-    /// Every entry, the nearest declaration of each application winning along a chain. In a
-    /// diamond a shared ancestor is walked once per branch and the later visit overwrites a
-    /// nearer declaration, see `a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today`.
+    /// Every entry. A declaration of an application wins unless a strictly nearer one exists,
+    /// nearness being the number of `inherits` steps from the resolved profile. At equal
+    /// distance the one the walk reaches last wins. That is the one declared later in
+    /// `inherits`, except when a later branch reaches the same profile again at that
+    /// distance, see `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`. A nearer single
+    /// parent beats a further sibling declared last, and a shared ancestor reached by two
+    /// branches counts at its nearest distance, see
+    /// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`.
     pub applications: Vec<ResolvedEntry>,
-    /// The ticked settings, the nearest declaration of each winning along a chain, sorted by
-    /// identifier. In a diamond the same defect applies as for the applications, see
-    /// `a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today`.
+    /// The ticked settings, sorted by identifier. The same rule applies as for the
+    /// applications: a declaration wins unless a strictly nearer one exists, and at equal
+    /// distance the one the walk reaches last wins, which is the one declared later in
+    /// `inherits` except when a later branch reaches the same profile again, see
+    /// `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance` and
+    /// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`.
     pub settings: Vec<SettingId>,
     /// The profiles it was built from, furthest first, for the interface to show.
     pub lineage: Vec<ProfileName>,
@@ -156,11 +168,15 @@ impl ProfileSource for BTreeMap<ProfileName, Profile> {
 
 /// Flattens `profile` and everything it inherits.
 ///
-/// Parents are applied furthest first, so along a single chain an entry declared closer to
-/// `profile` replaces the same application declared further away. That does not hold in a
-/// diamond: a shared ancestor reached down two branches is collected twice and the further
-/// declaration overwrites a nearer one, see
-/// `a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today`. Entries are
+/// Each declaration carries its distance from `profile`, and a declaration wins unless a
+/// strictly nearer one exists. At equal distance the one the walk reaches last wins, which
+/// is the one declared later in `inherits` except when a later branch reaches the same
+/// profile again at that distance, see
+/// `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`. That tie-break is part of the
+/// distance rule, so a nearer single parent still beats a
+/// further sibling declared last. A shared ancestor reached down two branches is walked
+/// twice and counts at its nearest distance, see
+/// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`. Entries are
 /// returned in installation order: by priority, then by identifier so that two runs of the
 /// same profile produce the same plan.
 ///
@@ -173,8 +189,8 @@ pub fn resolve(
     profile: &Profile,
     source: &dyn ProfileSource,
 ) -> Result<ResolvedProfile, CoreError> {
-    let mut entries: BTreeMap<AppId, ResolvedEntry> = BTreeMap::new();
-    let mut setting_flags: BTreeMap<SettingId, bool> = BTreeMap::new();
+    let mut entries: BTreeMap<AppId, Distanced<ResolvedEntry>> = BTreeMap::new();
+    let mut setting_flags: BTreeMap<SettingId, Distanced<bool>> = BTreeMap::new();
     let mut lineage = Vec::new();
     let mut visiting = Vec::new();
     let mut walk = Walk {
@@ -186,10 +202,11 @@ pub fn resolve(
     collect(profile, source, &mut walk)?;
     let settings: Vec<SettingId> = setting_flags
         .into_iter()
-        .filter_map(|(id, selected)| selected.then_some(id))
+        .filter_map(|(id, flag)| flag.value.then_some(id))
         .collect();
 
-    let mut applications: Vec<ResolvedEntry> = entries.into_values().collect();
+    let mut applications: Vec<ResolvedEntry> =
+        entries.into_values().map(|entry| entry.value).collect();
     applications.sort_by(|left, right| {
         let left_priority = left.priority.unwrap_or_default();
         let right_priority = right.priority.unwrap_or_default();
@@ -207,10 +224,28 @@ pub fn resolve(
     })
 }
 
+/// A collected value and the distance of the declaration that produced it.
+struct Distanced<T> {
+    value: T,
+    /// The number of `inherits` steps between the resolved profile and the declaring one.
+    distance: usize,
+}
+
+/// Records `value` under `key` unless a strictly nearer declaration is already there. Equal
+/// distance writes, so that of two siblings the one walked later wins.
+fn record<K: Ord, T>(map: &mut BTreeMap<K, Distanced<T>>, key: K, value: T, distance: usize) {
+    let nearer_exists = map
+        .get(&key)
+        .is_some_and(|recorded| recorded.distance < distance);
+    if !nearer_exists {
+        map.insert(key, Distanced { value, distance });
+    }
+}
+
 /// The state [`collect`] accumulates while it walks the inheritance tree.
 struct Walk<'a> {
-    entries: &'a mut BTreeMap<AppId, ResolvedEntry>,
-    setting_flags: &'a mut BTreeMap<SettingId, bool>,
+    entries: &'a mut BTreeMap<AppId, Distanced<ResolvedEntry>>,
+    setting_flags: &'a mut BTreeMap<SettingId, Distanced<bool>>,
     lineage: &'a mut Vec<ProfileName>,
     visiting: &'a mut Vec<ProfileName>,
 }
@@ -234,25 +269,33 @@ fn collect(
         collect(parent, source, walk)?;
     }
 
+    // Without a memo of visited profiles a shared ancestor is walked once per branch, so this
+    // check is what keeps it in the lineage once.
     if !walk.lineage.contains(&profile.name) {
         walk.lineage.push(profile.name.clone());
     }
 
+    // `visiting` holds the chain from the root to this profile, so its length minus one is
+    // the distance from the root.
+    let distance = walk.visiting.len() - 1;
+
     for entry in &profile.applications {
-        walk.entries.insert(
-            entry.app_id.clone(),
-            ResolvedEntry {
-                app_id: entry.app_id.clone(),
-                selected: entry.selected,
-                priority: entry.priority,
-                declared_in: profile.name.clone(),
-            },
-        );
+        let resolved = ResolvedEntry {
+            app_id: entry.app_id.clone(),
+            selected: entry.selected,
+            priority: entry.priority,
+            declared_in: profile.name.clone(),
+        };
+        record(walk.entries, entry.app_id.clone(), resolved, distance);
     }
 
     for setting in &profile.settings {
-        walk.setting_flags
-            .insert(setting.setting_id.clone(), setting.selected);
+        record(
+            walk.setting_flags,
+            setting.setting_id.clone(),
+            setting.selected,
+            distance,
+        );
     }
 
     walk.visiting.pop();
@@ -452,7 +495,8 @@ mod tests {
     }
 
     /// The diamond `top -> [left, right] -> base`, where `base` ticks an entry and `left`
-    /// unticks it.
+    /// is the caller's own declaration over it: it unticks the entry in most callers, and
+    /// ticks it with another priority in the priority test.
     fn unticked_in_left_diamond(
         base: Profile,
         left: Profile,
@@ -464,35 +508,161 @@ mod tests {
     }
 
     #[test]
-    fn a_shared_ancestor_reached_twice_overrides_a_nearer_unticking_today() {
-        let base = with_settings(profile("base", &[], &[]), &[("dark-mode", true)]);
+    fn a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking() {
+        let base = with_settings(
+            profile("base", &[], &[]),
+            &[("dark-mode", true), ("show-file-extensions", true)],
+        );
         let left = with_settings(profile("left", &["base"], &[]), &[("dark-mode", false)]);
         let (top, source) = unticked_in_left_diamond(base, left);
 
         let resolved = resolve(&top, &source).unwrap();
 
-        // This pins a KNOWN DEFECT. `left` is nearer to `top` than `base` is, so its
-        // unticking ought to win and the setting ought to come out unticked. The walk visits
-        // `base` a second time through `right` and that visit overwrites it. The lot that
-        // repairs the walk is expected to change this assertion to an empty list.
-        assert_eq!(setting_ids(&resolved), ["dark-mode"]);
+        // `left` is nearer to `top` than `base` is, so its unticking wins even though `base`
+        // is walked a second time through `right`. The undisputed setting proves settings
+        // are collected at all.
+        assert_eq!(setting_ids(&resolved), ["show-file-extensions"]);
     }
 
     #[test]
-    fn a_shared_ancestor_reached_twice_overrides_a_nearer_application_unticking_today() {
+    fn a_shared_ancestor_reached_twice_does_not_override_a_nearer_application_unticking() {
         let base = profile("base", &[], &[("vlc", true)]);
         let left = profile("left", &["base"], &[("vlc", false)]);
         let (top, source) = unticked_in_left_diamond(base, left);
 
         let resolved = resolve(&top, &source).unwrap();
 
-        // This pins a KNOWN DEFECT. `left` is nearer to `top` than `base` is, so its
-        // unticking ought to win and `vlc` ought to come out unticked, declared in `left`.
-        // The walk visits `base` a second time through `right` and that visit overwrites it.
-        // The lot that repairs the walk is expected to change these assertions.
+        // `left` is nearer to `top` than `base` is, so its unticking wins even though `base`
+        // is walked a second time through `right`.
+        let entry = &resolved.applications[0];
+        assert!(!entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "left");
+    }
+
+    #[test]
+    fn a_nearer_declaration_wins_over_a_further_one_in_another_branch() {
+        // top -> [a, b], b -> c. `a` is at distance 1 and `c` at distance 2, and `c` is
+        // walked after `a`.
+        let a = profile("a", &[], &[("vlc", false)]);
+        let c = profile("c", &[], &[("vlc", true)]);
+        let b = profile("b", &["c"], &[]);
+        let top = profile("top", &["a", "b"], &[]);
+        let source = source(vec![a, b, c, top.clone()]);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        let entry = &resolved.applications[0];
+        assert!(!entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "a");
+    }
+
+    #[test]
+    fn at_equal_distance_the_sibling_declared_later_in_inherits_wins() {
+        let first = profile("first", &[], &[("vlc", true)]);
+        let second = profile("second", &[], &[("vlc", false)]);
+        let top = profile("top", &["first", "second"], &[]);
+        let source = source(vec![first, second, top.clone()]);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        let entry = &resolved.applications[0];
+        assert!(!entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "second");
+    }
+
+    #[test]
+    fn a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance() {
+        // This pins a residue the distance rule does not settle. `shared` ticks vlc, `x`
+        // unticks it, `a -> [shared, x]`, `b -> [shared]`, `top -> [a, b]`. On its own `a`
+        // resolves to unticked, since `x` is declared later. Under `top`, `shared` is
+        // reached again through `b` at the same distance as through `a`, and the walk
+        // writes it last, so the ticked answer wins. Settling this would need precedence
+        // over whole paths rather than distances; the lot of 2026-12-16 left it on purpose.
+        // A lot that implements path precedence must fail this test.
+        let shared = profile("shared", &[], &[("vlc", true)]);
+        let x = profile("x", &[], &[("vlc", false)]);
+        let a = profile("a", &["shared", "x"], &[]);
+        let b = profile("b", &["shared"], &[]);
+        let top = profile("top", &["a", "b"], &[]);
+        let source = source(vec![shared, x, a.clone(), b, top.clone()]);
+
+        let alone = resolve(&a, &source).unwrap();
+        assert!(!alone.applications[0].selected);
+        assert_eq!(alone.applications[0].declared_in.as_str(), "x");
+
+        let resolved = resolve(&top, &source).unwrap();
+        let entry = &resolved.applications[0];
+        assert!(entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "shared");
+    }
+
+    #[test]
+    fn a_shared_ancestor_counts_at_its_nearest_distance_not_its_first_walked() {
+        // top -> [a, b], a -> mid -> deep -> base, b -> base. `base` is at distance 2 by `b`
+        // and 4 by `a`, and `deep` at distance 3 must lose to it. A memo of visited profiles
+        // would record `base` at distance 4 and let `deep` win.
+        let base = profile("base", &[], &[("vlc", true)]);
+        let deep = profile("deep", &["base"], &[("vlc", false)]);
+        let mid = profile("mid", &["deep"], &[]);
+        let a = profile("a", &["mid"], &[]);
+        let b = profile("b", &["base"], &[]);
+        let top = profile("top", &["a", "b"], &[]);
+        let source = source(vec![base, deep, mid, a, b, top.clone()]);
+
+        let resolved = resolve(&top, &source).unwrap();
+
         let entry = &resolved.applications[0];
         assert!(entry.selected);
         assert_eq!(entry.declared_in.as_str(), "base");
+    }
+
+    #[test]
+    fn a_diamond_lists_each_profile_once_furthest_first() {
+        let base = profile("base", &[], &[]);
+        let left = profile("left", &["base"], &[]);
+        let right = profile("right", &["base"], &[]);
+        let top = profile("top", &["left", "right"], &[]);
+        let source = source(vec![base, left, right, top.clone()]);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        let lineage: Vec<String> = resolved.lineage.iter().map(ToString::to_string).collect();
+        assert_eq!(lineage, ["base", "left", "right", "top"]);
+    }
+
+    #[test]
+    fn a_cycle_reached_through_an_already_collected_profile_is_refused() {
+        // top -> [clean, loopy], loopy -> mid -> loopy. `clean` has no parent and is fully
+        // collected, with its entry recorded, before the second branch is entered. The loop
+        // then lies entirely inside that second branch.
+        let clean = profile("clean", &[], &[("vlc", true)]);
+        let loopy = profile("loopy", &["mid"], &[]);
+        let mid = profile("mid", &["loopy"], &[]);
+        let top = profile("top", &["clean", "loopy"], &[]);
+        let source = source(vec![clean, loopy, mid, top.clone()]);
+
+        match resolve(&top, &source).unwrap_err() {
+            CoreError::ProfileCycle(chain) => {
+                assert!(chain.contains("loopy") && chain.contains("mid"));
+                assert!(!chain.contains("clean"));
+            }
+            other => panic!("expected a cycle, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_winning_declaration_decides_the_priority_too() {
+        let mut base = profile("base", &[], &[("vlc", true)]);
+        base.applications[0].priority = Some(Priority::new(9).unwrap());
+        let mut left = profile("left", &["base"], &[("vlc", true)]);
+        left.applications[0].priority = Some(Priority::new(2).unwrap());
+        let (top, source) = unticked_in_left_diamond(base, left);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        let entry = &resolved.applications[0];
+        assert_eq!(entry.declared_in.as_str(), "left");
+        assert_eq!(entry.priority, Some(Priority::new(2).unwrap()));
     }
 
     #[test]
