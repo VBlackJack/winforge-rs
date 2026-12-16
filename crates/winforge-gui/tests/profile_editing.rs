@@ -27,8 +27,8 @@ use std::sync::Arc;
 use tempfile::TempDir;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::toml_io::read_profile;
-use winforge_core::ids::{AppId, ProfileName};
-use winforge_core::profile::Profile;
+use winforge_core::ids::{AppId, Priority, ProfileName};
+use winforge_core::profile::{Profile, ProfileEntry, resolve};
 use winforge_engine::plan_digest;
 use winforge_engine::profile_store::{ProfileStore, Taken, flat_profile};
 use winforge_gui::app::{
@@ -286,6 +286,155 @@ fn update_is_disabled_until_the_ticks_differ_then_rewrites_the_file() {
     assert!(matches!(app.notice(), Some(Banner::ProfileUpdated(name)) if name == "mine"));
     assert!(!app.profile_changed(), "the profile now is the ticks");
     assert_eq!(app.chosen_profile().unwrap().name.as_str(), "mine");
+}
+
+/// Saves a profile that inherits the shipped one and declares `own` itself.
+fn save_inheriting(dir: &TempDir, name: &str, own: Vec<ProfileEntry>) -> PathBuf {
+    let profile = Profile {
+        format: None,
+        name: ProfileName::new(name).unwrap(),
+        description: "Mine".to_owned(),
+        inherits: vec![ProfileName::new(SHIPPED).unwrap()],
+        applications: own,
+    };
+    store(dir).create(&profile, &|_| None).unwrap()
+}
+
+fn own_entry(id: &str, selected: bool, priority: Option<u16>) -> ProfileEntry {
+    ProfileEntry {
+        app_id: app_id(id),
+        selected,
+        priority: priority.map(|value| Priority::new(value).unwrap()),
+    }
+}
+
+/// What the file at `file` ticks once it is read back and flattened with the shipped profile.
+fn ticked_after_resolving(file: &Path) -> BTreeSet<AppId> {
+    let saved = read_profile(file).unwrap();
+    let mut known: std::collections::BTreeMap<ProfileName, Profile> = catalog()
+        .profiles()
+        .map(|shipped| (shipped.name.clone(), shipped.clone()))
+        .collect();
+    known.insert(saved.name.clone(), saved.clone());
+    resolve(&saved, &known)
+        .unwrap()
+        .selected()
+        .map(|entry| entry.app_id.clone())
+        .collect()
+}
+
+fn update_with(dir: &TempDir, name: &str, toggles: &[(&str, bool)]) {
+    let mut app = window(dir);
+    choose(&mut app, name);
+    for (id, on) in toggles {
+        feed(&mut app, [Message::Toggled(app_id(id), *on)]);
+    }
+    feed(&mut app, [Message::ProfileUpdate]);
+}
+
+#[test]
+fn updating_a_profile_that_inherits_keeps_what_it_inherits() {
+    let dir = TempDir::new().unwrap();
+    let file = save_inheriting(&dir, "mine", vec![own_entry("alpha", true, None)]);
+    update_with(&dir, "mine", &[("gamma", true)]);
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(saved.inherits, vec![ProfileName::new(SHIPPED).unwrap()]);
+    assert_eq!(
+        ticked_after_resolving(&file),
+        ids(&["alpha", "beta", "gamma"])
+    );
+}
+
+#[test]
+fn updating_a_profile_keeps_the_priority_of_the_entries_it_declares() {
+    let dir = TempDir::new().unwrap();
+    let file = save_inheriting(&dir, "mine", vec![own_entry("alpha", true, Some(5))]);
+    update_with(&dir, "mine", &[("gamma", true)]);
+    let saved = read_profile(&file).unwrap();
+    let alpha = saved
+        .applications
+        .iter()
+        .find(|entry| entry.app_id == app_id("alpha"))
+        .expect("alpha is still declared");
+    assert_eq!(alpha.priority, Some(Priority::new(5).unwrap()));
+}
+
+#[test]
+fn unticking_what_only_the_parent_ticks_is_written_as_an_own_unticked_entry() {
+    let dir = TempDir::new().unwrap();
+    let file = save_inheriting(&dir, "mine", vec![own_entry("alpha", true, None)]);
+    update_with(&dir, "mine", &[("beta", false)]);
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(
+        saved.applications,
+        vec![
+            own_entry("alpha", true, None),
+            own_entry("beta", false, None)
+        ]
+    );
+    assert_eq!(ticked_after_resolving(&file), ids(&["alpha"]));
+}
+
+#[test]
+fn ticking_what_only_the_parent_names_keeps_the_order_the_parent_gave_it() {
+    let dir = TempDir::new().unwrap();
+    let mut catalog = catalog();
+    catalog.insert_profile(Profile {
+        format: None,
+        name: ProfileName::new("ranked").unwrap(),
+        description: "Ranks gamma".to_owned(),
+        inherits: Vec::new(),
+        applications: vec![
+            own_entry("alpha", true, None),
+            own_entry("gamma", false, Some(7)),
+        ],
+    });
+    let profile = Profile {
+        format: None,
+        name: ProfileName::new("mine").unwrap(),
+        description: "Mine".to_owned(),
+        inherits: vec![ProfileName::new("ranked").unwrap()],
+        applications: vec![own_entry("beta", true, None)],
+    };
+    let file = store(&dir).create(&profile, &|_| None).unwrap();
+    let mut app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        catalog,
+        dir.path(),
+        None,
+        Work::Inline,
+    ));
+    choose(&mut app, "mine");
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("gamma"), true),
+            Message::ProfileUpdate,
+        ],
+    );
+    let saved = read_profile(&file).unwrap();
+    let gamma = saved
+        .applications
+        .iter()
+        .find(|entry| entry.app_id == app_id("gamma"))
+        .expect("gamma is written");
+    assert!(gamma.selected);
+    assert_eq!(gamma.priority, Some(Priority::new(7).unwrap()));
+}
+
+#[test]
+fn ticking_what_nobody_names_is_written_as_an_own_ticked_entry() {
+    let dir = TempDir::new().unwrap();
+    let file = save_inheriting(&dir, "mine", vec![own_entry("alpha", true, None)]);
+    update_with(&dir, "mine", &[("gamma", true)]);
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(
+        saved.applications,
+        vec![
+            own_entry("alpha", true, None),
+            own_entry("gamma", true, None)
+        ]
+    );
 }
 
 #[test]

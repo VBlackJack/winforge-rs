@@ -50,7 +50,7 @@ use winforge_core::detection::{
     DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule, InstalledPackage,
     Inventory,
 };
-use winforge_core::ids::{AppId, ProfileName};
+use winforge_core::ids::{AppId, Priority, ProfileName};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{
     OfferedUpdate, OperationKind, OperationOutcome, Plan, PlanId, RESUME_FORMAT, ResumeReason,
@@ -6237,6 +6237,89 @@ fn profiles_save_update_needs_an_existing_saved_profile_and_rewrites_it() {
         .map(|entry| entry.app_id.to_string())
         .collect();
     assert_eq!(held, ["vlc", "7-zip"], "an update adds to what was ticked");
+}
+
+/// A saved profile that inherits the shipped `office` and declares `own` itself.
+fn write_inheriting(harness: &Harness, own: &str) -> PathBuf {
+    let directory = saved_folder(harness).join("inh");
+    fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("profile.toml");
+    fs::write(
+        &file,
+        format!(
+            "format = 1\nname = \"inh\"\ndescription = \"by hand\"\ninherits = [\"office\"]\n{own}"
+        ),
+    )
+    .unwrap();
+    file
+}
+
+#[test]
+fn profiles_save_update_keeps_what_the_saved_profile_inherits() {
+    let harness = Harness::new();
+    let file = write_inheriting(
+        &harness,
+        "\n[[applications]]\napp_id = \"vlc\"\nselected = true\n",
+    );
+    let updated = harness.run(&["profiles", "save", "inh", "git", "--update"], "");
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    let saved = read_profile(&file).unwrap();
+    assert_eq!(saved.inherits, vec![ProfileName::new("office").unwrap()]);
+    let resolved = shipped_catalog()
+        .map(|mut catalog| {
+            catalog.insert_profile(saved.clone());
+            catalog.resolve_profile(&saved.name).unwrap()
+        })
+        .unwrap();
+    let ticked: BTreeSet<String> = resolved
+        .selected()
+        .map(|entry| entry.app_id.to_string())
+        .collect();
+    let mut wanted: BTreeSet<String> = ticked_by("office").into_iter().collect();
+    wanted.insert("vlc".to_owned());
+    wanted.insert("git".to_owned());
+    assert_eq!(ticked, wanted, "the inherited ticks are still there");
+}
+
+#[test]
+fn profiles_save_update_with_a_description_replaces_the_description() {
+    let harness = Harness::new();
+    let file = write_inheriting(
+        &harness,
+        "\n[[applications]]\napp_id = \"vlc\"\nselected = true\n",
+    );
+    let updated = harness.run(
+        &[
+            "profiles",
+            "save",
+            "inh",
+            "git",
+            "--update",
+            "--description",
+            "changed",
+        ],
+        "",
+    );
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    assert_eq!(read_profile(&file).unwrap().description, "changed");
+}
+
+#[test]
+fn profiles_save_update_keeps_the_priority_of_a_declared_entry() {
+    let harness = Harness::new();
+    let file = write_inheriting(
+        &harness,
+        "\n[[applications]]\napp_id = \"vlc\"\nselected = true\npriority = 5\n",
+    );
+    let updated = harness.run(&["profiles", "save", "inh", "git", "--update"], "");
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    let saved = read_profile(&file).unwrap();
+    let vlc = saved
+        .applications
+        .iter()
+        .find(|entry| entry.app_id.as_str() == "vlc")
+        .expect("vlc is still declared");
+    assert_eq!(vlc.priority.map(Priority::get), Some(5));
 }
 
 #[test]

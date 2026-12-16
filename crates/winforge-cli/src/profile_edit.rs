@@ -20,6 +20,7 @@
 //! The profiles live in one store shared with the window. A name that ships with the program
 //! is never reused by a saved profile, so a `--profile` name means one thing.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use i18n_embed_fl::fl;
@@ -28,8 +29,9 @@ use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
+use winforge_core::profile::{Profile, ResolvedEntry, resolve};
 use winforge_engine::profile_store::{
-    ProfileStore, StoreError, StoredProfile, StoredState, Taken, flat_profile,
+    ProfileStore, StoreError, StoredProfile, StoredState, Taken, flat_profile, reticked_profile,
 };
 
 use crate::cli::{ProfilesAction, ProfilesDeleteArgs, ProfilesSaveArgs};
@@ -120,6 +122,51 @@ fn source_description(
     )
 }
 
+/// The saved profile flattened with its parents, when it parses: what it ticks includes what
+/// it inherits, and what is written back must not forget either.
+///
+/// # Errors
+///
+/// Returns the core error when a parent is unknown or inheritance loops.
+fn resolved_parents(
+    catalog: &Catalog,
+    existing: Option<&StoredProfile>,
+) -> Result<Option<Vec<ResolvedEntry>>, CliError> {
+    match existing {
+        Some(StoredProfile {
+            state: StoredState::Usable(profile),
+            ..
+        }) => {
+            let mut known: BTreeMap<ProfileName, Profile> = catalog
+                .profiles()
+                .map(|shipped| (shipped.name.clone(), shipped.clone()))
+                .collect();
+            known.insert(profile.name.clone(), profile.clone());
+            Ok(Some(resolve(profile, &known)?.applications))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// The profile to write over `stored` once `ids` are ticked: the loaded one with only its
+/// ticks changed, or a flat one when the file did not parse and there is nothing to keep.
+fn rewritten(
+    stored: &StoredProfile,
+    resolved: Option<&[ResolvedEntry]>,
+    name: &ProfileName,
+    description: String,
+    ids: &[AppId],
+) -> Profile {
+    match (&stored.state, resolved) {
+        (StoredState::Usable(current), Some(entries)) => {
+            let mut kept = reticked_profile(current, entries, ids);
+            kept.description = description;
+            kept
+        }
+        _ => flat_profile(name.clone(), description, ids),
+    }
+}
+
 impl<I: Inventory> Session<'_, I> {
     /// The store of the profiles this person saved.
     pub(crate) fn store(&self) -> ProfileStore {
@@ -172,16 +219,13 @@ impl<I: Inventory> Session<'_, I> {
             self.select(catalog, args.source.as_deref(), &args.apps)?
                 .ids
         };
-        let mut chosen: Vec<AppId> = match (&existing, &args.source) {
-            (Some(stored), None) => match &stored.state {
-                StoredState::Usable(profile) => profile
-                    .applications
-                    .iter()
-                    .filter(|entry| entry.selected)
-                    .map(|entry| entry.app_id.clone())
-                    .collect(),
-                StoredState::Unreadable(_) => Vec::new(),
-            },
+        let resolved = resolved_parents(catalog, existing.as_ref())?;
+        let mut chosen: Vec<AppId> = match (&resolved, &args.source) {
+            (Some(entries), None) => entries
+                .iter()
+                .filter(|entry| entry.selected)
+                .map(|entry| entry.app_id.clone())
+                .collect(),
             _ => Vec::new(),
         };
         for id in &named {
@@ -205,7 +249,8 @@ impl<I: Inventory> Session<'_, I> {
                 (None, StoredState::Usable(profile)) => profile.description.clone(),
                 (None, StoredState::Unreadable(_)) => String::new(),
             };
-            store.update(&stored, &flat_profile(name.clone(), description, &ids))?;
+            let new = rewritten(&stored, resolved.as_deref(), &name, description, &ids);
+            store.update(&stored, &new)?;
             stored.file
         } else {
             let description = match (&args.description, args.source.as_deref()) {

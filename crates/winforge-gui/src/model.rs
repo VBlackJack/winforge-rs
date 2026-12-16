@@ -26,7 +26,7 @@ use winforge_core::detection::DetectionObstacle;
 use winforge_core::error::{CoreCause, CoreError};
 use winforge_core::ids::{AppId, IdentifierRefusal, ProfileName};
 use winforge_core::install::UnattendedObstacle;
-use winforge_core::profile::{Profile, resolve};
+use winforge_core::profile::{Profile, ResolvedProfile, resolve};
 use winforge_core::source::SourceKind;
 use winforge_engine::profile_store::{ProfileStore, StoreError, StoredProfile, StoredState, Taken};
 use winforge_engine::{EngineCause, IoAction};
@@ -150,6 +150,21 @@ pub enum SaveFailure {
     },
 }
 
+/// `profile` flattened with its parents, found among the catalog's profiles; `profile` itself
+/// is used as given, over any profile of the same name the catalog holds.
+///
+/// # Errors
+///
+/// Returns [`CoreError::UnknownProfile`] or [`CoreError::ProfileCycle`] from the core.
+pub fn resolve_in(catalog: &Catalog, profile: &Profile) -> Result<ResolvedProfile, CoreError> {
+    let mut known: BTreeMap<ProfileName, Profile> = catalog
+        .profiles()
+        .map(|shipped| (shipped.name.clone(), shipped.clone()))
+        .collect();
+    known.insert(profile.name.clone(), profile.clone());
+    resolve(profile, &known)
+}
+
 /// Flattens `profile`, finding its parents among the catalog's profiles.
 ///
 /// # Errors
@@ -160,12 +175,7 @@ pub fn flatten(
     profile: &Profile,
     origin: ProfileOrigin,
 ) -> Result<ProfileChoice, CoreError> {
-    let mut known: BTreeMap<ProfileName, Profile> = catalog
-        .profiles()
-        .map(|shipped| (shipped.name.clone(), shipped.clone()))
-        .collect();
-    known.insert(profile.name.clone(), profile.clone());
-    let resolved = resolve(profile, &known)?;
+    let resolved = resolve_in(catalog, profile)?;
     Ok(ProfileChoice {
         name: profile.name.clone(),
         description: profile.description.clone(),

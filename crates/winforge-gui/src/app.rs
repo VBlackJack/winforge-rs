@@ -38,7 +38,7 @@ use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
 use winforge_engine::executor::ProgressEvent;
 use winforge_engine::profile_store::{
-    ProfileStore, StoreError, StoredState, Taken, default_location, flat_profile,
+    ProfileStore, StoreError, StoredState, Taken, default_location, flat_profile, reticked_profile,
 };
 use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
 use winforge_engine::{EngineCause, MissingTool, plan_digest, plan_kind};
@@ -47,8 +47,8 @@ use crate::close::Closing;
 use crate::launch::{Banner, ElevationFailure, Launch, update_honoured};
 use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
-    Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, save_failure_of,
-    shipped_profiles, user_profiles,
+    Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, resolve_in,
+    save_failure_of, shipped_profiles, user_profiles,
 };
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
@@ -1519,7 +1519,19 @@ impl App {
             return Task::none();
         };
         let ids: Vec<AppId> = self.selection.iter().cloned().collect();
-        let new = flat_profile(current.name.clone(), current.description.clone(), &ids);
+        // A profile the window marked usable resolves; if it somehow does not, nothing is
+        // written rather than a file that forgets what the profile inherits.
+        let resolved = match resolve_in(&self.catalog, current) {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                log::warn!(
+                    "the saved profile {} cannot be flattened, so it is not updated: {error}",
+                    current.name
+                );
+                return Task::none();
+            }
+        };
+        let new = reticked_profile(current, &resolved.applications, &ids);
         match self.store().update(&stored, &new) {
             Ok(()) => {
                 self.reload_user_profiles(Some(stored.file.clone()));

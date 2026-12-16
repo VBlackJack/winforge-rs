@@ -45,6 +45,12 @@ profiles, which are then left out of the chooser.
   offers only "Save as", with `<name>-2` suggested, and says why. A profile beside the
   executable offers only "Save as". The elevated copy offers no edit at all, nor the save on
   Result, because it may run as another account whose Documents are not the person's.
+- "Update profile" writes the ticks into the file and nothing else. The profiles it inherits
+  stay, an installation order it declares for an application stays, and a tick that differs from
+  what its parents give is written as a line of its own. A tick that agrees with them is not
+  written, so a later change to the parent still reaches the profile. "Save as" and the save on
+  the Result page are the other way round on purpose: they create a new profile out of what is
+  ticked, which is a flat snapshot with no parent.
 - A profile name holds lower case letters, digits, hyphens and dots; it may not be the name of
   a shipped profile, nor a Windows device name such as `con` or `nul`. A refusal is written
   beside the field.
