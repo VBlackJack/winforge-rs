@@ -4652,8 +4652,10 @@ ticked, and nothing is ticked that a fresh PC cannot install.
   override of a base entry made by the first. **That reason was removed on 2026-12-16**, when the
   walk was repaired to weigh each declaration by its distance; the shipped profiles still inherit
   `base` only, for the reasons above it, but a profile with two parents no longer undoes an
-  override by walking a nearer parent's ancestor again. It can still undo one at equal distance;
-  the entry of 2026-12-16 on the resolution walk says where.
+  override by walking a nearer parent's ancestor again. At equal distance the parent declared
+  later still decides, which the entry of 2026-12-17 states as the rule rather than as a residue:
+  that parent's whole opinion about the entry is the shared ancestor's, and it is the parent
+  written last.
 - **`base` ticks three applications**: Google Chrome, VLC and 7-Zip (25 before). One browser
   beside Edge, not three; diagnostics, editors and power-user tools stay listed and unticked so
   the technician can add them. Bitwarden is offered. Removed from the profile, still in the
@@ -5457,3 +5459,103 @@ are not. Nothing about `ResolvedEntry` or `ResolvedProfile` changed, no machine-
 gained a field, and no format number moved: the distance lives in the walk and is stripped when
 the result is built, because three crates consume a resolved entry as a contract and a distance
 means nothing to any of them.
+
+## 2026-12-17 - The resolution follows a rule, and the day before's residue is that rule working
+
+**Decided.** The flattening of a profile's inheritance is stated, in the four doc comments that
+used to describe it as an accident, as this:
+
+> The nearest declaration wins. Distance is the number of `inherits` steps from the resolved
+> profile to the profile that declares it, the shortest when several paths lead there. At equal
+> distance each declaration is taken at the last of its shortest paths, and the two are then
+> compared from the resolved profile down: at the first step where they differ, the one through
+> the parent written lower in `inherits` wins.
+
+The clause about the last of the shortest paths is not decoration. The first wording of this entry
+left it out, and the review showed the statement was then undetermined on the very case it exists
+to explain: in the graph below `shared` has two shortest paths and `x` has one, and a reader who
+took `shared` at its first shortest path would conclude the opposite of what the code does.
+
+No behaviour changed. Not one line of the walk moved. The lot is the statement, the two documents
+it corrects, and three tests that pin the rule rather than its instances.
+
+**What was filed as a residue is the rule.** The entry of 2026-12-16 left a case it called
+unsettled: with `shared` ticking an application, `x` unticking it, `a` inheriting `shared` then
+`x`, `b` inheriting `shared`, and `top` inheriting `a` then `b`, resolving `a` gives unticked and
+resolving `top` gives ticked. It was written as a second branch undoing an override by merely
+inheriting the same profile again. Under the statement it is not that: `b` does not merely inherit
+`shared`, `b`'s whole opinion about that application is `shared`'s, and `b` is the parent declared
+last. The same reading settles the other shape the review named, where a second branch brings a
+shared ancestor closer than a profile that overrode it: that branch's answer is both nearer and
+later, so it wins twice over.
+
+**Why no ordering of profiles can close the residue, which is why there is no code in this
+lot.** A rule was
+designed to close it, keyed on each profile's minimum distance and its position in the order the
+profiles are first reached. The challenge broke it with a graph of five profiles, three of which
+declare nothing: `u` ticks an application, `v` unticks it, `a` inherits `v`, `b` inherits `u` then
+`v`, `top` inherits `a` then `b`. Both parents resolve to unticked on their own, and so does the
+code as it stands, but the designed rule answers ticked, because `a`'s branch gave `v` an early
+position and `u` a late one. It invents an answer no parent holds, and removing `a`, which
+declares nothing about the application, flips it back. That is the very defect the rule was meant
+to close, moved from the write order to the first-reached order.
+
+The two cases pull in opposite directions, and that is the finding worth keeping. The residue
+wants the first parent's answer to survive because the second brings nothing new; the
+counter-example wants the last parent's answer to survive because the first brings nothing new.
+What is being asked for is not an order at all, it is "a branch that contributes no new
+declaration decides nothing", and no total order on profiles realises it. Whether some criterion
+that is not an ordering could was not explored, and claiming otherwise would be claiming more than
+was done. What is established is narrower: the two cases cannot both be satisfied by ranking
+profiles, which is what every candidate considered here did.
+
+**The rule had already been written down and thrown away.** The design that preceded this lot
+listed, as its first rejected candidate, a lexicographic comparison of the paths from the root,
+and rejected it on the ground that it gives the answer the code already gives. Placed behind the
+distance key and read over the shortest paths, that candidate is the statement above. It was
+discarded for being right, by a document that was looking for a defect to repair rather than a
+rule to recognise. That design is a working note and is not versioned, so this paragraph is the
+only record of it: a reader of the repository cannot check the claim, and it is kept because the
+mistake is worth more than the evidence for it.
+
+**Equivalence with the code, in three steps.** Nothing is ever recorded below the minimum distance
+`m`, so no write at `m` is ever blocked and every later write beyond `m` is, which makes the
+answer the last write at `m`. Parents are walked in `inherits` order, so paths are visited in the
+lexicographic order of their index sequences, and two paths of equal length are never a prefix of
+one another, so the post-order placement of a profile's own entries cannot disturb that
+comparison: it only moves a declaration against writes from its own subtree, which are further and
+settled by distance. And "the last parent at minimum distance" is the lexicographic choice, since
+at each level the parents with a path of the remaining length and the parents at the remaining
+minimum distance are the same set. Same path, so same declaration, so the same `selected`,
+`declared_in` and `priority`, which are built as one entry at the winning visit.
+
+**Three tests, and only one of them pins something no other test did.** The useful one is the
+graph where both parents resolve to the same answer, so a rule keyed on which branch arrived first
+invents a third; it also catches any implementation that memoises the profiles it has collected.
+The second has a declaration at an intermediate distance overwritten by a later branch at equal
+distance, so reversing the tie-break fails it; its first version was reviewed as pinning nothing,
+because a nearer write at the end of the graph hid the tie, and its graph was shortened until the
+tie decides. The third, that permuting `inherits` changes nothing when the declarations sit at
+different distances, adds little to tests that already exist and is kept for what it says rather
+than for what it catches. The test that pinned the residue keeps its name and every assertion, and
+loses the comment that called the behaviour accidental and told a future lot to break it.
+
+**Argued, not measured.** The equivalence above is a proof read against the code, not a
+measurement: no exhaustive search over small graphs was run, and the repository has no
+property-based testing to run one with. Four graphs are pinned by tests, and the case of a
+declaration reachable by several shortest paths is covered by one of them, the residue.
+
+**Two things this leaves, both written down rather than repaired.** A profile may name the same
+application twice: `parse_profile` is a bare deserialization behind a format check, and
+`CoreError::DuplicateApplication` concerns two catalog files rather than two lines of one profile,
+so both lines are recorded at the same distance and the last one silently wins with its priority.
+The module doc says so in a sentence of its own, because what the statement defines does not
+reach the case: two lines of one profile share every path, so there is no step at which they
+differ and nothing for the rule to compare. `docs/format.md`, which is what the author of a file
+reads, does not describe inheritance at all. Refusing the duplicate at read time would reject a
+file that loads today, which is another lot. And the
+`lineage` field's doc said "furthest first", which is untrue of distance: the order is the order
+the walk leaves each profile, each one appended after all of its parents, and a profile can sit
+before another that is strictly nearer. The
+field's doc now says that, and says resolution does not read the order, which is what makes the
+discarded rule's one sound idea unnecessary.

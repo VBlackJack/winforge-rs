@@ -2219,7 +2219,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   is test coverage, and no format depends on it.
 
 - **A saved portable profile can carry an empty description.** `Profile::description`
-  (`crates/winforge-core/src/profile.rs:59`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
+  (`crates/winforge-core/src/profile.rs:64`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
   `skip_serializing_if`, so a String at its default value is written out as
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:230` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
@@ -2320,7 +2320,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
 
 - **A shared ancestor reached down two branches overwrites a nearer declaration. Found on
   2026-12-16 by the review of the profile settings work.** `collect`
-  (`crates/winforge-core/src/profile.rs:253`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
+  (`crates/winforge-core/src/profile.rs:262`) recurses into every parent and keeps no record of <!-- cite: crates/winforge-core/src/profile.rs = fn collect( -->
   the profiles it has already collected: `lineage` is deduped, collection is not, and `visiting`
   is popped on the way out, so a cycle is still refused while a diamond is walked twice. With
   `top` inheriting `left` and `right`, both inheriting `base`, `base` ticking an entry and `left`
@@ -2341,6 +2341,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
   recorded value, written unless a strictly nearer declaration is already there. The same lot also
   repaired a second defect this item did not see: between two branches of unequal depth, with no
   shared ancestor and no duplication at all, it was walk order and not distance that decided.
+  **Closed on 2026-12-17 by a statement rather than by more code.** The third case that lot left
+  open, where a later branch reaching the same profile again settles a tie, turned out not to be a
+  defect: the rule is stated in the entry of 2026-12-17 in `docs/decisions.md`, and the attempt to
+  close that case was broken by a graph where both parents agree and the proposed rule invents a
+  third answer. So the line in this item about a behaviour change for anybody whose profiles
+  inherit two parents described what the December repair would cost, and that cost was paid by the
+  repair itself: the walk has not moved since.
 
 - **The sentence that says what was saved counts applications only. Found on 2026-12-16 by the
   same review.** `profiles save --from` and `save-profile --profile` both report through a
@@ -2411,22 +2418,34 @@ drifted into the cited line rather than on the construct the sentence names, so 
   and is not taken yet, because the sweep cannot tell a reference that drifted from one that
   was always approximate, and this document holds both.
 
-- **Two declarations at the same distance are settled by the order the walk reaches them, which
-  is not always the order they are declared in. Found on 2026-12-16 by the review of the
-  resolution repair, and left on purpose.** The repair of that day weighs each declaration by its
-  distance, so a strictly nearer one always wins and no graph can make a further one win. It says
-  nothing about a tie, and the tie is broken by whichever declaration the walk writes last. Those
-  two orders part company as soon as a profile with two parents is itself a parent. With `shared`
-  ticking an application, `x` unticking it, `a` inheriting `["shared", "x"]`, `b` inheriting
-  `["shared"]` and `top` inheriting `["a", "b"]`: resolving `a` gives the unticked answer, because
-  `x` is declared later; resolving `top` gives the ticked one, because the second branch reaches
-  `shared` again at the same distance and writes last. A second branch that merely also inherits
-  `shared` undoes `x`'s override. Settling it needs precedence over whole paths rather than over
-  distances, which is a different rule and a different lot; the behaviour is pinned by a test so
-  that lot fails loudly, and the doc comments say what the code does rather than what one would
-  wish. The shipped catalog cannot produce the shape: every shipped profile has exactly one
-  parent, so it takes a hand-written or saved profile inheriting two parents, one of which
-  inherits two.
+- **Two declarations at the same distance looked like an unsettled tie, and were the rule all
+  along. Filed on 2026-12-16 as a gap, stated as a rule on 2026-12-17, and no code changed
+  either day.** The item used to read: with `shared` ticking an application, `x` unticking it, `a`
+  inheriting `["shared", "x"]`, `b` inheriting `["shared"]` and `top` inheriting `["a", "b"]`,
+  resolving `a` gives the unticked answer and resolving `top` gives the ticked one, so a second
+  branch that merely also inherits `shared` undoes `x`'s override. The answer is that `b` does not
+  merely inherit `shared`: `b`'s whole opinion about that application is `shared`'s, and `b` is the
+  parent declared last. The entry of 2026-12-17 in `docs/decisions.md` states the rule, shows the
+  five-profile graph that breaks every rule which would close this case, and records why what is
+  wanted here is not an order at all. What is left of the item, and why it is still listed among
+  the gaps, is that the shape surprises a reader even though the answer is right; the warning is in
+  the doc comments now: the distance is the shortest path, so a branch can bring a profile
+  nearer than it looks, and the branch written last wins at equal distance. The shipped catalog
+  cannot produce the shape: no shipped profile inherits more than one parent, and `base` inherits
+  none, so it takes a
+  hand-written or saved profile inheriting two parents, one of which inherits two.
+
+- **A profile may name the same application twice, and the last line silently wins. Found on
+  2026-12-17 while stating the resolution rule.** `parse_profile` is a bare deserialization behind
+  a format check, and `CoreError::DuplicateApplication` concerns two catalog files rather than two
+  lines of one profile, so nothing refuses a file whose `applications` array names an identifier
+  twice. Both lines are recorded at the same distance, equal distance writes, so the last one wins
+  and carries its own `priority`. The same holds for `settings`, and for a parent named twice in
+  `inherits`, where it changes no value. What the rule defines does not reach the case, since two
+  lines of one profile share every path and there is no step at which they differ, so the module
+  doc states the duplicate on its own, in a sentence addressed to the person writing the file. Refusing the duplicate at read time is the repair and is not taken here:
+  it would reject a file that loads today, which needs its own decision about what a reader of an
+  older file should see.
 
 - **A profile's own record of which entries it overrides names seven applications and measures
   one. Found on 2026-12-16 while establishing what the diamond repair changes, and the first
