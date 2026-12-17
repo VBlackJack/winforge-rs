@@ -19,11 +19,16 @@
 //! Inheritance is a shipped feature of the product being replaced, so it is here from the
 //! start: a profile can include everything one or more parents list. Resolution flattens
 //! the tree and refuses a cycle. When several profiles name the same application, the
-//! nearest declaration wins. Nearness is the number of `inherits` steps from the resolved
-//! profile, and a strictly nearer declaration always wins. Among declarations at the same
-//! distance the one the walk reaches last wins: that is the one declared later in `inherits`,
-//! except when a later branch reaches the same profile again at that distance, see
+//! nearest declaration wins. Distance is the number of `inherits` steps from the resolved
+//! profile to the profile that declares it, the shortest when several paths lead there. At
+//! equal distance each declaration is taken at the last of its shortest paths, and the two
+//! are then compared from the resolved profile down: at the first step where they differ,
+//! the one through the parent written lower in `inherits` wins. A branch that merely
+//! inherits a shared profile again can be the branch that wins: that profile's opinion is
+//! the whole of that branch's opinion, and it is the branch declared last, see
 //! `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`.
+//! A profile can also name the same application twice, nothing refuses that when the file is
+//! read, and the last line of the file wins, with its priority.
 //!
 //! A profile is also the portable artifact the product is sold on. Put `winforge.exe` and
 //! a `profile.toml` in the same folder, hand the folder to somebody, and a double click
@@ -58,7 +63,8 @@ pub struct Profile {
     /// One line on who it is for, shown in the interface.
     #[serde(default)]
     pub description: String,
-    /// Profiles whose entries this one also includes, nearest last.
+    /// Profiles whose entries this one also includes. At equal distance the one written last
+    /// wins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inherits: Vec<ProfileName>,
     /// The applications this profile names itself.
@@ -107,23 +113,25 @@ pub struct ResolvedProfile {
     pub name: ProfileName,
     /// Its description.
     pub description: String,
-    /// Every entry. A declaration of an application wins unless a strictly nearer one exists,
-    /// nearness being the number of `inherits` steps from the resolved profile. At equal
-    /// distance the one the walk reaches last wins. That is the one declared later in
-    /// `inherits`, except when a later branch reaches the same profile again at that
-    /// distance, see `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`. A nearer single
-    /// parent beats a further sibling declared last, and a shared ancestor reached by two
-    /// branches counts at its nearest distance, see
-    /// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`.
+    /// Every entry. The nearest declaration wins: distance is the number of `inherits` steps
+    /// from the resolved profile to the declaring one, the shortest when several paths lead
+    /// there. At equal distance each declaration is taken at the last of its shortest paths,
+    /// and the two are compared from the resolved profile down: at the first step where they
+    /// differ, the path through the parent written lower in `inherits` wins. See
+    /// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_application_unticking` and
+    /// `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`.
     pub applications: Vec<ResolvedEntry>,
-    /// The ticked settings, sorted by identifier. The same rule applies as for the
-    /// applications: a declaration wins unless a strictly nearer one exists, and at equal
-    /// distance the one the walk reaches last wins, which is the one declared later in
-    /// `inherits` except when a later branch reaches the same profile again, see
-    /// `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance` and
+    /// The ticked settings, sorted by identifier. They follow the same rule as the
+    /// applications: the nearest declaration wins, and at equal distance each declaration is
+    /// taken at the last of its shortest paths, the two being compared from the resolved
+    /// profile down with the parent written lower in `inherits` winning at the first step
+    /// where they differ. See
     /// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`.
     pub settings: Vec<SettingId>,
-    /// The profiles it was built from, furthest first, for the interface to show.
+    /// The profiles it was built from, each listed once, in the order the walk leaves them: a
+    /// profile is appended after all of its parents, so the resolved profile comes last. A
+    /// profile can sit before another that is strictly nearer the resolved profile.
+    /// Resolution does not read this order.
     pub lineage: Vec<ProfileName>,
 }
 
@@ -168,15 +176,13 @@ impl ProfileSource for BTreeMap<ProfileName, Profile> {
 
 /// Flattens `profile` and everything it inherits.
 ///
-/// Each declaration carries its distance from `profile`, and a declaration wins unless a
-/// strictly nearer one exists. At equal distance the one the walk reaches last wins, which
-/// is the one declared later in `inherits` except when a later branch reaches the same
-/// profile again at that distance, see
-/// `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`. That tie-break is part of the
-/// distance rule, so a nearer single parent still beats a
-/// further sibling declared last. A shared ancestor reached down two branches is walked
-/// twice and counts at its nearest distance, see
-/// `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`. Entries are
+/// The nearest declaration wins. Distance is the number of `inherits` steps from `profile`
+/// to the profile that declares it, the shortest when several paths lead there. At equal
+/// distance each declaration is taken at the last of its shortest paths, and the two are
+/// then compared from `profile` down: at the first step where they differ, the one through
+/// the parent written lower in `inherits` wins. A shared ancestor reached down two branches
+/// is walked twice and counts at its nearest distance,
+/// see `a_shared_ancestor_reached_twice_does_not_override_a_nearer_unticking`. Entries are
 /// returned in installation order: by priority, then by identifier so that two runs of the
 /// same profile produce the same plan.
 ///
@@ -231,8 +237,11 @@ struct Distanced<T> {
     distance: usize,
 }
 
-/// Records `value` under `key` unless a strictly nearer declaration is already there. Equal
-/// distance writes, so that of two siblings the one walked later wins.
+/// Records `value` under `key` unless a strictly nearer declaration is already there. A write
+/// at the minimal distance is never blocked, so the final value is the last write made at that
+/// distance. The walk visits the paths in `inherits` order, so that last write is the one from
+/// the path the rule prefers: the one through the parent written lower in `inherits` at the
+/// first step where the paths differ. An earlier write at the same distance is overwritten.
 fn record<K: Ord, T>(map: &mut BTreeMap<K, Distanced<T>>, key: K, value: T, distance: usize) {
     let nearer_exists = map
         .get(&key)
@@ -572,13 +581,13 @@ mod tests {
 
     #[test]
     fn a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance() {
-        // This pins a residue the distance rule does not settle. `shared` ticks vlc, `x`
-        // unticks it, `a -> [shared, x]`, `b -> [shared]`, `top -> [a, b]`. On its own `a`
-        // resolves to unticked, since `x` is declared later. Under `top`, `shared` is
-        // reached again through `b` at the same distance as through `a`, and the walk
-        // writes it last, so the ticked answer wins. Settling this would need precedence
-        // over whole paths rather than distances; the lot of 2026-12-16 left it on purpose.
-        // A lot that implements path precedence must fail this test.
+        // This is the rule working. `shared` ticks vlc, `x` unticks it, `a -> [shared, x]`,
+        // `b -> [shared]`, `top -> [a, b]`. On its own `a` resolves to unticked, since `x` is
+        // the parent written lower in `a`. Under `top`, `shared` has two shortest paths, both
+        // of length 2, through `a` and through `b`, and it is taken at the last of them, the
+        // one through `b`. That path is compared with the only path to `x`, through `a`: they
+        // differ at the first step, and `b` is the later parent. The whole of `b`'s opinion
+        // about vlc is `shared`'s, so the ticked answer wins.
         let shared = profile("shared", &[], &[("vlc", true)]);
         let x = profile("x", &[], &[("vlc", false)]);
         let a = profile("a", &["shared", "x"], &[]);
@@ -617,7 +626,91 @@ mod tests {
     }
 
     #[test]
+    fn both_parents_agreeing_is_not_overturned_by_the_order_they_are_reached() {
+        // `u` ticks vlc, `v` unticks it, `a -> [v]`, `b -> [u, v]`, `top -> [a, b]`. Both
+        // parents resolve to unticked on their own, `a` through `v` and `b` because `v` is
+        // written after `u`. The answer under `top` stays unticked, so a rule keyed on which
+        // branch reached a profile first would invent a third answer here.
+        let ticker = profile("u", &[], &[("vlc", true)]);
+        let unticker = profile("v", &[], &[("vlc", false)]);
+        let single_branch = profile("a", &["v"], &[]);
+        let double_branch = profile("b", &["u", "v"], &[]);
+        let top = profile("top", &["a", "b"], &[]);
+        let source = source(vec![
+            ticker,
+            unticker,
+            single_branch,
+            double_branch,
+            top.clone(),
+        ]);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        let entry = &resolved.applications[0];
+        assert!(!entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "v");
+    }
+
+    #[test]
+    fn an_intermediate_declaration_loses_to_a_later_branch_at_equal_distance() {
+        // `s` ticks vlc and `y -> [s]` unticks it, `top -> [a, b]`, `a -> x -> y -> s` and
+        // `b -> z -> s`. The walk makes three writes:
+        //   1. `s` at distance 4 through `a`, ticked.
+        //   2. `y` at distance 3, unticked: nothing strictly nearer is recorded, so it passes.
+        //   3. `s` at distance 3 through `b`, ticked: a tie in distance with `y`, written
+        //      last, so it wins.
+        // This catches an implementation that keeps the first write at equal distance: it
+        // would leave `y` unticked and fail here.
+        let target = profile("s", &[], &[("vlc", true)]);
+        let overrider = profile("y", &["s"], &[("vlc", false)]);
+        let long_link = profile("x", &["y"], &[]);
+        let long_branch = profile("a", &["x"], &[]);
+        let middle_link = profile("z", &["s"], &[]);
+        let middle_branch = profile("b", &["z"], &[]);
+        let top = profile("top", &["a", "b"], &[]);
+        let source = source(vec![
+            target,
+            overrider,
+            long_link,
+            long_branch,
+            middle_link,
+            middle_branch,
+            top.clone(),
+        ]);
+
+        let resolved = resolve(&top, &source).unwrap();
+
+        let entry = &resolved.applications[0];
+        assert!(entry.selected);
+        assert_eq!(entry.declared_in.as_str(), "s");
+    }
+
+    #[test]
+    fn a_nearer_declaration_wins_whichever_order_the_branches_are_written_in() {
+        // `near` unticks vlc at distance 1, and `far` reaches a ticking `far-parent` at
+        // distance 2. The distance decides, so permuting `inherits` changes nothing when the
+        // declarations are at different distances.
+        let near = profile("near", &[], &[("vlc", false)]);
+        let far_parent = profile("far-parent", &[], &[("vlc", true)]);
+        let far = profile("far", &["far-parent"], &[]);
+        let first = profile("first", &["near", "far"], &[]);
+        let second = profile("second", &["far", "near"], &[]);
+        let source = source(vec![near, far_parent, far, first.clone(), second.clone()]);
+
+        for resolved in [
+            resolve(&first, &source).unwrap(),
+            resolve(&second, &source).unwrap(),
+        ] {
+            let entry = &resolved.applications[0];
+            assert!(!entry.selected);
+            assert_eq!(entry.declared_in.as_str(), "near");
+        }
+    }
+
+    #[test]
     fn a_diamond_lists_each_profile_once_furthest_first() {
+        // "Furthest first" holds for this diamond only. In general the order is the one in
+        // which the walk leaves each profile, see the `lineage` field.
         let base = profile("base", &[], &[]);
         let left = profile("left", &["base"], &[]);
         let right = profile("right", &["base"], &[]);
