@@ -4649,7 +4649,11 @@ ticked, and nothing is ticked that a fresh PC cannot install.
   Microsoft 365, a paid 3-4 GB download, on a gaming PC; `personnel` inherited `gaming` and so
   installed Steam, Epic and Office for a power user. A profile with two parents is avoided on
   purpose: `collect()` walks `base` again under the second parent and silently undoes an
-  override of a base entry made by the first.
+  override of a base entry made by the first. **That reason was removed on 2026-12-16**, when the
+  walk was repaired to weigh each declaration by its distance; the shipped profiles still inherit
+  `base` only, for the reasons above it, but a profile with two parents no longer undoes an
+  override by walking a nearer parent's ancestor again. It can still undo one at equal distance;
+  the entry of 2026-12-16 on the resolution walk says where.
 - **`base` ticks three applications**: Google Chrome, VLC and 7-Zip (25 before). One browser
   beside Edge, not three; diagnostics, editors and power-user tools stay listed and unticked so
   the technician can add them. Bitwarden is offered. Removed from the profile, still in the
@@ -5217,7 +5221,8 @@ them, so a file does not grow with use.
 **Decided.** A profile carries a list of settings beside its list of applications, each with a
 tick, and the settings resolve through inheritance exactly as the applications do: keyed by
 identifier, the nearest declaration replacing the furthest, the ticked ones collected in
-identifier order. A profile that ticks settings and no application is valid. The store writes
+identifier order. (That sentence was true of a chain and not of a diamond on the day it was
+written, and the entry of 2026-12-16 on the resolution walk is what made it true in general.) A profile that ticks settings and no application is valid. The store writes
 it, the window offers it in the chooser, and `winforge profiles` lists it without a problem.
 
 **The field is declared after `applications`, and that is not taste.** The profile serialiser is
@@ -5379,3 +5384,76 @@ held none. The last of those turned out not to need a shape change for its human
 both sentences are rendered from values in scope at the call, not from the structure, so the
 sentence could have been repaired at any point while the question was open. It was not, which is
 its own small lesson about how long a thing waits once it has been filed behind a question.
+
+## 2026-12-16 - A declaration wins unless a strictly nearer one exists
+
+**Decided.** Flattening a profile's inheritance now weighs each declaration by its distance from
+the profile being resolved. A declaration is recorded unless a strictly nearer one is already
+there, and at equal distance the one declared later in `inherits` wins. That tie-break sits
+inside the distance rule rather than beside it: a nearer single parent beats a further sibling
+declared last, which is the whole point.
+
+**Two defects, not one.** The known one was duplication: in a diamond the shared ancestor was
+walked once per branch and the second walk re-applied its entries over a nearer profile's. The
+second was found while designing the repair and nothing in the tree covered it. With `top`
+inheriting `a` and `b`, `a` declaring an application and `b` inheriting `c` which declares it too,
+there is no shared ancestor and no duplication, and the walk still gave it to `c` at distance two
+over `a` at distance one, purely by the order the branches were walked. One rule closes both of
+those, and leaves a third that it was never going to reach, recorded below.
+
+**The predicate is "unless strictly further", and the other way round would have been a silent
+reversal.** The design said "write only when strictly nearer", which at equal distance keeps the
+first branch walked instead of the last. That inverts sibling precedence: `inherits` is documented
+as naming parents nearest last, and a profile inheriting `personnel` then `enterprise` would have
+resolved a shared application on `personnel`'s untick rather than `enterprise`'s tick, the
+opposite of what it did before and of what the field promises. The challenge caught it before any
+code was written. It is pinned by a test that fails if the comparison is flipped.
+
+**No record of visited profiles, on purpose, and that is the second thing the challenge caught.**
+Remembering which profiles have been collected looks like the obvious companion to the distance,
+and it makes the rule wrong again: a shared ancestor marked collected at distance four down a long
+branch is never seen at distance two down a short one, so a declaration between the two still
+wins. A memo that worked would have to store the distance it was collected at and skip only a
+further revisit, which is the distance rule a second time for no gain. Without it a shared
+ancestor is walked once per branch, exactly as before this change, so nothing is slower than it
+was. A test pins the trap, so that adding a memo later breaks a test rather than the behaviour.
+
+**What this changes for a profile that exists, measured rather than reasoned.** Every shipped
+profile inherits `base` and nothing else, so any two-parent `inherits` written over the shipped
+catalog is a diamond over `base` on the first attempt. A saved profile inheriting `personnel` then
+`office` is the concrete case: `base` declares Everything unticked, `personnel` overrides it
+ticked, `office` does not mention it, and the second walk of `base` through `office` undid the
+override, so the application was installed unticked. It is now ticked. Writing the two parents the
+other way round already gave the ticked answer before this change, which is to say the result
+depended on an ordering accident.
+
+**The one place this changes what lands in a person's file.** Re-saving a profile reads `selected`
+and `priority` from the resolved entry, so for a profile with two parents the set of own entries
+written can differ, and an override that is written can carry a different priority, because the
+winning declaration moved. The effect is in the right direction: somebody who re-ticked Everything
+in such a profile had an override line written into their file, and now the parent already
+supplies it, the dirty check reads false, and nothing is written. A class of redundant override
+lines stops being produced.
+
+**What the distance rule does not settle, and why it is not fixed here.** Distance says nothing
+about a tie, and the tie is broken by whichever declaration the walk writes last. Those two orders
+part company as soon as a profile with two parents is itself a parent: with `shared` ticking an
+application, `x` unticking it, `a` inheriting `shared` then `x`, `b` inheriting `shared`, and
+`top` inheriting `a` then `b`, resolving `a` gives the unticked answer and resolving `top` gives
+the ticked one, because the second branch reaches `shared` again at the same distance and writes
+last. So a second branch that merely also inherits `shared` undoes `x`'s override. Settling that
+needs precedence over whole paths rather than over distances, which is a different rule, so this
+lot states what the code does in its doc comments rather than what one would wish, pins the
+behaviour with a test so the lot that implements path precedence fails loudly, and files it on the
+roadmap. The review found this after the design had been challenged and the code written, which
+is the right order for it to be found in and the wrong order for the claim that had already been
+written down.
+
+**Left alone.** The two tests that pinned the old answer are inverted here, which is what their own
+comments said the repairing lot would do; they keep their scenario and lose the word "today" from
+their names. The shipped profiles still inherit `base` only: the reason recorded in December for
+avoiding two parents is gone, but the reasons above it, about a gaming PC not installing Office,
+are not. Nothing about `ResolvedEntry` or `ResolvedProfile` changed, no machine-readable shape
+gained a field, and no format number moved: the distance lives in the walk and is stripped when
+the result is built, because three crates consume a resolved entry as a contract and a distance
+means nothing to any of them.
