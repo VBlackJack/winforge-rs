@@ -58,6 +58,7 @@ use winforge_core::setting_record::{
     SettingRecordLine, SettingsRecord,
 };
 
+use crate::durable::write_json_durably;
 use crate::error::{EngineError, IoAction};
 use crate::receipts::{parse_json, plan_file_name, read_text};
 
@@ -416,28 +417,11 @@ fn apply_one<R: RegistryAccess + ?Sized>(
     write_record(path, record)
 }
 
-/// Writes the record through a temporary file and a rename, flushing the file to the disk
-/// before the rename so that a power cut cannot leave a renamed file with nothing in it.
+/// Writes the record through the one durable writer of the crate, which flushes the file to
+/// the disk before the rename so that a power cut cannot leave a renamed file with nothing in
+/// it.
 fn write_record(path: &Path, record: &SettingsRecord) -> Result<(), SettingsError> {
-    use std::io::Write as _;
-
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| EngineError::io(IoAction::Create, parent, error))?;
-    }
-    let text = serde_json::to_string_pretty(record).map_err(|source| EngineError::Json {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let temporary = path.with_extension("json.tmp");
-    let mut file = std::fs::File::create(&temporary)
-        .map_err(|error| EngineError::io(IoAction::Write, &temporary, error))?;
-    file.write_all(text.as_bytes())
-        .and_then(|()| file.sync_all())
-        .map_err(|error| EngineError::io(IoAction::Write, &temporary, error))?;
-    drop(file);
-    std::fs::rename(&temporary, path)
-        .map_err(|error| EngineError::io(IoAction::Save, path, error))?;
+    write_json_durably(path, record)?;
     Ok(())
 }
 

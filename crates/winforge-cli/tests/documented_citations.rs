@@ -40,12 +40,12 @@
 //! declaration above is never used instead, because it survives any rewrite of the body.
 //!
 //! What this guard does NOT do: it pins the line, not the claim. `docs/roadmap.md` cites
-//! `crates/winforge-engine/src/receipts.rs:324`, which is the declaration
-//! `fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {`, while the sentence's
-//! claim is about lines 333 and 336, the temporary file and the rename. Deleting the
-//! temporary-file write leaves line 324 identical and every test here stays green while the
-//! document states a property the code no longer has. Nothing in this file can catch a claim
-//! that became false.
+//! `crates/winforge-engine/src/durable.rs:53`, which is the line
+//! `let temporary = path.with_extension("json.tmp");`, while the sentence's claim is about
+//! the rename, which is on line 60. Deleting the rename leaves line 53 identical and every
+//! test here stays green while the document states a property the code no longer has. Nothing
+//! in this file can catch a claim that became false. (This very paragraph once rotted in that
+//! blind spot: it described a function that has since been removed, at a line it never had.)
 //!
 //! Out of scope, and ignored by the scan: a path without the `crates/` or `xtask/` prefix, a
 //! bare file name, a crate-local partial such as `src/i18n.rs:124`, a vendored path, a line
@@ -109,8 +109,8 @@ const IN_SCOPE_PREFIXES: [&str; 2] = ["crates/", "xtask/"];
 /// How many markers each document carries. A marker that was deleted, renamed, added or moved
 /// from one document to the other changes a number and fails the guard, so a citation cannot
 /// silently leave it. Raise a number on purpose when a citation is newly marked.
-const EXPECTED_ROADMAP_MARKERS: usize = 64;
-const EXPECTED_DECISIONS_MARKERS: usize = 2;
+const EXPECTED_ROADMAP_MARKERS: usize = 65;
+const EXPECTED_DECISIONS_MARKERS: usize = 3;
 
 /// The repository root: from `crates/winforge-cli`, two levels up.
 fn repository_root() -> PathBuf {

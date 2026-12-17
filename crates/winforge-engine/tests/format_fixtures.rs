@@ -20,13 +20,13 @@
 //! The two golden tests go through the production writers, `write_receipt` and
 //! `write_resume`, into a temporary directory, then read the file they left back as bytes
 //! and compare it with the committed golden. Nothing in that comparison calls `serde_json`
-//! itself, so a change to `write_json` (compact output, a byte order mark, a trailing
+//! itself, so a change to `write_json_durably` (compact output, a byte order mark, a trailing
 //! newline) fails it. The read-back and refusal tests read the committed files with the
 //! production readers instead.
 //!
 //! The golden files under `tests/fixtures` are read at run time, so that a change to one is
 //! a change to a file in the diff and not to a string baked into the binary. They end
-//! without a newline, because `write_json` writes none. The
+//! without a newline, because `write_json_durably` writes none. The
 //! `receipt-from-a-later-build.json`, `receipt-future-format.json` and
 //! `resume-from-a-later-build.json` files are written by hand and are never produced by this
 //! build.

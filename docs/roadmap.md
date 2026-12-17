@@ -1209,7 +1209,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:629`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
+  (`crates/winforge-engine/src/receipts.rs:614`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -1220,11 +1220,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   all. It would be strong enough to guard the single-new-registration fallback, which a
   day-granular date is not. It is **not** strong enough to guard an exact name, and the earlier
   claim here that it was is wrong. When nothing looks created the pool is the whole of `after`
-  (`receipts.rs:575`) and only an exact name survives there; a registration chosen from an
+  (`receipts.rs:560`) and only an exact name survives there; a registration chosen from an
   unnarrowed pool is pre-existing by construction, so its key always predates the before sweep
   and a recency test would refuse every one of those matches. That would delete the behaviour
   asserted by `an_exact_name_match_is_still_accepted_when_nothing_looks_created`
-  (`receipts.rs:1021`). Any recency rule has to be scoped to candidates from a narrowed pool.
+  (`receipts.rs:1006`). Any recency rule has to be scoped to candidates from a narrowed pool.
 
   Two things the measurement showed that any proposal has to carry. The ten oldest keys share one
   identical stamp, `2024-10-18 20:29`, including Office LTSC 2021 and a set of driver packages:
@@ -1289,7 +1289,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   taking it immediately before the walk would shrink that window to one query at no cost.
 
 - **The single-new-registration fallback is the weakest line in the matcher, and its dominant
-  failure needs no sweep loss at all.** `receipts.rs:636` accepts a lone created registration on
+  failure needs no sweep loss at all.** `receipts.rs:621` accepts a lone created registration on
   zero name evidence, deliberately outside the version veto and deliberately still reachable when
   a root was missed. Nothing requires that registration to be the application's. One path reaches
   it with a genuinely new stranger: a direct install whose installer registers nothing while a
@@ -1869,11 +1869,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **Of the eight English shapes in `RemovalOutcome::Failed.message`, six are reachable, and
   the exit code is not the duplication it looks like.** Measured on 2026-12-05, the same
   scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
-  be produced by a run of this program. The malformed product code at `receipts.rs:778` is
+  be produced by a run of this program. The malformed product code at `receipts.rs:763` is
   refused by a guard weaker than the one the detector already applied: `is_braced_guid`
   (`winforge-detect/src/uninstall.rs:51`) demands an exact length, five groups of exact lengths
   and hex only, so a code that fails the engine's looser check cannot have come out of the
-  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:859`
+  detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:844`
   is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
   is only reached after the manager mapped to one of those two. Both are correct guards worth
   keeping; neither is a clause a reader meets. The window reaches none of the eight: it has no
@@ -1885,9 +1885,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   abandoned, which handed a reader a job a third smaller than it is.
 
   And the duplication is only internal. `RemovalOutcome::Failed` carries `exit_code`, but
-  `RemovalReport` (`winforge-cli/src/receipts.rs:60`), the struct `--json` prints, has five
+  `RemovalReport` (`winforge-cli/src/receipts.rs:70`), the struct `--json` prints, has five
   fields and none of them is the exit code; the command line discards it with `..` at
-  `receipts.rs:388`. So the sentences "the uninstaller returned 1603" and the "(1618)" inside
+  `receipts.rs:389`. So the sentences "the uninstaller returned 1603" and the "(1618)" inside
   the busy message are the only route by which a removal's exit code reaches a `--json`
   consumer. Removing them is not a cleanup but a schema change, and it raises why a removal
   report has no exit code when the install path does. Recorded so that it is answered once,
@@ -1941,7 +1941,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   because a wait on a running process failed. Measured as reachable in principle rather than
   observed: a failing `try_wait` is rare and this has not been seen. Noted also because
   `run_tool` is called by the winget and chocolatey drivers, by the removal path
-  (`winforge-engine/src/receipts.rs:804`) and by the update check
+  (`winforge-engine/src/receipts.rs:789`) and by the update check
   (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
   directly, so a downloaded installer that has vanished between the download and the run
   now surfaces as `InstallerNotObtained` (`NotSaved`) from the re-hash made just before the
@@ -2247,13 +2247,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
   marker, and every marker would vouch for itself whatever the prose said. Without a number the
   guard computes the line the anchor is on and compares it with the number the prose states. The
   first design did carry the number and was refused on 2026-12-07 for exactly that, before
-  anything was written. One citation of the 64 is anchorable only by keeping the twelve leading
+  anything was written. One citation of the 65 is anchorable only by keeping the twelve leading
   spaces of its line: the statement it names appears three times in its file and the other two
   are indented by eight.
   What the guard does not do, and this is the part to read before trusting it: it pins the line,
-  not the claim. The item on byte shapes above cites `write_json` in
-  `crates/winforge-engine/src/receipts.rs` at its declaration and then states what the body does
-  with a temporary file. Rewriting that body so the sentence becomes false, without moving a
+  not the claim. The item on byte shapes above cites `write_json_durably` in
+  `crates/winforge-engine/src/durable.rs` at the line that names its temporary file and then
+  states what the body does with it. Rewriting that body so the sentence becomes false, without moving a
   line, leaves all five tests green. Measured by mutation on 2026-12-07. The first attempt at
   that measurement inserted a line instead of rewriting one, went red, and proved nothing: the
   insertion also shifted another citation lower in the same file. That accident is the guard's
@@ -2306,17 +2306,25 @@ drifted into the cited line rather than on the construct the sentence names, so 
   Found on 2026-12-15 while building the record.** The settings record writer flushes the
   temporary file with `sync_all` before renaming it into place, because the whole point of
   writing the previous value ahead of the registry write is defeated if a power cut can leave a
-  renamed but empty file. `write_json` in `crates/winforge-engine/src/receipts.rs`, which writes
-  every receipt and every resume state, does not flush: it writes the temporary file, drops it,
-  and renames. The hazard is the same for both files and it predates the settings work by
+  renamed but empty file. `write_json` in `crates/winforge-engine/src/receipts.rs`, which wrote
+  every receipt and every resume state, did not flush: it wrote the temporary file, dropped it,
+  and renamed. That function no longer exists, and the paragraph below says what replaced it. The hazard is the same for both files and it predates the settings work by
   months; building a file whose reason for existing is to survive an interruption is what made it
   visible.
-  Not fixed here on purpose. Changing how an already shipped file reaches the disk is its own
-  change, with its own tests, and it touches every receipt this program has ever written. What is
-  recorded here is that the two writers now differ, which of them is the careful one, and why.
-  Also not measured: whether a flush before the rename is sufficient on Windows. The directory
-  entry cannot be flushed from the standard library, so a write-through move would be needed to
-  close the window completely, and neither `std` nor the crates already pinned here offer one.
+  Not fixed on 2026-12-15 on purpose. Changing how an already shipped file reaches the disk is its
+  own change, with its own tests, and it touches every receipt this program has ever written.
+  **Repaired on 2026-12-17, and the reason it stopped waiting is the format promise.** A release
+  that promises a file written by this build stays readable by the next one cannot be made while
+  one of those writers can leave the file empty: the promise would be about bytes that may not be
+  there. The two writers are now one, `write_json_durably` in
+  `crates/winforge-engine/src/durable.rs:44`, so the flush cannot be lost from one of them again, and <!-- cite: crates/winforge-engine/src/durable.rs = pub(crate) fn write_json_durably -->
+  a guard asserts that neither module writes a file any other way. No serialised shape, file name
+  or format number moved.
+  Still not measured, and the helper's own doc comment says so: whether a flush before the rename
+  is sufficient on Windows. The directory entry cannot be flushed from the standard library, so a
+  power cut can still lose the rename itself; closing that window would need a write-through move,
+  and neither `std` nor the crates already pinned here offer one. What the helper promises is that
+  the file it renames into place is not empty, and nothing more.
 
 - **A shared ancestor reached down two branches overwrites a nearer declaration. Found on
   2026-12-16 by the review of the profile settings work.** `collect`
@@ -2929,7 +2937,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   and two temporary names, an eighth and a ninth, are written on every save.** The scope is the
   receipts folder and the catalog and profile folders. The five shapes: a receipt and a resume
   state are JSON
-  through `write_json`; a catalog application file and a catalog profile file are TOML with our
+  through `write_json_durably`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from three call sites (`crates/winforge-cli/src/save.rs:234`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
@@ -2937,13 +2945,13 @@ no parsing rule, which is this list's own test for what belongs on it.
   and `archive.rs:88` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
-  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:394`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
+  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:395`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
   file instead of writing a new one, on purpose, so that the list stays readable for anybody who
   wants to see what was left. Its bytes are therefore the superseded resume state, shape two of
   the five, and a reader that went by contents could not tell the two apart. A plan that freezes
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
-  file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:80`, used from
+  file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:81`, used from
   `crates/winforge-engine/src/executor.rs:482`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
@@ -2964,12 +2972,12 @@ no parsing rule, which is this list's own test for what belongs on it.
   The offline archive adds a third temporary name, written once per archive:
   `artifacts/manifest.json.tmp`, which `write_manifest` renames to `manifest.json` and which
   a failed pack removes with the rest of what it created.
-  The eighth and ninth names are ones that nothing on this list enumerated. `write_json`
-  (`crates/winforge-engine/src/receipts.rs:437`) writes `path.with_extension("json.tmp")` on <!-- cite: crates/winforge-engine/src/receipts.rs = fn write_json<T: Serialize> -->
+  The eighth and ninth names are ones that nothing on this list enumerated. `write_json_durably`
+  (`crates/winforge-engine/src/durable.rs:53`) writes `path.with_extension("json.tmp")` on <!-- cite: crates/winforge-engine/src/durable.rs = let temporary = path.with_extension("json.tmp") -->
   **every** successful save and then renames it into place, so bytes always reach the disk under
   `<plan_id>.json.tmp` or `<plan_id>.resume.json.tmp`. The name survives when the process dies
   and also when the rename itself fails, because the error path of the rename at
-  `receipts.rs:391` returns
+  `receipts.rs:392` returns
   without removing it, and nothing else ever does. That is what makes it notable: the download
   path cleans up its own `.part` file on every failure path
   (`crates/winforge-engine/src/download.rs:474`, `:482`, `:492`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
@@ -3013,9 +3021,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   run picks up the wrong files, with every file's contents still perfectly valid. The first
   wording said the constant was declared twice, which undercounts. Measured on 2026-12-06, the
   string `.resume.json` exists four times in production code, in four different roles:
-  `crates/winforge-engine/src/receipts.rs:61`, a constant the resume scan filters on at `:301`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
-  `receipts.rs:64`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
-  `receipts.rs:75`, which was a bare literal inside `resume_path`, building the name without
+  `crates/winforge-engine/src/receipts.rs:62`, a constant the resume scan filters on at `:301`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
+  `receipts.rs:65`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
+  `receipts.rs:76`, which was a bare literal inside `resume_path`, building the name without
   using the constant above it; and a second constant in the command line crate's `data.rs`,
   which the receipts listing used to *exclude* names. All four are the 2026-12-06 record; the
   closing note below says what became of each.
@@ -3231,7 +3239,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   top of this list.
   The text below is kept as the record of why and describes the order as it was on
   2026-12-06. **The format number is compared after the whole receipt has been deserialised, so
-  it cannot do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:167`) <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn read_receipt -->
+  it cannot do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:168`) <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn read_receipt -->
   parsed the entire receipt in one statement, entries, outcomes, causes and all, and only
   then compared `receipt.format` on the line after it. So a receipt written by a later build whose body shape
   moved, by a renamed field, a changed tag key, a new required field or a new variant of any of
@@ -3247,7 +3255,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   this one is about when it is looked at, and a minimum checked after the body has already
   failed to parse would be just as useless. Found on 2026-12-06 while classifying this list.
 - **A receipt from a later build is rewritten poorer when one application is removed.**
-  `mark_removed` (`crates/winforge-engine/src/receipts.rs:416`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
+  `mark_removed` (`crates/winforge-engine/src/receipts.rs:417`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
   `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
   `write_receipt` (`:374`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
@@ -3269,7 +3277,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:744`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
 - **Closed on 2026-12-07: an unreadable resume state was reported as nothing to resume.**
-  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:285`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
+  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:286`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
   read into `ResumeScan.unreadable` instead of failing the scan, so that a damaged file is not
   mistaken for nothing to pick up. The free function `latest_resume` threw that list away, and
   it was what the window and `winforge install` used, so a resume state whose shape moved, or
@@ -3304,7 +3312,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   tenable, and that holds on both screens rather than only on the primary offer. The entry below
   is what that button cost.
 - **Closed on 2026-12-08: a plan identifier that is not a plain file name could name a file
-  outside the receipts folder.** `plan_file_name` (`crates/winforge-engine/src/receipts.rs:84`) <!-- cite: crates/winforge-engine/src/receipts.rs = fn plan_file_name( -->
+  outside the receipts folder.** `plan_file_name` (`crates/winforge-engine/src/receipts.rs:85`) <!-- cite: crates/winforge-engine/src/receipts.rs = fn plan_file_name( -->
   checks the identifier against `is_plain_plan_id` (ASCII letters, digits, `-` and `_`) before
   any receipt, resume or taken-up path is built, so a receipt edited to carry a parent reference
   is refused by `mark_removed` and by the writers instead of being written elsewhere, and
@@ -3381,8 +3389,8 @@ no parsing rule, which is this list's own test for what belongs on it.
   looks like between the two writes. Two enums of its own reach it with no fallback variant,
   `PreviousValue` and `SettingOutcome`, and `PreviousValue` is the one a later build is most
   likely to extend, because a registry value type this build cannot write is kept as bytes under
-  a single variant today. The durability asymmetry with `write_json` is recorded above as a gap
-  of its own and is not part of this item. Also open: nothing removes a record, so the folder
+  a single variant today. The durability asymmetry that `write_json` carried is recorded above and was
+  repaired on 2026-12-17; it was never part of this item. Also open: nothing removes a record, so the folder
   grows for as long as the program is used, where the download work root is discarded after a
   clean run.
 
