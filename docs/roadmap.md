@@ -179,21 +179,38 @@ And one of the three TOML shapes carries no header at all: a portable profile is
 one, and a test pins that absence.
 
 "What its reader does with an unknown variant" is only recorded for a type that has a fallback.
-For the nineteen with none, the answer today is a refusal, and a fixture that recorded it
-would freeze the defect the fallback item exists to repair. Those nineteen are eleven
+For the ones with none, the answer today is a refusal, and a fixture that recorded it
+would freeze the defect the fallback item exists to repair. The nineteen of that measurement were eleven
 externally tagged unit-only enums, six internally tagged ones and two adjacently tagged ones
 (`UpdateGap` and `UpdateOutcome`, which carry both `tag` and `content`). Measured on
 2026-12-06, after the fallbacks of that day landed, by enumerating every enum outside test
 code in `crates/*/src` that derives `Deserialize` (34) and checking each body for
-`#[serde(other)]`: nineteen carry none and fifteen do. The rule decides the figure, and the
-same nineteen give two answers. A filter on `#[serde(tag = ...)]` matches internal and
+`#[serde(other)]`: nineteen carried none and fifteen did. The rule decides the figure, and the
+same set gives two answers. A filter on `#[serde(tag = ...)]` matches internal and
 adjacent tagging alike and finds eight of them; a count of internal tagging alone finds six.
 Corrected on 2026-12-06: this paragraph said twenty-four, eleven internally tagged and
 thirteen externally tagged unit-only, and the old eleven was the `tag` filter, so it
 included the two adjacent ones. Five enums gained a fallback afterwards (`DetectionRule`,
 `UrlResolver` and `ResumeReason`, internally tagged, and `HiveScope` and `InstallerFamily`,
-externally tagged), which takes the eleven to eight and the thirteen to eleven. One more type
-has no fallback and is deliberately not among the nineteen: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and <!-- cite: crates/winforge-cli/src/maintenance.rs = #[derive(Debug, Clone, PartialEq, Eq, Serialize)] -->
+externally tagged), which takes the eleven to eight and the thirteen to eleven.
+**The census went stale on 2026-12-15 and is corrected here on 2026-12-17.** Five enums that
+derive `Deserialize` and carry no fallback have been added to `crates/*/src` since it was taken,
+four of them in the settings work of 2026-12-15: `SettingHive` and `RegistryValue` in
+`crates/winforge-core/src/setting.rs`, `PreviousValue` and `SettingOutcome` in
+`crates/winforge-core/src/setting_record.rs`, and `ProfileOrigin` in
+`crates/winforge-cli/src/profiles.rs`. So the figure is thirty-nine enums, twenty-four with no
+fallback and fifteen with one. Two of the five are refusals by design rather than omissions, and
+their doc comments say so: `SettingHive` has a single variant so that a catalog file naming
+`HKLM` does not parse, and `RegistryValue` has no fallback because a fallback must sit on a unit
+variant and would throw the payload away. Counting them among the twenty-four is still right,
+because the freeze is about what a later build's file does to this one, not about intent.
+A warning for whoever re-measures: grepping `#[serde(other)]` across `crates/*/src` returns
+nineteen, not fifteen, because the string also appears in doc comments that say a type
+deliberately has none, and because test modules live in the same files. The census counts enum
+bodies outside test code, which is the figure that matters, and the two counts are not the same
+question.
+
+One more type has no fallback and is deliberately not counted at all: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and <!-- cite: crates/winforge-cli/src/maintenance.rs = #[derive(Debug, Clone, PartialEq, Eq, Serialize)] -->
 not `Deserialize`, so nothing ever reads it and it has no reader behaviour to record. That is
 why the older figure of twelve internally tagged was not wrong for its own purpose: twelve was
 eleven plus `Problem`, and with the three new fallbacks the same filter gives eight plus
@@ -202,7 +219,7 @@ which by construction cannot see an externally tagged enum. A figure of twenty-t
 earlier the same day, was wrong in the other direction: it mixed two filters, one counting the
 types that reach a file and one counting the types that exist, which is the same failure the
 item on externally tagged enums already describes twice. They are pinned after the repair, not
-before, and the freeze is not declared while any of the nineteen is unanswered.
+before, and the freeze is not declared while any of them is unanswered.
 
 "A higher format number" applies to the files that declare one. Four did since 2026-12-07, and
 the archive manifest is a fifth, which has declared one since it was written on 2026-12-08 and
@@ -1345,8 +1362,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:253` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and line 255 skips the prompt entirely when `--yes` was passed. So for exactly the
+  `crates/winforge-cli/src/receipts.rs:291` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and line 293 skips the prompt entirely when `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
@@ -2213,7 +2230,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:554` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:555` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2475,6 +2492,17 @@ drifted into the cited line rather than on the construct the sentence names, so 
   matched nothing and the nothing was read as absence. A measurement that cannot tell "absent"
   from "I asked the wrong question" is not a measurement.
 
+- **A machine reader of the receipts list sees no sign of a receipt it could not read.
+  Found on 2026-12-17 while repairing the same defect in `uninstall`.** `receipts --json`
+  serialises only the receipts that could be read, so the damage reaches the human output and
+  nothing else. A script that lists the receipts to decide what a machine holds would conclude
+  that a damaged file simply is not there, which is the mistake the reader's own doc comment in
+  `crates/winforge-cli/src/data.rs` says it exists to prevent. The human path was repaired the
+  same day, in the entry of 2026-12-17 in `docs/decisions.md`; this surface was left, and it is
+  recorded rather than fixed because the shape of the answer is a decision: a count of damaged
+  files, a list of their paths, or their causes as well. Adding a key would not raise the shape's
+  number, by the rule of 2026-12-16, so the cost is the shape of the key and not the format.
+
 ## Before the first release freezes the on-disk format
 
 The receipt format number was checked with `!=` until 2026-12-07, and is now checked against a
@@ -2582,9 +2610,17 @@ no parsing rule, which is this list's own test for what belongs on it.
   can ever carry a payload; or **accept it with none**, at the cost that a build which ever
   added a third scope would write receipts that every older build refuses whole, since
   `read_receipt` parses the entry before anything can repair it. What makes this cheaper than
-  it looks: the domain is the two Windows uninstall hives, mapped one to one from `Hive` in
-  `crates/winforge-detect/src/windows.rs`, so a third value would mean Windows grew a third
-  hive. What makes it not free: that is a prediction about Windows, and the freeze is the one
+  it looks: the domain is the Windows uninstall registrations, so a third value would mean
+  Windows grew a third place to register one.
+  **That premise was measured wrong, and corrected on 2026-12-17.** `UNINSTALL_ROOTS` in
+  `crates/winforge-detect/src/windows.rs` holds **three** rows, not two, and they map
+  **many to one**: two `LocalMachine` rows, one per bitness, both become `Machine`, and one
+  `CurrentUser` row becomes `User`. `Hive` itself, declared in
+  `crates/winforge-core/src/detection.rs` and not in the detect crate, has three variants
+  including `ClassesRoot`, which the scope guard refuses outright. So there is no one-to-one
+  mapping and the domain is not closed by Windows: a third scope would not need a new hive, only
+  a registration this product decides to record differently, which the `msstore` route already
+  shows by installing per account with no uninstall registration at all. What makes it not free: that is a prediction about Windows, and the freeze is the one
   place where a wrong prediction cannot be taken back. Two of the eleven went each way on
   2026-12-06, so there is no settled habit to follow. This is on the list rather than decided
   because the list is where a commitment that cannot be undone waits for an answer.
@@ -3257,7 +3293,7 @@ no parsing rule, which is this list's own test for what belongs on it.
 - **A receipt from a later build is rewritten poorer when one application is removed.**
   `mark_removed` (`crates/winforge-engine/src/receipts.rs:417`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
   `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
-  `write_receipt` (`:374`), so it is a read-modify-write of the entire file. serde drops
+  `write_receipt` (`:143`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
   `crates/winforge-engine/tests/fixtures/receipt-from-a-later-build.json` exists to pin, and
   the fifteen types that carry a `#[serde(other)]` fallback fold an unknown variant into that
@@ -3271,8 +3307,16 @@ no parsing rule, which is this list's own test for what belongs on it.
   repairs of the two fallback items above actually mean, and every fallback added widens it.
   The choice is between refusing to write back a receipt that holds something unknown, and
   accepting the loss and writing that down, and that choice has to be made in the same breath
-  as the fallbacks. Measured by reading the code on 2026-12-06. The hazard is live for
-  receipts and latent for the catalog, because the workspace has no TOML read-modify-write:
+  as the fallbacks. Measured by reading the code on 2026-12-06. **The claim that this hazard is live for receipts alone was falsified on 2026-12-17.**
+  `ProfileStore::update`, reached by `winforge profiles save --update`, and `ProfileStore::rename`
+  in `crates/winforge-engine/src/profile_store.rs` read a stored profile with the typed reader and
+  write back a profile rebuilt from known fields only: `reticked_profile` constructs each
+  `ProfileEntry` from three fields, so anything else an entry carried is gone. `Profile` declares
+  no `deny_unknown_fields`, and its reader accepts formats 1 and 2, a wider window than the
+  receipt's. The hazard is therefore live on two shapes, and a repair that mutates a JSON tree does
+  not carry over to the TOML half. What stays true from the 2026-12-06 measurement is the catalog
+  itself: the hazard is latent there, because the workspace has no TOML read-modify-write of a
+  catalog file:
   `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:459`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
   caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:744`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
@@ -3416,6 +3460,19 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
   `ReportedButNotDetected` is ever seen for `discord` there.
 
 ## Measurements waiting for a test machine
+
+- **Does Windows Explorer rewrite `Explorer\Advanced` at log off, and would a restarting
+  install lose the settings it just applied? Raised on 2026-12-17 by the challenge of the
+  settings-in-install design.** Two of the three shipped settings live under
+  `HKCU\...\Explorer\Advanced`. Explorer is understood to write those values back from its own
+  memory when a session ends. The design under review applies the settings before the operations
+  loop, and that loop can start a restart. If Explorer rewrites them on the way down, an install
+  that applies the settings and then restarts loses them in silence, the record says they were
+  written, and the resumed run applies none of them by design. `settings apply` never exposed this,
+  because it starts no restart, so it would be a defect this feature creates rather than inherits.
+  The measurement is small and decisive: apply the two settings, let an installer start a restart,
+  read the values back. If the answer is yes, settings must be applied after the applications, not
+  before, and the design's order is exactly backwards.
 
 On hold since 2026-12-10: none of these has been run. They wait for new virtual machines.
 Each one starts from a clean snapshot that has winget and is signed in, is run from an

@@ -21,6 +21,8 @@
 //! opens a window and waits would hang, and running a published command on somebody's
 //! behalf is not this program's call.
 
+use std::path::PathBuf;
+
 use i18n_embed_fl::fl;
 use serde::{Deserialize, Serialize};
 use winforge_core::detection::{Inventory, UninstallMethod};
@@ -190,6 +192,32 @@ impl<I: Inventory> Session<'_, I> {
         Ok(Exit::Success)
     }
 
+    /// Says, on the error stream, each receipt file of `stored` that could not be read and is
+    /// not in `said` yet, and records it there, so that a file is named once however many
+    /// times this runs. It speaks after every read of the receipts and never counts: one line
+    /// per file, each with its own cause, so that no statement can be contradicted by a later
+    /// read.
+    fn say_unreadable_receipts(
+        &mut self,
+        stored: &[StoredReceipt],
+        said: &mut Vec<PathBuf>,
+    ) -> Result<(), CliError> {
+        for item in stored {
+            if let Err(error) = &item.receipt
+                && !said.contains(&item.path)
+            {
+                let text = fl!(
+                    self.loader,
+                    "uninstall-receipt-unreadable",
+                    detail = engine_cause_text(&self.loader, &error.cause())
+                );
+                self.term.problem(&text)?;
+                said.push(item.path.clone());
+            }
+        }
+        Ok(())
+    }
+
     /// Says what each entry will undergo, before the question and on a `--yes` run too.
     fn say_uninstall_list(&mut self, entries: &[(PlanId, ReceiptEntry)]) -> Result<(), CliError> {
         let heading = fl!(self.loader, "uninstall-list");
@@ -235,6 +263,11 @@ impl<I: Inventory> Session<'_, I> {
             .map(|text| parse_app_id(text))
             .collect::<Result<_, _>>()?;
         let stored = read_receipts(&self.services.locations.receipts)?;
+        // Said before anything is decided, whether or not a removal goes ahead, like
+        // `resume` does: a file that cannot be read may be the one holding the removal
+        // method, or a more recent installation than the one chosen below.
+        let mut said: Vec<PathBuf> = Vec::new();
+        self.say_unreadable_receipts(&stored, &mut said)?;
 
         // The most recent receipt that records the application as installed is the one
         // that says how to remove it. Every name is resolved before anything is removed,
@@ -244,7 +277,12 @@ impl<I: Inventory> Session<'_, I> {
             let found = removal_source(&stored, id);
             match found {
                 Some((plan_id, entry)) => entries.push((plan_id, entry.clone())),
-                None => return Err(CliError::NoReceiptFor(id.to_string())),
+                None => {
+                    return Err(CliError::NoReceiptFor {
+                        id: id.to_string(),
+                        unreadable: !said.is_empty(),
+                    });
+                }
             }
         }
 
@@ -270,6 +308,13 @@ impl<I: Inventory> Session<'_, I> {
         // Read again under the lock: another run may have removed an entry since the first
         // read, and what it recorded decides what this one does to it.
         let stored = read_receipts(&self.services.locations.receipts)?;
+        // The read that decides is the one under the lock: a file that became unreadable since
+        // the first read is said now, before the removal starts, so that no removal runs on a
+        // picture the deciding read contradicts. Files already said are not repeated.
+        // Unlike the first call, the result is discarded: the lock is held and a removal may
+        // follow, so a closed pipe must not stop it, as in `remove_entries`. The first call
+        // speaks before anything is engaged, where failing to speak is still harmless to stop on.
+        let _ = self.say_unreadable_receipts(&stored, &mut said);
         let entries: Vec<(PlanId, ReceiptEntry)> = ids
             .iter()
             .zip(entries)

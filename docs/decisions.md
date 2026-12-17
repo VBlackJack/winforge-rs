@@ -841,15 +841,17 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 80 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 80 -->
-interface carry "install" in their name, 66 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 66 --> <!-- figure: fluent-install-keys-gui = 14 -->
+**The update command gets its own words.** 81 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 81 -->
+interface carry "install" in their name, 67 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 67 --> <!-- figure: fluent-install-keys-gui = 14 -->
 2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
 was never measured and was low even when written, and then said 68, which was worse because it
 looked measured. The seventy-seventh key arrived on 2026-12-06 with the serde fallback
 variants: `install-stopped-unknown` carries the verb in its name, so the count moved from 76 to
 77 and from 62 to 63 the moment a run could stop for a reason it cannot read. Three more
 arrived on 2026-12-07 with the removal command's stop seam, all `uninstall-*`, which moved
-the count from 77 to 80 and from 63 to 66. 55 and 13 cannot
+the count from 77 to 80 and from 63 to 66. The eighty-first arrived on 2026-12-17 with the
+repair that makes removal say what it could not read: `uninstall-receipt-unreadable` carries the
+verb in its name, so the count moved from 80 to 81 and from 66 to 67. 55 and 13 cannot
 be produced by one rule: dropping the ids that only ever say
 "installer" gives 59 in the command line but 11 in the window, and dropping every id containing
 "uninstall" gives 13 in the window but 44 in the command line. Two incompatible narrowings were
@@ -5637,3 +5639,62 @@ Fifteen tests in `settings.rs` reach the record writer, four of them aimed at th
 including its failure case, and the receipt and resume integration tests cover the other caller.
 Durability itself is not tested, because a power cut cannot be simulated in this tree, and no test
 here pretends otherwise.
+
+## 2026-12-17 - Removal says what it could not read, instead of saying there was nothing
+
+**Decided.** `uninstall` now reports every receipt file it could not read, each with its cause, and
+when it finds nothing it says which of two different things happened. Before this, `removal_source`
+dropped unreadable files with `filter_map(... .ok())` and the program told the person there was no
+receipt for their application.
+
+**Why this was a lie and not a gap.** The data layer keeps the read error on purpose. The doc
+comment on the reader in `crates/winforge-cli/src/data.rs` says a file that cannot be read is
+returned as such rather than skipped, "so that a corrupt receipt is seen and not mistaken for no
+receipt". The removal path then threw that away and produced exactly the mistake the type exists to
+prevent. It is the same defect closed for resume states on 2026-12-07, on the same kind of data, and
+it reached a different verb.
+
+**What the unreadable file may have held.** The removal method. A receipt is what removal is built
+from, so the file that could not be read may be the only record of how to remove the application.
+Worse, it may hold a **more recent** installation than the readable one that was chosen, in which
+case the program would run an uninstaller taken from a stale record. Saying nothing about it is
+therefore not a cosmetic omission.
+
+**Said always, not only when nothing is found.** The precedent of 2026-12-07 was read before
+choosing: `resume` and `install` report every damaged resume state even when a usable one exists.
+Following it halfway, by speaking only when no readable receipt records the application, would have
+left the dangerous case silent: a removal that goes ahead while a more recent record sits unread.
+So the statement is unconditional.
+
+**Said twice, counted never.** `uninstall` reads the receipts once early and again under the run
+lock, because another run may have changed them in between, and the second read is the one that
+decides. A count taken on the first read can be contradicted by the second, so there is no count:
+one line per damaged file, each with its own cause, said after each read, and the second read speaks
+only of files the first did not name. A file named earlier that reads cleanly the second time is not
+retracted, because the line was true when it was said.
+
+**Two refusals, not one reworded.** The first attempt reworded the single refusal to speak of
+**readable** receipts, and that was wrong: in the ordinary case, where no file is damaged at all, it
+insinuated a damage that does not exist, and dropping the agent from the sentence cost the English
+its point (`uninstall` removes only what this program installed) and the French its antecedent, since
+"il" had winforge and was left with "aucun recu". So the original refusal is back untouched for the
+clean case, and a second message exists for the case where a file was damaged, naming winforge in
+both. `CliError::NoReceiptFor` gained a boolean to tell them apart, set from the first read. The
+variant is the same variant and the exit code is the same code.
+
+**What did not change.** The exit code, every serialised shape, every format number.
+`uninstall --json` emits no envelope on this path, before or after.
+
+**What no test covers, said here rather than discovered later.** The second statement, the one made
+after the deciding read, is not pinned by a test. Deleting that call leaves both new tests green:
+the first returns before the lock is taken and never reaches the second read, and the second has its
+damaged file already at the first read. Pinning it would need a file to become unreadable between
+the two reads, which this test harness cannot arrange, and a test that pretended to cover it would
+be worse than none. What the tests do pin is that the statement exists, that it is made before
+anything is decided, that a damaged file is named exactly once, and that a removal recorded by a
+readable receipt still happens while the damage is said.
+
+**Still open, and named here so it is not rediscovered.** `receipts --json` serialises only the
+receipts it could read, so a machine reader sees no sign of the damage at all; the damage reaches
+only the human output. Adding a key to that shape would not raise its number. It is the same defect
+on the same data, one surface further out, and it is filed on the roadmap rather than fixed here.
