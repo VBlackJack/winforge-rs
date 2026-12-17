@@ -502,6 +502,7 @@ uninstall-confirm =
         [one] Retirer { $count } application ? { $hint }
        *[other] Retirer { $count } applications ? { $hint }
     }
+uninstall-receipt-unreadable = Ce reçu n'a pas pu être lu, donc il ne dit pas ce qui a été installé ni comment le retirer : { $detail }
 uninstall-declined = Annulé. Rien n'a été retiré.
 uninstall-removed = { $name } a été retirée.
 uninstall-restart-pending = Redémarrez l'ordinateur pour terminer le retrait.
@@ -586,6 +587,7 @@ error-no-settings-record = Il n'existe pas d'enregistrement de réglages pour le
 error-settings-record-format = { $path } est un enregistrement de réglages au format { $found }, et cette version lit les formats { $min } à { $expected }.
 error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.
 error-no-receipt-for = Aucun reçu n'indique que winforge a installé { $id }, donc il ne le retirera pas.
+error-no-readable-receipt-for = Aucun reçu que winforge a pu lire n'indique que winforge a installé { $id }, donc winforge ne le retirera pas.
 error-io = Impossible d'accéder à { $path } : { $detail }
 error-output = Impossible d'écrire la sortie : { $detail }
 error-json = Impossible de produire du JSON : { $detail }

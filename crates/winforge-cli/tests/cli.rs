@@ -7662,3 +7662,108 @@ fn profiles_save_names_both_counts_in_the_sentence_and_in_the_payload() {
         french.out
     );
 }
+
+/// Leaves a receipt file that cannot be read in the receipts folder of `harness`.
+fn write_corrupt_receipt(harness: &Harness, plan: &str) {
+    std::fs::create_dir_all(harness.receipts_dir()).unwrap();
+    std::fs::write(harness.receipts_dir().join(format!("{plan}.json")), "nope").unwrap();
+}
+
+#[test]
+fn uninstall_says_a_receipt_could_not_be_read_and_that_no_receipt_it_could_read_records_the_application()
+ {
+    let harness = Harness::new();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    assert_eq!(
+        outcome
+            .err
+            .matches("This receipt could not be read")
+            .count(),
+        1,
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("20261203T080000Z.json"),
+        "the cause names the file: {}",
+        outcome.err
+    );
+    assert!(
+        outcome
+            .err
+            .contains("No receipt that winforge could read shows that it installed"),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        !outcome
+            .err
+            .contains("No receipt shows that winforge installed"),
+        "the absence is only of what could be read: {}",
+        outcome.err
+    );
+}
+
+#[test]
+fn uninstall_without_any_damaged_receipt_keeps_the_plain_refusal() {
+    let harness = Harness::new();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    assert!(
+        outcome
+            .err
+            .contains("No receipt shows that winforge installed"),
+        "{}",
+        outcome.err
+    );
+    assert!(
+        !outcome.err.contains("could not be read"),
+        "no damage is suggested: {}",
+        outcome.err
+    );
+}
+
+#[test]
+fn uninstall_still_runs_the_removal_a_readable_receipt_records_and_says_the_damaged_one() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+    write_corrupt_receipt(&harness, "20261204T080000Z");
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    // The removal went through `remove_entry`, which refuses the product code that is not
+    // one: that refusal is the proof that a removal was attempted and not only printed.
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("Could not remove 7-Zip"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(
+        outcome
+            .err
+            .matches("This receipt could not be read")
+            .count(),
+        1,
+        "{}",
+        outcome.err
+    );
+    assert!(
+        outcome.err.contains("20261204T080000Z.json"),
+        "{}",
+        outcome.err
+    );
+}
