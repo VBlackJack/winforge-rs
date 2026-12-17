@@ -5559,3 +5559,81 @@ the walk leaves each profile, each one appended after all of its parents, and a 
 before another that is strictly nearer. The
 field's doc now says that, and says resolution does not read the order, which is what makes the
 discarded rule's one sound idea unnecessary.
+
+## 2026-12-17 - The receipt now reaches the disk the way the settings record already did
+
+**Decided.** The receipt, the resume state and the settings record now reach the disk through one
+function, `write_json_durably` in `crates/winforge-engine/src/durable.rs`. It creates the parent folder,
+serialises, writes a temporary file, flushes it with `sync_all`, drops the handle, and renames. The
+receipt writer and the resume-state writer used to skip the flush; the settings record writer did
+not. There were two routines and one of them was careful.
+
+**Why it stopped waiting, after being left on purpose two days earlier.** The entry of 2026-12-15
+recorded the asymmetry and chose not to repair it: changing how an already shipped file reaches the
+disk is its own change, and it touches every receipt this program has ever written. What changed is
+the reason to do it. The next milestone is a promise that a file written by one build stays readable
+by the next one, and that promise cannot be made while a writer can leave a renamed file empty: it
+would be a promise about bytes that may not be there. The repair is a precondition of the promise,
+not a feature of it, so it comes before the freeze rather than inside it.
+
+**One routine, not two, and a guard that says so.** The obvious repair was to add the flush to the
+second writer, which would have left two copies of the same sequence in two modules. Two copies of a
+durability routine is how one of them silently loses its flush again, and this project has already
+paid that lesson once on a documentation guard that scanned without recursion and went green having
+read half the files. So the sequence lives in one private module and a test asserts that neither
+`receipts.rs` nor `settings.rs` calls `fs::write` or `File::create` in its production half. The
+test reads both files through `include_str!`, so it cannot drift from the source it checks. It is
+narrower than its name sounds, and that is worth stating rather than discovering later: a writer
+built on `OpenOptions`, on a buffered writer, or on a helper in a third module would pass it
+untouched.
+
+**One JSON writer stays outside, and it is named here so the claim is not read wider than it is.**
+`write_manifest` (`crates/winforge-engine/src/archive.rs:527`) writes the offline archive's <!-- cite: crates/winforge-engine/src/archive.rs = pub fn write_manifest -->
+`manifest.json` with the same temporary-then-rename shape and no flush. It cannot call the helper
+as it stands, because it appends a trailing newline that the helper does not write, and changing
+either would change bytes a fixture pins. It is written once per archive rather than once per
+operation, so it is the least exposed of the three, but the asymmetry this entry claims to have
+ended still exists there.
+
+**The guard asserts its own assumption, because the implementer found where it could go blind.** It
+splits each file at `#[cfg(test)]` to scan only production code, which is necessary because the test
+modules legitimately call `fs::write` eight times, four in each file. If somebody adds a test-only helper above
+production code, the scan would skip the rest and still pass. So it asserts that the marker appears
+exactly once per file, with a message saying that a changed count means the guard no longer scans
+what it believes it scans and must be reviewed rather than worked around. A guard that can go blind
+without saying so is worth nothing.
+
+**What it intends, and what it does not.** It intends that the file it renames into place is not
+empty. Calling that a guarantee would be going further than the measurement: on NTFS the rename is
+journalled metadata while the data extents are not forced in that order, and nothing here has
+established that `sync_all` on the handle is enough to order the two. What is certain is the
+sequence; the ordering it buys on this filesystem is argued, not measured, and if the measurement
+ever says otherwise it is this sentence that falls, not a detail of it.
+It does not promise the rename survives: the directory entry cannot be flushed from the standard
+library, so a power cut can still lose the rename itself, and closing that window would need a
+write-through move that neither `std` nor any crate already pinned here offers. Whether a flush
+before the rename is sufficient on Windows is still not measured. The helper's own doc comment says
+all of this, so the limit travels with the code rather than living only here.
+
+**Where the flush actually costs something, which is not where this entry is about.** A receipt is
+rewritten whole once per operation, and the window rewrites it a second time, so an install pays one
+or two flushes per application next to an installer that runs for seconds or minutes. A resume state
+is written once per interrupted run. Neither is in a loop tighter than an application, so nobody will
+see this. The dense writer is `apply_one`, which writes the settings record up to twice per setting,
+once before touching the registry and once after: for N settings that is up to 2N whole-file writes,
+each flushed, against registry writes that cost microseconds. That writer already flushed before this
+change, so this is not a regression and not this entry's doing. It is recorded because the entry
+would otherwise read as though the flush cost arrived with the receipts, when the only place the cost
+is proportional to the work is the one place that did not change.
+
+**A residue this does not clean.** A crash between the flush and the rename leaves a `.json.tmp`
+beside the file it was going to become. Nothing removes it, and `scan_resumes` lists the folder. The
+temporary names are already enumerated on the roadmap as the eighth and ninth byte shapes reaching a
+disk; this change does not add to that list, and does not shorten it either.
+
+**Nothing else moved.** No serialised shape, no file name, no format number, no public surface. The
+two callers write exactly what they wrote before, and every test that covered them passes unchanged.
+Fifteen tests in `settings.rs` reach the record writer, four of them aimed at the write path itself
+including its failure case, and the receipt and resume integration tests cover the other caller.
+Durability itself is not tested, because a power cut cannot be simulated in this tree, and no test
+here pretends otherwise.

@@ -57,6 +57,8 @@ pub mod tools;
 pub mod updates;
 pub mod verify;
 
+mod durable;
+
 pub use approval::plan_digest;
 pub use archive::{
     ArchiveError, Manifest, ManifestEntry, PackContents, PackPlan, Refusal, RefusalReason,

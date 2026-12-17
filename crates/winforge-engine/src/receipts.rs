@@ -30,8 +30,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{
@@ -49,6 +49,7 @@ use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 
 use crate::drivers::{DriverSet, UninstallRequest};
+use crate::durable::write_json_durably;
 use crate::error::{EngineError, IoAction, RequiredTool, Result};
 use crate::planner::{PlanOptions, build_plan};
 use crate::runner::{ProcessSpec, run_tool, split_command_line};
@@ -141,7 +142,7 @@ pub fn log_relative_path(plan_id: &PlanId, app_id: &str) -> String {
 /// Returns an error when the folder or the file cannot be written.
 pub fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<PathBuf> {
     let path = receipt_file(IoAction::Write, directory, &receipt.plan_id)?;
-    write_json(&path, receipt)?;
+    write_json_durably(&path, receipt)?;
     Ok(path)
 }
 
@@ -202,7 +203,7 @@ struct FormatProbe {
 /// Returns an error when the folder or the file cannot be written.
 pub fn write_resume(directory: &Path, state: &ResumeState) -> Result<PathBuf> {
     let path = resume_file(IoAction::Write, directory, &state.plan_id)?;
-    write_json(&path, state)?;
+    write_json_durably(&path, state)?;
     Ok(path)
 }
 
@@ -431,22 +432,6 @@ pub fn mark_removed(
     entry.removed_at = Some(removed_at);
     write_receipt(directory, &receipt)?;
     Ok(true)
-}
-
-/// Writes through a temporary file so that a crash leaves the previous version whole.
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| EngineError::io(IoAction::Create, parent, error))?;
-    }
-    let text = serde_json::to_string_pretty(value).map_err(|source| EngineError::Json {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, text)
-        .map_err(|error| EngineError::io(IoAction::Write, &temporary, error))?;
-    fs::rename(&temporary, path).map_err(|error| EngineError::io(IoAction::Save, path, error))
 }
 
 /// Reads a file as text, accepting and stripping a leading UTF-8 byte order mark, for the
