@@ -2500,8 +2500,24 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `crates/winforge-cli/src/data.rs` says it exists to prevent. The human path was repaired the
   same day, in the entry of 2026-12-17 in `docs/decisions.md`; this surface was left, and it is
   recorded rather than fixed because the shape of the answer is a decision: a count of damaged
-  files, a list of their paths, or their causes as well. Adding a key would not raise the shape's
-  number, by the rule of 2026-12-16, so the cost is the shape of the key and not the format.
+  files, a list of their paths, or their causes as well. The cost is higher than it first looked:
+  the payload of this shape is a bare JSON array, and an array has no keys, so the damage cannot be
+  carried by adding one. It means retyping the value from a list to an object, which is what
+  `removals` did when its number rose to 2. That raise is not a side cost but the point, since a
+  reader written before the change is required by the contract to ignore a key it does not know,
+  and would therefore go on reading a damaged file as a file that is not there; refusing the
+  document is one of only two signals that reach such a reader, the exit code being the other.
+  `resume --list --json` carries the same defect on a bare array of its own, and `install --json`
+  carries it on the run payload, so the three are one piece of work and not three.
+
+- **`receipts list` says a receipt could not be read and then says there is no receipt.
+  Found on 2026-12-17, fifteen lines from the repair of the same fault in `uninstall`.** When every
+  stored file is unreadable, the command prints the damage for each file and then prints the
+  "no receipt yet" line, which contradicts what it just said in the same run. This is the fault the
+  entry of 2026-12-17 in `docs/decisions.md` repaired for removal, on the same data, in the same
+  file, and the repair did not reach this listing because the listing was not read. Nothing pins
+  the current behaviour: no test of this command writes a damaged file at all. The command also
+  exits successfully, which means a script that checks the exit code is told the listing succeeded.
 
 ## Before the first release freezes the on-disk format
 

@@ -5696,5 +5696,15 @@ readable receipt still happens while the damage is said.
 
 **Still open, and named here so it is not rediscovered.** `receipts --json` serialises only the
 receipts it could read, so a machine reader sees no sign of the damage at all; the damage reaches
-only the human output. Adding a key to that shape would not raise its number. It is the same defect
-on the same data, one surface further out, and it is filed on the roadmap rather than fixed here.
+only the human output. It is the same defect on the same data, one surface further out, and it is
+filed on the roadmap rather than fixed here.
+
+**A correction to the sentence this entry first carried.** It said that adding a key to that shape
+would not raise its number, by the rule of 2026-12-16. That is wrong, and wrong in a way worth
+keeping on the record: the payload of that shape is a bare JSON array, and an array has no keys, so
+nothing can be added to it. Carrying the damage means retyping the value from a list to an object,
+which is exactly what `removals` did when its number was raised to 2, for the reason its own comment
+gives: a reader that checks the number must not read the old shape as the new one. The rule of
+2026-12-16 protects an added key and names a retyped one as a reason to rise. So that surface cannot
+be repaired without raising its number, and the same holds for `resume --list --json`, whose payload
+is a bare array too.
