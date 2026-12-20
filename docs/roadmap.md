@@ -2590,9 +2590,9 @@ The thirty-first and the thirty-second were added on 2026-12-15, both open, and 
 settings work created: the setting a catalog declares, and the record a settings run writes. They
 were added when the command line was given a way to write one, not when the writer landed, which
 is one day late and is why the table in `docs/format.md` now has a guard of its own.
-The list holds 32 items today <!-- figure: freeze-items = 32 -->: 18 closed <!-- figure: freeze-items-closed = 18 -->,
+The list holds 32 items today <!-- figure: freeze-items = 32 -->: 19 closed <!-- figure: freeze-items-closed = 19 -->,
 1 closed in part <!-- figure: freeze-items-partly-closed = 1 -->, which is the resume state (it is
-version checked now, and the verb it carries still has no fallback variant), and 13 open <!-- figure: freeze-items-open = 13 -->.
+version checked now, and the verb it carries still has no fallback variant), and 12 open <!-- figure: freeze-items-open = 12 -->.
 The digits are deliberate where this document would otherwise spell a small number out: a figure
 written in words cannot be checked against its own marker by anything mechanical, and these four
 are the numbers that drifted. Two of the 18 close one part of their item and say so in their own
@@ -3188,7 +3188,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   name this build does not know reads as `Unknown`, and the doc comment on the variant says
   that `#[default]` and `#[serde(other)]` are separate things. The paragraph above is the
   reading before the repair.
-- **The bytes a TOML file gets are the serialiser's, and the serialiser is not pinned.** Every
+- **Closed on 2026-12-20: the bytes a TOML file gets are the serialiser's, and the serialiser stays unpinned on purpose.** Every
   dependency is declared as a caret range, and the lock has already moved inside those ranges
   for the crate that formats catalog and profile files. Between the declared version and the
   locked one, that crate's document serialiser was rewritten rather than adjusted. So a
@@ -3197,6 +3197,19 @@ no parsing rule, which is this list's own test for what belongs on it.
   is a dependency policy decision, or the promise is weakened to the parsed value and the
   freeze says so. The JSON files are not in this position: their formatter is fixed in shape
   and no field in either tree is a float. Found on 2026-12-06.
+  **Decided on 2026-12-20, and the choice above turns out to have been made already**: the
+  promise was weakened to the parsed value on 2026-12-14, and `docs/format.md` has published
+  since then that the bytes of a TOML file are not promised. Two things were measured before
+  closing. Pinning the declared crate exactly would not reach the bytes at all, because they
+  come out of a crate this repository does not declare, pulled transitively and itself declared
+  as a caret range, so the named remedy never addressed the named cause. And nothing turns on it
+  today: the lock file is tracked, the workspace does not publish, and the body of these files
+  is compared by value rather than by bytes in the format fixtures. What is left is a line-level
+  golden in the interface crate, which does compare the written profile line by line, so the
+  exposure is not nil, only unmeasured. Raising the promise from a parsed body to bytes stays
+  available as a format decision whenever there is a reason to want reproducible catalogue files;
+  it is not a repair and nothing is waiting on it. The entry of 2026-12-20 in
+  `docs/decisions.md` carries the reasoning.
 - **Closed on 2026-12-07 for the JSON reader: a leading byte order mark is now accepted and
   stripped by `read_text`, for the receipt and the resume state alike.** The decision is that a
   mark is accepted everywhere: strictness about our own fields is one thing, and a mark is about
@@ -3458,9 +3471,12 @@ no parsing rule, which is this list's own test for what belongs on it.
   code that pin what it writes from a fixed value and what its reader does with a file a later
   build could have written, a decision on whether `catalog_pinned` and `winforge_version` are
   part of the promise, and the fallback question for any enum it may later gain (it has none
-  today). `winforge_version` cannot carry a promise as things stand: the workspace version on
-  `main` is still `0.1.0-pre.1`, the string the published build writes, so a manifest written
-  today is indistinguishable from one that build wrote. The file name `profile.toml` beside it
+  today). `winforge_version` could not carry a promise while the workspace version on `main`
+  was `0.1.0-pre.1`, the string the published build writes, which made a manifest written from
+  `main` indistinguishable from one that build wrote. Settled on 2026-12-20: `main` now carries
+  `0.1.0-dev`, so the two can be told apart. That removes an obstacle to deciding whether the
+  field is part of the promise; it does not close this item, which still wants the fixtures and
+  the fallback question named above. The file name `profile.toml` beside it
   is the portable profile's, already pinned. The reasoning is in `docs/decisions.md`, entry of
   2026-12-08.
 
