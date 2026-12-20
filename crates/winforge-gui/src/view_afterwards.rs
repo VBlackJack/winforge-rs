@@ -23,7 +23,7 @@ use winforge_core::plan::{OperationKind, OperationOutcome};
 use crate::app::{App, Message, RunState};
 use crate::i18n::fl;
 use crate::texts::{self, outcome_detail, skip_reason};
-use crate::widgets::{Emphasis, SPACING, action, boxed, heading, note};
+use crate::widgets::{Emphasis, SPACING, Tone, action, boxed, group_title, heading, note, toned};
 use crate::worker::{EndKind, RunEnd};
 
 /// One application in one of the groups.
@@ -240,31 +240,37 @@ pub fn page(app: &App) -> Element<'_, Message> {
     let mut list: Column<'_, Message> = Column::new().spacing(SPACING).width(Length::Fill);
     list = push_group(
         list,
+        Tone::Danger,
         fl!("after-group-failed", count = groups.failed.len()),
         groups.failed,
     );
     list = push_group(
         list,
+        Tone::Success,
         fl!("after-group-installed", count = groups.installed.len()),
         groups.installed,
     );
     list = push_group(
         list,
+        Tone::Success,
         fl!("after-group-updated", count = groups.updated.len()),
         groups.updated,
     );
     list = push_group(
         list,
+        Tone::Attention,
         fl!("after-group-unverified", count = groups.unverified.len()),
         groups.unverified,
     );
     list = push_group(
         list,
+        Tone::Neutral,
         fl!("after-group-present", count = groups.present.len()),
         groups.present,
     );
     list = push_group(
         list,
+        Tone::Neutral,
         left_out_heading(kind, groups.left_out.len()),
         groups.left_out,
     );
@@ -306,15 +312,19 @@ pub fn page(app: &App) -> Element<'_, Message> {
 }
 
 /// A group with its heading, left out entirely when it is empty.
+///
+/// The tone is the verdict of the group, said by its title first: a group that was not verified
+/// is never given the danger tone, because it is not a failure.
 fn push_group<'a>(
     list: Column<'a, Message>,
+    tone: Tone,
     title: String,
     entries: Vec<Entry>,
 ) -> Column<'a, Message> {
     if entries.is_empty() {
         return list;
     }
-    let mut group: Column<'a, Message> = column![text(title)].spacing(4);
+    let mut group: Column<'a, Message> = column![group_title(title)].spacing(4);
     for entry in entries {
         let mut lines: Column<'a, Message> = column![text(entry.name)].spacing(2);
         if let Some(detail) = entry.detail {
@@ -322,7 +332,7 @@ fn push_group<'a>(
         }
         group = group.push(lines);
     }
-    list.push(boxed(group))
+    list.push(toned(tone, group))
 }
 
 #[cfg(test)]

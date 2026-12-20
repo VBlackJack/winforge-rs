@@ -6078,3 +6078,49 @@ derives the rest; seventeen of ThemeForge's twenty-five slots have nowhere to go
 and font sizes are not in the palette format at all. This window styles four widgets. The colours
 are now right and the window is still plain, which is a typography and tone problem, not a theme
 one.
+
+## 2026-12-20 - The window gets typography and tones, and the tone yields before the text does
+
+With the theme in place the window was still flat, for a reason that had been measured: there
+was not one font weight and not one text colour anywhere in the interface crate. Differentiation
+rested on four sizes and a single box style, so on the result page "Failed (2)" and
+"Installed (12)" were two identical bordered boxes. A failure was indistinguishable from a
+success at a glance.
+
+**Four tones now exist** (neutral, success, attention, danger), a group title sits at 18 between
+the body and the page heading, and headings carry a bold weight. The result groups take the tone
+their verdict deserves, the "this run does not need administrator permission" sentence leaves its
+box, because a non-event in a border was drawing the eye first on a normal plan, and the line
+saying an application is already installed is set apart, since it is the one useful signal when
+scanning 209 rows.
+
+**Every tone colour comes from the theme's extended palette**, never a literal. That is the
+project's rule against hardcoded values, and it is also what makes a tone follow the theme instead
+of fighting it.
+
+**The rule that shaped the implementation.** `docs/interface.md` commits that nothing is conveyed
+by colour alone, so a tone is always an addition to the words and never a replacement. The group
+whose verdict is "not verified" therefore takes attention and not danger: this project is careful
+to keep that verdict out of the failures, with a test pinning it, and colouring it red would undo
+in paint what the words take trouble to separate.
+
+**Where the first attempt failed, and what replaced it.** The obvious fill, iced's own "weak" pair
+of each semantic colour, could not hold the contrast: danger under Dracula came out at **3.90 to
+one**, under the 4.5 a tone's text must keep. The fix was not to lower the bar. A tone's fill is
+now the tone colour mixed into the page background, starting as a light tint and taking on more
+page background until the theme's own body text clears **5.0 to one**, a margin above 4.5 that
+absorbs the difference between iced's arithmetic and the test's. So the tone goes pale before the
+text goes weak, which is the right way round, and the text is the same colour in every tone.
+
+Measured, text on its own fill: neutral 12.03 under Dracula and 19.25 under Light, success 5.06
+and 14.71, attention 5.64 and 15.77, danger 5.97 and 15.11. The colour test added this morning
+pins all of them, in every theme the window can show, alongside a check that no two tones share a
+fill.
+
+**One thing is unresolved and is visual, not logical.** iced's `fira-sans` feature embeds
+`FiraSans-Regular.ttf` and nothing else, so there is no bold face in the program's own font. What
+a bold weight renders as therefore depends on a fallback this repository does not control. An
+off-screen render showed visible bold, but that harness may have reached a system font. Until the
+real window is looked at, "the headings are bold" is unverified. If it turns out they are not, the
+remedy is a bold font asset, which is a file to add and a licence to carry, and that was left for
+the owner rather than decided here.
