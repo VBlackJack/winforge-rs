@@ -132,10 +132,12 @@ impl<I: Inventory> Session<'_, I> {
     pub(crate) fn receipts_list(&mut self) -> Result<Exit, CliError> {
         let stored = read_receipts(&self.services.locations.receipts)?;
         let mut readable = Vec::new();
+        let mut damaged = 0_usize;
         for item in &stored {
             match &item.receipt {
                 Ok(receipt) => readable.push(receipt),
                 Err(error) => {
+                    damaged += 1;
                     let text = fl!(
                         self.loader,
                         "receipts-unreadable",
@@ -150,7 +152,13 @@ impl<I: Inventory> Session<'_, I> {
             return Ok(Exit::Success);
         }
         if readable.is_empty() {
-            let text = fl!(self.loader, "receipts-none");
+            // The plain sentence is only true when no file was damaged: after a line per
+            // damaged file, "none yet" would contradict the same run.
+            let text = if damaged == 0 {
+                fl!(self.loader, "receipts-none")
+            } else {
+                fl!(self.loader, "receipts-all-unreadable", damaged = damaged)
+            };
             self.term.say(&text)?;
             return Ok(Exit::Success);
         }
@@ -167,6 +175,12 @@ impl<I: Inventory> Session<'_, I> {
         );
         for line in table(&rows) {
             self.term.data(&line)?;
+        }
+        if damaged > 0 {
+            // The table is short and the standard output must say so: the per-file lines
+            // go to the other stream.
+            let text = fl!(self.loader, "receipts-some-unreadable", damaged = damaged);
+            self.term.say(&text)?;
         }
         Ok(Exit::Success)
     }
