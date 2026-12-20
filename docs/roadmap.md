@@ -2508,6 +2508,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   reader written before the change is required by the contract to ignore a key it does not know,
   and would therefore go on reading a damaged file as a file that is not there; refusing the
   document is one of only two signals that reach such a reader, the exit code being the other.
+  Corrected on 2026-12-20: that applies to the paths and the causes, not to a count. The envelope
+  is a map, so a third envelope entry holding how many files could not be read is an added key and
+  raises nothing. A reader written before the change still ignores it, so the sentence about the two
+  signals stands, but the claim that this surface cannot be repaired without a raise does not.
   `resume --list --json` carries the same defect on a bare array of its own, and `install --json`
   carries it on the run payload, so the three are one piece of work and not three.
 
@@ -2635,11 +2639,17 @@ no parsing rule, which is this list's own test for what belongs on it.
   not decided.** It arrived in the frozen shape on 2026-12-07, as the scope on
   `UninstallRecord`. The two options, with what each costs, measured the same day:
   **give it a fallback now**, which the measurement above says compiles on an externally
-  tagged unit-only enum, at the cost of a third variant that every match on the type must
-  handle and that means nothing on a machine, plus the permanent promise that no variant of it
-  can ever carry a payload; or **accept it with none**, at the cost that a build which ever
+  tagged unit-only enum, at the cost of a variant that means nothing on a machine, plus the
+  permanent promise that no variant of it can ever carry a payload; or **accept it with none**, at the cost that a build which ever
   added a third scope would write receipts that every older build refuses whole, since
-  `read_receipt` parses the entry before anything can repair it. What makes this cheaper than
+  `read_receipt` parses the entry before anything can repair it. Corrected on 2026-12-20, by sending a challenger at this
+  dossier rather than at a design: the first branch never cost "a third variant that every match
+  on the type must handle", because no `match` on the type exists in production code. It has one
+  reader, which gated an elevation refusal by an equality, so the fallback branch would have
+  answered "no elevation needed" for an unrecognised scope and launched an uninstaller unelevated,
+  with nothing in the suite going red. That reader now matches the scope exhaustively, which is
+  recorded in the entry of 2026-12-20 in `docs/decisions.md`, so the branch is no longer the
+  dangerous one and the choice is a preference about the permanent promise. What makes this cheaper than
   it looks: the domain is the Windows uninstall registrations, so a third value would mean
   Windows grew a third place to register one.
   **That premise was measured wrong, and corrected on 2026-12-17.** `UNINSTALL_ROOTS` in
@@ -3332,7 +3342,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   destroyed by a successful, ordinary operation. `#[serde(other)]` must sit on a unit variant,
   so for an internally tagged enum the payload the fallback swallowed is discarded entirely.
   No test covers this write-back: `mark_removed` appears in tests only at
-  `crates/winforge-engine/tests/receipts.rs:450` and `:466`, and neither uses the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
+  `crates/winforge-engine/tests/receipts.rs:508` and `:524`, and neither uses the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
   fixture. It is on this list and not among the gaps because it changes what the fallback
   repairs of the two fallback items above actually mean, and every fallback added widens it.
   The choice is between refusing to write back a receipt that holds something unknown, and
@@ -3491,9 +3501,23 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
 
 ## Measurements waiting for a test machine
 
-- **Does Windows Explorer rewrite `Explorer\Advanced` at log off, and would a restarting
-  install lose the settings it just applied? Raised on 2026-12-17 by the challenge of the
-  settings-in-install design.** Two of the three shipped settings live under
+- **Does Windows Explorer rewrite `Explorer\Advanced` at log off? Raised on 2026-12-17 by the
+  challenge of the settings-in-install design, and narrowed on 2026-12-20, when a challenge of this
+  item found that it does not decide what it was written to decide and does not need this section.**
+  Applying the settings after the applications is correct whichever way the answer falls, and
+  applying them before is correct only if the answer is no, so the order is decidable without any
+  measurement and the answer is "after": the worst case of "before" is a silent loss with a record
+  that says the value was written, which is the failure mode this project singles out as the worst,
+  while the worst case of "after" is settings not applied at all on a run that never finished, which
+  the final report can state. The premise itself is unsupported anywhere in this repository: both
+  catalogue entries for those settings say they were measured read-only, nothing was ever measured
+  writing, and the setting schema carries no field about when a value takes effect or who owns it.
+  Taken at its word the premise also implies that `settings apply`, which is already shipped, loses
+  those settings at the first log off with no install and no restart involved, which this item
+  previously denied without measuring. And the measurement, if it is wanted for its own sake, needs
+  a log off rather than a virtual machine: apply the two settings with Explorer running, confirm
+  them, log off, log back on, read them again. What remains for the owner is whether a test that
+  writes to his own machine is acceptable, not whether to obtain one. Two of the three shipped settings live under
   `HKCU\...\Explorer\Advanced`. Explorer is understood to write those values back from its own
   memory when a session ends. The design under review applies the settings before the operations
   loop, and that loop can start a restart. If Explorer rewrites them on the way down, an install

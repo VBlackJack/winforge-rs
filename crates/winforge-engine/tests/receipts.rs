@@ -362,6 +362,64 @@ fn a_per_user_removal_does_not_need_elevation() {
 }
 
 #[test]
+fn a_machine_wide_published_command_removal_is_refused_when_this_process_is_not_elevated() {
+    let mut machine = entry(
+        "scoped-command",
+        installed(),
+        Some(UninstallMethod::QuietCommand {
+            command: "unins000.exe /SILENT".to_owned(),
+        }),
+    );
+    machine.uninstall.as_mut().unwrap().scope = Some(InstallScope::Machine);
+
+    assert_eq!(
+        remove_entry(&machine, &DriverSet::new(), TIMEOUT, false),
+        RemovalOutcome::ShowToUser {
+            command: Some("unins000.exe".to_owned()),
+            blocker: RemovalBlocker::NeedsElevation
+        }
+    );
+}
+
+#[test]
+fn a_removal_with_no_recorded_scope_does_not_need_elevation() {
+    let mut unscoped = registered_for(InstallScope::User);
+    unscoped.uninstall.as_mut().unwrap().scope = None;
+
+    assert!(matches!(
+        remove_entry(&unscoped, &DriverSet::new(), TIMEOUT, false),
+        RemovalOutcome::Failed {
+            exit_code: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_package_manager_removal_with_no_recorded_scope_is_left_to_the_manager() {
+    let manager = entry(
+        "firefox",
+        installed(),
+        Some(UninstallMethod::PackageManager {
+            manager: "winget".to_owned(),
+            identifier: "Mozilla.Firefox".to_owned(),
+        }),
+    );
+    let (driver, log) = FakeDriver::new(&[SourceKind::Winget]);
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+
+    assert_eq!(
+        remove_entry(&manager, &drivers, TIMEOUT, false),
+        RemovalOutcome::Removed {
+            exit_code: 0,
+            restart_pending: false
+        }
+    );
+    assert_eq!(log.uninstalls.borrow().as_slice(), ["Mozilla.Firefox"]);
+}
+
+#[test]
 fn a_removal_the_manager_runs_is_refused_before_the_manager_is_asked() {
     let mut manager = entry(
         "firefox",
