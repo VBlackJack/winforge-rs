@@ -665,6 +665,17 @@ pub fn running_note(kind: OperationKind) -> String {
     }
 }
 
+/// The note under the row that waits to try again, when its state word leaves something to say:
+/// an update is retried because Windows was busy, and the column of state words is too narrow
+/// to say so. An installation says its wait in the word itself.
+#[must_use]
+pub fn retry_note(kind: OperationKind) -> Option<String> {
+    match kind {
+        OperationKind::Install => None,
+        OperationKind::Update => Some(fl!("state-retrying-note-update")),
+    }
+}
+
 /// The note under the row whose result is being read again.
 #[must_use]
 pub fn checking_note(kind: OperationKind, attempt: u32) -> String {

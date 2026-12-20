@@ -36,8 +36,8 @@ profile-saved-description = A selection saved by WinForge.
 
 status-installed = Already installed.
 status-installed-version = Already installed, version { $version }.
-unavailable-cannot-detect = Not available: this program cannot yet check whether it is already installed here.
-unavailable-cannot-detect-unknown = Not available: this program read a detection rule it does not know, so it cannot check whether it is already installed here.
+unavailable-cannot-detect = Not available: WinForge cannot yet check whether it is already installed here.
+unavailable-cannot-detect-unknown = Not available: WinForge read a detection rule it does not know, so it cannot check whether it is already installed here.
 unavailable-excluded = Not available: it is not meant to be installed on this kind of computer.
 unavailable-no-source = Not available: no way to install it automatically exists yet.
 unavailable-cannot-run-silently = Not available: its installer cannot run without a window, so it cannot be installed automatically.
@@ -87,6 +87,7 @@ plan-admin-already = This run needs administrator permission, and WinForge alrea
 plan-back = Back to applications
 plan-install =
     Install { $count ->
+        [0] 0 applications
         [one] 1 application
        *[other] { $count } applications
     }
@@ -114,13 +115,13 @@ skip-already-present = Already installed.
 skip-already-present-version = Already installed, version { $version }.
 skip-no-source = No way to install it automatically exists yet.
 skip-cannot-run-silently = Its installer cannot run without a window.
-skip-cannot-detect = This program cannot yet check whether it is already installed here, so it is left alone.
+skip-cannot-detect = WinForge cannot yet check whether it is already installed here, so it is left alone.
 skip-excluded = It is not meant to be installed on this kind of computer.
 skip-not-in-catalog = It is not in the catalog.
 skip-not-installed = It is not installed, so there is nothing to update.
 skip-no-update-offered = No update is offered for it.
-skip-presence-disputed = This program does not find it, but winget reports it installed with a newer version on offer. The disagreement is reported, not settled.
-skip-unknown = This program read a reason it does not know.
+skip-presence-disputed = WinForge does not find it, but winget reports it installed with a newer version on offer. The disagreement is reported, not settled.
+skip-unknown = WinForge read a reason it does not know.
 
 # Progress.
 progress-heading = Installing
@@ -197,7 +198,7 @@ failure-class-already-running = Another installation was already in progress.
 failure-class-closed = The installer was closed before it finished.
 failure-class-another-version = A different version is already installed.
 failure-class-no-applicable-upgrade = winget found nothing applicable to update.
-failure-class-no-installed-package = winget does not see this application as installed, so it is not the package this program believes is installed.
+failure-class-no-installed-package = winget does not see this application as installed, so it is not the package WinForge believes is installed.
 failure-class-error = The installer reported an error.
 
 # The log.
@@ -256,6 +257,7 @@ after-group-left-out = Not installed ({ $count })
 after-group-left-out-update = Left out of the run ({ $count })
 after-save-profile = Save this selection as a profile
 after-start-over = Choose more applications
+after-start-over-update = Check for updates again
 
 # Messages above a page.
 banner-profile-unreadable = The profile { $path } could not be used: { $detail } Choose applications below instead.
@@ -307,9 +309,9 @@ cause-detection-path-unreadable = Could not look at { $path }: { $detail }
 cause-detection-registry-unreadable = Could not read the registry key { $key }: { $detail }
 cause-detection-unsupported-platform = This inventory reads the Windows registry and only works on Windows.
 cause-detection-other = { $detail }
-cause-detection-failure-unknown = This program read a reason it does not know.
-cause-detection-obstacle-unknown = This program read a reason it does not know.
-cause-detection-blocker-unknown = This program read a reason it does not know.
+cause-detection-failure-unknown = WinForge read a reason it does not know.
+cause-detection-obstacle-unknown = WinForge read a reason it does not know.
+cause-detection-blocker-unknown = WinForge read a reason it does not know.
 cause-unattended-response-file-required = InstallShield needs a response file recorded with /r and replayed with /s /f1
 cause-unattended-deployed-by-package-manager = an MSIX package is deployed through the package manager, not run
 cause-unattended-family-not-recorded = there is no installer family this version can act on
@@ -414,7 +416,7 @@ cause-core-embedded-catalog-empty = This build carries no catalog: the embedded 
 # What the shell, the profile writer and the planner can report. The first two are clauses that
 # complete a banner, so they have no final period; what the system said is shown as it came.
 cause-shell-refused = { $detail }
-cause-shell-executable-unknown = this program cannot find its own file to start itself again: { $detail }
+cause-shell-executable-unknown = WinForge cannot find its own file to start itself again: { $detail }
 cause-shell-not-windows = this is not Windows, so there is no shell to ask
 cause-save-serialize = it could not be turned into a TOML file: { $detail }
 cause-elevation-not-written = the selection to hand to the new copy could not be written: { $cause }
@@ -429,7 +431,7 @@ cause-failure-source-not-supported = No driver handles this source: { $source }.
 cause-failure-not-obtained = The installer could not be obtained. { $refusal }
 cause-failure-could-not-start = The program could not be started or finished. { $refusal }
 cause-failure-program-failed = The program that ran ({ $program }) failed. { $after }
-cause-failure-unknown = This program read a reason it does not know.
+cause-failure-unknown = WinForge read a reason it does not know.
 cause-acquisition-address-refused = The download address was refused.
 cause-acquisition-unreachable = The server could not be reached, or the transfer broke.
 cause-acquisition-server-refused = The server answered with a status that is not a success.
@@ -438,23 +440,23 @@ cause-acquisition-too-large = What the address serves is larger than the limit.
 cause-acquisition-digest-mismatch = The installer does not have the SHA-256 digest it should have.
 cause-acquisition-not-saved = The downloaded file could not be saved: { $failure }
 cause-acquisition-not-downloaded = No download was made for this operation, so there is nothing to run.
-cause-acquisition-unknown = This program read a reason it does not know.
+cause-acquisition-unknown = WinForge read a reason it does not know.
 cause-start-could-not-start = The program could not be started: { $failure }
 cause-start-timed-out = The program ran for longer than the limit of { $duration } and was stopped.
 cause-start-needs-window = The installer cannot run without a window: { $obstacle }
 cause-start-log-unavailable = The log the program writes to could not be prepared: { $failure }
 cause-start-no-file = The driver was given no installer file to run.
 cause-start-update-not-supported = The driver for this source cannot carry out an update.
-cause-start-unknown = This program read a reason it does not know.
+cause-start-unknown = WinForge read a reason it does not know.
 cause-io-failure-not-found = it was not found
 cause-io-failure-denied = access was denied
 cause-io-failure-other = { $detail }
-cause-io-failure-unknown = this program read a reason it does not know
+cause-io-failure-unknown = WinForge read a reason it does not know
 cause-post-run-inconclusive = Detection could not confirm anything afterwards. { $blocker }
 cause-post-run-not-found = The application was not found afterwards.
 cause-post-run-versions = Detection read { $before } before and { $after } afterwards.
 cause-post-run-no-version = no version
-cause-post-run-unknown = This program read a reason it does not know.
+cause-post-run-unknown = WinForge read a reason it does not know.
 cause-what-ran-winget = winget
 cause-what-ran-chocolatey = Chocolatey
 cause-what-ran-msiexec = msiexec
@@ -468,21 +470,25 @@ cause-what-ran-unknown = a program this version does not know
 nav-updates = Updates
 updates-heading = Updates
 updates-intro = WinForge asks winget once which of the applications in its catalog have a newer version, and builds a plan from the answer. Nothing changes until you press the button on that plan.
-updates-outcomes-note = Each update is checked afterwards by reading the application's version again. The result can be Updated, Version unchanged or Not verified: when the version cannot be read, WinForge says so and does not claim that the update worked.
-updates-scope-note = The plan holds only applications this program found on this computer. This program cannot put the previous version back.
+updates-outcomes-note = Each update is checked afterwards by reading the application's version again. The result can be Updated, Version unchanged, Older version, Not found afterwards, Not verified or Failed, and a result that needs a restart says so. When the version cannot be read, WinForge says so and does not claim that the update worked.
+updates-scope-note = The plan holds only applications WinForge found on this computer. WinForge cannot put the previous version back.
 updates-check = Check for updates
+updates-checking = A check for updates is already running. It can take a minute or more, and this button works again when it ends.
 update-check-failed-winget-missing = winget is not installed or cannot be started.
 update-check-failed-exit = winget ended with exit code { $code }.
 update-check-failed-run = winget could not be asked.
 plan-building-update = Asking winget what has a newer version and building the plan...
+plan-building-update-wait = This can take a minute or more: winget is asked about every application of the catalog, and each one is looked for again on this computer.
 plan-building-elevated-update = WinForge, started as administrator, is rebuilding the plan you approved. The updates will start by themselves.
 plan-summary-update = { $update } to update, { $skip } left out
-plan-nothing-update = Nothing to update: winget lists no newer version for what this program found on this computer. That is what winget says, not proof that each application is current.
+plan-nothing-update = Nothing to update: winget lists no newer version for what WinForge found on this computer. That is what winget says, not proof that each application is current.
 plan-update-not-asked = Not checked: none of the applications in the catalog has a winget source, so winget was not asked. Nothing is known about what has a newer version.
 plan-update-not-checked = Not checked: { $detail } Nothing is known about what has a newer version, and this plan is empty for that reason only.
 plan-update-winget-missing-next = Add winget with the button below, then press "Check for updates" again.
 plan-update-winget-page = Open the winget page
-plan-update-note = Each update brings an application to the version winget offers when it runs, which can be newer than the one listed here. This program cannot put the previous version back. When the version afterwards cannot be read, the result says Not verified and not Updated.
+plan-update-ticks-note = This plan looks at the whole catalog: the applications ticked on the applications page are not part of it. To see the plan of what you ticked, press "Review the plan" there.
+plan-update-note = Each update brings an application to the version winget offers when it runs, which can be newer than the one listed here. WinForge cannot put the previous version back. When the version afterwards cannot be read, the result says Not verified and not Updated.
+plan-heading-update = Update plan
 plan-back-update = Back to updates
 plan-start-update =
     Update { $count ->
@@ -490,6 +496,7 @@ plan-start-update =
        *[other] { $count } applications
     }
 plan-word-update = Update
+plan-word-skip-update = Left out
 plan-op-offered-update = From version { $from } to version { $to }, as winget lists it now.
 plan-op-per-user-update = Updates the copy that belongs to the account running WinForge.
 plan-skipped-folded-update =
@@ -510,7 +517,8 @@ progress-stopping-left-update =
 state-downloaded-update = Downloaded, waiting to update
 state-updating = Updating
 state-updating-note = winget is running the update. It gives no progress, so there is no bar.
-state-retrying-update = Waiting to try again, Windows was busy ({ $attempt } of { $of })
+state-retrying-update = Waiting to retry ({ $attempt } of { $of })
+state-retrying-note-update = Windows was busy, so this update is tried again.
 state-checking-update = Reading the new version
 state-checking-note-update = Reading the version again, check { $attempt }.
 state-not-attempted-update = Not attempted

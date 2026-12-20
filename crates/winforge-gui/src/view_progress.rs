@@ -32,8 +32,8 @@ use crate::focus::focusable;
 use crate::i18n::fl;
 use crate::scroll::ScrollKey;
 use crate::texts::{
-    checking_note, download_progress, engine_cause, log_line_for, outcome_detail, running_note,
-    source_label, state_word_for,
+    checking_note, download_progress, engine_cause, log_line_for, outcome_detail, retry_note,
+    running_note, source_label, state_word_for,
 };
 use crate::widgets::{
     Emphasis, LOG_TEXT, SMALL_TEXT, SPACING, STATE_WIDTH, action, action_with_id, boxed, heading,
@@ -213,10 +213,14 @@ fn row_view(row: &Row, kind: OperationKind) -> Element<'_, Message> {
         RowState::DownloadFailed(cause) => {
             lines = lines.push(note(engine_cause(cause)));
         }
-        RowState::Waiting
-        | RowState::Downloaded
-        | RowState::Retrying { .. }
-        | RowState::NotAttempted => {}
+        RowState::Retrying { .. } => {
+            // The state word is the short column: why the wait, when it needs saying, is said
+            // here.
+            if let Some(why) = retry_note(kind) {
+                lines = lines.push(note(why));
+            }
+        }
+        RowState::Waiting | RowState::Downloaded | RowState::NotAttempted => {}
     }
     let content = row![
         container(text(state_word_for(kind, &row.state)).size(SMALL_TEXT)).width(STATE_WIDTH),

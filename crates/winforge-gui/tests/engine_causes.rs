@@ -1575,7 +1575,7 @@ mod failure_causes {
         "without a window",
         "was not found",
         "afterwards",
-        "This program",
+        "read a reason",
         "not a success",
     ];
 

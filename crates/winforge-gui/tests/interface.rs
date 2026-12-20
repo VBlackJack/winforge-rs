@@ -252,8 +252,7 @@ fn an_application_that_cannot_be_installed_says_why_in_its_row_and_in_its_name()
         Some(Availability::CannotBeDetected(_))
     ));
     let mut ui = draw(&app, WINDOW);
-    let reason =
-        "Not available: this program cannot yet check whether it is already installed here.";
+    let reason = "Not available: WinForge cannot yet check whether it is already installed here.";
     assert!(
         shows(&mut ui, reason),
         "the reason is written under the row"
@@ -406,7 +405,7 @@ fn the_plan_lists_what_it_will_do_in_order_and_every_skip_with_its_reason() {
     assert!(
         shows(
             &mut ui,
-            "This program cannot yet check whether it is already installed here, so it is left alone."
+            "WinForge cannot yet check whether it is already installed here, so it is left alone."
         ),
         "a second skip reason, in the same list"
     );

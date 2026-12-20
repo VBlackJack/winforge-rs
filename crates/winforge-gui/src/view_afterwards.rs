@@ -322,11 +322,12 @@ fn button_row<'a>(app: &App, kind: OperationKind, end: &RunEnd) -> Element<'a, M
             Emphasis::Secondary,
         ));
     }
-    buttons.push((
-        fl!("after-start-over"),
-        Message::StartOver,
-        Emphasis::Secondary,
-    ));
+    // After a run of updates the way on is to ask again, not to choose applications.
+    let start_over = match kind {
+        OperationKind::Install => fl!("after-start-over"),
+        OperationKind::Update => fl!("after-start-over-update"),
+    };
+    buttons.push((start_over, Message::StartOver, Emphasis::Secondary));
     let mut row_of_buttons = row![].spacing(SPACING);
     for (index, (label, message, emphasis)) in buttons.into_iter().enumerate() {
         row_of_buttons = row_of_buttons.push(if index == 0 {
