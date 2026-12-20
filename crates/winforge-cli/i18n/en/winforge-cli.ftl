@@ -391,6 +391,16 @@ receipts-row-counts = { $succeeded } succeeded, { $failed } failed
 receipts-row-counts-update = { $updated } updated, { $unverified } not verified, { $failed } failed
 receipts-row-counts-unverified = { $succeeded } succeeded, { $unverified } not verified, { $failed } failed
 receipts-unreadable = This receipt could not be read: { $detail }
+receipts-all-unreadable =
+    { $damaged ->
+        [one] The only receipt could not be read, so there is none to list.
+       *[other] None of the { $damaged } receipts could be read, so there is none to list.
+    }
+receipts-some-unreadable =
+    { $damaged ->
+        [one] Another receipt could not be read and is not listed here.
+       *[other] { $damaged } other receipts could not be read and are not listed here.
+    }
 
 receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, started { $started }
@@ -690,7 +700,18 @@ update-resume-waiting =
 ## Resuming
 
 resume-none = Nothing to pick up: no run stopped before the end of its plan.
+resume-taken-up = The saved state this run was about to pick up was taken up by another run, so there is nothing left for this one to do.
 resume-unreadable = This saved state could not be read: { $detail }
+resume-all-unreadable =
+    { $damaged ->
+        [one] The only saved state could not be read, so there is nothing to pick up from it.
+       *[other] None of the { $damaged } saved states could be read, so there is nothing to pick up from them.
+    }
+resume-some-unreadable =
+    { $damaged ->
+        [one] Another saved state could not be read and is not counted here.
+       *[other] { $damaged } other saved states could not be read and are not counted here.
+    }
 resume-damaged = This saved state could not be read, so it is not counted among the runs that are waiting: { $detail }
 resume-intro =
     { $count ->

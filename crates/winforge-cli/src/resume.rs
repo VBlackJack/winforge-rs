@@ -58,10 +58,10 @@ impl<I: Inventory> Session<'_, I> {
         }
 
         if args.list {
-            return self.resume_list(&scan.pending);
+            return self.resume_list(&scan.pending, scan.unreadable.len());
         }
         let Some(state) = scan.newest_pending().cloned() else {
-            let text = fl!(self.loader, "resume-none");
+            let text = self.nothing_to_pick_up(scan.unreadable.len());
             self.term.say(&text)?;
             return Ok(Exit::Success);
         };
@@ -88,6 +88,16 @@ impl<I: Inventory> Session<'_, I> {
                 self.loader,
                 "resume-others-waiting",
                 count = (scan.pending.len() - 1)
+            );
+            self.term.say(&text)?;
+        }
+        if !scan.unreadable.is_empty() {
+            // A damaged state never reaches `pending`, so the count above is short by that
+            // many: the standard output must say so, whatever the number waiting.
+            let text = fl!(
+                self.loader,
+                "resume-some-unreadable",
+                damaged = scan.unreadable.len()
             );
             self.term.say(&text)?;
         }
@@ -129,7 +139,10 @@ impl<I: Inventory> Session<'_, I> {
             BootstrapOffer::NotOffered,
         ) {
             Err(CliError::ResumeTakenUp) => {
-                let text = fl!(self.loader, "resume-none");
+                // A run did stop: another process got to its state first, so "nothing
+                // stopped" would be false here. Any damage was counted with the intro,
+                // before the question, and is not said a second time.
+                let text = fl!(self.loader, "resume-taken-up");
                 self.term.say(&text)?;
                 return Ok(Exit::Success);
             }
@@ -144,13 +157,24 @@ impl<I: Inventory> Session<'_, I> {
         Ok(started.exit())
     }
 
-    fn resume_list(&mut self, pending: &[ResumeState]) -> Result<Exit, CliError> {
+    /// The sentence for a run with no state to pick up. The plain one is only true when no
+    /// saved state was damaged: after a line per damaged state, "nothing" would contradict
+    /// the same run.
+    fn nothing_to_pick_up(&self, damaged: usize) -> String {
+        if damaged == 0 {
+            fl!(self.loader, "resume-none")
+        } else {
+            fl!(self.loader, "resume-all-unreadable", damaged = damaged)
+        }
+    }
+
+    fn resume_list(&mut self, pending: &[ResumeState], damaged: usize) -> Result<Exit, CliError> {
         if self.options.json {
             self.json(JsonShape::States, &pending)?;
             return Ok(Exit::Success);
         }
         if pending.is_empty() {
-            let text = fl!(self.loader, "resume-none");
+            let text = self.nothing_to_pick_up(damaged);
             self.term.say(&text)?;
             return Ok(Exit::Success);
         }
@@ -169,6 +193,12 @@ impl<I: Inventory> Session<'_, I> {
         );
         for line in table(&rows) {
             self.term.data(&line)?;
+        }
+        if damaged > 0 {
+            // The list is short and the standard output must say so: the per-state lines
+            // go to the other stream.
+            let text = fl!(self.loader, "resume-some-unreadable", damaged = damaged);
+            self.term.say(&text)?;
         }
         Ok(Exit::Success)
     }

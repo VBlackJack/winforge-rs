@@ -5666,8 +5666,13 @@ fn a_state_taken_up_by_another_run_while_the_question_is_asked_installs_nothing(
         outcome.err
     );
     assert!(
-        outcome.out.contains("Nothing to pick up"),
+        outcome.out.contains("was taken up by another run"),
         "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Nothing to pick up"),
+        "no run is claimed not to have stopped: {}",
         outcome.out
     );
     assert!(installer.installs.lock().unwrap().is_empty());
@@ -7765,5 +7770,453 @@ fn uninstall_still_runs_the_removal_a_readable_receipt_records_and_says_the_dama
         outcome.err.contains("20261204T080000Z.json"),
         "{}",
         outcome.err
+    );
+}
+
+#[test]
+fn receipts_with_every_file_damaged_says_so_instead_of_claiming_there_is_none() {
+    let harness = Harness::new();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+    write_corrupt_receipt(&harness, "20261204T080000Z");
+
+    let outcome = harness.run(&["receipts"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(
+        outcome.out.trim(),
+        "None of the 2 receipts could be read, so there is none to list.",
+        "the sentence goes to the standard output"
+    );
+    assert!(
+        !outcome.out.contains("No receipt yet"),
+        "no contradiction: {}",
+        outcome.out
+    );
+    assert_eq!(
+        outcome
+            .err
+            .matches("This receipt could not be read")
+            .count(),
+        2,
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn receipts_with_one_file_damaged_and_none_readable_reads_in_the_singular() {
+    let harness = Harness::new();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["receipts"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(
+        outcome.out.trim(),
+        "The only receipt could not be read, so there is none to list."
+    );
+}
+
+#[test]
+fn receipts_with_some_files_damaged_lists_the_rest_and_counts_the_damaged_ones() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+    write_corrupt_receipt(&harness, "20261204T080000Z");
+
+    let outcome = harness.run(&["receipts"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("20261203T101500Z"),
+        "the readable receipt is listed: {}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .trim_end()
+            .ends_with("2 other receipts could not be read and are not listed here."),
+        "the counted line closes the listing: {}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("No receipt yet"), "{}", outcome.out);
+}
+
+#[test]
+fn receipts_with_a_single_damaged_file_beside_a_readable_one_counts_it_in_the_singular() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["receipts"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .trim_end()
+            .ends_with("Another receipt could not be read and is not listed here."),
+        "{}",
+        outcome.out
+    );
+    assert!(!outcome.out.contains("1 other receipts"), "{}", outcome.out);
+}
+
+#[test]
+fn receipts_with_no_file_at_all_keeps_the_plain_sentence_and_no_damage_line() {
+    let harness = Harness::new();
+
+    let outcome = harness.run(&["receipts"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.out.trim(), "No receipt yet.");
+    assert!(
+        !outcome.out.contains("could not be read"),
+        "{}",
+        outcome.out
+    );
+    assert!(outcome.err.is_empty(), "{}", outcome.err);
+}
+
+#[test]
+fn receipts_in_json_with_every_file_damaged_prints_exactly_the_empty_array() {
+    let harness = Harness::new();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["receipts", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(
+        envelope_payload(&outcome.out, "receipts"),
+        serde_json::json!([]),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn resume_with_every_state_damaged_says_so_instead_of_claiming_nothing_is_waiting() {
+    let harness = Harness::new();
+    write_damaged_resume(&harness, "20261203T080000Z");
+    write_damaged_resume(&harness, "20261204T080000Z");
+
+    for arguments in [
+        &["resume"][..],
+        &["resume", "--dry-run"],
+        &["resume", "--list"],
+    ] {
+        let outcome = harness.run(arguments, "");
+
+        assert_eq!(
+            outcome.exit,
+            Exit::Success,
+            "{arguments:?}: {}",
+            outcome.err
+        );
+        assert_eq!(
+            outcome.out.trim(),
+            "None of the 2 saved states could be read, so there is nothing to pick up from them.",
+            "{arguments:?}"
+        );
+        assert!(
+            !outcome.out.contains("Nothing to pick up"),
+            "{arguments:?}: {}",
+            outcome.out
+        );
+        assert_eq!(
+            outcome
+                .err
+                .matches("This saved state could not be read")
+                .count(),
+            2,
+            "{arguments:?}: {}",
+            outcome.err
+        );
+    }
+}
+
+#[test]
+fn resume_with_one_state_damaged_and_none_readable_reads_in_the_singular() {
+    let harness = Harness::new();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    for arguments in [&["resume"][..], &["resume", "--list"]] {
+        let outcome = harness.run(arguments, "");
+
+        assert_eq!(
+            outcome.exit,
+            Exit::Success,
+            "{arguments:?}: {}",
+            outcome.err
+        );
+        assert_eq!(
+            outcome.out.trim(),
+            "The only saved state could not be read, so there is nothing to pick up from it.",
+            "{arguments:?}"
+        );
+    }
+}
+
+#[test]
+fn resume_list_with_some_states_damaged_lists_the_rest_and_counts_the_damaged_ones() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+    write_damaged_resume(&harness, "20261204T080000Z");
+
+    let outcome = harness.run(&["resume", "--list"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome.out.contains("20261203T100000Z"),
+        "the readable state is listed: {}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .trim_end()
+            .ends_with("2 other saved states could not be read and are not counted here."),
+        "the counted line closes the list: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn resume_list_with_a_single_damaged_state_beside_a_readable_one_counts_it_in_the_singular() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--list"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .trim_end()
+            .ends_with("Another saved state could not be read and is not counted here."),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn resume_list_without_any_damaged_state_adds_no_damage_line() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--list"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        !outcome.out.contains("could not be read"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn resume_list_in_json_with_every_state_damaged_prints_exactly_the_empty_array() {
+    let harness = Harness::new();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--list", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(
+        envelope_payload(&outcome.out, "states"),
+        serde_json::json!([]),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn resume_with_one_readable_state_and_one_damaged_says_the_damaged_one_is_not_counted() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("Another saved state could not be read and is not counted here."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("also waiting"),
+        "no other readable state is waiting: {}",
+        outcome.out
+    );
+    let intro = outcome
+        .out
+        .find("Picking up plan 20261203T100000Z")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    let counted = outcome
+        .out
+        .find("not counted here")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    assert!(
+        intro < counted,
+        "the counted line comes after the intro: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn resume_with_two_readable_states_and_one_damaged_says_both_the_waiting_and_the_damaged() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261204T100000Z", "2026-12-04T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let waiting = outcome
+        .out
+        .find("1 older interrupted run is also waiting.")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    let damaged = outcome
+        .out
+        .find("Another saved state could not be read and is not counted here.")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    assert!(
+        waiting < damaged,
+        "the counted line comes after the waiting line: {}",
+        outcome.out
+    );
+}
+
+#[test]
+fn a_state_taken_up_meanwhile_says_so_and_names_the_damaged_one_exactly_once() {
+    let harness = Harness::new();
+    let directory = harness.receipts_dir();
+    write_resume(
+        &directory,
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+    let mut input = ActsWhenAsked::new("y\n", {
+        let directory = directory.clone();
+        move || {
+            mark_resume_taken_up(&directory, &PlanId::from_text("20261203T100000Z")).unwrap();
+        }
+    });
+
+    let outcome = harness.run_reading("en", &["resume"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("was taken up by another run, so there is nothing left for this one to do."),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(
+        outcome
+            .out
+            .matches("Another saved state could not be read and is not counted here.")
+            .count(),
+        1,
+        "the damaged state is counted exactly once: {}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Nothing to pick up"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("The only saved state"),
+        "the all-unreadable sentence does not belong here: {}",
+        outcome.out
+    );
+    assert!(
+        outcome.err.contains("This saved state could not be read"),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_state_taken_up_meanwhile_with_nothing_damaged_says_only_that_it_was_taken_up() {
+    let harness = Harness::new();
+    let directory = harness.receipts_dir();
+    write_resume(
+        &directory,
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    let mut input = ActsWhenAsked::new("y\n", {
+        let directory = directory.clone();
+        move || {
+            mark_resume_taken_up(&directory, &PlanId::from_text("20261203T100000Z")).unwrap();
+        }
+    });
+
+    let outcome = harness.run_reading("en", &["resume"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("was taken up by another run, so there is nothing left for this one to do."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("could not be read"),
+        "no damage, no counted line: {}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("Nothing to pick up"),
+        "{}",
+        outcome.out
     );
 }

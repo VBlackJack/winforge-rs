@@ -425,6 +425,16 @@ receipts-row-counts-unverified =
        *[other] { $unverified } non vérifiées
     }, { $failed } en échec
 receipts-unreadable = Ce reçu n'a pas pu être lu : { $detail }
+receipts-all-unreadable =
+    { $damaged ->
+        [one] Le seul reçu n'a pas pu être lu, donc il n'y en a aucun à lister.
+       *[other] Aucun des { $damaged } reçus n'a pu être lu, donc il n'y en a aucun à lister.
+    }
+receipts-some-unreadable =
+    { $damaged ->
+        [one] Un autre reçu n'a pas pu être lu et n'est pas listé ici.
+       *[other] { $damaged } autres reçus n'ont pas pu être lus et ne sont pas listés ici.
+    }
 
 receipt-moment = { $moment } UTC
 receipt-title = Plan { $id }, commencé le { $started }
@@ -752,7 +762,18 @@ update-resume-waiting =
 ## Reprise
 
 resume-none = Rien à reprendre : aucune exécution ne s'est arrêtée avant la fin de son plan.
+resume-taken-up = L'état enregistré que cette exécution allait reprendre a été repris par une autre exécution, donc il ne reste rien à faire pour celle-ci.
 resume-unreadable = Cet état enregistré n'a pas pu être lu : { $detail }
+resume-all-unreadable =
+    { $damaged ->
+        [one] Le seul état enregistré n'a pas pu être lu, donc il n'y a rien à reprendre à partir de lui.
+       *[other] Aucun des { $damaged } états enregistrés n'a pu être lu, donc il n'y a rien à reprendre à partir d'eux.
+    }
+resume-some-unreadable =
+    { $damaged ->
+        [one] Un autre état enregistré n'a pas pu être lu et n'est pas compté ici.
+       *[other] { $damaged } autres états enregistrés n'ont pas pu être lus et ne sont pas comptés ici.
+    }
 resume-damaged = Cet état enregistré n'a pas pu être lu, donc il n'est pas compté parmi les exécutions en attente : { $detail }
 resume-intro =
     { $count ->

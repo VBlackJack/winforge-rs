@@ -5708,3 +5708,75 @@ gives: a reader that checks the number must not read the old shape as the new on
 2026-12-16 protects an added key and names a retyped one as a reason to rise. So that surface cannot
 be repaired without raising its number, and the same holds for `resume --list --json`, whose payload
 is a bare array too.
+
+## 2026-12-20 - A listing that could not read a file stops saying there is nothing
+
+**Decided.** `receipts list`, `resume` and `resume --list` each said, in the same run, that a file
+could not be read and then that there was nothing to show. The damage went to the error stream and
+the denial to the standard one, so each run contradicted itself and a person reading only the
+command's answer was told the opposite of the truth. Three repairs, all on the standard stream.
+
+**The plain sentence stays for the plain case.** When nothing was damaged, the answer is unchanged:
+there really is no receipt, or really nothing to pick up. A reworded sentence would have insinuated
+a damage that does not exist in the common case, which is the mistake the 2026-12-17 entry made and
+corrected for removal. So a second sentence exists for the case where everything that exists is
+damaged, and it says the files could not be read rather than that nothing is there.
+
+**The short count was the worse half, and it was not in the first design.** When some files are
+readable and some are not, the table and the list are short, and nothing on the standard stream said
+so. `resume` was worse than short: it printed how many other runs were waiting, counted from the
+states it could read, so a damaged state left that number short or wrong with no way to tell which.
+A state that reads cleanly but holds no work enters neither list, so an unreadable file may have
+held such a state, in which case the printed number happened to be right. That it cannot be known is
+the point: the person was given a figure whose correctness depended on the contents of a file the
+program had just said it could not read. A
+counted line now follows the table, the list, and the waiting line, in the form the window has
+carried since 2026-12-07 for exactly this case. It does not depend on how many are waiting, because
+with one readable state beside one damaged state no waiting line prints at all and the damage would
+have stayed invisible.
+
+**Why the standard stream and not the error stream.** The per-file damage lines stay where they are.
+The new sentences do not join them, because `winforge receipts > out.txt` must not become an empty
+file: today it at least contains a sentence, wrong as that sentence is, and moving the only sentence
+to the error stream would make the repair a regression for anyone redirecting output.
+
+**What did not change, and is held for Julien.** Every exit code. All three commands still report
+success when a file could not be read, which means a script reading only the exit code is still told
+the listing succeeded. Whether that should change is a decision about the command line's contract,
+and this repository already left the analogous question to its owner rather than settle it in a
+repair, in the roadmap item of 2026-12-03 about a skipped plan's exit code. No published document
+promises these commands' exit codes by command, though the release notes of `v0.1.0-pre.1` do
+publish that codes 0 to 7 are documented. The cost moved while this lot was being written, and the
+correction belongs here: before it, no test would have gone red either way, because no test of these
+commands wrote a damaged file at all. This lot adds thirteen that assert success on damaged input,
+so changing the exit code now means changing them too. Pinning the behaviour is what made it cost
+something, which is the right order and not a regret.
+
+**A second lie, found while repairing the first.** The branch that answers when another run has
+taken up the saved state printed the plain "no run stopped before the end of its plan" sentence. That
+branch is reached only when this run had already found a pending state and lost it to another
+process on the re-read under the lock, so a run had stopped, and the sentence was false in every
+scenario that reaches it, since the branch existed. It was found because the repair put a second
+false sentence there first, saying the only saved state could not be read while a readable one had
+just been taken. Both are gone: the branch now says what happened, and the arm in the renderer that
+carried the same sentence was pointed at the new one as well, though `resume` catches that error
+first and the arm is believed unreachable.
+
+**Said once, there too.** Damage in that branch is not repeated. The count is printed with the intro,
+before the question, so by the time this branch answers it has already been said in the same run, and
+the rule of 2026-12-17 is that a damaged file is named exactly once. A first attempt printed it in
+both places; saying it twice breaks that rule as surely as saying it never.
+
+**A test that encoded the false sentence.** The existing test for the taken-up case asserted the old
+wording, so it had to assert the new one instead. The assertion was replaced rather than removed, and
+a check that the false sentence is absent was added beside it. It is recorded here because touching
+an existing test is the owner's call in this repository, and a change like that should be visible
+rather than left inside a diff.
+
+**What a first design got wrong, kept because the error is instructive.** It proposed failing only
+when nothing at all was readable. That is the same halfway shape the 2026-12-17 entry rejects for
+saying, carried over to failing, which that entry does not itself cover, and
+it leaves the real lie untouched: three readable files beside ninety-seven damaged ones would still
+have reported success with a three-row table. It also rested on a symmetry with removal that does
+not exist, since removal fails when the application named is not found, on an empty folder too, and
+not when a file cannot be read.

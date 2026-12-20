@@ -1362,8 +1362,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:291` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and line 293 skips the prompt entirely when `--yes` was passed. So for exactly the
+  `crates/winforge-cli/src/receipts.rs:305` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and `crates/winforge-cli/src/receipts.rs:307` skips the prompt entirely when <!-- cite: crates/winforge-cli/src/receipts.rs = if !args.yes { -->
+  `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
@@ -2230,7 +2231,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:555` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:565` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2511,13 +2512,26 @@ drifted into the cited line rather than on the construct the sentence names, so 
   carries it on the run payload, so the three are one piece of work and not three.
 
 - **`receipts list` says a receipt could not be read and then says there is no receipt.
-  Found on 2026-12-17, fifteen lines from the repair of the same fault in `uninstall`.** When every
-  stored file is unreadable, the command prints the damage for each file and then prints the
-  "no receipt yet" line, which contradicts what it just said in the same run. This is the fault the
-  entry of 2026-12-17 in `docs/decisions.md` repaired for removal, on the same data, in the same
-  file, and the repair did not reach this listing because the listing was not read. Nothing pins
-  the current behaviour: no test of this command writes a damaged file at all. The command also
-  exits successfully, which means a script that checks the exit code is told the listing succeeded.
+  Found on 2026-12-17, fifteen lines from the repair of the same fault in `uninstall`. Repaired on
+  2026-12-20, and the same fault was found on `resume` while repairing it.** When every stored file
+  was unreadable, the command printed the damage for each file and then printed the "no receipt yet"
+  line, contradicting itself in the same run. `resume` and `resume --list` did the same on their own
+  sentence, and `resume` was worse: the number of other waiting runs it printed was counted from the
+  states it could read, so a damaged state left that number short or wrong with no way to tell which. All three
+  now say what could not be read instead of saying there is nothing, and a counted line follows the
+  table, the list and the waiting line when only some files are damaged. Fourteen tests pin the
+  behaviour, where none did before. The exit codes did not move: all three still report success, and
+  whether they should is held for Julien, for the reason the item of 2026-12-03 on a skipped plan's
+  exit code gives.
+
+- **A state that becomes unreadable between `resume`'s two reads is reported as taken up by
+  another run. Found on 2026-12-20 while repairing the sentences around it.** The branch that
+  answers when the wanted state is gone from the second read cannot tell apart a state another
+  process took and a state that stopped being readable in between, and it says the first. The
+  window is the gap between the scan and the lock, so it is narrow, and the person is told on the
+  other stream that a file could not be read, which is how they would notice. It is recorded rather
+  than repaired because telling the two apart means the re-read reporting why the state left, and
+  that is a change in the engine's scan for a race nobody has met.
 
 ## Before the first release freezes the on-disk format
 
