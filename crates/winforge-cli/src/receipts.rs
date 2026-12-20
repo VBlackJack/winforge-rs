@@ -43,6 +43,7 @@ use crate::render::{
     engine_cause_text, receipt_report, receipt_row, removal_blocker_text, table, update_command_ids,
 };
 use crate::session::{JsonShape, Session};
+use crate::unreadable::UnreadableFile;
 
 /// How a removal ended, as `--json` prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,12 +133,12 @@ impl<I: Inventory> Session<'_, I> {
     pub(crate) fn receipts_list(&mut self) -> Result<Exit, CliError> {
         let stored = read_receipts(&self.services.locations.receipts)?;
         let mut readable = Vec::new();
-        let mut damaged = 0_usize;
+        let mut unreadable = Vec::new();
         for item in &stored {
             match &item.receipt {
                 Ok(receipt) => readable.push(receipt),
                 Err(error) => {
-                    damaged += 1;
+                    unreadable.push(UnreadableFile::new(&item.path, error));
                     let text = fl!(
                         self.loader,
                         "receipts-unreadable",
@@ -147,8 +148,9 @@ impl<I: Inventory> Session<'_, I> {
                 }
             }
         }
+        let damaged = unreadable.len();
         if self.options.json {
-            self.json(JsonShape::Receipts, &readable)?;
+            self.json_with_unreadable(JsonShape::Receipts, &readable, &unreadable)?;
             return Ok(Exit::for_answer(damaged));
         }
         if readable.is_empty() {

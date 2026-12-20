@@ -1362,8 +1362,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   were each read out of the catalog by a command and re-read.
 
 - **On an unattended run the removal listing is a log line, not a gate.**
-  `crates/winforge-cli/src/receipts.rs:305` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
-  `--yes` run, and `crates/winforge-cli/src/receipts.rs:307` skips the prompt entirely when <!-- cite: crates/winforge-cli/src/receipts.rs = if !args.yes { -->
+  `crates/winforge-cli/src/receipts.rs:307` prints the entries before the prompt and also on a <!-- cite: crates/winforge-cli/src/receipts.rs = self.say_uninstall_list(&entries) -->
+  `--yes` run, and `crates/winforge-cli/src/receipts.rs:309` skips the prompt entirely when <!-- cite: crates/winforge-cli/src/receipts.rs = if !args.yes { -->
   `--yes` was passed. So for exactly the
   runs where a wrong match is destructive, nothing stops it, and in the window there is no log
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
@@ -2495,7 +2495,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
 
 - **A machine reader of the receipts list sees no sign, inside the document, of a receipt it
   could not read. Found on 2026-12-17 while repairing the same defect in `uninstall`. Half closed
-  on 2026-12-20.** `receipts --json` serialises only the receipts that could be read, so until
+  on 2026-12-20 by the exit code, and closed the same day by the document.** The entry of 2026-12-20
+  on the document saying what it could not read records what reaches a reader and at what price: an
+  `unreadable` entry in the envelope, with the path and a typed cause, and no format number moved,
+  because an added key does not raise a shape.
+  The description below is kept as it was written, since it is what the repair was decided against. `receipts --json` serialises only the receipts that could be read, so until
   2026-12-20 the damage reached the human output and nothing else. Since that date the exit code
   is 1 for an answer that could not read part of its source, which is the second of the two signals
   this item names below, so what remains open is the damage inside the document. A script that lists the receipts to decide what a machine holds would conclude
@@ -2516,6 +2520,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   signals stands, but the claim that this surface cannot be repaired without a raise does not.
   `resume --list --json` carries the same defect on a bare array of its own, and `install --json`
   carries it on the run payload, so the three are one piece of work and not three.
+  Corrected on 2026-12-20, when the work was done: the three surfaces are not these three.
+  `install --json` was deliberately left out, because its exit and its document both report the run
+  rather than the receipts folder, and the third surface repaired instead was
+  `resume --dry-run --json`, which prints a plan and was silent about the damage beside it. The
+  sentence above is kept because it is what the repair was decided against.
 
 - **`receipts list` says a receipt could not be read and then says there is no receipt.
   Found on 2026-12-17, fifteen lines from the repair of the same fault in `uninstall`. Repaired on
@@ -3116,7 +3125,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:1392`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  and by `crates/winforge-cli/tests/cli.rs:1403`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:239` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `format_fixtures.rs:758` and `:764` are
   not among those guards: the first asserts the marker has no `json` extension and the second
@@ -3376,7 +3385,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   convention rather than an invariant: `pending` stays public, so a future caller could still
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
-  `winforge resume` (`crates/winforge-cli/src/resume.rs:50`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
+  `winforge resume` (`crates/winforge-cli/src/resume.rs:51`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:918`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:1641`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
@@ -3502,6 +3511,32 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
   machine.
 - The same bounded detection poll on the winget path for the family `squirrel`, only if a
   `ReportedButNotDetected` is ever seen for `discord` there.
+
+- **`resume --json` with nothing readable to pick up prints no document at all. Found on
+  2026-12-20 while putting the damage into the three documents that do print one.** That path says
+  its sentence on the error stream and returns before any envelope is written, so a machine reader
+  of a folder holding only damaged states gets exit 1 and an empty standard output. It predates
+  this work and was left out of the lot on purpose: the three surfaces repaired that day all print
+  a document already, and what this one needs is a decision about whether a `states` document with
+  an empty payload should be printed at all, which is a different question from what a document
+  says. It is not the only path that answers with silence: an `install --json` whose plan is empty
+  says its sentence and returns without a document, and so do the `resume` paths that refuse a saved
+  update run, that find nothing left, and that lose a state to another run. So silence on a `--json`
+  surface is closer to a habit than to a contract here, and nothing in the documents promises either
+  way. What makes this one worth repairing before the others is that its exit code says the answer
+  was incomplete while its standard output holds nothing to be incomplete.
+
+- **The `io` cause in the `unreadable` entry drops the discriminator a reader would branch on.
+  Known when it was written, on 2026-12-20.** The engine's cause carries what the operating system
+  classed the failure as, alongside the operating system's own message, and it says in its own doc
+  comment that the class exists so a reader can branch on it. The serialised entry keeps only the
+  message, which is in the language of Windows: a script meeting a receipt it cannot read gets
+  "Access is denied" on one machine and the French of it on another, with no stable field to tell
+  "retry with rights" from "the file is gone". Every other cause in that entry is typed, so this is
+  the one place where the module falls short of its own stated goal. It was left because the class
+  is a foreign type marked as open to new values, so exposing it needs a mapping of its own with a
+  decision about what an unknown class serialises as, which is the same question the entry already
+  answers for the engine's causes and is worth answering once rather than twice.
 
 ## Measurements waiting for a test machine
 

@@ -5899,3 +5899,66 @@ four tests covering a damaged state seen by `install` or `update` stay green, wh
 this apart from the wider reading. The cost was reported to Julien as zero when the arbitration was
 first written, which was true the day before the lot that pinned the behaviour landed and false the
 day he read it.
+
+## 2026-12-20 - The document says what it could not read, and no format number moves
+
+**Decided.** The three `--json` surfaces that answer about the receipts folder now carry the damage
+inside the document: `receipts list --json`, `resume --list --json` and `resume --dry-run --json`
+each gain an `unreadable` entry in the envelope, holding the path and a typed cause for every file
+they could not read, with one gap stated below: `resume --dry-run --json` prints no document at all
+when every state is damaged, because it returns before it reaches the dry run, so for that surface
+the entry covers a folder with at least one readable state. The entry is absent when nothing was damaged, never an empty list, because an
+entry that is always present is a different contract from one that reports an exception.
+
+**Why nothing rises.** The envelope is serialised as a map, so an entry beside `format` and the
+payload's key is an added key, and the rule for these numbers says an added key does not raise a
+shape, which is why a reader must ignore keys it does not know. The repository had already decided
+this exact question the same way: `status --json` carries a key saying that the check behind its
+update column could not run, and that shape stayed at 1. The precedent is the rule rather than the
+position: that key is a field on each payload entry, while `unreadable` is the first thing this
+program has added at the envelope's own level. What carries the decision is that the published
+contract obliges a reader to ignore keys it does not know and promises no inventory of them, which
+holds at either level.
+
+**The framing this replaces, and the error in it.** A design written the same morning offered a
+count, the full detail, or the count first and the detail later, on the premise that detail meant
+retyping two bare arrays into objects and raising two numbers. The premise was about where the
+damage sits, not about how much of it there is: nothing restricts what an envelope entry may hold,
+so the full detail costs exactly what a bare count would have cost, and the staging existed to pay
+a bill that is not owed. A count would also have failed the standard set by the decision above on
+exit codes: `profiles` may report success because it keeps the unread item **in its answer**, as a
+row carrying its cause, and a count is not an item. It leaves the file dropped with a number where
+the row should be. A count cannot even vouch for its own precision, since a state that reads
+cleanly but holds no work enters neither list, so the figure is an upper bound rather than the
+shortfall.
+
+**The cause is typed, and not translated.** Serialising the sentence shown to the person would make
+a machine reader depend on the language the run happened to use. The convention followed instead is
+this repository's own for detection failures: a tagged variant with a `kind`, plus a field carrying
+the foreign message, which is how an unreadable path already reports itself. A test pins that a
+French run and an English run produce an identical entry.
+
+**A fold accepted on purpose, with the reason it is not a wildcard.** Reading a receipt or a saved
+state can only fail four ways, while the engine's cause type has twenty-five variants. The mapping
+names all twenty-five, folding the twenty-one that cannot occur here into one arm, and uses no `_`.
+That matters and must not be simplified away: with the variants named, a cause added to the engine
+stops the compiler at this mapping and has to be decided there, which is the whole point. A wildcard
+would let a new cause become "other" in silence, and the repository already states that discipline
+for the uninstall method and for the install scope.
+
+**What is deliberately excluded, asserted rather than assumed.** `install --json`, `update --json`,
+`install --dry-run --json` and a `resume` that carried out its run carry no such entry. Their exits
+report the run and not the receipts folder, which is the same reason their exit codes stayed out of
+the decision above. The discriminator is the source and not the shape: `resume --dry-run` and
+`install --dry-run` print the same shape and part company here. Four tests pin the exclusion, so
+nobody has to infer it.
+
+**Still open, and narrower than before.** `resume --json` with nothing readable to pick up prints no
+document at all, only a sentence on the error stream, so a machine reader gets exit 1 and an empty
+standard output. That path swallows one of the three surfaces this entry repairs: with every state
+damaged, `resume --dry-run --json` returns before it reaches the dry run, so it is the one surface
+of the three that cannot be given a test for the all-damaged case, while its two siblings have one.
+A reader that parses the three documents the same way meets a parse failure on empty input from
+exactly one of them. That is older than this work and is filed on the roadmap rather than repaired here,
+because whether that path should emit a document at all is a different question from what a document
+says.

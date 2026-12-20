@@ -43,6 +43,7 @@ use crate::render::{
     engine_cause_text, plan_report, resume_intro, resume_row, resume_update_refused, table,
 };
 use crate::session::{JsonShape, Session};
+use crate::unreadable::UnreadableFile;
 
 impl<I: Inventory> Session<'_, I> {
     pub(crate) fn resume(&mut self, args: &ResumeArgs) -> Result<Exit, CliError> {
@@ -60,9 +61,15 @@ impl<I: Inventory> Session<'_, I> {
         // is an answer about the saved states: it fails when one of them could not be read, as
         // `winforge status --updates` does (`query.rs`). The rule is stated on `Exit::for_answer`.
         let answer = Exit::for_answer(scan.unreadable.len());
+        // What the documents of this command say about the files it could not read.
+        let unreadable: Vec<UnreadableFile> = scan
+            .unreadable
+            .iter()
+            .map(|damaged| UnreadableFile::new(&damaged.path, &damaged.error))
+            .collect();
 
         if args.list {
-            return self.resume_list(&scan.pending, scan.unreadable.len());
+            return self.resume_list(&scan.pending, &unreadable);
         }
         let Some(state) = scan.newest_pending().cloned() else {
             let text = self.nothing_to_pick_up(scan.unreadable.len());
@@ -117,7 +124,10 @@ impl<I: Inventory> Session<'_, I> {
 
         if args.dry_run {
             if self.options.json {
-                self.json(JsonShape::Plan, &plan)?;
+                // The plan of what a resume would do, and a statement about the saved states:
+                // the damage goes inside it, unlike `install --dry-run` which prints the same
+                // shape and reads no saved state for an answer.
+                self.json_with_unreadable(JsonShape::Plan, &plan, &unreadable)?;
             } else {
                 let report = plan_report(&self.loader, &plan, &loaded.catalog);
                 self.term.data(&report)?;
@@ -180,9 +190,14 @@ impl<I: Inventory> Session<'_, I> {
         }
     }
 
-    fn resume_list(&mut self, pending: &[ResumeState], damaged: usize) -> Result<Exit, CliError> {
+    fn resume_list(
+        &mut self,
+        pending: &[ResumeState],
+        unreadable: &[UnreadableFile],
+    ) -> Result<Exit, CliError> {
+        let damaged = unreadable.len();
         if self.options.json {
-            self.json(JsonShape::States, &pending)?;
+            self.json_with_unreadable(JsonShape::States, &pending, unreadable)?;
             return Ok(Exit::for_answer(damaged));
         }
         if pending.is_empty() {
