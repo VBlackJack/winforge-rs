@@ -50,7 +50,7 @@ use crate::model::{
     Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, resolve_in,
     save_failure_of, shipped_profiles, user_profiles,
 };
-use crate::scroll::{self, ScrollKey};
+use crate::scroll::{self, ScrollKey, Seen};
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
@@ -384,6 +384,19 @@ impl RunState {
         plan_kind(&self.plan).unwrap_or_default()
     }
 
+    /// The place in the run of the row being worked on: the application whose installation is
+    /// running, being checked or waiting to be tried again. Only one installs at a time, so
+    /// there is at most one. Downloads are several at once and are not what is followed.
+    #[must_use]
+    pub fn working_row(&self) -> Option<usize> {
+        self.rows.iter().position(|row| {
+            matches!(
+                row.state,
+                RowState::Installing | RowState::Checking { .. } | RowState::Retrying { .. }
+            )
+        })
+    }
+
     /// How many operations ended as a problem so far.
     ///
     /// Counts what [`OperationOutcome::is_failure`] says, which now includes an update that
@@ -546,6 +559,8 @@ pub enum Message {
     Scroll(ScrollKey),
     /// A key that reads on in the log of the run, which holds focus.
     ScrollLog(ScrollKey),
+    /// The log pane reports what it shows, whoever moved it.
+    LogScrolled(Seen),
     /// Move keyboard focus on.
     FocusNext,
     /// Move keyboard focus back.
@@ -608,6 +623,29 @@ mod notice {
 
 pub(crate) use notice::Notice;
 
+/// What the page of a run keeps in view while the run goes on.
+#[derive(Debug, Clone, Copy)]
+struct Following {
+    /// The row the window last asked the list of rows to bring into view.
+    row: Option<usize>,
+    /// Whether the open log pane shows its newest line and keeps doing so. It stops being true
+    /// when the pane reports a view that somebody moved away from the end, and is true again
+    /// once the view is back at the end. See [`scroll::follows`] for what can be known.
+    log: bool,
+    /// What the log pane last reported, to tell a line arriving from a person leaving.
+    log_seen: Option<Seen>,
+}
+
+impl Default for Following {
+    fn default() -> Self {
+        Self {
+            row: None,
+            log: true,
+            log_seen: None,
+        }
+    }
+}
+
 /// The whole window.
 pub struct App {
     pub(crate) machine: Arc<dyn Machine>,
@@ -631,6 +669,8 @@ pub struct App {
     focus_requested: Option<&'static str>,
     /// The scrollable the window last asked the toolkit to scroll by name, and how.
     scroll_requested: Option<(&'static str, ScrollKey)>,
+    /// What the run page was last asked to keep in view.
+    following: Following,
     pub(crate) notice: Option<Notice>,
     /// The interrupted run the banner offers, until it is opened.
     resume: Option<ResumeState>,
@@ -726,6 +766,7 @@ impl App {
             profile_edit: None,
             focus_requested: None,
             scroll_requested: None,
+            following: Following::default(),
             notice: None,
             resume: None,
             resuming: None,
@@ -1014,6 +1055,18 @@ impl App {
         self.scroll_requested
     }
 
+    /// The row of the run the window last asked the list of rows to bring into view.
+    #[must_use]
+    pub const fn last_row_request(&self) -> Option<usize> {
+        self.following.row
+    }
+
+    /// Whether the log pane, when open, brings each new line into view.
+    #[must_use]
+    pub const fn log_follows(&self) -> bool {
+        self.following.log
+    }
+
     /// The search text.
     #[must_use]
     pub fn search(&self) -> &str {
@@ -1232,8 +1285,11 @@ impl App {
             }
             Message::Run(event) => {
                 let before = self.place;
+                let worked = self.run.as_ref().and_then(RunState::working_row);
+                let lines = self.run.as_ref().map(|run| run.log.len());
                 self.apply(event);
-                let closing = self.close_if_run_ended();
+                let following = self.follow_run(worked, lines);
+                let closing = Task::batch([self.close_if_run_ended(), following]);
                 // The run ended while its page was on show, and the result took its place:
                 // the control that held focus went with the page.
                 if before != self.place {
@@ -1254,8 +1310,16 @@ impl App {
                 Task::none()
             }
             Message::LogToggled => {
-                if let Some(run) = &mut self.run {
+                let opened = self.run.as_mut().is_some_and(|run| {
                     run.log_open = !run.log_open;
+                    run.log_open
+                });
+                // A pane just opened starts at its top, and what a person opens a log for is
+                // what it said last.
+                if opened {
+                    self.following.log = true;
+                    self.following.log_seen = None;
+                    return self.scroll(PROGRESS_LOG, ScrollKey::End);
                 }
                 Task::none()
             }
@@ -1312,6 +1376,11 @@ impl App {
                 .scroll_target(key)
                 .map_or_else(Task::none, |target| self.scroll(target, key)),
             Message::ScrollLog(key) => self.scroll(PROGRESS_LOG, key),
+            Message::LogScrolled(seen) => {
+                self.following.log = scroll::follows(self.following.log_seen, seen);
+                self.following.log_seen = Some(seen);
+                Task::none()
+            }
             Message::FocusNext => operation::focus_next(),
             Message::FocusPrevious => operation::focus_previous(),
             Message::FocusSearch => {
@@ -1361,8 +1430,46 @@ impl App {
                 let building = self.start_plan();
                 Task::batch([building, self.focus_primary()])
             }
-            Place::Progress | Place::Afterwards | Place::Updates => self.focus_primary(),
+            Place::Progress => Task::batch([self.focus_primary(), self.arrive_on_progress()]),
+            Place::Afterwards | Place::Updates => self.focus_primary(),
         }
+    }
+
+    /// Brings the page of the run back to what is happening. A page that is opened again starts
+    /// at its top, so the row being worked on and the end of an open log are asked for again.
+    fn arrive_on_progress(&mut self) -> Task<Message> {
+        self.following.log = true;
+        self.following.log_seen = None;
+        self.follow_run(None, None)
+    }
+
+    /// Asks the toolkit to keep the run page on what is happening, after an event was applied:
+    /// the row being worked on is brought into view when it is not the one it was, and an open
+    /// log is taken to its end when it gained lines and was showing its newest line.
+    ///
+    /// `worked` is the row that was being worked on and `lines` how long the log was before the
+    /// event, or `None` when the page was just drawn anew and shows neither.
+    fn follow_run(&mut self, worked: Option<usize>, lines: Option<usize>) -> Task<Message> {
+        if self.place != Place::Progress {
+            return Task::none();
+        }
+        let Some(run) = &self.run else {
+            return Task::none();
+        };
+        let (working, count) = (run.working_row(), run.rows.len());
+        let grown = run.log_open && lines != Some(run.log.len());
+        let mut tasks = Vec::new();
+        if let Some(index) = working.filter(|index| worked != Some(*index)) {
+            self.following.row = Some(index);
+            tasks.push(iced::advanced::widget::operate(scroll::snap_to(
+                PROGRESS_ROWS,
+                scroll::fraction_of(index, count),
+            )));
+        }
+        if grown && self.following.log {
+            tasks.push(self.scroll(PROGRESS_LOG, ScrollKey::End));
+        }
+        Task::batch(tasks)
     }
 
     /// The control a place opens on: the one thing it is for, except on the plan, which opens
@@ -2063,6 +2170,7 @@ impl App {
             end: None,
         });
         self.place = Place::Progress;
+        self.following = Following::default();
         self.notice = None;
 
         let job = RunJob {

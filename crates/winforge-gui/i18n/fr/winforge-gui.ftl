@@ -13,6 +13,7 @@ nav-plan = Plan
 nav-progress = Progression
 nav-afterwards = Résultat
 nav-current = > { $label }
+nav-disabled-note = Une entrée grisée n'a encore rien à montrer, ou ne peut pas s'ouvrir pendant une exécution.
 chooser-current = > { $label }
 
 # Applications.
@@ -98,6 +99,7 @@ plan-install =
     }
 plan-word-install = Installer
 plan-word-skip = Ignorée
+plan-group-skipped = Ignorées ({ $count })
 plan-op-title = { $index }. { $name } - { $source }
 plan-op-required-by = Ajoutée parce que { $by } en a besoin : { $reason }
 plan-left-for-unelevated =
@@ -534,6 +536,7 @@ plan-start-update =
     }
 plan-word-update = Mettre à jour
 plan-word-skip-update = Laissée de côté
+plan-group-skipped-update = Laissées de côté ({ $count })
 plan-op-offered-update = De la version { $from } à la version { $to }, telle que winget la liste maintenant.
 plan-op-per-user-update = Met à jour la copie propre au compte qui exécute WinForge.
 plan-skipped-folded-update =

@@ -30,7 +30,7 @@ use std::path::Path;
 use winforge_core::app::Application;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::error::CoreCause;
-use winforge_core::ids::{Category, IdentifierKind, IdentifierRefusal};
+use winforge_core::ids::{AppId, Category, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{
     AcquisitionRefusal, FailureCause, IoFailureKind, MIN_RESUME_FORMAT, OperationKind,
@@ -85,6 +85,22 @@ pub fn shipped_profile_name(name: &str) -> String {
 #[must_use]
 pub fn shipped_profile_about(name: &str, description: &str) -> String {
     let key = format!("profile-about-{name}");
+    if LOADER.has(&key) {
+        return LOADER.get(&key);
+    }
+    description.to_owned()
+}
+
+/// What an application is, in a sentence: the translation when there is one, else
+/// `description`, which is the catalog's own English.
+///
+/// The catalog is the base language of the product, so a description with no translation is
+/// correct as it stands. A translation is a message called `app-about-` followed by the
+/// application's id, in the language files. An id that is not a valid message name (one with a
+/// dot) can never match, and keeps its description.
+#[must_use]
+pub fn application_about(id: &AppId, description: &str) -> String {
+    let key = format!("app-about-{id}");
     if LOADER.has(&key) {
         return LOADER.get(&key);
     }
@@ -354,7 +370,10 @@ pub fn application_name(
 ) -> String {
     let mut parts = vec![
         sentence_end(&application.name),
-        sentence_end(&application.description),
+        sentence_end(&application_about(
+            &application.id,
+            &application.description,
+        )),
     ];
     if let Some(sentence) = presence.and_then(presence_sentence) {
         parts.push(sentence);

@@ -31,7 +31,7 @@ use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
 use crate::widgets::{
-    Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, heading, toned,
+    Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, heading, note, toned,
 };
 use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
 
@@ -71,6 +71,15 @@ impl App {
     }
 }
 
+/// The places of the list on the left.
+const NAVIGATION_PLACES: [Place; 5] = [
+    Place::Applications,
+    Place::Updates,
+    Place::Plan,
+    Place::Progress,
+    Place::Afterwards,
+];
+
 /// The list of the five places, in the order the work goes.
 fn navigation(app: &App) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
@@ -87,21 +96,25 @@ fn navigation(app: &App) -> Element<'_, Message> {
         };
         action(label, message, emphasis)
     };
-    container(
-        column![
-            heading(fl!("nav-title")),
-            entry(Place::Applications, fl!("nav-applications")),
-            entry(Place::Updates, fl!("nav-updates")),
-            entry(Place::Plan, fl!("nav-plan")),
-            entry(Place::Progress, fl!("nav-progress")),
-            entry(Place::Afterwards, fl!("nav-afterwards")),
-        ]
-        .spacing(SPACING),
-    )
-    .padding(PAGE_PADDING)
-    .width(NAV_WIDTH)
-    .height(Length::Fill)
-    .into()
+    let mut places = column![
+        heading(fl!("nav-title")),
+        entry(Place::Applications, fl!("nav-applications")),
+        entry(Place::Updates, fl!("nav-updates")),
+        entry(Place::Plan, fl!("nav-plan")),
+        entry(Place::Progress, fl!("nav-progress")),
+        entry(Place::Afterwards, fl!("nav-afterwards")),
+    ]
+    .spacing(SPACING);
+    // A disabled entry is drawn dim and is not in the tab order, so nothing on it can say why
+    // it is dim: the list says it once, and only while some entry is.
+    if NAVIGATION_PLACES.iter().any(|place| !app.can_open(*place)) {
+        places = places.push(note(fl!("nav-disabled-note")));
+    }
+    container(places)
+        .padding(PAGE_PADDING)
+        .width(NAV_WIDTH)
+        .height(Length::Fill)
+        .into()
 }
 
 /// The sentence that says the window closes by itself once the step in progress ends, and how

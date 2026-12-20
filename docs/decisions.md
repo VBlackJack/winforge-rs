@@ -6268,3 +6268,63 @@ row where explanations belong on that screen; the note promising three possible 
 update listed three of six; a French summary counted without naming what it counted; and the
 English interface called the product by its name in about thirty strings and "this program" in
 about twenty, twice within three lines on the same screen.
+
+## 2026-12-21 - The long lists find their place
+
+Four screens held content taller than themselves and behaved as though they did not.
+
+**The log opened at its first line and stayed there.** A person opens it during a run to watch
+what is happening, and watches the oldest line while everything interesting piles up below the
+fold, hundreds of lines away on a two hundred application run. The row being worked on was boxed
+but never brought into view, so on a long list it had to be hunted for by hand. Both now follow,
+through the scroll module that the keyboard change added the day before, rather than a second
+mechanism.
+
+**Following had to be made to lose gracefully.** The toolkit does not say who moved a scrollable:
+a wheel turn, a key, a drag, our own request and the content growing taller all arrive as the
+same geometry report. So who moved it is inferred, and the inference is written down where it can
+be read: a view at the end follows; a view away from the end keeps following only if the previous
+report was at the end, the content grew, and the offset did not move, which is a line arriving
+rather than a person leaving; anything else counts as the person having scrolled away, and
+nothing drags them back until they return to the end themselves. A movement under two pixels is
+read as still following, and that tolerance is in the code as a named constant rather than a
+magic number. This is a guess about intent and it is recorded as one.
+
+**The plan was one flat list of two different things.** Operations are numbered, skipped
+applications are not, and both sat in the same column with the same spacing, separated only by a
+narrow word on the left. On a plan of fifty where thirty are already present, that is twenty rows
+and then thirty rows with nothing between them. The skipped block now has a heading carrying its
+own count, following the grouping the result page has always used.
+
+**Three entries in the left-hand list were dim with no explanation.** Plan, Progress and Result
+cannot be opened before anything has run, and since disabled controls are deliberately kept out
+of the tab order, a keyboard user could not even land on one to find out why. One sentence under
+the list now says so, and only while an entry is actually disabled.
+
+**An application's description could not be translated at all.** It was rendered straight from
+the catalogue, which is English and correct, because English is this product's base language.
+The defect was never that the text is English: it is that no locale could ever override it, while
+the mechanism for exactly that already existed one function away for profile descriptions. The
+lookup is now in place for applications and for the row's tooltip, which had the same problem,
+and **no translation was written and no key added**. The door is open; walking through it is a
+separate decision. Three things came out of that work worth keeping: the parity guard means a
+French description will oblige an English one, so the two copies can drift from the catalogue;
+an application id containing a dot can never match a Fluent identifier and keeps its catalogue
+text, which no id does today; and the tooltip was quietly sharing the defect.
+
+**One recommendation from the audit was refused.** It asked for French guillemets and a
+one-character ellipsis in the French interface. That is the reverse of this project's typography
+rule, and the rule is enforced: `xtask/src/typography.rs` refuses the ellipsis character and
+prescribes three dots. Applying the advice would have turned the gate red. The rest of that
+finding stands.
+
+**A note on how this was built, because it nearly went wrong.** The implementation added a lint
+suppression to silence a precision warning, and its report said none had been added. The
+suppression's stated reason was true on its facts, so the repair was to remove the need for it
+rather than the attribute alone: both numbers are now held to what a `u16` carries, which
+converts exactly, making the promise a property of the type instead of a sentence in a comment.
+The comment then overstated its own guarantee, claiming no wrong offset could result, while the
+accompanying assertion showed that past the clamp a row in the middle of a list collapses to the
+end. Both are now written as they are. None of this was reachable in this program, where the
+longest list is a few hundred rows, but a comment that overstates a guarantee is worse than no
+comment, because the next reader trusts it instead of the code.

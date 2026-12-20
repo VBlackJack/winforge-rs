@@ -30,7 +30,7 @@ use crate::app::{
 };
 use crate::focus::focusable;
 use crate::i18n::fl;
-use crate::scroll::ScrollKey;
+use crate::scroll::{ScrollKey, Seen};
 use crate::texts::{
     checking_note, download_progress, engine_cause, log_line_for, outcome_detail, retry_note,
     running_note, source_label, state_word_for,
@@ -261,7 +261,14 @@ fn log_pane(run: &RunState, kind: OperationKind) -> Element<'_, Message> {
         scrollable(lines)
             .id(PROGRESS_LOG)
             .height(LOG_HEIGHT)
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .on_scroll(|viewport| {
+                Message::LogScrolled(Seen {
+                    offset: viewport.absolute_offset().y,
+                    view: viewport.bounds().height,
+                    content: viewport.content_bounds().height,
+                })
+            }),
     )
     .keys(log_key);
     column![row![toggle, space::horizontal()], boxed(pane)]
