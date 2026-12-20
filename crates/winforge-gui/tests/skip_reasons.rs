@@ -55,7 +55,7 @@ const ENGLISH_WORDS: [&str; 9] = [
     "No update",
     "disagreement",
     "does not find",
-    "This program",
+    "read a reason",
     "it does not know",
 ];
 

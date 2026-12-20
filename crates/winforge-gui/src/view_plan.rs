@@ -55,6 +55,15 @@ fn back_button<'a>(kind: OperationKind) -> Element<'a, Message> {
     }
 }
 
+/// The heading of the place, in the words of the kind of plan it shows: the plan page serves
+/// an installation and a run of updates alike, and the person must be able to read which.
+fn plan_heading(kind: OperationKind) -> String {
+    match kind {
+        OperationKind::Install => fl!("plan-heading"),
+        OperationKind::Update => fl!("plan-heading-update"),
+    }
+}
+
 /// The whole place.
 pub fn page(app: &App) -> Element<'_, Message> {
     let kind = app.shown_kind();
@@ -67,12 +76,16 @@ pub fn page(app: &App) -> Element<'_, Message> {
                 (OperationKind::Install, true) => fl!("plan-building-elevated"),
                 (OperationKind::Update, true) => fl!("plan-building-elevated-update"),
             };
-            column![heading(fl!("plan-heading")), text(building), back]
-                .spacing(SPACING)
-                .into()
+            let mut waiting = column![heading(plan_heading(kind)), text(building)].spacing(SPACING);
+            // The question to winget runs for as long as it takes, with nothing measured to
+            // show, so it is said in words that this is work and that it can be long.
+            if kind == OperationKind::Update {
+                waiting = waiting.push(note(fl!("plan-building-update-wait")));
+            }
+            waiting.push(back).into()
         }
         PlanState::Failed(cause) => column![
-            heading(fl!("plan-heading")),
+            heading(plan_heading(kind)),
             boxed(text(fl!(
                 "plan-failed",
                 detail = texts::engine_cause(cause)
@@ -94,7 +107,7 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
         list = list.push(operation_row(app, kind, index, operation));
     }
     for skipped in shown {
-        list = list.push(skipped_row(app, skipped));
+        list = list.push(skipped_row(app, kind, skipped));
     }
     if folded > 0 {
         list = list.push(note(fl!("plan-skipped-folded-update", count = folded)));
@@ -107,7 +120,7 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     // the only fixed thing the column has to make room for, so a window too short for all of it
     // gives up the list's room and never theirs.
     let mut body = column![
-        heading(fl!("plan-heading")),
+        heading(plan_heading(kind)),
         text(summary(kind, plan)),
         admin_line(app, plan)
     ]
@@ -131,6 +144,13 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
         }
     } else if kind == OperationKind::Update {
         body = body.push(boxed(text(fl!("plan-update-note"))));
+    }
+    // An update plan answers for the whole catalog: what is ticked on the applications page is
+    // not in it, and the plan is kept when the plan place is opened again. Said once, so that a
+    // plan that is not the one of the ticks is never taken for it. The copy started with
+    // elevation is handed the approved updates as its selection, which is no tick at all.
+    if kind == OperationKind::Update && !app.selection().is_empty() && !app.is_elevated_copy() {
+        body = body.push(note(fl!("plan-update-ticks-note")));
     }
     let left_out = app.left_for_unelevated();
     if !left_out.is_empty() {
@@ -326,14 +346,22 @@ fn operation_row<'a>(
     .into()
 }
 
-fn skipped_row<'a>(app: &App, skipped: &SkippedOperation) -> Element<'a, Message> {
+fn skipped_row<'a>(
+    app: &App,
+    kind: OperationKind,
+    skipped: &SkippedOperation,
+) -> Element<'a, Message> {
     let lines = column![
         text(name_of(app, &skipped.app_id)),
         note(skip_reason(&skipped.reason)),
     ]
     .spacing(2);
+    let word = match kind {
+        OperationKind::Install => fl!("plan-word-skip"),
+        OperationKind::Update => fl!("plan-word-skip-update"),
+    };
     row![
-        container(text(fl!("plan-word-skip")).size(SMALL_TEXT)).width(STATE_WIDTH / 2.0),
+        container(text(word).size(SMALL_TEXT)).width(STATE_WIDTH / 2.0),
         lines
     ]
     .spacing(SPACING)

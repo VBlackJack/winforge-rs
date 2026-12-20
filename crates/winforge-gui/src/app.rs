@@ -655,6 +655,11 @@ pub struct App {
     plan_kind: OperationKind,
     /// What asking winget came to, for the update plan on screen.
     update_check: Option<UpdateCheck>,
+    /// The generation of the update plan whose question to winget has not been answered yet.
+    /// It outlives the plan on screen: the question runs on a thread that cannot be called
+    /// back, so a plan replaced meanwhile leaves the question running, and a second one must
+    /// not be started on top of it.
+    update_check_pending: Option<u64>,
     plan_generation: u64,
     /// Whether the pre-flight question about the tools is being asked, so that the button
     /// cannot start it twice.
@@ -730,6 +735,7 @@ impl App {
             plan: PlanState::None,
             plan_kind: OperationKind::Install,
             update_check: None,
+            update_check_pending: None,
             plan_generation: 0,
             checking_tools: false,
             run: None,
@@ -928,6 +934,20 @@ impl App {
     #[must_use]
     pub const fn update_check(&self) -> Option<&UpdateCheck> {
         self.update_check.as_ref()
+    }
+
+    /// Whether winget is being asked what has a newer version, so that asking again would start
+    /// a second question while the first is still running.
+    #[must_use]
+    pub const fn is_checking_for_updates(&self) -> bool {
+        self.update_check_pending.is_some()
+    }
+
+    /// Whether the button that asks winget for updates can be pressed now: not while a run is
+    /// going, and not while an earlier question has not been answered.
+    #[must_use]
+    pub fn can_check_for_updates(&self) -> bool {
+        self.can_open(Place::Updates) && !self.is_checking_for_updates()
     }
 
     /// The run in progress or just ended.
@@ -1165,6 +1185,10 @@ impl App {
             }
             Message::CheckForUpdates => self.check_for_updates(),
             Message::UpdatesPlanned { generation, result } => {
+                // The question is over whatever became of the plan it was asked for.
+                if self.update_check_pending == Some(generation) {
+                    self.update_check_pending = None;
+                }
                 if generation != self.plan_generation {
                     return Task::none();
                 }
@@ -1263,13 +1287,23 @@ impl App {
             }
             Message::StartOver => {
                 if self.run.as_ref().is_none_or(|run| !run.is_running()) {
+                    // After a run of updates the way on is to ask again, not to choose
+                    // applications to install.
+                    let after_updates = self
+                        .run
+                        .as_ref()
+                        .is_some_and(|run| run.kind() == OperationKind::Update);
                     self.run = None;
                     self.resuming = None;
                     self.plan = PlanState::None;
                     self.plan_kind = OperationKind::Install;
                     self.update_check = None;
-                    self.place = Place::Applications;
                     self.notice = None;
+                    if after_updates {
+                        self.place = Place::Updates;
+                        return self.focus_primary();
+                    }
+                    self.place = Place::Applications;
                     return operation::focus(SEARCH_FIELD);
                 }
                 Task::none()
@@ -1400,6 +1434,10 @@ impl App {
 
     /// Whether the plan screen holds an update plan, or the wait for one, that opening the
     /// plan place must leave alone.
+    ///
+    /// It is kept even when something was ticked since: the plan cost a question to winget, and
+    /// the heading and a note on the plan say that it is not the plan of what is ticked. Only
+    /// the button of the applications asks for that.
     fn keeps_update_plan(&self) -> bool {
         self.plan_kind == OperationKind::Update && !matches!(self.plan, PlanState::None)
     }
@@ -1908,7 +1946,7 @@ impl App {
     /// The whole catalog and not what is ticked: the question is "what is out of date here",
     /// asked once, as `winforge status --updates` asks it with no applications named.
     fn check_for_updates(&mut self) -> Task<Message> {
-        if !self.can_open(Place::Updates) {
+        if !self.can_check_for_updates() {
             return Task::none();
         }
         self.place = Place::Plan;
@@ -1931,6 +1969,7 @@ impl App {
         self.plan = PlanState::Building;
         self.plan_kind = OperationKind::Update;
         self.update_check = None;
+        self.update_check_pending = Some(generation);
         let machine = Arc::clone(&self.machine);
         let catalog = Arc::clone(&self.catalog);
         self.background(

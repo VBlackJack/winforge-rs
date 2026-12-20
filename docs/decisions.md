@@ -6223,3 +6223,48 @@ toolkit's own scrolling is trusted. Nobody has watched it happen in the real win
 tools-missing list can still squeeze the page below it, with the zoom-out key as the only remedy.
 The progress page's header, its log toggle and an open log pane are fixed, so at double zoom in
 the smallest window the rows have very little room; that was not measured.
+
+## 2026-12-20 - The window says which of its two jobs it is showing
+
+This program installs and it updates, through the same screens, and several of them did not say
+which one was on display. The progress page had solved it long ago, with a heading per kind. The
+plan page had not: `plan-heading` was the bare word "Plan" for both, which matters most in the
+one place where the two can be confused.
+
+**They can be confused, because a plan outlives the page.** An update plan is kept when the
+person leaves the plan screen, so they could tick three applications, open the plan from the
+left-hand list, and read a plan built from the whole catalogue that has nothing to do with what
+they ticked. The heading now names the kind, which removes most of that harm by itself.
+
+**The plan is kept rather than dropped**, and the reasons are worth recording because the
+opposite looks tidier. It costs tens of seconds of winget questions, so dropping it throws away
+expensive work the person waited for. Dropping it would also mean either showing an empty screen
+or silently building an install plan nobody asked for. And an existing test pins that the plan
+survives the navigation, so reversing it would have meant overturning an assertion rather than
+adding one. Instead an update plan that is on screen while applications are ticked now says, in
+plain words, that it looks at the whole catalogue, that the ticked applications are not part of
+it, and where to go to see the plan of those.
+
+**The update check no longer runs blind, and it no longer runs twice.** The button that starts it
+was gated on a condition that can never be false on its own page, so a second press started a
+second winget query over the whole catalogue while the first was still going. It now refuses
+while a check is unanswered, tracked by the generation of the question rather than by whether a
+plan is building, because replacing the plan orphans the query without stopping it. A residual
+risk is recorded rather than hidden: a worker thread that dies without answering leaves the
+button blocked for the rest of the session, which is the same failure the plan already has.
+
+**No cancel and no progress bar.** A cancel needs interruption the background job does not have,
+and that was out of scope tonight. A bar was refused for a stronger reason: this project shows no
+progress bar without a real measure, so an indeterminate one would be a picture of progress that
+measures nothing. What the person gets instead is a sentence saying the work may take a minute or
+more and why, which is true and is enough.
+
+Seven wording defects in the same files went with it: the install label had no zero case while
+the update label did, so a plan with everything left out read "Install 0 applications"; the word
+for a skipped row had no update variant, though every sentence around it did; the button after an
+update run offered to choose applications to install; the retry state was a sentence long enough
+to wrap to three lines in a 230 pixel column, and its explanation now sits in the note beside the
+row where explanations belong on that screen; the note promising three possible outcomes of an
+update listed three of six; a French summary counted without naming what it counted; and the
+English interface called the product by its name in about thirty strings and "this program" in
+about twenty, twice within three lines on the same screen.

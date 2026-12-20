@@ -92,6 +92,7 @@ plan-admin-already = Cette exécution a besoin de l'autorisation administrateur,
 plan-back = Retour aux applications
 plan-install =
     Installer { $count ->
+        [0] 0 application
         [one] 1 application
        *[other] { $count } applications
     }
@@ -131,15 +132,15 @@ skip-unknown = WinForge a lu une raison qu'il ne connaît pas.
 progress-heading = Installation
 progress-no-run = Rien n'est en cours.
 progress-summary =
-    { $done } sur { $total } { $done ->
-        [one] terminée
-       *[other] terminées
-    }
+    { $done ->
+        [one] { $done } application terminée
+       *[other] { $done } applications terminées
+    } sur { $total }
 progress-summary-failed =
-    { $done } sur { $total } { $done ->
-        [one] terminée
-       *[other] terminées
-    }, { $failed } en échec
+    { $done ->
+        [one] { $done } application terminée
+       *[other] { $done } applications terminées
+    } sur { $total }, { $failed } en échec
 progress-summary-unverified =
     { $summary }, { $count ->
         [one] { $count } non vérifiée
@@ -287,6 +288,7 @@ after-group-left-out = Non installées ({ $count })
 after-group-left-out-update = Laissées de côté par l'exécution ({ $count })
 after-save-profile = Enregistrer cette sélection comme profil
 after-start-over = Choisir d'autres applications
+after-start-over-update = Chercher de nouveau les mises à jour
 
 # Messages au-dessus d'une page.
 banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail } Choisissez plutôt des applications ci-dessous.
@@ -500,13 +502,15 @@ cause-what-ran-unknown = un programme que cette version ne connaît pas
 nav-updates = Mises à jour
 updates-heading = Mises à jour
 updates-intro = WinForge demande une fois à winget lesquelles des applications de son catalogue ont une version plus récente, et construit un plan avec la réponse. Rien ne change tant que vous n'appuyez pas sur le bouton de ce plan.
-updates-outcomes-note = Chaque mise à jour est vérifiée ensuite en relisant la version de l'application. Le résultat peut être Mise à jour effectuée, Version inchangée ou Non vérifiée : quand la version ne peut pas être lue, WinForge le dit et ne prétend pas que la mise à jour a fonctionné.
+updates-outcomes-note = Chaque mise à jour est vérifiée ensuite en relisant la version de l'application. Le résultat peut être Mise à jour effectuée, Version inchangée, Version plus ancienne, Introuvable ensuite, Non vérifiée ou Échec, et un résultat qui demande un redémarrage le dit. Quand la version ne peut pas être lue, WinForge le dit et ne prétend pas que la mise à jour a fonctionné.
 updates-scope-note = Le plan ne contient que des applications que WinForge a trouvées sur cet ordinateur. WinForge ne sait pas remettre la version précédente.
 updates-check = Chercher les mises à jour
+updates-checking = Une recherche de mises à jour est déjà en cours. Elle peut durer une minute ou plus, et ce bouton redevient utilisable quand elle se termine.
 update-check-failed-winget-missing = winget n'est pas installé ou ne peut pas être lancé.
 update-check-failed-exit = winget s'est terminé avec le code { $code }.
 update-check-failed-run = winget n'a pas pu être interrogé.
 plan-building-update = Demande à winget ce qui a une version plus récente et construction du plan...
+plan-building-update-wait = Cela peut durer une minute ou plus : winget est interrogé sur chaque application du catalogue, et chacune est recherchée de nouveau sur cet ordinateur.
 plan-building-elevated-update = WinForge, lancé en administrateur, reconstruit le plan que vous avez approuvé. Les mises à jour démarreront d'elles-mêmes.
 plan-summary-update =
     { $skip ->
@@ -518,7 +522,9 @@ plan-update-not-asked = Non vérifié : aucune application du catalogue n'a de s
 plan-update-not-checked = Non vérifié : { $detail } On ne sait rien de ce qui a une version plus récente, et ce plan est vide pour cette seule raison.
 plan-update-winget-missing-next = Ajoutez winget avec le bouton ci-dessous, puis appuyez de nouveau sur "Chercher les mises à jour".
 plan-update-winget-page = Ouvrir la page de winget
+plan-update-ticks-note = Ce plan regarde tout le catalogue : les applications cochées dans la page des applications n'en font pas partie. Pour voir le plan de ce que vous avez coché, appuyez là-bas sur "Voir le plan".
 plan-update-note = Chaque mise à jour amène une application à la version que winget propose au moment où elle s'exécute, qui peut être plus récente que celle listée ici. WinForge ne sait pas remettre la version précédente. Quand la version ne peut pas être relue ensuite, le résultat dit Non vérifiée et jamais Mise à jour effectuée.
+plan-heading-update = Plan de mise à jour
 plan-back-update = Retour aux mises à jour
 plan-start-update =
     Mettre à jour { $count ->
@@ -527,6 +533,7 @@ plan-start-update =
        *[other] { $count } applications
     }
 plan-word-update = Mettre à jour
+plan-word-skip-update = Laissée de côté
 plan-op-offered-update = De la version { $from } à la version { $to }, telle que winget la liste maintenant.
 plan-op-per-user-update = Met à jour la copie propre au compte qui exécute WinForge.
 plan-skipped-folded-update =
@@ -547,7 +554,8 @@ progress-stopping-left-update =
 state-downloaded-update = Téléchargée, en attente de mise à jour
 state-updating = Mise à jour en cours
 state-updating-note = winget exécute la mise à jour. Il n'indique aucune progression, il n'y a donc pas de barre.
-state-retrying-update = Attente avant un nouvel essai, Windows était occupé ({ $attempt } sur { $of })
+state-retrying-update = Nouvel essai à venir ({ $attempt } sur { $of })
+state-retrying-note-update = Windows était occupé : la mise à jour sera tentée de nouveau.
 state-checking-update = Lecture de la nouvelle version
 state-checking-note-update = Nouvelle lecture de la version, vérification { $attempt }.
 state-not-attempted-update = Non tentée

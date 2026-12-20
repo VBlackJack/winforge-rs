@@ -268,7 +268,8 @@ fn check_progress_pages(app: &mut App) {
                 &[
                     "Updating",
                     "winget is running the update. It gives no progress, so there is no bar.",
-                    "Waiting to try again, Windows was busy (1 of 3)",
+                    "Waiting to retry (1 of 3)",
+                    "Windows was busy, so this update is tried again.",
                     "Reading the new version",
                     "Reading the version again, check 2.",
                     "Alpha: updating.",
@@ -281,7 +282,8 @@ fn check_progress_pages(app: &mut App) {
                 &[
                     "Mise à jour",
                     "winget exécute la mise à jour. Il n'indique aucune progression, il n'y a donc pas de barre.",
-                    "Attente avant un nouvel essai, Windows était occupé (1 sur 3)",
+                    "Nouvel essai à venir (1 sur 3)",
+                    "Windows était occupé : la mise à jour sera tentée de nouveau.",
                     "Lecture de la nouvelle version",
                     "Nouvelle lecture de la version, vérification 2.",
                     "Alpha : mise à jour en cours.",
