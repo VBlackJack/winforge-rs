@@ -6117,10 +6117,17 @@ and 14.71, attention 5.64 and 15.77, danger 5.97 and 15.11. The colour test adde
 pins all of them, in every theme the window can show, alongside a check that no two tones share a
 fill.
 
-**One thing is unresolved and is visual, not logical.** iced's `fira-sans` feature embeds
-`FiraSans-Regular.ttf` and nothing else, so there is no bold face in the program's own font. What
-a bold weight renders as therefore depends on a fallback this repository does not control. An
-off-screen render showed visible bold, but that harness may have reached a system font. Until the
-real window is looked at, "the headings are bold" is unverified. If it turns out they are not, the
-remedy is a bold font asset, which is a file to add and a licence to carry, and that was left for
-the owner rather than decided here.
+**The one visual unknown, now settled by looking.** iced's `fira-sans` feature embeds
+`FiraSans-Regular.ttf` and nothing else, so there is no bold face in the program's own font, and
+what a bold weight renders as depends on a fallback this repository does not control. No test can
+answer that. Observed in the real window on 2026-12-20, on Windows 11 build 10.0.26300: the
+headings, the group titles and the "already installed" line are **visibly heavier** than the body
+text around them. The fallback works here. It is a fallback all the same, so a machine without a
+bold face available could still render flat, and the remedy would be a bold font asset, which is a
+file to add and a licence to carry. Not needed on the evidence so far.
+
+**And a claim made in passing that was wrong.** The window was said to be stuck with a light title
+bar, since the original themes it through a system call this project cannot make without `unsafe`.
+Observed in the same window: the title bar is dark. Windows draws it to match the desktop theme,
+not the application's, so nothing was owed here. The underlying point survives: this program does
+not control that strip, so it follows the desktop and can disagree with the window it belongs to.
