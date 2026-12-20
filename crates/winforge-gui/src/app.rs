@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 
 use iced::futures::StreamExt;
 use iced::widget::operation;
-use iced::{Subscription, Task, event, keyboard, window};
+use iced::{Subscription, Task, Theme, event, keyboard, window};
 use winforge_core::app::Application;
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
@@ -71,6 +71,10 @@ pub const PROFILE_CHOOSER: &str = "profile-chooser";
 
 /// The number that makes the suggested name of a copy: `<name>-2`.
 const COPY_SUFFIX: &str = "-2";
+
+/// The theme the window opens in: the Dracula theme `iced` ships, the same palette the author's
+/// other products are themed with.
+pub const DEFAULT_THEME: Theme = Theme::Dracula;
 
 /// How far one zoom step changes the scale of the window.
 pub const ZOOM_STEP: f32 = 0.1;
@@ -617,6 +621,8 @@ pub struct App {
     pub(crate) run: Option<RunState>,
     pub(crate) closing: Closing,
     pub(crate) scale: f32,
+    /// The theme the window is drawn in, read every frame by [`crate::view::theme`].
+    pub(crate) theme: Theme,
 }
 
 impl App {
@@ -687,6 +693,7 @@ impl App {
             run: None,
             closing: Closing::default(),
             scale: 1.0,
+            theme: DEFAULT_THEME,
         };
 
         let mut tasks = vec![app.start_detection()];

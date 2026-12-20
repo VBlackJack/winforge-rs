@@ -26,6 +26,8 @@
     reason = "each integration test uses a different part of this module"
 )]
 
+pub mod contrast;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};

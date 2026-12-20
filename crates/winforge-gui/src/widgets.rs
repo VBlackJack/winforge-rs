@@ -20,7 +20,7 @@ use iced::widget::{button, container, text};
 use iced::{Element, Length, Theme};
 
 use crate::app::Message;
-use crate::focus::focusable;
+use crate::focus::{Surface, focusable};
 
 /// Space between the parts of a page, in logical pixels.
 pub const SPACING: f32 = 10.0;
@@ -48,6 +48,28 @@ pub enum Emphasis {
     Secondary,
     /// A choice among several, not the page's purpose.
     Plain,
+}
+
+impl Emphasis {
+    /// The style `iced` draws a button of this emphasis with.
+    #[must_use]
+    pub const fn style(self) -> fn(&Theme, button::Status) -> button::Style {
+        match self {
+            Self::Primary => button::primary,
+            Self::Secondary => button::secondary,
+            Self::Plain => button::text,
+        }
+    }
+
+    /// What a button of this emphasis is drawn over, which decides the colour of its focus ring.
+    #[must_use]
+    pub const fn surface(self) -> Surface {
+        match self {
+            Self::Primary => Surface::Primary,
+            Self::Secondary => Surface::Secondary,
+            Self::Plain => Surface::Page,
+        }
+    }
 }
 
 /// A button the keyboard reaches. With no `message` it is drawn disabled and is left out of the
@@ -81,14 +103,12 @@ fn named_action<'a>(
     let enabled = message.is_some();
     let pressable = button(text(label))
         .padding([8, 16])
-        .style(match emphasis {
-            Emphasis::Primary => button::primary,
-            Emphasis::Secondary => button::secondary,
-            Emphasis::Plain => button::text,
-        })
+        .style(emphasis.style())
         .on_press_maybe(message.clone());
     if enabled {
-        let mut wrapped = focusable(pressable).on_activate_maybe(message);
+        let mut wrapped = focusable(pressable)
+            .surface(emphasis.surface())
+            .on_activate_maybe(message);
         if let Some(id) = id {
             wrapped = wrapped.id(id);
         }

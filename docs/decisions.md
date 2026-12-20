@@ -6024,3 +6024,57 @@ saying so.
 repairs waited for him even though neither turned out to be the kind of decision that entry
 described. Correcting a sentence that has gone stale needs nobody's permission; announcing that a
 question he reserved is settled does.
+
+## 2026-12-20 - The focus ring is measured before the window gets a theme
+
+The window opened in `Theme::Light`, returned by a `const fn` that ignored its `App` argument.
+The doc comment said light was needed for the contrast the focus ring wants. That was not a
+decision anyone had taken: `docs/interface.md` lists the fixed light theme under what is measured
+and not yet addressed, which is the opposite of a constraint. The comment was a reason written
+over a gap.
+
+**The gap was real, though, and in the direction nobody had checked.** `ring_color` returned the
+palette's base text, ignoring the per-surface readable text the extended palette already computes.
+The ring is a two pixel border drawn inside the focused control's own bounds, so on a primary
+button it sits on the accent fill. Under Dracula that is `#F8F8F2` on `#BD93F9`: **2.26 to one**,
+below the 3.0 that WCAG 1.4.11 asks of a non-text indicator. Switching the theme alone would have
+made the focus indicator nearly invisible on the one interaction this project hand-built, and
+nothing would have failed, because this interface had **no colour test of any kind**.
+
+So the ring was repaired first, and the measurement was built before the change that needed it.
+`ring_color` now takes the surface it is drawn on and returns that pair's readable text. A
+`Focusable` cannot see the fill of the control it wraps, so the caller declares the surface and
+`Emphasis` yields both the button style and the ring surface from one place, which is what keeps
+the two from drifting apart.
+
+**The test is the point of this entry.** `crates/winforge-gui/tests/colour.rs` asserts, for every
+theme the window can show, that the ring is at least 3.0 against every fill it can be drawn over
+and that body text is at least 4.5 against its background. The fills are read from iced's own
+style functions rather than copied, so a change in iced moves the test with it. The formula is
+pinned by its own assertions: black on white is 21.0, a colour against itself is 1.0, and the
+ratio is symmetric. The implementer reverted the repair on purpose to confirm the test caught it,
+and it failed with the 2.26 figure above.
+
+Measured after the repair, worst cases: the ring on a hovered primary button is 4.28 under Dracula
+and **3.58** under Light, the lowest value anywhere. Light, not the dark theme, is the tight case.
+
+**The theme is now the window's state**, defaulting to `Theme::Dracula`, which iced ships as a
+built-in variant. Five of its six colours are identical to the Dracula dictionary in ThemeForge,
+our own theming framework, so this reaches the house colours without embedding a palette, without
+a reader, without a format number and without taking on the Dracula attribution ourselves, which
+stays with iced.
+
+**What this deliberately does not do.** No theme picker, no preference on disk, no palette file.
+ThemeForge is a .NET 10 WPF framework whose engine cannot be linked into a Rust iced program, and
+the plan that was drafted first, to read its portable palette JSON, was wrong on its facts: the
+built-in palettes are XAML dictionaries and ship no JSON, and the revision the original WinForge
+pins predates the palette format entirely. Reading that format would also import a closed schema
+that rejects unknown keys, the opposite of this project's own published rule for its readers, and
+it would join the freeze preconditions as a file this program parses. If his own palettes are
+wanted later, that is a separate decision with those costs stated.
+
+**And the honest limit, recorded so nobody expects more.** iced's palette carries six colours and
+derives the rest; seventeen of ThemeForge's twenty-five slots have nowhere to go. Spacing, radius
+and font sizes are not in the palette format at all. This window styles four widgets. The colours
+are now right and the window is still plain, which is a typography and tone problem, not a theme
+one.

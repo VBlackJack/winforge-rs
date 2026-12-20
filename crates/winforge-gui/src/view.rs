@@ -330,10 +330,16 @@ fn elevation_failed(failure: &ElevationFailure, kind: OperationKind) -> String {
     }
 }
 
-/// The theme the window is drawn in: light, with the strong contrast the focus ring needs.
+/// The theme the window is drawn in. It is the window's own state, held by [`App`] and read
+/// again every frame, so changing it changes the next frame and nothing else.
+///
+/// No theme is wired to the focus ring by hand: the ring takes the readable text colour of the
+/// surface it is drawn on, and the contrast tests (`tests/colour.rs`) pin that it stays at
+/// least 3:1 over every button fill, and the body text 4.5:1 over the window, in every theme
+/// the window can show.
 #[must_use]
-pub const fn theme(_app: &App) -> Theme {
-    Theme::Light
+pub fn theme(app: &App) -> Theme {
+    app.theme.clone()
 }
 
 /// The sentences for the tools a plan needs and this computer lacks: which tool, which

@@ -49,11 +49,30 @@ pub const RING_WIDTH: f32 = 2.0;
 /// How round its corners are.
 const RING_RADIUS: f32 = 4.0;
 
+/// What a [`Focusable`] is drawn over, which decides the colour of its ring.
+///
+/// The ring is a border inside the control's own bounds, so it sits on whatever fills those
+/// bounds. [`Focusable`] cannot read that fill from inside the toolkit: the wrapped control
+/// draws itself, and the wrapper is only told the theme. The caller says which of the theme's
+/// surfaces the control uses, and the ring takes the text colour `iced` computed to be readable
+/// on that surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Surface {
+    /// The window or a box on it: a checkbox, a button with no fill of its own.
+    #[default]
+    Page,
+    /// The fill of a primary button, at rest and under the pointer.
+    Primary,
+    /// The fill of a secondary button, at rest and under the pointer.
+    Secondary,
+}
+
 /// Wraps `content` so that it takes part in keyboard focus. See the module documentation.
 pub fn focusable<'a, Message>(content: impl Into<Element<'a, Message>>) -> Focusable<'a, Message> {
     Focusable {
         content: content.into(),
         id: None,
+        surface: Surface::Page,
         on_activate: None,
         on_next: None,
         on_previous: None,
@@ -64,12 +83,21 @@ pub fn focusable<'a, Message>(content: impl Into<Element<'a, Message>>) -> Focus
 pub struct Focusable<'a, Message> {
     content: Element<'a, Message>,
     id: Option<widget::Id>,
+    surface: Surface,
     on_activate: Option<Message>,
     on_next: Option<Message>,
     on_previous: Option<Message>,
 }
 
 impl<Message> Focusable<'_, Message> {
+    /// What the control is drawn over, so that the ring is readable on it. The page when this
+    /// is not called.
+    #[must_use]
+    pub const fn surface(mut self, surface: Surface) -> Self {
+        self.surface = surface;
+        self
+    }
+
     /// The message published when Space or Enter is pressed while this holds focus.
     #[must_use]
     pub fn on_activate(mut self, message: Message) -> Self {
@@ -261,7 +289,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Focusable<'_, Message>
                 Quad {
                     bounds: layout.bounds(),
                     border: Border {
-                        color: ring_color(theme),
+                        color: ring_color(theme, self.surface),
                         width: RING_WIDTH,
                         radius: RING_RADIUS.into(),
                     },
@@ -296,8 +324,19 @@ impl<'a, Message: Clone + 'a> From<Focusable<'a, Message>> for Element<'a, Messa
     }
 }
 
-/// The ring is drawn in the text colour of the theme: it is the colour guaranteed to contrast
-/// with the background, and the ring is a shape as well, so it does not rely on the colour.
-fn ring_color(theme: &Theme) -> Color {
-    theme.palette().text
+/// The colour of the ring around a control drawn over `surface`.
+///
+/// It is the readable text colour of that surface in the theme's extended palette, not the
+/// palette's base text: the base text is chosen for the window background and can vanish on a
+/// coloured button fill. Of the pairs a surface shows, the one at rest is used; the hovered
+/// fill of a button is a shade of it, and the contrast tests of the window pin that the ring
+/// reaches 3:1 (WCAG 1.4.11) over every fill, hovered ones included.
+#[must_use]
+pub fn ring_color(theme: &Theme, surface: Surface) -> Color {
+    let palette = theme.extended_palette();
+    match surface {
+        Surface::Page => palette.background.base.text,
+        Surface::Primary => palette.primary.base.text,
+        Surface::Secondary => palette.secondary.base.text,
+    }
 }
