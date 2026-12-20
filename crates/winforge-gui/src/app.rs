@@ -495,7 +495,8 @@ pub enum Message {
     LogToggled,
     /// Save the selection as a `profile.toml`.
     SaveProfile,
-    /// Open the receipt.
+    /// Show the folder the run's receipt was written to. The folder, not the file: a computer
+    /// with no program for `.json` answers an open of the file with success and shows nothing.
     OpenReceipt,
     /// Open a file or a folder.
     OpenPath(PathBuf),
@@ -1184,12 +1185,14 @@ impl App {
                 Task::none()
             }
             Message::OpenReceipt => {
-                let path = self
+                let folder = self
                     .run
                     .as_ref()
                     .and_then(|run| run.end.as_ref())
-                    .map(|end| end.receipt_path.clone());
-                path.map_or_else(Task::none, |path| self.open(&path))
+                    .and_then(|end| end.receipt_path.as_deref())
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf);
+                folder.map_or_else(Task::none, |folder| self.open(&folder))
             }
             Message::OpenPath(path) => self.open_from_banner(&path),
             Message::OpenWingetPage => {
@@ -2008,11 +2011,13 @@ impl App {
                 finished_at: None,
                 entries: Vec::new(),
             },
+            // The run wrote a receipt after each operation: name it only if it is there.
             receipt_path: winforge_engine::receipts::receipt_path(
                 &self.paths.receipts,
                 &run.plan.id,
             )
-            .unwrap_or_else(|_| self.paths.receipts.clone()),
+            .ok()
+            .filter(|path| path.is_file()),
             remaining,
             warnings: Vec::new(),
         };

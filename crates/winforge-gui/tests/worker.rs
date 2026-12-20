@@ -42,7 +42,7 @@ use winforge_engine::error::Result as EngineResult;
 use winforge_engine::executor::{ExecutorOptions, ProgressEvent};
 use winforge_engine::planner::{PlanOptions, build_plan};
 use winforge_gui::machine::{Machine, Presence, RunJob, detect_all};
-use winforge_gui::worker::{EndKind, RunEvent, execute, spawn_blocking, spawn_run};
+use winforge_gui::worker::{EndKind, RunEvent, RunWarning, execute, spawn_blocking, spawn_run};
 
 use support::{FakeMachine, app_id, application, catalog_of, key_of};
 
@@ -181,7 +181,8 @@ fn cancel_stops_after_the_installation_in_progress_and_keeps_the_receipt_whole()
     assert_eq!(end.remaining, vec![app_id("three")]);
     assert!(end.receipt.finished_at.is_none());
 
-    let on_disk = winforge_engine::receipts::read_receipt(&end.receipt_path).unwrap();
+    let on_disk =
+        winforge_engine::receipts::read_receipt(end.receipt_path.as_ref().unwrap()).unwrap();
     assert_eq!(
         on_disk, end.receipt,
         "the receipt on disk holds both, not the last one only"
@@ -235,6 +236,42 @@ fn a_cancel_asked_before_anything_installs_installs_nothing() {
     assert_eq!(end.kind, EndKind::Cancelled);
     assert!(end.receipt.entries.is_empty());
     assert_eq!(end.remaining, vec![app_id("one")]);
+}
+
+/// The receipt is the only thing the window offers to open afterwards. When it could not be
+/// written, the run must say there is none, not name the folder it would have gone into.
+#[test]
+fn a_run_whose_receipt_could_not_be_written_names_no_receipt_file() {
+    let machine = FakeMachine::new();
+    let catalog = Arc::new(catalog_of(vec![application("one", "One", "utility", 10)]));
+    let plan = machine.build_plan(&catalog, &[app_id("one")]).unwrap();
+    let receipts = TempDir::new().unwrap();
+    // A folder stands where the receipt file belongs, so the write cannot replace it.
+    std::fs::create_dir_all(
+        winforge_engine::receipts::receipt_path(receipts.path(), &plan.id).unwrap(),
+    )
+    .unwrap();
+    let job = RunJob {
+        catalog,
+        plan: Arc::new(plan),
+        receipts_dir: receipts.path().to_path_buf(),
+        download: DownloadOptions::default(),
+        resumed: None,
+    };
+    let end = machine.run(&job, &AtomicBool::new(true), &|_event| {});
+
+    assert_eq!(end.kind, EndKind::Cancelled);
+    assert_eq!(
+        end.receipt_path, None,
+        "no file was written, so none is named"
+    );
+    assert!(
+        end.warnings
+            .iter()
+            .any(|warning| matches!(warning, RunWarning::ReceiptNotSaved { .. })),
+        "the failure is still reported: {:?}",
+        end.warnings
+    );
 }
 
 #[test]

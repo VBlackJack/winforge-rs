@@ -81,7 +81,7 @@ plan-checking-tools = Checking that this computer has the tools this plan needs.
 plan-failed = The plan could not be built: { $detail }
 plan-summary = { $install } to install, { $skip } skipped
 plan-nothing = There is nothing to install: everything chosen is already installed or cannot be installed from here.
-plan-admin-needed = This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account.
+plan-admin-needed = This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account. When you press the button, WinForge closes and reopens as administrator, so this window disappears for a moment. The plan is rebuilt in the new window, and the run starts on its own if nothing has changed.
 plan-admin-not-needed = This run does not need administrator permission.
 plan-admin-already = This run needs administrator permission, and WinForge already has it.
 plan-back = Back to applications
@@ -255,7 +255,6 @@ after-group-unverified = Not verified ({ $count })
 after-group-left-out = Not installed ({ $count })
 after-group-left-out-update = Left out of the run ({ $count })
 after-save-profile = Save this selection as a profile
-after-open-receipt = Open the receipt
 after-start-over = Choose more applications
 
 # Messages above a page.

@@ -438,7 +438,7 @@ fn the_plan_says_whether_the_run_will_ask_for_administrator_permission() {
     let mut ui = draw(&app, WINDOW);
     assert!(shows(
         &mut ui,
-        "This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account."
+        "This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account. When you press the button, WinForge closes and reopens as administrator, so this window disappears for a moment. The plan is rebuilt in the new window, and the run starts on its own if nothing has changed."
     ));
     drop(ui);
 
@@ -1747,7 +1747,7 @@ fn a_resumed_run_that_is_cancelled_keeps_the_saved_list() {
                     finished_at: None,
                     entries: Vec::new(),
                 },
-                receipt_path: dir.path().join("receipts").join("x.json"),
+                receipt_path: Some(dir.path().join("receipts").join("x.json")),
                 remaining: vec![app_id("alpha"), app_id("beta")],
                 warnings: Vec::new(),
             },
@@ -1961,7 +1961,7 @@ fn a_whole_run_ends_on_afterwards_with_what_the_receipt_says() {
     assert_eq!(end.receipt.succeeded(), 2);
     assert_eq!(end.receipt.failed(), 1);
     assert_eq!(run.finished, 3);
-    let on_disk = read_receipt(&end.receipt_path).unwrap();
+    let on_disk = read_receipt(end.receipt_path.as_ref().unwrap()).unwrap();
     assert_eq!(on_disk, end.receipt, "the receipt on disk is the whole one");
 
     let mut ui = draw(&app, WINDOW);
@@ -1969,7 +1969,7 @@ fn a_whole_run_ends_on_afterwards_with_what_the_receipt_says() {
     assert!(shows(&mut ui, "Failed (1)"));
     assert!(shows(&mut ui, "Installed (2)"));
     assert!(shows(&mut ui, "Save this selection as a profile"));
-    assert!(shows(&mut ui, "Open the receipt"));
+    assert!(shows(&mut ui, "Show the folder"));
 }
 
 #[test]
@@ -2185,8 +2185,13 @@ fn the_receipt_and_the_saved_folder_open_through_the_machine() {
         .as_ref()
         .unwrap()
         .receipt_path
-        .clone();
-    assert_eq!(*machine.opened.lock().unwrap(), vec![receipt]);
+        .clone()
+        .expect("the receipt was written");
+    // The folder, not the file: a computer with no program for `.json` answers an open of the
+    // file with success and shows nothing.
+    let folder = receipt.parent().expect("the receipt is in a folder");
+    assert!(receipt.is_file(), "the receipt was written");
+    assert_eq!(*machine.opened.lock().unwrap(), vec![folder.to_path_buf()]);
 
     *machine.open_error.lock().unwrap() = Some("no program is associated".to_owned());
     feed(&mut app, [Message::OpenReceipt]);
@@ -2220,6 +2225,65 @@ fn a_failed_open_of_the_receipt_replaces_a_saved_profile_banner_instead_of_joini
     feed(&mut app, [Message::OpenReceipt]);
 
     assert!(matches!(app.notice(), Some(Banner::OpenFailed(_))));
+}
+
+/// The run ended and its receipt could not be written: the receipts folder holds nothing of
+/// it, so a button that says "open the receipt" would open a folder and report success.
+#[test]
+fn a_run_whose_receipt_could_not_be_written_does_not_offer_to_open_one() {
+    let dir = TempDir::new().unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Manual);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("beta"), true),
+            Message::ReviewPlan,
+            Message::StartRun,
+        ],
+    );
+    let plan_id = app.run().unwrap().plan.id.clone();
+    feed(
+        &mut app,
+        [Message::Run(RunEvent::Ended(Box::new(
+            winforge_gui::worker::RunEnd {
+                kind: EndKind::Completed,
+                receipt: winforge_core::receipt::Receipt {
+                    format: winforge_core::receipt::RECEIPT_FORMAT,
+                    plan_id,
+                    started_at: jiff::Timestamp::now(),
+                    finished_at: None,
+                    entries: Vec::new(),
+                },
+                receipt_path: None,
+                remaining: Vec::new(),
+                warnings: vec![winforge_gui::worker::RunWarning::ReceiptNotSaved {
+                    cause: winforge_engine::EngineCause::ToolMissing {
+                        tool: winforge_engine::RequiredTool::Winget,
+                    },
+                }],
+            },
+        )))],
+    );
+    assert_eq!(app.place(), Place::Afterwards);
+
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        !shows(&mut ui, "Show the folder"),
+        "there is no receipt, so no folder of it to show"
+    );
+    assert!(
+        shows(&mut ui, "Choose more applications"),
+        "the rest of the buttons are still there"
+    );
+    drop(ui);
+
+    feed(&mut app, [Message::OpenReceipt]);
+    assert!(
+        machine.opened.lock().unwrap().is_empty(),
+        "nothing was handed to the shell"
+    );
+    assert!(app.notice().is_none(), "and nothing was reported as opened");
 }
 
 #[test]

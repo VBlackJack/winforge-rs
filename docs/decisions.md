@@ -6131,3 +6131,46 @@ bar, since the original themes it through a system call this project cannot make
 Observed in the same window: the title bar is dark. Windows draws it to match the desktop theme,
 not the application's, so nothing was owed here. The underlying point survives: this program does
 not control that strip, so it follows the desktop and can disagree with the window it belongs to.
+
+## 2026-12-20 - The window stops knowing things it does not say
+
+Three places where the program held the truth and the person did not get it. A read of the four
+screens that cannot be reached until something has run found them; none was a crash, which is why
+none had been noticed.
+
+**The receipt button was offered when there was no receipt.** `save()` returned the receipts
+folder when the file could not be written, and `refused()` computed a path for a file it never
+wrote, so a button saying "open the receipt" opened an empty folder and reported success, or
+raised a second error on top of the first. The repair is at the source rather than at the
+display: `RunEnd.receipt_path` is now an `Option`, `None` when nothing was written, so no part of
+the program can be handed a path to a file nobody wrote.
+
+**And the button itself was a promise the target machine cannot keep.** The receipt is `.json`,
+and this product's target is a freshly installed Windows, where that extension has no registered
+handler: the shell either shows its "how do you want to open this file" picker or does nothing,
+and both return success, so a silent no-op was indistinguishable from working. Three ways out
+were weighed. Writing a second, readable file was rejected: it would be prose, therefore
+localized, therefore a golden fixture per language, in a format this project is trying to freeze,
+to do a job already assigned elsewhere. Building a receipt view was rejected as unnecessary,
+because it exists: `groups()` on the result page matches exhaustively on all eleven outcome
+variants and narrates every entry. **The window's readable receipt is the result page.** The
+button was never a reader, so it now opens the folder, where the per-application logs and the
+kept file actually are. That also closes item 28d, which wanted a gesture in the window that
+opens the folder. The label and the gesture both already existed.
+
+A test pinned the old behaviour and pinned it wrongly: it forced the fake machine to return an
+error, so the only coverage of the no-handler case proved a path real Windows does not take. It
+now asserts the folder, and kept every assertion it had.
+
+**The window refused to close during a run and said so on one screen out of five.** The sentence
+lived inside the progress page's stop control, while the applications page stays reachable at all
+times, so the person could press the X somewhere else and watch nothing happen. It is now a
+banner on every page, reusing the sentence that already existed, and the progress page still
+shows it once.
+
+**Pressing Install made the window vanish.** On a plan needing administrator rights the run
+relaunches elevated, which means this window exits before the Windows prompt paints. The plan
+page said permission would be asked for once; it did not say the window would disappear. It says
+so now, and it says the run starts again by itself **if nothing has changed**, which is what the
+code does: the rebuilt plan runs only when its digest matches the approved one. The looser
+sentence would have promised more than the program delivers.
