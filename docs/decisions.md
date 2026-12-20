@@ -4893,6 +4893,15 @@ which is a dependency decision; and whether the workspace version moves off `0.1
 settle the TOML question, contrary to what the challenge reported: it states what holds while
 the item is open and names the branch that would change it.
 
+**Both of the last two were answered on 2026-12-20, and both were mis-described here.** The
+TOML question was not a dependency decision: the crate named in the manifest is not where the
+bytes come from, so pinning it would not have reached them, and the branch this paragraph treats
+as open had in fact been taken and published six days earlier. The version question was not
+release work: leaving the string in place made every manifest written from `main` indistinguishable
+from one the published build wrote, which is a loss of traceability on a file another computer
+reads, and it cost one line to fix. The entry of 2026-12-20 on the unpinned serialiser and the
+development version carries both, with what each one's dossier had wrong.
+
 ---
 
 ## 2026-12-14 - A figure's sentence has to repeat its own marker, and two sentences had stopped
@@ -5962,3 +5971,56 @@ A reader that parses the three documents the same way meets a parse failure on e
 exactly one of them. That is older than this work and is filed on the roadmap rather than repaired here,
 because whether that path should emit a document at all is a different question from what a document
 says.
+
+## 2026-12-20 - The serialiser stays unpinned, and the development build says it is one
+
+**Both decided by Julien**, on two short dossiers that were challenged before he read them. Each
+dossier had an error that mattered, and both are recorded here rather than quietly fixed, because
+the point of writing a dossier is that the decision rests on what it says.
+
+**The TOML serialiser stays unpinned, and the freeze item closes.** The item asked whether to pin
+the formatting crate's version exactly, or weaken the promise to the parsed value and say so. The
+second branch had already been taken and published on 2026-12-14, and `docs/format.md` has said
+since then that the bytes of a TOML file are not promised. The first branch would not have worked:
+the bytes come out of a crate this repository does not declare, pulled in transitively and itself
+declared as a caret range, so pinning the crate named in the manifest never addressed the cause.
+Nothing turns on the range today either, because the lock file is tracked, the workspace does not
+publish, and no continuous-integration job regenerates the lock. Raising the promise from a parsed
+body to bytes stays available as a format decision whenever reproducible catalogue files are wanted;
+it is not a repair, and it would mean declaring the crate that actually writes them.
+
+**What the dossier got wrong about that, found by challenging it.** It said flatly that no test
+would go red. That was measured on the core suite, where the TOML body is compared as a parsed value,
+and the survey stopped there. The interface crate holds a golden that compares a written profile
+line by line, filtering only the two lines that carry a timestamp and a locale, so blank-line
+placement, spacing and quoting are in its scope and those come from the unpinned crate. Whether a
+version change would actually move those lines is unmeasured, and the fixture is simple enough that
+it might not, but "nothing breaks" was not supported. The dossier also priced closing the item at
+nothing, when it moves four counted figures that a guard measures and falsifies a published sentence
+in two languages. And it offered the pinned toolchain as the precedent for pinning, which does not
+hold: the compiler is not in the lock file, so pinning it in its own file is the only way to fix it,
+while an exact version here would only add a gate at the moment someone updates the lock.
+
+**The workspace version moves to `0.1.0-dev`.** It was `0.1.0-pre.1`, the exact string the one
+published build writes, so an archive manifest or a catalogue revision written from `main` was
+indistinguishable from one that build wrote. Three places carry the string: the manifest's
+`winforge_version`, the embedded catalogue's revision, which reaches a machine surface as the
+`revision` value of `catalog validate --json`, and the HTTP user agent. No test, no fixture and no
+counted figure pinned the old value, and no published document names the version of the main branch
+rather than the published artifact, so the change cost the two sentences corrected with it. The
+number itself was the owner's to choose, and `0.1.0-dev` says this is not a release without
+promising which one comes next.
+
+**What that dossier got wrong, and it was its main argument.** It claimed the version was one of the
+three things holding the archive manifest's freeze item open, and that moving it would unblock that
+item. The roadmap names fixtures, a decision on whether two fields are part of the promise, and the
+fallback question for an enum it does not yet have. The version appears in a sub-clause explaining
+why the second of those cannot be answered yet, and the dossier promoted it into an item of its own.
+There is still no manifest fixture anywhere in the engine's test fixtures, so the item stays open
+either way. The honest case for moving the version was traceability alone, and it was handed over
+saying so.
+
+**Both questions were recorded as reserved for the owner in a dated entry**, which is why the
+repairs waited for him even though neither turned out to be the kind of decision that entry
+described. Correcting a sentence that has gone stale needs nobody's permission; announcing that a
+question he reserved is settled does.

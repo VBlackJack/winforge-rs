@@ -129,9 +129,11 @@ promettrait quelque chose que ce projet ne promet pas.
    octet.** Le crate qui les formate est déclaré en intervalle, et son sérialiseur de document a
    été réécrit plutôt qu'ajusté à l'intérieur de cet intervalle. Promettre la stabilité octet par
    octet de ces fichiers reviendrait à promettre la sortie de quelqu'un d'autre. Épingler cette
-   version exactement est un point encore ouvert de la liste de gel ; le trancher ainsi ferait
-   passer cette moitié aux octets elle aussi. Un profil portable ne porte pas d'en-tête du tout,
-   et un test épingle cette absence.
+   version exactement était un point ouvert de la liste de gel, clos le 2026-12-20 en la laissant
+   non épinglée : le crate déclaré n'est pas celui d'où sortent les octets, donc l'épingler ne les
+   aurait pas atteints. Faire passer cette moitié aux octets reste possible comme décision de
+   format, et demanderait d'épingler le crate qui les écrit. Un profil portable ne porte pas
+   d'en-tête du tout, et un test épingle cette absence.
 3. **Ce qu'un lecteur fait d'une valeur qu'il ne connaît pas n'est consigné que là où un repli
    existe.** Comptés le 2026-12-06 parmi les enums hors code de test qui dérivent `Deserialize`,
    ceux qui ne portent aucun repli sont plus nombreux que ceux qui en portent un, et le compte

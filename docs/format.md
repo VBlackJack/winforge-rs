@@ -116,9 +116,11 @@ sentence would promise something this project does not promise.
 2. **The TOML files are pinned as the body parsed to a value, and the header byte for byte.** The
    crate that formats them is declared as a caret range, and its document serialiser was
    rewritten rather than adjusted inside that range. A promise of byte stability for those files
-   would be a promise about somebody else's output. Whether to pin that version exactly is an
-   open item on the freeze list; settling it that way would turn this half into bytes too. A
-   portable profile carries no header at all, and a test pins that absence.
+   would be a promise about somebody else's output. Whether to pin that version exactly was an
+   open item on the freeze list, closed on 2026-12-20 by leaving it unpinned: the declared crate
+   is not where the bytes come from, so pinning it would not have reached them. Raising this half
+   to bytes stays possible as a format decision, and would take pinning the crate that writes
+   them. A portable profile carries no header at all, and a test pins that absence.
 3. **What a reader does with a value it does not know is recorded only where a fallback exists.**
    Counted on 2026-12-06 over the enums outside test code that derive `Deserialize`, more of them
    carry no fallback than carry one, and the roadmap holds the count. For those that have none,
