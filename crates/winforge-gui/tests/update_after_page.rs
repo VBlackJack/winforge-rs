@@ -198,7 +198,7 @@ fn app_after_an_update_run(dir: &TempDir) -> App {
     let end = RunEnd {
         kind: EndKind::Completed,
         receipt,
-        receipt_path: PathBuf::from("receipt.json"),
+        receipt_path: Some(PathBuf::from("receipt.json")),
         remaining: vec![app_id("zeta")],
         warnings: Vec::new(),
     };
@@ -373,7 +373,7 @@ fn the_after_page_of_an_update_that_did_not_get_through_never_says_installation(
                 finished_at: None,
                 entries: Vec::new(),
             },
-            receipt_path: PathBuf::from("receipt.json"),
+            receipt_path: Some(PathBuf::from("receipt.json")),
             remaining: vec![app_id("alpha"), app_id("beta")],
             warnings: Vec::new(),
         };

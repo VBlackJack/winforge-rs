@@ -86,7 +86,7 @@ plan-summary =
        *[other] { $skip } ignorées
     }
 plan-nothing = Il n'y a rien à installer : tout ce qui est choisi est déjà installé ou ne peut pas être installé d'ici.
-plan-admin-needed = Cette exécution demandera une fois l'autorisation administrateur, avant de commencer. Si ce compte n'est pas administrateur, Windows demandera le mot de passe d'un compte administrateur.
+plan-admin-needed = Cette exécution demandera une fois l'autorisation administrateur, avant de commencer. Si ce compte n'est pas administrateur, Windows demandera le mot de passe d'un compte administrateur. Dès que vous appuyez sur le bouton, WinForge se ferme puis se rouvre en administrateur : cette fenêtre disparaît un instant. Le plan est reconstruit dans la nouvelle fenêtre, et l'exécution démarre toute seule si rien n'a changé.
 plan-admin-not-needed = Cette exécution n'a pas besoin de l'autorisation administrateur.
 plan-admin-already = Cette exécution a besoin de l'autorisation administrateur, et WinForge l'a déjà.
 plan-back = Retour aux applications
@@ -286,7 +286,6 @@ after-group-unverified = Non vérifiées ({ $count })
 after-group-left-out = Non installées ({ $count })
 after-group-left-out-update = Laissées de côté par l'exécution ({ $count })
 after-save-profile = Enregistrer cette sélection comme profil
-after-open-receipt = Ouvrir le reçu
 after-start-over = Choisir d'autres applications
 
 # Messages au-dessus d'une page.

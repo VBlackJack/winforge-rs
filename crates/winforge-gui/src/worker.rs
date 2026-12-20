@@ -136,8 +136,9 @@ pub struct RunEnd {
     pub kind: EndKind,
     /// What was done, one entry per operation attempted.
     pub receipt: Receipt,
-    /// Where the receipt was written.
-    pub receipt_path: PathBuf,
+    /// Where the receipt was written, or `None` when no receipt was written for this run: the
+    /// write failed, or another run held the folder and nothing was written into it.
+    pub receipt_path: Option<PathBuf>,
     /// The applications that were not attempted, in plan order.
     pub remaining: Vec<AppId>,
     /// Problems writing receipts or resume states. They do not undo what was installed.
@@ -208,7 +209,7 @@ pub fn execute_saving<I: Inventory>(
 
     let (_lock, mut downloads, mut kind) = begin(plan, job, emit);
     if matches!(kind, EndKind::Aborted(AbortCause::AnotherRun)) {
-        return refused(plan, job, receipt, kind);
+        return refused(plan, receipt, kind);
     }
     let started = matches!(kind, EndKind::Completed);
     let mut remaining = if started {
@@ -306,13 +307,11 @@ pub fn execute_saving<I: Inventory>(
 
 /// The end of a run that another run kept from starting. Another run holds the folder, so
 /// nothing is written into it, not even an empty receipt.
-fn refused(plan: &Plan, job: &RunJob, receipt: Receipt, kind: EndKind) -> RunEnd {
-    let receipt_path = winforge_engine::receipts::receipt_path(&job.receipts_dir, &plan.id)
-        .unwrap_or_else(|_| job.receipts_dir.clone());
+fn refused(plan: &Plan, receipt: Receipt, kind: EndKind) -> RunEnd {
     RunEnd {
         kind,
         receipt,
-        receipt_path,
+        receipt_path: None,
         remaining: ids_from(&plan.operations),
         warnings: Vec::new(),
     }
@@ -513,10 +512,15 @@ fn forward(event: &ProgressEvent, index: usize, total: usize, emit: &(dyn Fn(Run
     emit(RunEvent::Install(mapped));
 }
 
-/// Writes the receipt and returns where it went, or the folder when it could not be written.
-fn save(directory: &std::path::Path, receipt: &Receipt, warnings: &mut Vec<RunWarning>) -> PathBuf {
+/// Writes the receipt and returns where it went, or `None` when it could not be written, so
+/// that nothing downstream offers to open a file that does not exist.
+fn save(
+    directory: &std::path::Path,
+    receipt: &Receipt,
+    warnings: &mut Vec<RunWarning>,
+) -> Option<PathBuf> {
     match write_receipt(directory, receipt) {
-        Ok(path) => path,
+        Ok(path) => Some(path),
         Err(error) => {
             log::warn!("cannot write the receipt: {error}");
             let warning = RunWarning::ReceiptNotSaved {
@@ -525,7 +529,7 @@ fn save(directory: &std::path::Path, receipt: &Receipt, warnings: &mut Vec<RunWa
             if !warnings.contains(&warning) {
                 warnings.push(warning);
             }
-            directory.to_path_buf()
+            None
         }
     }
 }

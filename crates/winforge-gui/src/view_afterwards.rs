@@ -287,12 +287,17 @@ pub fn page(app: &App) -> Element<'_, Message> {
             Emphasis::Primary,
         ));
     }
-    let buttons = buttons
-        .push(action(
-            fl!("after-open-receipt"),
+    // The button shows the folder the receipt is in, where the logs and the kept file are: the
+    // page already tells what happened. No receipt, no button: a run that wrote none has
+    // nothing of it in the folder.
+    if end.receipt_path.is_some() {
+        buttons = buttons.push(action(
+            fl!("banner-show-folder"),
             Some(Message::OpenReceipt),
             Emphasis::Secondary,
-        ))
+        ));
+    }
+    let buttons = buttons
         .push(action(
             fl!("after-start-over"),
             Some(Message::StartOver),

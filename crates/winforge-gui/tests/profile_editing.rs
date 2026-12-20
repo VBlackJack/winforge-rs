@@ -728,7 +728,7 @@ fn an_elevated_copy_edits_and_saves_no_profile() {
     let app = launch(&plan_digest(&plan));
     assert_eq!(app.place(), Place::Afterwards);
     let mut ui = draw(&app, WINDOW);
-    assert!(shows(&mut ui, "Open the receipt"));
+    assert!(shows(&mut ui, "Show the folder"));
     assert!(
         !shows(&mut ui, "Save this selection as a profile"),
         "no save button in the elevated copy"

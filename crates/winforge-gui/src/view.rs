@@ -30,7 +30,9 @@ use crate::launch::{Banner, ElevationFailure};
 use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
-use crate::widgets::{Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, action, boxed, heading};
+use crate::widgets::{
+    Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, heading, toned,
+};
 use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
 
 impl App {
@@ -45,6 +47,14 @@ impl App {
             Place::Afterwards => view_afterwards::page(self),
         };
         let mut content = column![].spacing(SPACING).width(Length::Fill);
+        // The progress page says it beside the stopping control, once. Every other page would
+        // say nothing, so the window that is about to close by itself says so above them.
+        if self.is_closing()
+            && self.place != Place::Progress
+            && let Some(run) = self.run()
+        {
+            content = content.push(closing_banner(run.kind()));
+        }
         if let Some(notice) = &self.notice {
             content = content.push(banner_view(notice, self.shown_kind()));
         }
@@ -92,6 +102,16 @@ fn navigation(app: &App) -> Element<'_, Message> {
     .width(NAV_WIDTH)
     .height(Length::Fill)
     .into()
+}
+
+/// The sentence that says the window closes by itself once the step in progress ends, and how
+/// to quit at once. It is the one the progress page shows beside the stopping control.
+fn closing_banner<'a>(kind: OperationKind) -> Element<'a, Message> {
+    let sentence = match kind {
+        OperationKind::Install => fl!("state-closing-note"),
+        OperationKind::Update => fl!("state-closing-note-update"),
+    };
+    toned(Tone::Attention, text(sentence))
 }
 
 /// The button that shows the folder the saved states are kept in.

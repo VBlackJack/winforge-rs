@@ -245,6 +245,10 @@ fn a_run_while_another_holds_the_lock_downloads_and_runs_nothing() {
 
     assert_eq!(end.kind, EndKind::Aborted(AbortCause::AnotherRun));
     assert_eq!(
+        end.receipt_path, None,
+        "no receipt was written, so no file is named"
+    );
+    assert_eq!(
         end.remaining,
         vec![app_id("one"), app_id("two"), app_id("three")]
     );
@@ -483,7 +487,7 @@ fn ended(app: &App, kind: EndKind) -> Message {
             finished_at: None,
             entries: Vec::new(),
         },
-        receipt_path: "receipt.json".into(),
+        receipt_path: Some("receipt.json".into()),
         remaining: vec![app_id("alpha"), app_id("beta")],
         warnings: Vec::new(),
     })))
@@ -514,6 +518,75 @@ fn closing_during_a_run_acts_as_cancel_and_says_the_window_closes_by_itself() {
         assert!(shows(&mut ui, note), "{language}: the note is shown");
     }
     use_language("en");
+}
+
+/// How many times a text that is exactly `label` is drawn in the window.
+fn times_shown(ui: &mut support::Drawn<'_>, label: &str) -> usize {
+    use iced_test::selector::Candidate;
+
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = Arc::clone(&count);
+    let wanted = label.to_owned();
+    // The selector never matches: it only counts, and the search then finds nothing.
+    let _ = ui.find(move |candidate: Candidate<'_>| -> Option<()> {
+        if matches!(candidate, Candidate::Text { content, .. } if content == wanted) {
+            seen.fetch_add(1, Ordering::SeqCst);
+        }
+        None
+    });
+    count.load(Ordering::SeqCst)
+}
+
+/// The first press of the window's X during a run shows nothing by itself, and the person may
+/// be on any page: the sentence that explains it must be there wherever they are, and once.
+#[test]
+fn closing_during_a_run_says_the_window_closes_by_itself_on_every_page_and_only_once() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let mut app = running_app(&dir);
+    feed(&mut app, [Message::Navigate(Place::Applications)]);
+    let fresh = TempDir::new().unwrap();
+    let mut asked = app_asked_to_close(&fresh);
+    for (language, note) in [
+        (
+            "en",
+            "WinForge closes once the step in progress ends (downloads or the current installation). Closing the window again quits at once, without recording what is left.",
+        ),
+        (
+            "fr",
+            "WinForge se fermera quand l'étape en cours sera terminée (téléchargements ou installation). Fermer de nouveau la fenêtre quitte tout de suite, sans noter ce qui reste.",
+        ),
+    ] {
+        // The window applies its own language when it updates, so the language is chosen
+        // after the last message and before the drawing.
+        use_language(language);
+        let mut ui = draw(&app, WINDOW);
+        assert_eq!(
+            times_shown(&mut ui, note),
+            0,
+            "{language}: nothing is said before the window was asked to close"
+        );
+        drop(ui);
+        for place in [Place::Applications, Place::Progress] {
+            feed(&mut asked, [Message::Navigate(place)]);
+            use_language(language);
+            let mut ui = draw(&asked, WINDOW);
+            assert_eq!(
+                times_shown(&mut ui, note),
+                1,
+                "{language}: the note is shown once on {place:?}"
+            );
+        }
+    }
+    use_language("en");
+}
+
+/// A running window that was asked to close, and is looking at the applications page.
+fn app_asked_to_close(dir: &TempDir) -> App {
+    let mut app = running_app(dir);
+    let _ = app.update(Message::CloseRequested(window::Id::unique()));
+    feed(&mut app, [Message::Navigate(Place::Applications)]);
+    app
 }
 
 #[test]
@@ -663,6 +736,48 @@ fn another_run_is_said_in_both_languages_on_the_after_page() {
         let mut ui = draw(&app, WINDOW);
         let wanted = text_containing_any(&mut ui, &[sentence]);
         assert!(wanted.is_some(), "{language}: the after page says it");
+    }
+    use_language("en");
+}
+
+/// The plan page says, before the button is pressed, that the window closes and reopens as
+/// administrator: the code exits as soon as the prompt is answered, and a first-time person
+/// would otherwise watch the application vanish.
+#[test]
+fn the_plan_says_the_window_will_close_and_reopen_before_the_button_is_pressed() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = false;
+    let catalog = catalog_of(vec![application("alpha", "Alpha", "utility", 10)]);
+    let mut app = app_with(config(
+        Arc::new(machine),
+        catalog,
+        dir.path(),
+        None,
+        Work::Manual,
+    ));
+    feed(
+        &mut app,
+        [Message::Toggled(app_id("alpha"), true), Message::ReviewPlan],
+    );
+    assert_eq!(app.place(), Place::Plan);
+    for (language, sentence) in [
+        (
+            "en",
+            "This run will ask for administrator permission once, before it starts. If this account is not an administrator, Windows asks for the password of an administrator account. When you press the button, WinForge closes and reopens as administrator, so this window disappears for a moment. The plan is rebuilt in the new window, and the run starts on its own if nothing has changed.",
+        ),
+        (
+            "fr",
+            "Cette exécution demandera une fois l'autorisation administrateur, avant de commencer. Si ce compte n'est pas administrateur, Windows demandera le mot de passe d'un compte administrateur. Dès que vous appuyez sur le bouton, WinForge se ferme puis se rouvre en administrateur : cette fenêtre disparaît un instant. Le plan est reconstruit dans la nouvelle fenêtre, et l'exécution démarre toute seule si rien n'a changé.",
+        ),
+    ] {
+        use_language(language);
+        let mut ui = draw(&app, WINDOW);
+        assert!(
+            shows(&mut ui, sentence),
+            "{language}: the plan says the window closes, reopens, rebuilds and starts"
+        );
     }
     use_language("en");
 }
