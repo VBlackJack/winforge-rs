@@ -6174,3 +6174,52 @@ page said permission would be asked for once; it did not say the window would di
 so now, and it says the run starts again by itself **if nothing has changed**, which is what the
 code does: the rebuilt plan runs only when its digest matches the approved one. The looser
 sentence would have promised more than the program delivers.
+
+## 2026-12-20 - The keyboard reaches every page, and the plan page does not start itself
+
+This project publishes that every control is reachable and operable from the keyboard. Three of
+the five screens did not meet it, and the gap was not subtle: the plan, the run and the result
+each put their content in a scrollable with **no focusable widget inside and no id**, and the
+window handled no scroll key at all. A two hundred operation plan was therefore mouse only. A
+keyboard user read the first few rows and could never reach the rest, **including the failures**,
+which is the part they most need.
+
+The repair gives every scrollable an id and teaches the window six reading keys: the arrows by a
+line, PageUp and PageDown by most of a view, Home and End to the ends. They act only when no
+widget took them and no modifier is held, so a text field keeps Home and End and a focused row
+keeps its arrows. The log pane had no control to stop on, so it is now focusable in its own right
+and scrolls while it holds focus.
+
+**Focus was also dropped on every navigation.** Only the applications page focused anything on
+arrival, and since disabled buttons are deliberately left out of the tab order, a button that
+disabled itself took the focus ring out of the tree with it: the next Tab restarted from the top
+of the left-hand list. Each page now focuses a named control on arrival, and a control that goes
+inert mid-run keeps its place in the order, drawn disabled and not activatable, so the ring
+survives the state change instead of vanishing.
+
+**The plan page lands on Back, not on Start, and that is deliberate.** Focusing the primary
+control is the usual advice, and it is wrong here. The person arrives on this page by pressing
+Enter on "see the plan", so a second quick Enter would start an installation run. The two
+mistakes are not comparable: a run started by accident writes to the machine and no keystroke
+takes it back, while reaching Start costs one Tab. A page whose purpose is to be read before
+acting must not put the irreversible control under the key that opened it. Two tests hold this,
+one of them named for the reason, so that nobody restores the primary control without meeting the
+argument first. The reading keys still scroll the plan while Back holds focus, which is what makes
+landing there harmless rather than merely safe.
+
+Two further guards came with it. A held Space or Enter no longer repeats an activation, since a
+key held down would otherwise press whatever button a new page has just focused. And the contrast
+test now covers the disabled state as well, because an inert button can hold the focus ring, so
+the ring must be legible over a half-transparent fill too.
+
+**What is not proven, recorded rather than implied.** The scroll itself is not executed in a test:
+the interface simulator cannot run widget operations. The tests prove each link of the chain, that
+the key becomes a message, that the message asks for a scroll by id, that a scrollable of that id
+is drawn with content far taller than its view, and that the last row is out of view before any
+key is pressed. The arithmetic of a step is unit tested against a stand-in scroll state. The
+toolkit's own scrolling is trusted. Nobody has watched it happen in the real window.
+
+**And two remainders.** Banners drawn above a page are not inside its scrollable, so a very long
+tools-missing list can still squeeze the page below it, with the zoom-out key as the only remedy.
+The progress page's header, its log toggle and an open log pane are fixed, so at double zoom in
+the smallest window the rows have very little room; that was not measured.

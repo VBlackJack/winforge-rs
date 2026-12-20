@@ -20,10 +20,12 @@ use iced::widget::{Column, column, row, scrollable, text};
 use iced::{Element, Length};
 use winforge_core::plan::{OperationKind, OperationOutcome};
 
-use crate::app::{App, Message, RunState};
+use crate::app::{AFTERWARDS_LIST, AFTERWARDS_PRIMARY, App, Message, RunState};
 use crate::i18n::fl;
 use crate::texts::{self, outcome_detail, skip_reason};
-use crate::widgets::{Emphasis, SPACING, Tone, action, boxed, group_title, heading, note, toned};
+use crate::widgets::{
+    Emphasis, SPACING, Tone, action, action_with_id, boxed, group_title, heading, note, toned,
+};
 use crate::worker::{EndKind, RunEnd};
 
 /// One application in one of the groups.
@@ -275,15 +277,38 @@ pub fn page(app: &App) -> Element<'_, Message> {
         groups.left_out,
     );
 
-    let mut buttons = row![].spacing(SPACING);
+    let buttons = button_row(app, kind, end);
+
+    // The heading and the sentences above the list scroll with it: the banners are not bounded
+    // (a restart notice, a line for each application left out of an unelevated run, the end
+    // sentence and a box for each warning), and what stays fixed takes room from the list and
+    // from the buttons below it. The buttons are the one thing that keeps its place, so a
+    // window too short for all of it gives up the list's room and never theirs.
+    let body: Column<'_, Message> =
+        column![heading(fl!("after-heading")), text(summary), banners, list]
+            .spacing(SPACING)
+            .width(Length::Fill)
+            .padding([0, 12]);
+    column![
+        scrollable(body).id(AFTERWARDS_LIST).height(Length::Fill),
+        buttons,
+    ]
+    .spacing(SPACING)
+    .into()
+}
+
+/// The buttons under the list, in the order of the page. The first of them is the one the page
+/// opens on, so it carries the name that says so, whichever it turns out to be.
+fn button_row<'a>(app: &App, kind: OperationKind, end: &RunEnd) -> Element<'a, Message> {
+    let mut buttons: Vec<(String, Message, Emphasis)> = Vec::new();
     // A profile is a selection of applications to install. An update run read none, so there
     // is nothing of it to save.
     // The elevated copy may run as another account, whose documents folder is not the person's,
     // so it saves nothing.
     if kind == OperationKind::Install && app.can_edit_profiles() {
-        buttons = buttons.push(action(
+        buttons.push((
             fl!("after-save-profile"),
-            Some(Message::SaveProfile),
+            Message::SaveProfile,
             Emphasis::Primary,
         ));
     }
@@ -291,29 +316,26 @@ pub fn page(app: &App) -> Element<'_, Message> {
     // page already tells what happened. No receipt, no button: a run that wrote none has
     // nothing of it in the folder.
     if end.receipt_path.is_some() {
-        buttons = buttons.push(action(
+        buttons.push((
             fl!("banner-show-folder"),
-            Some(Message::OpenReceipt),
+            Message::OpenReceipt,
             Emphasis::Secondary,
         ));
     }
-    let buttons = buttons
-        .push(action(
-            fl!("after-start-over"),
-            Some(Message::StartOver),
-            Emphasis::Secondary,
-        ))
-        .wrap();
-
-    column![
-        heading(fl!("after-heading")),
-        text(summary),
-        banners,
-        scrollable(list).height(Length::Fill),
-        buttons,
-    ]
-    .spacing(SPACING)
-    .into()
+    buttons.push((
+        fl!("after-start-over"),
+        Message::StartOver,
+        Emphasis::Secondary,
+    ));
+    let mut row_of_buttons = row![].spacing(SPACING);
+    for (index, (label, message, emphasis)) in buttons.into_iter().enumerate() {
+        row_of_buttons = row_of_buttons.push(if index == 0 {
+            action_with_id(label, Some(message), emphasis, AFTERWARDS_PRIMARY)
+        } else {
+            action(label, Some(message), emphasis)
+        });
+    }
+    row_of_buttons.wrap().into()
 }
 
 /// A group with its heading, left out entirely when it is empty.

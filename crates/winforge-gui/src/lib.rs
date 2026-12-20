@@ -31,6 +31,7 @@ pub mod i18n;
 pub mod launch;
 pub mod machine;
 pub mod model;
+pub mod scroll;
 pub mod system;
 pub mod texts;
 pub mod view;

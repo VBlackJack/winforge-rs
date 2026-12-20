@@ -20,28 +20,39 @@
 //! about to be updated is read before anything is: this place only says what the question is
 //! and what the answer can honestly be.
 
-use iced::Element;
-use iced::widget::{column, text};
+use iced::widget::{column, container, scrollable, text};
+use iced::{Element, Length};
 
-use crate::app::{App, Message, Place};
+use crate::app::{App, Message, Place, UPDATES_CHECK, UPDATES_PAGE};
 use crate::i18n::fl;
-use crate::widgets::{Emphasis, SPACING, action, boxed, heading, note};
+use crate::widgets::{Emphasis, SPACING, boxed, heading, kept_action_with_id, note};
 
 /// The whole place.
 pub fn page(app: &App) -> Element<'_, Message> {
     // Pressing it while a run is going would build a plan the run cannot take: the place
     // cannot be opened then, and the button is as inert as the list entry.
-    let check = action(
+    let check = kept_action_with_id(
         fl!("updates-check"),
         app.can_open(Place::Updates)
             .then_some(Message::CheckForUpdates),
         Emphasis::Primary,
+        UPDATES_CHECK,
     );
-    column![
+    // The explanation scrolls and the button does not: in a short window, or zoomed in, the
+    // four paragraphs are longer than the page, and a button below them would be off screen
+    // for the mouse as much as for the keyboard.
+    let explanation = column![
         heading(fl!("updates-heading")),
         text(fl!("updates-intro")),
         boxed(text(fl!("updates-outcomes-note"))),
         note(fl!("updates-scope-note")),
+    ]
+    .spacing(SPACING)
+    .width(Length::Fill);
+    column![
+        scrollable(container(explanation).padding([0, 12]))
+            .id(UPDATES_PAGE)
+            .height(Length::Fill),
         check,
     ]
     .spacing(SPACING)

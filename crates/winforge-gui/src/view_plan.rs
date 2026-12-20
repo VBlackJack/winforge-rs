@@ -19,7 +19,7 @@
 //! Operations and skipped applications share one list. What will not be done, and why, is as
 //! much of the plan as what will, and a footnote would teach people to distrust it.
 
-use iced::widget::{Column, column, container, row, scrollable, space, text};
+use iced::widget::{Column, column, container, row, scrollable, text};
 use iced::{Element, Length};
 use winforge_core::ids::AppId;
 use winforge_core::plan::{
@@ -27,25 +27,30 @@ use winforge_core::plan::{
 };
 use winforge_engine::UpdateCheckError;
 
-use crate::app::{App, Message, Place, PlanState};
+use crate::app::{App, Message, PLAN_BACK, PLAN_LIST, PLAN_START, Place, PlanState};
 use crate::i18n::fl;
 use crate::machine::UpdateCheck;
 use crate::texts::{self, skip_reason, source_label};
-use crate::widgets::{Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, boxed, heading, note};
+use crate::widgets::{
+    Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, action_with_id, boxed, heading,
+    kept_action_with_id, note,
+};
 
 /// The button that leaves the plan: back to choosing applications for an installation, back to
 /// the updates place for a plan of updates.
 fn back_button<'a>(kind: OperationKind) -> Element<'a, Message> {
     match kind {
-        OperationKind::Install => action(
+        OperationKind::Install => action_with_id(
             fl!("plan-back"),
             Some(Message::Navigate(Place::Applications)),
             Emphasis::Secondary,
+            PLAN_BACK,
         ),
-        OperationKind::Update => action(
+        OperationKind::Update => action_with_id(
             fl!("plan-back-update"),
             Some(Message::Navigate(Place::Updates)),
             Emphasis::Secondary,
+            PLAN_BACK,
         ),
     }
 }
@@ -95,55 +100,64 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
         list = list.push(note(fl!("plan-skipped-folded-update", count = folded)));
     }
 
-    let mut header = column![
+    // Everything above the buttons scrolls, the heading and the sentences and the boxes with
+    // the list: the page's own text is not bounded (one line is named for each application left
+    // out of an unelevated run), and what is not scrolled takes room from the list and, in a
+    // short window, from the buttons. The buttons are the one thing that keeps its place, and
+    // the only fixed thing the column has to make room for, so a window too short for all of it
+    // gives up the list's room and never theirs.
+    let mut body = column![
         heading(fl!("plan-heading")),
         text(summary(kind, plan)),
         admin_line(app, plan)
     ]
-    .spacing(SPACING);
+    .spacing(SPACING)
+    .width(Length::Fill);
     if app.is_checking_tools() {
-        header = header.push(note(fl!("plan-checking-tools")));
+        body = body.push(note(fl!("plan-checking-tools")));
     }
+    let mut buttons = row![back].spacing(SPACING).align_y(iced::Alignment::Center);
     if plan.operations.is_empty() {
-        header = header.push(boxed(text(nothing_sentence(app, kind))));
+        body = body.push(boxed(text(nothing_sentence(app, kind))));
         if winget_missing_for_update_check(app, kind) {
-            header = header.push(note(fl!("plan-update-winget-missing-next")));
-            header = header.push(action(
+            body = body.push(note(fl!("plan-update-winget-missing-next")));
+            // With the buttons, not in the text that scrolls: a remedy has to be in reach
+            // when the text is read from the top.
+            buttons = buttons.push(action(
                 fl!("plan-update-winget-page"),
                 Some(Message::OpenWingetPage),
                 Emphasis::Secondary,
             ));
         }
     } else if kind == OperationKind::Update {
-        header = header.push(boxed(text(fl!("plan-update-note"))));
+        body = body.push(boxed(text(fl!("plan-update-note"))));
     }
     let left_out = app.left_for_unelevated();
     if !left_out.is_empty() {
-        header = header.push(left_out_box(app, kind, &left_out));
+        body = body.push(left_out_box(app, kind, &left_out));
     }
-    // Only the elevated copy leaves operations out of its own run: the window that asks for
-    // elevation hands the whole plan over.
-    let runnable = if app.machine.is_elevated() {
-        plan.operations.len() - left_out.len()
-    } else {
-        plan.operations.len()
-    };
+    let runnable = app.runnable_operations();
 
     let label = match kind {
         OperationKind::Install => fl!("plan-install", count = runnable),
         OperationKind::Update => fl!("plan-start-update", count = runnable),
     };
-    let start = action(
-        label,
-        (runnable > 0 && !app.is_checking_tools()).then_some(Message::StartRun),
-        Emphasis::Primary,
-    );
+    // While the tools are checked the button stays where Tab stops, drawn disabled: the check
+    // ends in a moment, and a button that left the tree would take the focus with it.
+    let message = (runnable > 0 && !app.is_checking_tools()).then_some(Message::StartRun);
+    let start = if runnable > 0 {
+        kept_action_with_id(label, message, Emphasis::Primary, PLAN_START)
+    } else {
+        action(label, None, Emphasis::Primary)
+    };
+    body = body.push(list);
+    // Wrapped: in a narrow page the buttons go on a second line and are never cut off.
+    let buttons = buttons.push(start).wrap();
     column![
-        header,
-        scrollable(container(list).padding([0, 12])).height(Length::Fill),
-        row![back, space::horizontal(), start]
-            .spacing(SPACING)
-            .align_y(iced::Alignment::Center)
+        scrollable(container(body).padding([0, 12]))
+            .id(PLAN_LIST)
+            .height(Length::Fill),
+        buttons,
     ]
     .spacing(SPACING)
     .into()

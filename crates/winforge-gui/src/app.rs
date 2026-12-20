@@ -50,6 +50,7 @@ use crate::model::{
     Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, resolve_in,
     save_failure_of, shipped_profiles, user_profiles,
 };
+use crate::scroll::{self, ScrollKey};
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
@@ -57,6 +58,39 @@ pub const SEARCH_FIELD: &str = "applications-search";
 
 /// The name of the scrolling list of applications, so that the window can scroll it.
 pub const APPLICATIONS_LIST: &str = "applications-list";
+
+/// The name of the scrolling list of the plan, so that the window can scroll it.
+pub const PLAN_LIST: &str = "plan-list";
+
+/// The name of the button that starts the run, the primary control of the plan.
+pub const PLAN_START: &str = "plan-start";
+
+/// The name of the button that leaves the plan, which is where focus lands when the plan has
+/// nothing to start.
+pub const PLAN_BACK: &str = "plan-back";
+
+/// The name of the scrolling list of the rows of a run.
+pub const PROGRESS_ROWS: &str = "progress-rows";
+
+/// The name of the scrolling pane of the log of a run.
+pub const PROGRESS_LOG: &str = "progress-log";
+
+/// The name of the one control of the run page: Stop while it runs, the inert "stopping"
+/// while it stops, the way to the result once it ended. The same name for the three, so that
+/// the focus it holds survives from one to the next.
+pub const PROGRESS_CONTROL: &str = "progress-control";
+
+/// The name of the scrolling list of the result.
+pub const AFTERWARDS_LIST: &str = "afterwards-list";
+
+/// The name of the first button of the result page.
+pub const AFTERWARDS_PRIMARY: &str = "afterwards-primary";
+
+/// The name of the scrolling text of the updates page.
+pub const UPDATES_PAGE: &str = "updates-page";
+
+/// The name of the button that asks what has a newer version.
+pub const UPDATES_CHECK: &str = "updates-check";
 
 /// The name of the field a profile name is typed in, so that the window can focus it.
 pub const PROFILE_NAME_FIELD: &str = "profile-name";
@@ -508,6 +542,10 @@ pub enum Message {
     OpenResume,
     /// Close the message above the page.
     DismissNotice,
+    /// A key that reads on in the page: the scrollable of the place on show moves.
+    Scroll(ScrollKey),
+    /// A key that reads on in the log of the run, which holds focus.
+    ScrollLog(ScrollKey),
     /// Move keyboard focus on.
     FocusNext,
     /// Move keyboard focus back.
@@ -591,6 +629,8 @@ pub struct App {
     pub(crate) profile_edit: Option<ProfileEdit>,
     /// The control the window last asked the toolkit to focus by name.
     focus_requested: Option<&'static str>,
+    /// The scrollable the window last asked the toolkit to scroll by name, and how.
+    scroll_requested: Option<(&'static str, ScrollKey)>,
     pub(crate) notice: Option<Notice>,
     /// The interrupted run the banner offers, until it is opened.
     resume: Option<ResumeState>,
@@ -680,6 +720,7 @@ impl App {
             chosen_profile: None,
             profile_edit: None,
             focus_requested: None,
+            scroll_requested: None,
             notice: None,
             resume: None,
             resuming: None,
@@ -946,6 +987,13 @@ impl App {
         self.focus_requested
     }
 
+    /// The scrollable the window last asked the toolkit to scroll by name, and the key that
+    /// asked.
+    #[must_use]
+    pub const fn last_scroll_request(&self) -> Option<(&'static str, ScrollKey)> {
+        self.scroll_requested
+    }
+
     /// The search text.
     #[must_use]
     pub fn search(&self) -> &str {
@@ -1159,8 +1207,15 @@ impl App {
                 }
             }
             Message::Run(event) => {
+                let before = self.place;
                 self.apply(event);
-                self.close_if_run_ended()
+                let closing = self.close_if_run_ended();
+                // The run ended while its page was on show, and the result took its place:
+                // the control that held focus went with the page.
+                if before != self.place {
+                    return Task::batch([closing, self.focus_primary()]);
+                }
+                closing
             }
             Message::RunStreamClosed => {
                 self.close_stream();
@@ -1219,6 +1274,10 @@ impl App {
                 }
                 Task::none()
             }
+            Message::Scroll(key) => self
+                .scroll_target(key)
+                .map_or_else(Task::none, |target| self.scroll(target, key)),
+            Message::ScrollLog(key) => self.scroll(PROGRESS_LOG, key),
             Message::FocusNext => operation::focus_next(),
             Message::FocusPrevious => operation::focus_previous(),
             Message::FocusSearch => {
@@ -1263,10 +1322,80 @@ impl App {
             Place::Applications => operation::focus(SEARCH_FIELD),
             // An update plan is kept: building the installation plan of what is ticked would
             // replace it with something the person did not ask for.
-            Place::Plan if self.keeps_update_plan() => Task::none(),
-            Place::Plan => self.start_plan(),
-            Place::Progress | Place::Afterwards | Place::Updates => Task::none(),
+            Place::Plan if self.keeps_update_plan() => self.focus_primary(),
+            Place::Plan => {
+                let building = self.start_plan();
+                Task::batch([building, self.focus_primary()])
+            }
+            Place::Progress | Place::Afterwards | Place::Updates => self.focus_primary(),
         }
+    }
+
+    /// The control a place opens on: the one thing it is for, except on the plan, which opens
+    /// on the way back. The plan is opened with the key that is still being pressed (Enter on
+    /// the button that leads here), and a run started by a second quick press cannot be taken
+    /// back, so the control that starts it is one Tab away and never under that key. `None`
+    /// when the place shows no control yet.
+    fn primary_control(&self) -> Option<&'static str> {
+        match self.place {
+            Place::Applications => Some(SEARCH_FIELD),
+            Place::Updates => Some(UPDATES_CHECK),
+            Place::Plan => Some(PLAN_BACK),
+            Place::Progress => self.run.is_some().then_some(PROGRESS_CONTROL),
+            Place::Afterwards => self
+                .run
+                .as_ref()
+                .is_some_and(|run| run.end.is_some())
+                .then_some(AFTERWARDS_PRIMARY),
+        }
+    }
+
+    /// Puts keyboard focus on the primary control of the place on show. Without it focus is
+    /// left on the control that opened the place, which is gone, and the next Tab starts again
+    /// from the first entry of the list of places.
+    fn focus_primary(&mut self) -> Task<Message> {
+        self.primary_control()
+            .map_or_else(Task::none, |id| self.focus(id))
+    }
+
+    /// How many operations of the plan on show a run started from this window carries out.
+    #[must_use]
+    pub fn runnable_operations(&self) -> usize {
+        let PlanState::Ready(plan) = &self.plan else {
+            return 0;
+        };
+        // Only the elevated copy leaves operations out of its own run: the window that asks
+        // for elevation hands the whole plan over.
+        if self.machine.is_elevated() {
+            plan.operations.len() - self.left_for_unelevated().len()
+        } else {
+            plan.operations.len()
+        }
+    }
+
+    /// The scrollable the place on show reads on in for `key`, if it has one on screen.
+    ///
+    /// The applications list is moved by the arrows from row to row, so it takes only the
+    /// keys that go by a page or to an end.
+    fn scroll_target(&self, key: ScrollKey) -> Option<&'static str> {
+        match self.place {
+            Place::Applications => key.is_large().then_some(APPLICATIONS_LIST),
+            Place::Updates => Some(UPDATES_PAGE),
+            Place::Plan => matches!(self.plan, PlanState::Ready(_)).then_some(PLAN_LIST),
+            Place::Progress => self.run.is_some().then_some(PROGRESS_ROWS),
+            Place::Afterwards => self
+                .run
+                .as_ref()
+                .is_some_and(|run| run.end.is_some())
+                .then_some(AFTERWARDS_LIST),
+        }
+    }
+
+    /// Asks the toolkit to scroll the scrollable called `target` as `key` says, and remembers
+    /// that it was asked.
+    fn scroll(&mut self, target: &'static str, key: ScrollKey) -> Task<Message> {
+        self.scroll_requested = Some((target, key));
+        iced::advanced::widget::operate(scroll::operation(target, key))
     }
 
     /// Whether the plan screen holds an update plan, or the wait for one, that opening the
@@ -1766,6 +1895,11 @@ impl App {
             }
             Err(cause) => self.plan = PlanState::Failed(cause),
         }
+        // The way back moved from the line of the page being built to the row of buttons
+        // under the plan, and the control that held focus did not survive the move.
+        if self.place == Place::Plan {
+            return self.focus_primary();
+        }
         Task::none()
     }
 
@@ -1900,7 +2034,7 @@ impl App {
             resumed: self.resuming.clone(),
         };
         let machine = Arc::clone(&self.machine);
-        match self.work {
+        let started = match self.work {
             Work::Background => {
                 let stream =
                     spawn_run_saving(machine, job, cancel, save_remaining).map(Message::Run);
@@ -1920,7 +2054,9 @@ impl App {
                     .push_back(Message::Run(RunEvent::Ended(Box::new(end))));
                 Task::none()
             }
-        }
+        };
+        // The button that was pressed to get here is on the plan page, which is gone.
+        Task::batch([started, self.focus_primary()])
     }
 
     /// Hands the selection to an elevated copy of this program, which is the one prompt.
@@ -2090,10 +2226,13 @@ impl App {
 }
 
 /// Turns a key press into a window-wide message. Tab is taken whatever else saw it first: no
-/// widget uses it, and the toolkit does not move focus on its own.
-fn shortcut(
+/// widget uses it, and the toolkit does not move focus on its own. The keys that read on in a
+/// long page (the arrows, Page Up, Page Down, Home and End, with no modifier) are taken only
+/// when no widget took them, which is what lets a field keep Home and End and a row that holds
+/// focus keep the arrows.
+pub fn shortcut(
     event: iced::Event,
-    _status: event::Status,
+    status: event::Status,
     _window: iced::window::Id,
 ) -> Option<Message> {
     use iced::keyboard::Key;
@@ -2109,6 +2248,11 @@ fn shortcut(
             Message::FocusNext
         }),
         Key::Named(Named::Escape) => Some(Message::Escape),
+        // The keys that read on are the window's only when nothing else took them: a field
+        // that is typed in keeps Home and End, and a row that holds focus keeps the arrows.
+        Key::Named(named) if status == event::Status::Ignored && modifiers.is_empty() => {
+            ScrollKey::of(named).map(Message::Scroll)
+        }
         Key::Character(character) if modifiers.command() => match character {
             "f" | "F" => Some(Message::FocusSearch),
             "+" | "=" => Some(Message::ZoomIn),

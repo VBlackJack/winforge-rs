@@ -28,6 +28,10 @@
 //! activation message, and the arrow keys publish its navigation messages, so a long list can
 //! be walked with the arrows instead of with a hundred presses of Tab.
 //!
+//! A key held down does not press the control again and again: the repeats of Space and Enter
+//! are not activations, so that the press that opened a page cannot go on pressing the button
+//! focus lands on.
+//!
 //! The wrapped control keeps handling the mouse as it always did: a click still reaches it, and
 //! also gives the wrapper focus.
 
@@ -58,7 +62,9 @@ const RING_RADIUS: f32 = 4.0;
 /// on that surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Surface {
-    /// The window or a box on it: a checkbox, a button with no fill of its own.
+    /// The window or a box on it: a checkbox, a button with no fill of its own, and a button
+    /// drawn disabled, whose fill is half transparent: what lies under its ring is a blend of
+    /// the button's colour and the page, and the page's own text is readable on both.
     #[default]
     Page,
     /// The fill of a primary button, at rest and under the pointer.
@@ -76,6 +82,7 @@ pub fn focusable<'a, Message>(content: impl Into<Element<'a, Message>>) -> Focus
         on_activate: None,
         on_next: None,
         on_previous: None,
+        on_key: None,
     }
 }
 
@@ -87,6 +94,7 @@ pub struct Focusable<'a, Message> {
     on_activate: Option<Message>,
     on_next: Option<Message>,
     on_previous: Option<Message>,
+    on_key: Option<fn(Named) -> Option<Message>>,
 }
 
 impl<Message> Focusable<'_, Message> {
@@ -117,6 +125,15 @@ impl<Message> Focusable<'_, Message> {
     pub fn arrows(mut self, next: Message, previous: Message) -> Self {
         self.on_next = Some(next);
         self.on_previous = Some(previous);
+        self
+    }
+
+    /// What any other named key does while this holds focus, when it does something: the
+    /// message to publish, or `None` to leave the key to the rest of the window. For a region
+    /// that is read with Page Up, Page Down, Home and End and has no control in it to stop on.
+    #[must_use]
+    pub const fn keys(mut self, map: fn(Named) -> Option<Message>) -> Self {
+        self.on_key = Some(map);
         self
     }
 
@@ -229,16 +246,27 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Focusable<'_, Message>
         if !state.focused || shell.is_event_captured() {
             return;
         }
-        let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modifiers,
+            repeat,
+            ..
+        }) = event
+        else {
             return;
         };
         if modifiers.control() || modifiers.alt() || modifiers.logo() {
             return;
         }
         let message = match key {
+            // A key held down repeats, and must not press a button again and again: the press
+            // that moved focus here, on a page that has just opened, would otherwise go on
+            // pressing the button it landed on.
+            Key::Named(Named::Space | Named::Enter) if *repeat => None,
             Key::Named(Named::Space | Named::Enter) => self.on_activate.clone(),
-            Key::Named(Named::ArrowDown) => self.on_next.clone(),
-            Key::Named(Named::ArrowUp) => self.on_previous.clone(),
+            Key::Named(Named::ArrowDown) if self.on_next.is_some() => self.on_next.clone(),
+            Key::Named(Named::ArrowUp) if self.on_previous.is_some() => self.on_previous.clone(),
+            Key::Named(named) => self.on_key.and_then(|map| map(*named)),
             _ => None,
         };
         if let Some(message) = message {
