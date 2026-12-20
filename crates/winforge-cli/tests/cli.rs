@@ -7781,7 +7781,7 @@ fn receipts_with_every_file_damaged_says_so_instead_of_claiming_there_is_none() 
 
     let outcome = harness.run(&["receipts"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert_eq!(
         outcome.out.trim(),
         "None of the 2 receipts could be read, so there is none to list.",
@@ -7810,7 +7810,7 @@ fn receipts_with_one_file_damaged_and_none_readable_reads_in_the_singular() {
 
     let outcome = harness.run(&["receipts"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert_eq!(
         outcome.out.trim(),
         "The only receipt could not be read, so there is none to list."
@@ -7826,7 +7826,7 @@ fn receipts_with_some_files_damaged_lists_the_rest_and_counts_the_damaged_ones()
 
     let outcome = harness.run(&["receipts"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert!(
         outcome.out.contains("20261203T101500Z"),
         "the readable receipt is listed: {}",
@@ -7851,7 +7851,7 @@ fn receipts_with_a_single_damaged_file_beside_a_readable_one_counts_it_in_the_si
 
     let outcome = harness.run(&["receipts"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert!(
         outcome
             .out
@@ -7886,7 +7886,7 @@ fn receipts_in_json_with_every_file_damaged_prints_exactly_the_empty_array() {
 
     let outcome = harness.run(&["receipts", "--json"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert_eq!(
         envelope_payload(&outcome.out, "receipts"),
         serde_json::json!([]),
@@ -7910,7 +7910,7 @@ fn resume_with_every_state_damaged_says_so_instead_of_claiming_nothing_is_waitin
 
         assert_eq!(
             outcome.exit,
-            Exit::Success,
+            Exit::Failure,
             "{arguments:?}: {}",
             outcome.err
         );
@@ -7946,7 +7946,7 @@ fn resume_with_one_state_damaged_and_none_readable_reads_in_the_singular() {
 
         assert_eq!(
             outcome.exit,
-            Exit::Success,
+            Exit::Failure,
             "{arguments:?}: {}",
             outcome.err
         );
@@ -7971,7 +7971,7 @@ fn resume_list_with_some_states_damaged_lists_the_rest_and_counts_the_damaged_on
 
     let outcome = harness.run(&["resume", "--list"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert!(
         outcome.out.contains("20261203T100000Z"),
         "the readable state is listed: {}",
@@ -7999,7 +7999,7 @@ fn resume_list_with_a_single_damaged_state_beside_a_readable_one_counts_it_in_th
 
     let outcome = harness.run(&["resume", "--list"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert!(
         outcome
             .out
@@ -8036,7 +8036,7 @@ fn resume_list_in_json_with_every_state_damaged_prints_exactly_the_empty_array()
 
     let outcome = harness.run(&["resume", "--list", "--json"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert_eq!(
         envelope_payload(&outcome.out, "states"),
         serde_json::json!([]),
@@ -8057,7 +8057,7 @@ fn resume_with_one_readable_state_and_one_damaged_says_the_damaged_one_is_not_co
 
     let outcome = harness.run(&["resume", "--dry-run"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert!(
         outcome
             .out
@@ -8102,7 +8102,7 @@ fn resume_with_two_readable_states_and_one_damaged_says_both_the_waiting_and_the
 
     let outcome = harness.run(&["resume", "--dry-run"], "");
 
-    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     let waiting = outcome
         .out
         .find("1 older interrupted run is also waiting.")
@@ -8139,7 +8139,7 @@ fn a_state_taken_up_meanwhile_says_so_and_names_the_damaged_one_exactly_once() {
 
     assert_eq!(
         outcome.exit,
-        Exit::Success,
+        Exit::Failure,
         "{}{}",
         outcome.out,
         outcome.err
@@ -8218,5 +8218,239 @@ fn a_state_taken_up_meanwhile_with_nothing_damaged_says_only_that_it_was_taken_u
         !outcome.out.contains("Nothing to pick up"),
         "{}",
         outcome.out
+    );
+}
+
+#[test]
+fn receipts_in_json_with_only_readable_files_lists_them_and_succeeds() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+
+    let outcome = harness.run(&["receipts", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let payload = envelope_payload(&outcome.out, "receipts");
+    assert_eq!(payload.as_array().map(Vec::len), Some(1), "{}", outcome.out);
+}
+
+#[test]
+fn receipts_in_json_with_a_damaged_file_beside_a_readable_one_lists_the_readable_and_fails() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["receipts", "--json"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let payload = envelope_payload(&outcome.out, "receipts");
+    assert_eq!(payload.as_array().map(Vec::len), Some(1), "{}", outcome.out);
+    assert!(
+        outcome.err.contains("This receipt could not be read"),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn resume_list_in_json_with_a_damaged_state_beside_a_readable_one_lists_the_readable_and_fails() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--list", "--json"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    let payload = envelope_payload(&outcome.out, "states");
+    assert_eq!(payload.as_array().map(Vec::len), Some(1), "{}", outcome.out);
+}
+
+#[test]
+fn resume_dry_run_in_json_without_any_damaged_state_prints_the_plan_and_succeeds() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(
+            "20261203T100000Z",
+            "2026-12-03T10:05:00Z",
+            &["mozilla-firefox"],
+        ),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--dry-run", "--json"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    envelope_payload(&outcome.out, "plan");
+}
+
+#[test]
+fn resume_dry_run_in_json_with_a_damaged_state_still_prints_the_plan_and_fails() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(
+            "20261203T100000Z",
+            "2026-12-03T10:05:00Z",
+            &["mozilla-firefox"],
+        ),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--dry-run", "--json"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    envelope_payload(&outcome.out, "plan");
+    assert!(
+        outcome.err.contains("This saved state could not be read"),
+        "{}",
+        outcome.err
+    );
+}
+
+#[test]
+fn resume_with_everything_already_installed_and_a_damaged_state_takes_the_state_up_and_fails() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Failure,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("is already on the computer, so there is nothing to do"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("Another saved state could not be read and is not counted here."),
+        "{}",
+        outcome.out
+    );
+    let scan = winforge_engine::scan_resumes(&harness.receipts_dir()).unwrap();
+    assert!(
+        scan.pending.is_empty(),
+        "the readable state is still taken up"
+    );
+}
+
+#[test]
+fn resume_that_carries_out_its_run_keeps_reporting_that_run_beside_a_damaged_state() {
+    let mut harness = Harness::new();
+    let installer = RecordingWinget::default();
+    harness.installer = Some(installer.clone());
+    harness.appears_after_install.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "the exit reports the run that was carried out: {}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert_eq!(
+        installer.installs.lock().unwrap().len(),
+        1,
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.err.contains("This saved state could not be read"),
+        "the damage is still said: {}",
+        outcome.err
+    );
+}
+
+#[test]
+fn resume_refusing_a_saved_update_run_with_a_damaged_state_beside_it_fails_and_leaves_the_state() {
+    let harness = Harness::new();
+    let mut state = resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]);
+    state.kind = OperationKind::Update;
+    write_resume(&harness.receipts_dir(), &state).unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    for arguments in [
+        &["resume"][..],
+        &["resume", "--yes"],
+        &["resume", "--dry-run"],
+    ] {
+        let outcome = harness.run(arguments, "y\n");
+
+        assert_eq!(
+            outcome.exit,
+            Exit::Failure,
+            "{arguments:?}: {}{}",
+            outcome.out,
+            outcome.err
+        );
+        assert!(
+            outcome
+                .out
+                .contains("\"winforge resume\" cannot continue an update run"),
+            "the refusal is still said: {arguments:?}: {}",
+            outcome.out
+        );
+        assert!(
+            outcome.err.contains("This saved state could not be read"),
+            "{arguments:?}: {}",
+            outcome.err
+        );
+    }
+    let scan = winforge_engine::scan_resumes(&harness.receipts_dir()).unwrap();
+    assert_eq!(
+        scan.pending.len(),
+        1,
+        "the update state must still be waiting"
     );
 }

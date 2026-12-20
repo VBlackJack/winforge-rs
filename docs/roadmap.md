@@ -2493,10 +2493,12 @@ drifted into the cited line rather than on the construct the sentence names, so 
   matched nothing and the nothing was read as absence. A measurement that cannot tell "absent"
   from "I asked the wrong question" is not a measurement.
 
-- **A machine reader of the receipts list sees no sign of a receipt it could not read.
-  Found on 2026-12-17 while repairing the same defect in `uninstall`.** `receipts --json`
-  serialises only the receipts that could be read, so the damage reaches the human output and
-  nothing else. A script that lists the receipts to decide what a machine holds would conclude
+- **A machine reader of the receipts list sees no sign, inside the document, of a receipt it
+  could not read. Found on 2026-12-17 while repairing the same defect in `uninstall`. Half closed
+  on 2026-12-20.** `receipts --json` serialises only the receipts that could be read, so until
+  2026-12-20 the damage reached the human output and nothing else. Since that date the exit code
+  is 1 for an answer that could not read part of its source, which is the second of the two signals
+  this item names below, so what remains open is the damage inside the document. A script that lists the receipts to decide what a machine holds would conclude
   that a damaged file simply is not there, which is the mistake the reader's own doc comment in
   `crates/winforge-cli/src/data.rs` says it exists to prevent. The human path was repaired the
   same day, in the entry of 2026-12-17 in `docs/decisions.md`; this surface was left, and it is
@@ -2507,8 +2509,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `removals` did when its number rose to 2. That raise is not a side cost but the point, since a
   reader written before the change is required by the contract to ignore a key it does not know,
   and would therefore go on reading a damaged file as a file that is not there; refusing the
-  document is one of only two signals that reach such a reader, the exit code being the other.
-  Corrected on 2026-12-20: that applies to the paths and the causes, not to a count. The envelope
+  document is one of only two signals that reach such a reader, the exit code being the other,
+  which is the one now delivered. Corrected on 2026-12-20: that applies to the paths and the causes, not to a count. The envelope
   is a map, so a third envelope entry holding how many files could not be read is an added key and
   raises nothing. A reader written before the change still ignores it, so the sentence about the two
   signals stands, but the claim that this surface cannot be repaired without a raise does not.
@@ -2524,9 +2526,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   states it could read, so a damaged state left that number short or wrong with no way to tell which. All three
   now say what could not be read instead of saying there is nothing, and a counted line follows the
   table, the list and the waiting line when only some files are damaged. Fourteen tests pin the
-  behaviour, where none did before. The exit codes did not move: all three still report success, and
-  whether they should is held for Julien, for the reason the item of 2026-12-03 on a skipped plan's
-  exit code gives.
+  behaviour, where none did before. The exit codes did not move in that lot: all three still
+  reported success, and whether they should was held for Julien, for the reason the item of
+  2026-12-03 on a skipped plan's exit code gives. **Answered by him on 2026-12-20, and the exit
+  codes moved**: an answer that could not read part of its source is no longer a success. The entry
+  of 2026-12-20 on an incomplete answer records what reaches and what does not.
 
 - **A state that becomes unreadable between `resume`'s two reads is reported as taken up by
   another run. Found on 2026-12-20 while repairing the sentences around it.** The branch that

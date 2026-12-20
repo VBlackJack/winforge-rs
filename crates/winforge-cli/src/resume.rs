@@ -56,6 +56,10 @@ impl<I: Inventory> Session<'_, I> {
             );
             self.term.problem(&text)?;
         }
+        // Every exit below that reports what was found, and not work this command carried out,
+        // is an answer about the saved states: it fails when one of them could not be read, as
+        // `winforge status --updates` does (`query.rs`). The rule is stated on `Exit::for_answer`.
+        let answer = Exit::for_answer(scan.unreadable.len());
 
         if args.list {
             return self.resume_list(&scan.pending, scan.unreadable.len());
@@ -63,15 +67,23 @@ impl<I: Inventory> Session<'_, I> {
         let Some(state) = scan.newest_pending().cloned() else {
             let text = self.nothing_to_pick_up(scan.unreadable.len());
             self.term.say(&text)?;
-            return Ok(Exit::Success);
+            return Ok(answer);
         };
 
         let loaded = self.load_catalog()?;
         if state.kind == OperationKind::Update {
             let text = resume_update_refused(&self.loader, &state, &loaded.catalog);
             self.term.say(&text)?;
-            // The same stopped update run ends as unfinished when `update` stops it.
-            return Ok(Exit::Unfinished);
+            // The same stopped update run ends as unfinished when `update` stops it. But the
+            // newest state is picked among the readable ones only (`newest_pending`), so a
+            // damaged file may have held a newer install state: the refusal is then an
+            // incomplete answer, and the published masking rule ("a failure is never masked:
+            // when several apply, 1 wins over 7") makes the exit a failure, not unfinished.
+            return Ok(if scan.unreadable.is_empty() {
+                Exit::Unfinished
+            } else {
+                Exit::Failure
+            });
         }
         let plan = resume_plan(
             &loaded.catalog,
@@ -110,7 +122,7 @@ impl<I: Inventory> Session<'_, I> {
                 let report = plan_report(&self.loader, &plan, &loaded.catalog);
                 self.term.data(&report)?;
             }
-            return Ok(Exit::Success);
+            return Ok(answer);
         }
 
         let report = plan_report(&self.loader, &plan, &loaded.catalog);
@@ -123,7 +135,7 @@ impl<I: Inventory> Session<'_, I> {
             let text = fl!(self.loader, "resume-nothing-left");
             self.term.say(&text)?;
             self.mark_taken_up(&state)?;
-            return Ok(Exit::Success);
+            return Ok(answer);
         }
 
         // Neither command has `--install-winget`: an update on a computer with no winget fails
@@ -144,7 +156,7 @@ impl<I: Inventory> Session<'_, I> {
                 // before the question, and is not said a second time.
                 let text = fl!(self.loader, "resume-taken-up");
                 self.term.say(&text)?;
-                return Ok(Exit::Success);
+                return Ok(answer);
             }
             other => other?,
         };
@@ -171,12 +183,12 @@ impl<I: Inventory> Session<'_, I> {
     fn resume_list(&mut self, pending: &[ResumeState], damaged: usize) -> Result<Exit, CliError> {
         if self.options.json {
             self.json(JsonShape::States, &pending)?;
-            return Ok(Exit::Success);
+            return Ok(Exit::for_answer(damaged));
         }
         if pending.is_empty() {
             let text = self.nothing_to_pick_up(damaged);
             self.term.say(&text)?;
-            return Ok(Exit::Success);
+            return Ok(Exit::for_answer(damaged));
         }
         let loaded = self.load_catalog()?;
         let mut rows = vec![vec![
@@ -200,7 +212,7 @@ impl<I: Inventory> Session<'_, I> {
             let text = fl!(self.loader, "resume-some-unreadable", damaged = damaged);
             self.term.say(&text)?;
         }
-        Ok(Exit::Success)
+        Ok(Exit::for_answer(damaged))
     }
 
     /// Marks the state as taken up. The run is over by now, so failing to mark it is a
