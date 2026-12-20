@@ -36,7 +36,7 @@ use tempfile::TempDir;
 use winforge_gui::app::Work;
 use winforge_gui::focus::{Surface, ring_color};
 use winforge_gui::view;
-use winforge_gui::widgets::Emphasis;
+use winforge_gui::widgets::{Emphasis, Tone};
 
 /// Every theme the window can be drawn in, by name. The window opens in one of them and has no
 /// way to change it yet: when it gains one, its choices belong here.
@@ -46,6 +46,9 @@ fn themes_the_window_can_show() -> Vec<(&'static str, Theme)> {
 
 /// Every emphasis a button has.
 const EMPHASES: [Emphasis; 3] = [Emphasis::Primary, Emphasis::Secondary, Emphasis::Plain];
+
+/// Every tone a box has.
+const TONES: [Tone; 4] = [Tone::Neutral, Tone::Success, Tone::Attention, Tone::Danger];
 
 /// The states a button that can hold focus is drawn in: a disabled one cannot hold it.
 const STATES: [button::Status; 3] = [
@@ -186,6 +189,59 @@ fn body_text_is_readable_in_a_box_in_every_theme() {
             ratio >= TEXT_MINIMUM,
             "{name}: body text in a box is {ratio:.2} to one, under {TEXT_MINIMUM}"
         );
+    }
+}
+
+#[test]
+fn the_text_of_every_tone_is_readable_on_its_own_box_in_every_theme() {
+    for (name, theme) in themes_the_window_can_show() {
+        for tone in TONES {
+            let style = tone.style()(&theme);
+            let text = style
+                .text_color
+                .expect("a toned box sets its own text colour");
+            let fill = plain(style.background, "the fill of a toned box");
+            let ratio = contrast_ratio(text, fill);
+            assert!(
+                ratio >= TEXT_MINIMUM,
+                "{name}: text in a {tone:?} box is {ratio:.2} to one, under {TEXT_MINIMUM}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_neutral_tone_is_the_plain_box_the_window_always_had() {
+    for (name, theme) in themes_the_window_can_show() {
+        let neutral = Tone::Neutral.style()(&theme);
+        let plain_box = container::bordered_box(&theme);
+        assert_eq!(neutral.background, plain_box.background, "{name}: fill");
+        assert_eq!(neutral.text_color, plain_box.text_color, "{name}: text");
+        assert_eq!(neutral.border, plain_box.border, "{name}: border");
+    }
+}
+
+#[test]
+fn every_tone_has_a_fill_of_its_own_in_every_theme() {
+    // A tone that drew the same fill as another would say nothing the other does not: the
+    // attention tone in particular must not collapse into the danger tone, because "not
+    // verified" is deliberately kept out of the failures.
+    for (name, theme) in themes_the_window_can_show() {
+        let fills: Vec<(Tone, Color)> = TONES
+            .into_iter()
+            .map(|tone| {
+                let style = tone.style()(&theme);
+                (tone, plain(style.background, "the fill of a toned box"))
+            })
+            .collect();
+        for (index, (first, first_fill)) in fills.iter().enumerate() {
+            for (second, second_fill) in &fills[index + 1..] {
+                assert_ne!(
+                    first_fill, second_fill,
+                    "{name}: {first:?} and {second:?} are drawn with the same fill"
+                );
+            }
+        }
     }
 }
 

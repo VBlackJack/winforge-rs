@@ -37,7 +37,7 @@ use crate::texts::{
     shipped_profile_name, store_failure, unavailable_reason,
 };
 use crate::widgets::{
-    CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, action_with_id, boxed, note,
+    BOLD, CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, action_with_id, boxed, note,
 };
 
 /// The width of the field a profile name is typed in.
@@ -429,14 +429,13 @@ fn application_row<'a>(app: &'a App, application: &'a Application) -> Element<'a
     let mut lines: Column<'a, Message> = column![tick].spacing(2);
     lines = lines
         .push(container(text(application.description.as_str()).size(SMALL_TEXT)).padding([0, 28]));
-    let status = app
-        .presence_of(id)
-        .and_then(presence_sentence)
-        .into_iter()
-        .chain(unavailable_reason(&availability))
-        .collect::<Vec<_>>();
-    for sentence in status {
-        lines = lines.push(container(text(sentence).size(SMALL_TEXT)).padding([0, 28]));
+    // The word that says the application is already here is the line to find when scanning the
+    // list, so it is set in bold. It stays a sentence: its weight is an addition to its words.
+    if let Some(sentence) = app.presence_of(id).and_then(presence_sentence) {
+        lines = lines.push(container(text(sentence).size(SMALL_TEXT).font(BOLD)).padding([0, 28]));
+    }
+    if let Some(reason) = unavailable_reason(&availability) {
+        lines = lines.push(container(text(reason).size(SMALL_TEXT)).padding([0, 28]));
     }
     // Said on the row itself, at the moment of ticking, and not only in the plan: it is the
     // one fact about an application that changes who gets it.

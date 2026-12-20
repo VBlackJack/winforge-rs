@@ -16,8 +16,10 @@
 
 //! The small pieces every page is built from, each already reachable from the keyboard.
 
+use iced::font::Weight;
+use iced::theme::palette::{Pair, mix};
 use iced::widget::{button, container, text};
-use iced::{Element, Length, Theme};
+use iced::{Border, Color, Element, Font, Length, Theme};
 
 use crate::app::Message;
 use crate::focus::{Surface, focusable};
@@ -34,10 +36,22 @@ pub const CATEGORY_WIDTH: f32 = 230.0;
 pub const STATE_WIDTH: f32 = 230.0;
 /// The size of secondary text.
 pub const SMALL_TEXT: f32 = 14.0;
+/// The size of the title of a group inside a page, between the body text and a page's heading.
+pub const GROUP_TITLE_TEXT: f32 = 18.0;
 /// The size of a page's heading.
 pub const HEADING_TEXT: f32 = 24.0;
 /// The size of the text in the log.
 pub const LOG_TEXT: f32 = 13.0;
+
+/// How much of the page background is mixed into the colour of a family to make the fill of a
+/// toned box, which is where its fill starts: `iced` mixes 0.4 for the weak shade of a family,
+/// which is a block of colour too heavy for a list, so a tint is made of far less colour.
+const TINT_SHARE: f32 = 0.65;
+/// How many steps lead from the tint to the page background itself.
+const TONE_STEPS: u8 = 12;
+/// The contrast the text of a toned box is held to: above the 4.5 to one of WCAG AA, so that
+/// rounding in the arithmetic can never bring a theme under it.
+const TONE_TEXT_CONTRAST: f32 = 5.0;
 
 /// How a button stands out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,10 +132,22 @@ fn named_action<'a>(
     }
 }
 
+/// The weight of a heading, a group title and a word that has to stand out in a line.
+pub const BOLD: Font = Font {
+    weight: Weight::Bold,
+    ..Font::DEFAULT
+};
+
 /// A line of text that is a heading.
 #[must_use]
 pub fn heading<'a>(label: String) -> Element<'a, Message> {
-    text(label).size(HEADING_TEXT).into()
+    text(label).size(HEADING_TEXT).font(BOLD).into()
+}
+
+/// A line of text that titles a group inside a page.
+#[must_use]
+pub fn group_title<'a>(label: String) -> Element<'a, Message> {
+    text(label).size(GROUP_TITLE_TEXT).font(BOLD).into()
 }
 
 /// A line of secondary text.
@@ -130,12 +156,107 @@ pub fn note<'a>(label: String) -> Element<'a, Message> {
     text(label).size(SMALL_TEXT).into()
 }
 
+/// What a box says about its content, in a colour that is always an addition to its words.
+///
+/// Every colour comes from the extended palette of the theme, so a tone follows the theme
+/// instead of fighting it, and the text of a tone is the one `iced` made readable on its fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    /// Nothing to flag: the plain box.
+    Neutral,
+    /// Something went as wanted.
+    Success,
+    /// Something the person should look at, which is not a failure.
+    Attention,
+    /// Something went wrong.
+    Danger,
+}
+
+impl Tone {
+    /// The style a box of this tone is drawn with.
+    #[must_use]
+    pub const fn style(self) -> fn(&Theme) -> container::Style {
+        match self {
+            Self::Neutral => neutral_box,
+            Self::Success => success_box,
+            Self::Attention => attention_box,
+            Self::Danger => danger_box,
+        }
+    }
+}
+
+fn neutral_box(theme: &Theme) -> container::Style {
+    container::bordered_box(theme)
+}
+
+fn success_box(theme: &Theme) -> container::Style {
+    let palette = theme.extended_palette();
+    toned_box(
+        palette.success.base.color,
+        palette.success.strong,
+        palette.background.base,
+    )
+}
+
+fn attention_box(theme: &Theme) -> container::Style {
+    let palette = theme.extended_palette();
+    toned_box(
+        palette.warning.base.color,
+        palette.warning.strong,
+        palette.background.base,
+    )
+}
+
+fn danger_box(theme: &Theme) -> container::Style {
+    let palette = theme.extended_palette();
+    toned_box(
+        palette.danger.base.color,
+        palette.danger.strong,
+        palette.background.base,
+    )
+}
+
+/// A box tinted with `tone`, edged with its strong shade.
+///
+/// The fill is the colour of the tone mixed into the page background, as a tint. When the text
+/// of the theme, the one every other box is read in, is not readable enough on it, more of the
+/// page background is mixed in until it is: the tone gets paler, never the text less readable.
+fn toned_box(tone: Color, edge: Pair, page: Pair) -> container::Style {
+    let fill = (0..=TONE_STEPS)
+        .map(|step| {
+            let share = TINT_SHARE + (1.0 - TINT_SHARE) * f32::from(step) / f32::from(TONE_STEPS);
+            Pair {
+                color: mix(tone, page.color, share),
+                text: page.text,
+            }
+        })
+        .find(|pair| pair.text.relative_contrast(pair.color) >= TONE_TEXT_CONTRAST)
+        .unwrap_or(page);
+    container::Style {
+        background: Some(fill.color.into()),
+        text_color: Some(fill.text),
+        border: Border {
+            width: 1.0,
+            radius: 5.0.into(),
+            color: edge.color,
+        },
+        ..container::Style::default()
+    }
+}
+
 /// Content in a bordered box, which sets a message or a row apart without a colour alone.
 #[must_use]
 pub fn boxed<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    toned(Tone::Neutral, content)
+}
+
+/// Content in a bordered box tinted by `tone`. The tint adds to the words in the box and never
+/// replaces them: whoever cannot tell the colours apart reads the same thing.
+#[must_use]
+pub fn toned<'a>(tone: Tone, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(content)
         .padding(SPACING)
         .width(Length::Fill)
-        .style(|theme: &Theme| container::bordered_box(theme))
+        .style(tone.style())
         .into()
 }

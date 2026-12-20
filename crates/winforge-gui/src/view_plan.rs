@@ -239,9 +239,12 @@ fn left_out_box<'a>(app: &App, kind: OperationKind, names: &[String]) -> Element
 
 /// Whether the run will ask for administrator permission, said once, before it starts.
 fn admin_line<'a>(app: &App, plan: &Plan) -> Element<'a, Message> {
-    let sentence = if !plan.needs_elevation() {
-        fl!("plan-admin-not-needed")
-    } else if app.machine.is_elevated() {
+    // A run that needs nothing special says so in a plain note: an event that did not happen
+    // is not set apart in a box, which is kept for what the person has to read.
+    if !plan.needs_elevation() {
+        return note(fl!("plan-admin-not-needed"));
+    }
+    let sentence = if app.machine.is_elevated() {
         fl!("plan-admin-already")
     } else {
         fl!("plan-admin-needed")
