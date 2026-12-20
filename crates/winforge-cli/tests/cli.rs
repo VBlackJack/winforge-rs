@@ -803,9 +803,20 @@ fn id(text: &str) -> AppId {
 /// declares the format of its payload shape as a number, and returns the payload found under
 /// `key`.
 fn envelope_payload(out: &str, key: &str) -> serde_json::Value {
+    envelope_with_entries(out, key, &[])
+}
+
+/// What `envelope_payload` does for an envelope that carries the entries named in `extra` as
+/// well, and returns the payload found under `key`. The object has exactly `2 + extra.len()`
+/// keys and each name of `extra` is one of them, so the count of keys stays an exact assertion
+/// in every case: a document that gains or loses an entry fails here.
+fn envelope_with_entries(out: &str, key: &str, extra: &[&str]) -> serde_json::Value {
     let envelope: serde_json::Value = serde_json::from_str(out).unwrap();
     let object = envelope.as_object().unwrap();
-    assert_eq!(object.len(), 2, "{out}");
+    assert_eq!(object.len(), 2 + extra.len(), "{out}");
+    for name in extra {
+        assert!(object.contains_key(*name), "no `{name}` in {out}");
+    }
     // Every shape is at format 1 but `removals`, whose payload became an object.
     let expected = if key == "removals" { 2 } else { 1 };
     assert_eq!(
@@ -7888,7 +7899,7 @@ fn receipts_in_json_with_every_file_damaged_prints_exactly_the_empty_array() {
 
     assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert_eq!(
-        envelope_payload(&outcome.out, "receipts"),
+        envelope_with_entries(&outcome.out, "receipts", &["unreadable"]),
         serde_json::json!([]),
         "{}",
         outcome.out
@@ -8038,7 +8049,7 @@ fn resume_list_in_json_with_every_state_damaged_prints_exactly_the_empty_array()
 
     assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
     assert_eq!(
-        envelope_payload(&outcome.out, "states"),
+        envelope_with_entries(&outcome.out, "states", &["unreadable"]),
         serde_json::json!([]),
         "{}",
         outcome.out
@@ -8248,7 +8259,7 @@ fn receipts_in_json_with_a_damaged_file_beside_a_readable_one_lists_the_readable
         outcome.out,
         outcome.err
     );
-    let payload = envelope_payload(&outcome.out, "receipts");
+    let payload = envelope_with_entries(&outcome.out, "receipts", &["unreadable"]);
     assert_eq!(payload.as_array().map(Vec::len), Some(1), "{}", outcome.out);
     assert!(
         outcome.err.contains("This receipt could not be read"),
@@ -8276,7 +8287,7 @@ fn resume_list_in_json_with_a_damaged_state_beside_a_readable_one_lists_the_read
         outcome.out,
         outcome.err
     );
-    let payload = envelope_payload(&outcome.out, "states");
+    let payload = envelope_with_entries(&outcome.out, "states", &["unreadable"]);
     assert_eq!(payload.as_array().map(Vec::len), Some(1), "{}", outcome.out);
 }
 
@@ -8328,7 +8339,7 @@ fn resume_dry_run_in_json_with_a_damaged_state_still_prints_the_plan_and_fails()
         outcome.out,
         outcome.err
     );
-    envelope_payload(&outcome.out, "plan");
+    envelope_with_entries(&outcome.out, "plan", &["unreadable"]);
     assert!(
         outcome.err.contains("This saved state could not be read"),
         "{}",
@@ -8453,4 +8464,278 @@ fn resume_refusing_a_saved_update_run_with_a_damaged_state_beside_it_fails_and_l
         1,
         "the update state must still be waiting"
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// The document says what it could not read
+// ---------------------------------------------------------------------------------------
+
+/// Leaves a resume state that declares a format this build does not read.
+fn write_resume_of_a_later_build(harness: &Harness, plan: &str) {
+    std::fs::create_dir_all(harness.receipts_dir()).unwrap();
+    std::fs::write(
+        harness.receipts_dir().join(format!("{plan}.resume.json")),
+        "{\"format\": 99}",
+    )
+    .unwrap();
+}
+
+/// The text of the path of `name` under the receipts folder, as a document names it.
+fn receipts_path_text(harness: &Harness, name: &str) -> String {
+    harness
+        .receipts_dir()
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[test]
+fn receipts_in_json_names_each_unreadable_file_with_its_path_and_a_typed_cause() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+    std::fs::write(
+        harness.receipts_dir().join("20261204T080000Z.json"),
+        "{\"format\": 99}",
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["receipts", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let readable = envelope_with_entries(&outcome.out, "receipts", &["unreadable"]);
+    assert_eq!(
+        readable.as_array().map(Vec::len),
+        Some(1),
+        "{}",
+        outcome.out
+    );
+    let document: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let entries = document["unreadable"].as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{}", outcome.out);
+    assert_eq!(
+        entries[0]["path"],
+        receipts_path_text(&harness, "20261203T080000Z.json")
+    );
+    assert_eq!(entries[0]["cause"]["kind"], "json", "{}", outcome.out);
+    assert!(
+        entries[0]["cause"]["detail"]
+            .as_str()
+            .is_some_and(|detail| !detail.is_empty()),
+        "{}",
+        outcome.out
+    );
+    assert_eq!(
+        entries[1]["path"],
+        receipts_path_text(&harness, "20261204T080000Z.json")
+    );
+    assert_eq!(
+        entries[1]["cause"]["kind"], "receipt_format",
+        "{}",
+        outcome.out
+    );
+    assert_eq!(entries[1]["cause"]["found"], 99, "{}", outcome.out);
+    assert_eq!(
+        entries[1]["cause"]["expected"],
+        u64::from(RECEIPT_FORMAT),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn the_unreadable_entry_does_not_depend_on_the_language_of_the_run() {
+    let harness = Harness::new();
+    write_corrupt_receipt(&harness, "20261203T080000Z");
+
+    let english = harness.run_in("en", &["receipts", "--json"], "");
+    let french = harness.run_in("fr", &["receipts", "--json"], "");
+
+    let english: serde_json::Value = serde_json::from_str(&english.out).unwrap();
+    let french: serde_json::Value = serde_json::from_str(&french.out).unwrap();
+    assert!(english["unreadable"].is_array(), "{english}");
+    assert_eq!(english["unreadable"], french["unreadable"]);
+}
+
+#[test]
+fn receipts_in_json_carries_no_unreadable_entry_at_all_when_nothing_is_damaged() {
+    let harness = Harness::new();
+    write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
+
+    let outcome = harness.run(&["receipts", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    // Exactly two keys: an empty list under `unreadable` would be a third.
+    envelope_payload(&outcome.out, "receipts");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+#[test]
+fn resume_list_in_json_names_each_unreadable_state_with_its_path_and_a_typed_cause() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+    write_resume_of_a_later_build(&harness, "20261204T080000Z");
+
+    let outcome = harness.run(&["resume", "--list", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let states = envelope_with_entries(&outcome.out, "states", &["unreadable"]);
+    assert_eq!(states.as_array().map(Vec::len), Some(1), "{}", outcome.out);
+    let document: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let entries = document["unreadable"].as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{}", outcome.out);
+    assert_eq!(
+        entries[0]["path"],
+        receipts_path_text(&harness, "20261203T080000Z.resume.json")
+    );
+    assert_eq!(entries[0]["cause"]["kind"], "json", "{}", outcome.out);
+    assert_eq!(
+        entries[1]["path"],
+        receipts_path_text(&harness, "20261204T080000Z.resume.json")
+    );
+    assert_eq!(
+        entries[1]["cause"]["kind"], "resume_format",
+        "{}",
+        outcome.out
+    );
+    assert_eq!(entries[1]["cause"]["found"], 99, "{}", outcome.out);
+}
+
+#[test]
+fn resume_list_in_json_carries_no_unreadable_entry_at_all_when_nothing_is_damaged() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--list", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    envelope_payload(&outcome.out, "states");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+#[test]
+fn resume_dry_run_in_json_names_each_unreadable_state_beside_the_plan() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["resume", "--dry-run", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let plan = envelope_with_entries(&outcome.out, "plan", &["unreadable"]);
+    assert!(plan["operations"].is_array(), "{}", outcome.out);
+    let document: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    let entries = document["unreadable"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{}", outcome.out);
+    assert_eq!(
+        entries[0]["path"],
+        receipts_path_text(&harness, "20261203T080000Z.resume.json")
+    );
+    assert_eq!(entries[0]["cause"]["kind"], "json", "{}", outcome.out);
+}
+
+#[test]
+fn resume_dry_run_in_json_carries_no_unreadable_entry_at_all_when_nothing_is_damaged() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--dry-run", "--json"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    envelope_payload(&outcome.out, "plan");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+#[test]
+fn install_dry_run_in_json_prints_the_same_plan_shape_without_the_unreadable_entry() {
+    let harness = Harness::new();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["--json", "install", "7-zip", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    envelope_payload(&outcome.out, "plan");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+#[test]
+fn install_in_json_with_a_damaged_state_and_receipt_carries_no_unreadable_entry() {
+    let mut harness = Harness::new();
+    harness.installer = Some(RecordingWinget::default());
+    harness.appears_after_install.insert("7-Zip");
+    write_damaged_resume(&harness, "20261203T080000Z");
+    write_corrupt_receipt(&harness, "20261203T070000Z");
+
+    let outcome = harness.run(&["--json", "install", "7-zip", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    envelope_payload(&outcome.out, "run");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+#[test]
+fn update_in_json_with_a_damaged_state_carries_no_unreadable_entry() {
+    let mut harness = harness_offering_7zip();
+    harness.with_winget(Some("26.06"));
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["--json", "update", "--yes", "7-zip"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    envelope_payload(&outcome.out, "run");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+#[test]
+fn a_resume_that_runs_in_json_carries_no_unreadable_entry() {
+    let mut harness = Harness::new();
+    harness.installer = Some(RecordingWinget::default());
+    harness.appears_after_install.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["--json", "resume", "--yes"], "");
+
+    assert_eq!(
+        outcome.exit,
+        Exit::Success,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    envelope_payload(&outcome.out, "run");
+    assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
 }

@@ -46,6 +46,7 @@ use crate::interrupt::{ProcessInterrupt, StopSource};
 use crate::portable;
 use crate::render::error_text;
 use crate::terminal::Terminal;
+use crate::unreadable::{self, UnreadableFile};
 
 /// What a run depends on that is not the arguments.
 pub struct Services<I: Inventory> {
@@ -280,7 +281,33 @@ impl<'a, I: Inventory> Session<'a, I> {
         shape: JsonShape,
         value: &T,
     ) -> Result<(), CliError> {
-        let text = serde_json::to_string_pretty(&Envelope { shape, value })?;
+        self.json_with_unreadable(shape, value, &[])
+    }
+
+    /// Writes `value` as JSON inside the envelope of its `shape`, with a third entry that names
+    /// the files the command could not read, when there are any.
+    ///
+    /// Only a command whose answer is about the receipts folder calls this: `receipts`,
+    /// `resume --list` and `resume --dry-run`. Their exit code already says that part of the
+    /// source was damaged (`Exit::for_answer`), and this is the same fact inside the document.
+    /// The commands that carry out a run (`install`, `update`, a resume that runs) end with the
+    /// code of that run, not of the folder, and keep to [`Session::json`]: the shape is not what
+    /// tells them apart, since `Plan` is printed by `install --dry-run` and by
+    /// `resume --dry-run` alike.
+    ///
+    /// The entry is absent when nothing was damaged, and never an empty list: a document that
+    /// always carried it would be a different contract.
+    pub(crate) fn json_with_unreadable<T: Serialize>(
+        &mut self,
+        shape: JsonShape,
+        value: &T,
+        unreadable: &[UnreadableFile],
+    ) -> Result<(), CliError> {
+        let text = serde_json::to_string_pretty(&Envelope {
+            shape,
+            value,
+            unreadable,
+        })?;
         self.term.data(&text)
     }
 }
@@ -378,18 +405,29 @@ impl JsonShape {
     }
 }
 
-/// The object printed for a payload: `format` first, then the payload under its key.
+/// The object printed for a payload: `format` first, then the payload under its key, then
+/// `unreadable` when files could not be read.
+///
+/// The third entry is an added key, which does not raise a format number: the rule is stated on
+/// [`JsonShape`] and is why a reader must ignore the keys it does not know. `status` took the
+/// same road when it added `update_check_failed` to say that part of its source could not be
+/// read (`query.rs`), and its shape stayed at format 1.
 struct Envelope<'a, T> {
     shape: JsonShape,
     value: &'a T,
+    unreadable: &'a [UnreadableFile],
 }
 
 impl<T: Serialize> Serialize for Envelope<'_, T> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
-        let mut map = serializer.serialize_map(Some(2))?;
+        let entries = 2 + usize::from(!self.unreadable.is_empty());
+        let mut map = serializer.serialize_map(Some(entries))?;
         map.serialize_entry("format", &self.shape.format())?;
         map.serialize_entry(self.shape.key(), self.value)?;
+        if !self.unreadable.is_empty() {
+            map.serialize_entry(unreadable::KEY, self.unreadable)?;
+        }
         map.end()
     }
 }

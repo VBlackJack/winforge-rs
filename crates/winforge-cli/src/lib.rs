@@ -56,6 +56,7 @@ pub mod save;
 pub mod session;
 pub mod settings;
 pub mod terminal;
+pub(crate) mod unreadable;
 pub mod update;
 
 use std::ffi::OsString;
