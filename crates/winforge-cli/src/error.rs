@@ -138,8 +138,13 @@ pub enum CliError {
     #[error("no receipt for plan {0:?}")]
     ReceiptNotFound(String),
     /// No receipt records that application as installed.
-    #[error("no receipt records {0:?}")]
-    NoReceiptFor(String),
+    #[error("no receipt records {id:?}")]
+    NoReceiptFor {
+        /// The application asked for.
+        id: String,
+        /// Whether a receipt file could not be read, so the absence is only of what was read.
+        unreadable: bool,
+    },
     /// A settings record could not be written or read, or is in a format this build does not
     /// read.
     #[error("settings record error")]

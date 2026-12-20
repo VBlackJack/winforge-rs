@@ -457,6 +457,7 @@ uninstall-confirm =
         [one] Remove { $count } application? { $hint }
        *[other] Remove { $count } applications? { $hint }
     }
+uninstall-receipt-unreadable = This receipt could not be read, so it cannot say what was installed or how to remove it: { $detail }
 uninstall-declined = Cancelled. Nothing was removed.
 uninstall-removed = { $name } was removed.
 uninstall-restart-pending = Restart the computer to finish removing it.
@@ -531,6 +532,7 @@ error-no-settings-record = There is no settings record for plan { $id }.
 error-settings-record-format = { $path } is a settings record in format { $found }, and this version reads formats { $min } to { $expected }.
 error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.
 error-no-receipt-for = No receipt shows that winforge installed { $id }, so it will not remove it.
+error-no-readable-receipt-for = No receipt that winforge could read shows that it installed { $id }, so winforge will not remove it.
 error-io = Cannot access { $path }: { $detail }
 error-output = Cannot write the output: { $detail }
 error-json = Cannot produce JSON: { $detail }

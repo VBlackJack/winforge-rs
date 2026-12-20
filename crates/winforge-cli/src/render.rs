@@ -2446,6 +2446,16 @@ fn setting_error_text(loader: &FluentLanguageLoader, error: &CliError) -> String
     }
 }
 
+/// The refusal to remove an application no receipt records. With a receipt file that could not
+/// be read it speaks only of what winforge could read, and without one it suggests no damage.
+fn no_receipt_text(loader: &FluentLanguageLoader, id: &str, unreadable: bool) -> String {
+    if unreadable {
+        fl!(loader, "error-no-readable-receipt-for", id = id)
+    } else {
+        fl!(loader, "error-no-receipt-for", id = id)
+    }
+}
+
 /// What a user is told when a command fails.
 #[must_use]
 pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
@@ -2526,7 +2536,7 @@ pub fn error_text(loader: &FluentLanguageLoader, error: &CliError) -> String {
             detail = core_detail_text(loader, source)
         ),
         CliError::ReceiptNotFound(id) => fl!(loader, "error-receipt-not-found", id = id.clone()),
-        CliError::NoReceiptFor(id) => fl!(loader, "error-no-receipt-for", id = id.clone()),
+        CliError::NoReceiptFor { id, unreadable } => no_receipt_text(loader, id, *unreadable),
         CliError::Settings(source) => settings_error_text(loader, source),
         CliError::UnknownSetting { .. }
         | CliError::ProfileSettingUnknown { .. }
