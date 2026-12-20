@@ -50,11 +50,14 @@ const EMPHASES: [Emphasis; 3] = [Emphasis::Primary, Emphasis::Secondary, Emphasi
 /// Every tone a box has.
 const TONES: [Tone; 4] = [Tone::Neutral, Tone::Success, Tone::Attention, Tone::Danger];
 
-/// The states a button that can hold focus is drawn in: a disabled one cannot hold it.
-const STATES: [button::Status; 3] = [
+/// The states a button that can hold focus is drawn in. A disabled one is among them: the Stop
+/// button once it was pressed and the Install button while the tools are checked go inert and
+/// keep the focus they held.
+const STATES: [button::Status; 4] = [
     button::Status::Active,
     button::Status::Hovered,
     button::Status::Pressed,
+    button::Status::Disabled,
 ];
 
 /// The colour of a fill, which must be a plain colour for its contrast to mean anything.
@@ -62,6 +65,16 @@ fn plain(background: Option<Background>, what: &str) -> Color {
     match background {
         Some(Background::Color(color)) => color,
         other => panic!("{what} is not a plain colour: {other:?}"),
+    }
+}
+
+/// What `fill` looks like laid over `under`, which is opaque.
+fn laid_over(fill: Color, under: Color) -> Color {
+    Color {
+        r: fill.r * fill.a + under.r * (1.0 - fill.a),
+        g: fill.g * fill.a + under.g * (1.0 - fill.a),
+        b: fill.b * fill.a + under.b * (1.0 - fill.a),
+        a: 1.0,
     }
 }
 
@@ -77,19 +90,32 @@ fn page_fills(theme: &Theme) -> [Color; 2] {
 }
 
 /// Every colour the ring of a button of `emphasis` can be drawn over in `theme`.
-fn fills_under(emphasis: Emphasis, theme: &Theme) -> Vec<(String, Color)> {
+fn fills_under(emphasis: Emphasis, theme: &Theme) -> Vec<(String, button::Status, Color)> {
     let style = emphasis.style();
     let mut fills = Vec::new();
     for state in STATES {
         match style(theme, state).background {
+            // A fill that lets what is under it show through, as a disabled button's does, is
+            // read as it looks: laid over the window and over a box.
+            Some(Background::Color(fill)) if fill.a < 1.0 => {
+                for (place, under) in ["window", "box"].into_iter().zip(page_fills(theme)) {
+                    fills.push((
+                        format!("{emphasis:?} button over the {place}, {state:?}"),
+                        state,
+                        laid_over(fill, under),
+                    ));
+                }
+            }
             Some(background) => fills.push((
                 format!("{emphasis:?} button, {state:?}"),
+                state,
                 plain(Some(background), "the fill of a button"),
             )),
             None => {
                 for (place, fill) in ["window", "box"].into_iter().zip(page_fills(theme)) {
                     fills.push((
                         format!("{emphasis:?} button on the {place}, {state:?}"),
+                        state,
                         fill,
                     ));
                 }
@@ -130,8 +156,14 @@ fn the_contrast_formula_does_not_depend_on_which_colour_is_lighter() {
 fn the_focus_ring_stays_visible_on_every_button_fill_of_every_theme() {
     for (name, theme) in themes_the_window_can_show() {
         for emphasis in EMPHASES {
-            let ring = ring_color(&theme, emphasis.surface());
-            for (place, fill) in fills_under(emphasis, &theme) {
+            for (place, state, fill) in fills_under(emphasis, &theme) {
+                // A button that is drawn disabled takes the ring made for that.
+                let surface = if state == button::Status::Disabled {
+                    Surface::Page
+                } else {
+                    emphasis.surface()
+                };
+                let ring = ring_color(&theme, surface);
                 let ratio = contrast_ratio(ring, fill);
                 assert!(
                     ratio >= NON_TEXT_MINIMUM,

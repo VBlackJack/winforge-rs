@@ -94,7 +94,7 @@ pub fn action<'a>(
     message: Option<Message>,
     emphasis: Emphasis,
 ) -> Element<'a, Message> {
-    named_action(label, message, emphasis, None)
+    named_action(label, message, emphasis, None, false)
 }
 
 /// A button the keyboard reaches, which the window can also focus by `id`.
@@ -105,7 +105,25 @@ pub fn action_with_id<'a>(
     emphasis: Emphasis,
     id: &'static str,
 ) -> Element<'a, Message> {
-    named_action(label, message, emphasis, Some(id))
+    named_action(label, message, emphasis, Some(id), false)
+}
+
+/// A button the keyboard reaches by `id`, which stays where Tab stops when it has no
+/// `message`: drawn disabled, and doing nothing when it is pressed.
+///
+/// For a control that goes inert while the person has focus on it, the Stop button once it
+/// was pressed or the Install button while the tools are checked. A plain disabled button
+/// leaves the tree, and the focus it held goes with it: the next Tab would start again from
+/// the first entry of the list on the left. Here the control keeps its place, the focus ring
+/// stays on it, and it is still not something that can be pressed.
+#[must_use]
+pub fn kept_action_with_id<'a>(
+    label: String,
+    message: Option<Message>,
+    emphasis: Emphasis,
+    id: &'static str,
+) -> Element<'a, Message> {
+    named_action(label, message, emphasis, Some(id), true)
 }
 
 fn named_action<'a>(
@@ -113,15 +131,23 @@ fn named_action<'a>(
     message: Option<Message>,
     emphasis: Emphasis,
     id: Option<&'static str>,
+    keep_when_inert: bool,
 ) -> Element<'a, Message> {
     let enabled = message.is_some();
     let pressable = button(text(label))
         .padding([8, 16])
         .style(emphasis.style())
         .on_press_maybe(message.clone());
-    if enabled {
+    if enabled || keep_when_inert {
+        // A control that went inert is drawn disabled, a fill half transparent over the page:
+        // the ring of the page is the one readable on it.
+        let surface = if enabled {
+            emphasis.surface()
+        } else {
+            Surface::Page
+        };
         let mut wrapped = focusable(pressable)
-            .surface(emphasis.surface())
+            .surface(surface)
             .on_activate_maybe(message);
         if let Some(id) = id {
             wrapped = wrapped.id(id);

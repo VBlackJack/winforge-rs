@@ -25,14 +25,19 @@ use iced::widget::{Column, column, container, progress_bar, row, scrollable, spa
 use iced::{Element, Length};
 use winforge_core::plan::OperationKind;
 
-use crate::app::{App, Message, Place, Row, RowState, RunState};
+use crate::app::{
+    App, Message, PROGRESS_CONTROL, PROGRESS_LOG, PROGRESS_ROWS, Place, Row, RowState, RunState,
+};
+use crate::focus::focusable;
 use crate::i18n::fl;
+use crate::scroll::ScrollKey;
 use crate::texts::{
     checking_note, download_progress, engine_cause, log_line_for, outcome_detail, running_note,
     source_label, state_word_for,
 };
 use crate::widgets::{
-    Emphasis, LOG_TEXT, SMALL_TEXT, SPACING, STATE_WIDTH, action, boxed, heading, note,
+    Emphasis, LOG_TEXT, SMALL_TEXT, SPACING, STATE_WIDTH, action, action_with_id, boxed, heading,
+    kept_action_with_id, note,
 };
 
 /// How tall the log pane is when it is open.
@@ -57,6 +62,7 @@ pub fn page(app: &App) -> Element<'_, Message> {
                 .width(Length::Fill)
                 .padding([0, 12])
         )
+        .id(PROGRESS_ROWS)
         .height(Length::Fill),
         log_pane(run, kind),
     ]
@@ -89,8 +95,14 @@ fn stopping_control(run: &RunState, kind: OperationKind, closing: bool) -> Eleme
             fl!("state-closing-note-update"),
         ),
     };
-    let mut control =
-        column![action(stopping, None, Emphasis::Secondary), note(remaining)].spacing(SPACING);
+    // Inert and still where Tab stops, under the name the Stop button had: the person who
+    // pressed Stop is looking at it, and a control that left the tree would take the focus
+    // with it.
+    let mut control = column![
+        kept_action_with_id(stopping, None, Emphasis::Secondary, PROGRESS_CONTROL),
+        note(remaining)
+    ]
+    .spacing(SPACING);
     if closing {
         control = control.push(note(closing_note));
     }
@@ -127,12 +139,17 @@ fn header(run: &RunState, kind: OperationKind, closing: bool) -> Element<'_, Mes
     )]
     let bar = progress_bar(0.0..=(total.max(1) as f32), run.finished as f32);
 
+    // Each of the three is a column whose first child is the one button, under one name, so
+    // that the focus it holds passes from Stop to the stopping state to the way to the result.
     let control: Element<'_, Message> = if !run.is_running() {
-        action(
+        column![action_with_id(
             fl!("progress-see-afterwards"),
             Some(Message::Navigate(Place::Afterwards)),
             Emphasis::Primary,
-        )
+            PROGRESS_CONTROL,
+        )]
+        .spacing(SPACING)
+        .into()
     } else if run.cancel_requested {
         stopping_control(run, kind, closing)
     } else {
@@ -140,7 +157,14 @@ fn header(run: &RunState, kind: OperationKind, closing: bool) -> Element<'_, Mes
             OperationKind::Install => fl!("progress-cancel"),
             OperationKind::Update => fl!("progress-cancel-update"),
         };
-        action(cancel, Some(Message::Cancel), Emphasis::Secondary)
+        column![action_with_id(
+            cancel,
+            Some(Message::Cancel),
+            Emphasis::Secondary,
+            PROGRESS_CONTROL
+        )]
+        .spacing(SPACING)
+        .into()
     };
 
     let (title, stages) = match kind {
@@ -227,10 +251,22 @@ fn log_pane(run: &RunState, kind: OperationKind) -> Element<'_, Message> {
             .map(|line| text(log_line_for(kind, line)).size(LOG_TEXT).into()),
     )
     .spacing(2);
-    column![
-        row![toggle, space::horizontal()],
-        boxed(scrollable(lines).height(LOG_HEIGHT).width(Length::Fill)),
-    ]
-    .spacing(SPACING)
-    .into()
+    // The log holds no control to stop on, so the pane itself takes focus: while it does, the
+    // keys that read on scroll it and not the rows above.
+    let pane = focusable(
+        scrollable(lines)
+            .id(PROGRESS_LOG)
+            .height(LOG_HEIGHT)
+            .width(Length::Fill),
+    )
+    .keys(log_key);
+    column![row![toggle, space::horizontal()], boxed(pane)]
+        .spacing(SPACING)
+        .into()
+}
+
+/// What a key does while the log pane holds focus: the arrows, the page keys, Home and End
+/// read it.
+fn log_key(key: iced::keyboard::key::Named) -> Option<Message> {
+    ScrollKey::of(key).map(Message::ScrollLog)
 }
