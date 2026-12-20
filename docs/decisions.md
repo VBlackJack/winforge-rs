@@ -5705,9 +5705,17 @@ keeping on the record: the payload of that shape is a bare JSON array, and an ar
 nothing can be added to it. Carrying the damage means retyping the value from a list to an object,
 which is exactly what `removals` did when its number was raised to 2, for the reason its own comment
 gives: a reader that checks the number must not read the old shape as the new one. The rule of
-2026-12-16 protects an added key and names a retyped one as a reason to rise. So that surface cannot
-be repaired without raising its number, and the same holds for `resume --list --json`, whose payload
-is a bare array too.
+2026-12-16 protects an added key and names a retyped one as a reason to rise.
+
+**And a correction to that correction, on 2026-12-20.** The paragraph above concluded that the
+surface cannot be repaired without raising its number. That is true only of the rich answer. The
+envelope is not the payload: it is serialised as a map with two entries, the format and the shape's
+key, so a third envelope entry saying how many files could not be read is an added key and does not
+raise anything. Carrying the paths and the causes does mean retyping the payload and does raise it.
+So the choice is not between a raise and nothing: a count is reachable today at no cost to the
+number, and only the detail is expensive. This is the second time this paragraph has been wrong in
+the same week, in opposite directions, which is itself the lesson: the rule is easy to recite and
+easy to apply to the wrong object.
 
 ## 2026-12-20 - A listing that could not read a file stops saying there is nothing
 
@@ -5780,3 +5788,41 @@ it leaves the real lie untouched: three readable files beside ninety-seven damag
 have reported success with a three-row table. It also rested on a symmetry with removal that does
 not exist, since removal fails when the application named is not found, on an empty folder too, and
 not when a file cannot be read.
+
+## 2026-12-20 - The scope that gates an elevation refusal is decided by a match
+
+**Decided.** `needs_elevation` compared the recorded install scope for equality against the machine
+value. It now matches it with no wildcard, naming the user scope and the absent scope, so the
+compiler stops at that line the day the type gains a variant. No behaviour changed for the two
+values that exist today, and three tests were added so each branch is pinned by name.
+
+**Why this is a repair and not a refactor.** The doc comment two lines above that line already said
+"The match has no wildcard: a new method must be decided here". The discipline was kept for the
+uninstall method and broken for the scope on the next line, which decides the other half of the same
+question. The answer gates a refusal: `remove_entry` uses it to stop an uninstall that needs
+administrator rights. An equality answers "no elevation needed" for anything it does not recognise,
+so a variant added later would have turned a refusal into an uninstaller launched unelevated, and
+nothing in the suite would have gone red, because the elevation tests covered only the two values
+that exist.
+
+**Found by attacking a dossier, not by reading the code.** It surfaced while a challenger was sent
+at the arbitration held for Julien about giving `InstallScope` a serde fallback, to test the options
+and the costs that arbitration was written with. The defect sat inside the question rather than
+beside it: one branch of the owner's choice silently broke a safety rule. That is worth recording as
+a method, because reading the same file for the repair of 2026-12-17 did not find it; asking what
+would break if the owner chose a particular branch did.
+
+**What it changes about the question still held for him.** The fallback branch is no longer the
+dangerous one. Before this, choosing it meant an unelevated uninstall on a receipt from a later
+build, with no test saying so. Now a variant cannot be added without the compiler stopping where the
+rule lives, so the arbitration is a preference about a permanent promise rather than a choice with a
+hidden cost on one side. The type is untouched: whether it gets a fallback remains his.
+
+**Two corrections to that dossier, both measured.** It said a fallback would cost "a third variant
+that every match on the type must handle". There is no match on the type anywhere in production
+code: only constructions, and this one reader. The claimed cost was zero. And the warning recorded
+elsewhere that a fallback would silently remove the elevation refusal was right in substance and
+wrong in two words: what a receipt from a later build loses today is the refusal of the whole file,
+since it fails its body parse and is never read at all, which makes the argument stronger rather
+than weaker; and it has not been silent to the person since 2026-12-17, when removal learned to name
+the files it could not read. It was silent to the test suite, which is what mattered here.

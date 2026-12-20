@@ -800,13 +800,18 @@ pub fn remove_entry(
 /// - A method that is only shown to the user is never run, so it needs nothing from this
 ///   process.
 ///
-/// The match has no wildcard: a new method must be decided here.
+/// The match has no wildcard: a new method must be decided here. The scope is matched, not
+/// compared with `==`, for the same reason: a variant added later must be decided here rather
+/// than defaulting to "no elevation needed", because this answer gates a refusal.
 #[must_use]
 fn needs_elevation(record: &UninstallRecord) -> bool {
     match &record.method {
         UninstallMethod::WindowsInstaller { .. }
         | UninstallMethod::QuietCommand { .. }
-        | UninstallMethod::PackageManager { .. } => record.scope == Some(InstallScope::Machine),
+        | UninstallMethod::PackageManager { .. } => match record.scope {
+            Some(InstallScope::Machine) => true,
+            Some(InstallScope::User) | None => false,
+        },
         UninstallMethod::Manual { .. } | UninstallMethod::None => false,
     }
 }
