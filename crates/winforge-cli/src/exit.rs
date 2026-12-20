@@ -44,6 +44,33 @@ pub enum Exit {
 }
 
 impl Exit {
+    /// The exit of a command whose exit reports an answer about a source, given how many parts
+    /// of that source could not be read.
+    ///
+    /// The rule, decided once for every command: **a command whose exit reports an answer
+    /// about a source exits in failure when part of that source could not be read. A command
+    /// whose exit reports work it carried out keeps reporting that work.** It is worded by
+    /// source and not by work: `resume --dry-run` carries out nothing, yet its exit is still an
+    /// answer, and a listing that could not read part of its source did not do what was asked
+    /// (code 0 is "the command did what was asked"). Code 1 already means "the command
+    /// failed", so no published document changes. The rows and sentences are still printed in
+    /// full; only the code differs, so that a script does not mistake them for a complete
+    /// answer, as `winforge status --updates` already does when the update half of its source
+    /// could not be read.
+    ///
+    /// A command that carried out work (the run `resume` starts) does not call this: its exit
+    /// reports that run, and a damaged file does not make the work it did untrue. Where an
+    /// answer is incomplete and the command's own code would be 7 (`Unfinished`), the published
+    /// masking rule, "a failure is never masked: when several apply, 1 wins over 7", makes it 1:
+    /// `resume` applies it where it refuses a saved update run.
+    pub const fn for_answer(unreadable: usize) -> Self {
+        if unreadable == 0 {
+            Self::Success
+        } else {
+            Self::Failure
+        }
+    }
+
     /// The code the process ends with.
     #[must_use]
     pub const fn code(self) -> u8 {

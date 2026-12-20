@@ -149,7 +149,7 @@ impl<I: Inventory> Session<'_, I> {
         }
         if self.options.json {
             self.json(JsonShape::Receipts, &readable)?;
-            return Ok(Exit::Success);
+            return Ok(Exit::for_answer(damaged));
         }
         if readable.is_empty() {
             // The plain sentence is only true when no file was damaged: after a line per
@@ -160,7 +160,7 @@ impl<I: Inventory> Session<'_, I> {
                 fl!(self.loader, "receipts-all-unreadable", damaged = damaged)
             };
             self.term.say(&text)?;
-            return Ok(Exit::Success);
+            return Ok(Exit::for_answer(damaged));
         }
         let mut rows = vec![vec![
             fl!(self.loader, "table-header-plan"),
@@ -182,7 +182,7 @@ impl<I: Inventory> Session<'_, I> {
             let text = fl!(self.loader, "receipts-some-unreadable", damaged = damaged);
             self.term.say(&text)?;
         }
-        Ok(Exit::Success)
+        Ok(Exit::for_answer(damaged))
     }
 
     pub(crate) fn receipts_show(&mut self, plan_id: &str) -> Result<Exit, CliError> {

@@ -4179,7 +4179,8 @@ No new exit code: 0 to 7 are unchanged, and the exit-code entry stays as it was.
   holds it to the end of the run. `resume` and `uninstall` read their state again under the
   lock, because another run may have taken a state up, or removed an entry, between the first
   read and the lock. A `resume` whose state was taken up in that time says there is nothing to
-  resume and exits 0.
+  resume and exits 0, or 1 from 2026-12-20 when a saved state could not be read, by the decision
+  of that date on an incomplete answer.
 - **`install --from` also refuses when the work folder of its plan already exists**
   (`RunInProgress`), and it only ever discards a folder it created itself.
 - **After the run, however it ended, the lock is released before the console waits for Enter**,
@@ -5695,8 +5696,10 @@ anything is decided, that a damaged file is named exactly once, and that a remov
 readable receipt still happens while the damage is said.
 
 **Still open, and named here so it is not rediscovered.** `receipts --json` serialises only the
-receipts it could read, so a machine reader sees no sign of the damage at all; the damage reaches
-only the human output. It is the same defect on the same data, one surface further out, and it is
+receipts it could read, so a machine reader saw no sign of the damage at all and it reached only the
+human output. Half closed on 2026-12-20: the exit code is now 1, which is one of the two signals
+that reach a reader written before the change, and what is still missing is the damage inside the
+document. It is the same defect on the same data, one surface further out, and it is
 filed on the roadmap rather than fixed here.
 
 **A correction to the sentence this entry first carried.** It said that adding a key to that shape
@@ -5748,7 +5751,8 @@ The new sentences do not join them, because `winforge receipts > out.txt` must n
 file: today it at least contains a sentence, wrong as that sentence is, and moving the only sentence
 to the error stream would make the repair a regression for anyone redirecting output.
 
-**What did not change, and is held for Julien.** Every exit code. All three commands still report
+**What did not change in this lot, and was held for Julien until he answered it on 2026-12-20
+(see the entry of that date on an incomplete answer).** Every exit code. All three commands still report
 success when a file could not be read, which means a script reading only the exit code is still told
 the listing succeeded. Whether that should change is a decision about the command line's contract,
 and this repository already left the analogous question to its owner rather than settle it in a
@@ -5826,3 +5830,72 @@ wrong in two words: what a receipt from a later build loses today is the refusal
 since it fails its body parse and is never read at all, which makes the argument stronger rather
 than weaker; and it has not been silent to the person since 2026-12-17, when removal learned to name
 the files it could not read. It was silent to the test suite, which is what mattered here.
+
+## 2026-12-20 - An answer that could not read part of its source is not a success
+
+**Decided by Julien.** A command whose exit reports an answer about a source now exits in failure
+when part of that source could not be read. A command whose exit reports work it carried out keeps
+reporting that work. So `receipts list`, `resume --list` and every `resume` path that answers
+without carrying anything out stop returning success on a damaged file, while `install`, `update`
+and a `resume` that actually ran a plan keep reporting their run. "Answers about a source" is
+narrower than "carried nothing out", and the difference is real: a `resume` whose plan the person
+declined, or which lacked the rights or the tool to start, carries nothing out and keeps its own
+code of 5, 3 or 6. Those codes are already non-zero, so no script reads them as the command having
+done what was asked, and the published masking rule covers only 1 over 7 and 7 over 4, so reaching
+them would be a new decision rather than this one. No test covers a declined run beside a damaged
+file.
+
+**Why the published documents cost nothing.** `README.md` publishes, under "For scripts", that code
+0 means "The command did what was asked" and code 1 begins "The command failed". A listing that
+could not read part of its source did not do what was asked, so the change makes a published line
+true rather than requiring one to move. The opposite option, leaving these commands at success, is
+what left that line arguable.
+
+**The precedent this follows, which the first dossier said did not exist.** `winforge status
+--updates` already prints every row and exits in failure when the check behind its update column
+could not run, with the reason written in the code: so that a script does not mistake the rows for
+an answer. That source is a query to a package manager rather than a file, so the precedent is the
+polarity and not the kind of damage. The same reasoning is recorded for a failed check against an empty plan, because the two
+look identical at the command-line boundary. The dossier put to Julien said no precedent existed
+and that the repository reserved the question; the reservation was real, but the polarity had been
+decided twice already for read-only commands.
+
+**The rule is worded by source, not by work, and the wording was the hard part.** "A command that
+did no work fails on damage" is wrong: `resume --dry-run` and `install --dry-run` carry out nothing,
+and one of them answers about the resume folder while the other does not. What separates them is
+whether the unread file belonged to the source that command's exit reports on. For `install` the
+damaged saved state is a courtesy named before a different plan is built, which the code already
+said in its own voice: failing to look is not worth stopping for.
+
+**What stays at success, and the reason that has to be written down or the question returns.**
+`profiles` and `settings status` both read a folder or a registry key, both say what they could not
+read, and both exit 0. They are not inconsistent with this decision: each keeps the unread item **in
+its answer**, as a row carrying its cause, so nothing is missing from what the reader gets. Receipts
+and resume states are dropped from the answer entirely, with nothing to represent them, which is why
+only their absence has to be signalled by the exit code.
+
+**The code 7 question, decided twice, wrongly the first time.** A `resume` that refuses to continue
+a saved update run was going to keep exiting 7 even when a state was also unreadable. The reason
+first given was that 7 carries more precise information, which is exactly the masking that
+`README.md` forbids in publishing "A failure is never masked: when several apply, 1 wins over 7, and
+7 over 4". A second reason was then given, that the path reports the state it found rather than an
+answer about the folder, and that one is wrong too. `newest_pending` is the last of `pending`, and a
+damaged state never enters `pending`, so the unreadable file may have held a newer install state
+that would have been picked up and carried out. Refusing with "the newest thing waiting is a saved
+update run" is then an incomplete answer that may also be wrong about which state is newest, and the
+scan says so in its own voice: nobody can ask what is waiting without holding the unreadable list in
+the same hand. **So that path exits 1 when a state was unreadable, and 7 otherwise**, which is the
+published masking rule applied rather than argued around. It was the implementer who stopped and
+asked rather than following the brief, and the brief was wrong.
+
+A run that `resume` actually carried out keeps its own code even beside a damaged file, including
+when that code is 7. The person saw the plan and confirmed it, and a file that could not be read
+does not make the work that was done untrue.
+
+**Cost, measured rather than estimated.** Thirteen tests added on 2026-12-20 asserted success on
+damaged input, and all thirteen now assert failure. That is the decision taking effect, not a
+weakening: every other assertion each test makes, including the sentences printed, is unchanged. The
+four tests covering a damaged state seen by `install` or `update` stay green, which is what tells
+this apart from the wider reading. The cost was reported to Julien as zero when the arbitration was
+first written, which was true the day before the lot that pinned the behaviour landed and false the
+day he read it.
