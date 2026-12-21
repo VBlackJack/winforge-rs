@@ -31,7 +31,8 @@ use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
 use crate::widgets::{
-    Emphasis, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, heading, note, toned,
+    Emphasis, Fit, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, choice,
+    heading, note, toned,
 };
 use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
 
@@ -83,18 +84,13 @@ const NAVIGATION_PLACES: [Place; 5] = [
 /// The list of the five places, in the order the work goes.
 fn navigation(app: &App) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
-        let label = if app.place == place {
-            fl!("nav-current", label = label)
-        } else {
-            label
-        };
-        let message = app.can_open(place).then_some(Message::Navigate(place));
-        let emphasis = if app.place == place {
-            Emphasis::Primary
-        } else {
-            Emphasis::Secondary
-        };
-        action(label, message, emphasis)
+        choice(
+            label,
+            app.place == place,
+            app.can_open(place).then_some(Message::Navigate(place)),
+            None,
+            Fit::Column { lines: 1 },
+        )
     };
     let mut places = column![
         heading(fl!("nav-title")),
@@ -104,7 +100,8 @@ fn navigation(app: &App) -> Element<'_, Message> {
         entry(Place::Progress, fl!("nav-progress")),
         entry(Place::Afterwards, fl!("nav-afterwards")),
     ]
-    .spacing(SPACING);
+    .spacing(SPACING)
+    .width(Length::Fill);
     // A disabled entry is drawn dim and is not in the tab order, so nothing on it can say why
     // it is dim: the list says it once, and only while some entry is.
     if NAVIGATION_PLACES.iter().any(|place| !app.can_open(*place)) {

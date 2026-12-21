@@ -50,8 +50,13 @@ use iced::{
 /// How thick the focus ring is, in logical pixels.
 pub const RING_WIDTH: f32 = 2.0;
 
-/// How round its corners are.
-const RING_RADIUS: f32 = 4.0;
+/// How round the corners of a control are, and so of the ring drawn inside it.
+///
+/// The ring is drawn inside the bounds of the control it surrounds, so its outer edge is the
+/// edge of the control: when the two radii differ, the ring cuts a corner the control does not
+/// have, or leaves a sliver of the control outside it. A button, a box and the ring share this
+/// one value, and it is the one the toolkit's own bordered box already draws.
+pub const CONTROL_RADIUS: f32 = 5.0;
 
 /// What a [`Focusable`] is drawn over, which decides the colour of its ring.
 ///
@@ -71,6 +76,11 @@ pub enum Surface {
     Primary,
     /// The fill of a secondary button, at rest and under the pointer.
     Secondary,
+    /// The tinted fill of the button that marks the current choice, at rest and under the
+    /// pointer.
+    Current,
+    /// The fill of a button that destroys something, at rest and under the pointer.
+    Danger,
 }
 
 /// Wraps `content` so that it takes part in keyboard focus. See the module documentation.
@@ -319,7 +329,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Focusable<'_, Message>
                     border: Border {
                         color: ring_color(theme, self.surface),
                         width: RING_WIDTH,
-                        radius: RING_RADIUS.into(),
+                        radius: CONTROL_RADIUS.into(),
                     },
                     ..Quad::default()
                 },
@@ -366,5 +376,7 @@ pub fn ring_color(theme: &Theme, surface: Surface) -> Color {
         Surface::Page => palette.background.base.text,
         Surface::Primary => palette.primary.base.text,
         Surface::Secondary => palette.secondary.base.text,
+        Surface::Current => crate::widgets::current_fill(theme).text,
+        Surface::Danger => palette.danger.base.text,
     }
 }

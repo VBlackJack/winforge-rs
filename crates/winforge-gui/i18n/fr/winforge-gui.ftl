@@ -12,9 +12,7 @@ nav-applications = Applications
 nav-plan = Plan
 nav-progress = Progression
 nav-afterwards = Résultat
-nav-current = > { $label }
 nav-disabled-note = Une entrée grisée n'a encore rien à montrer, ou ne peut pas s'ouvrir pendant une exécution.
-chooser-current = > { $label }
 
 # Applications.
 apps-search-placeholder = Rechercher une application

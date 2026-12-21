@@ -16,8 +16,6 @@
 
 //! The first place: choosing applications.
 
-use std::collections::BTreeSet;
-
 use iced::widget::{
     Column, Row, checkbox, column, container, row, scrollable, space, text, text_input, tooltip,
 };
@@ -37,7 +35,8 @@ use crate::texts::{
     shipped_profile_about, shipped_profile_name, store_failure, unavailable_reason,
 };
 use crate::widgets::{
-    BOLD, CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, action_with_id, boxed, note,
+    BOLD, CATEGORY_WIDTH, CHOICE_GAP, Emphasis, Fit, SMALL_TEXT, SPACING, action, action_with_id,
+    boxed, choice, note,
 };
 
 /// The width of the field a profile name is typed in.
@@ -77,33 +76,33 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
     let mut choices: Vec<Element<'_, Message>> = vec![text(fl!("apps-profile-label")).into()];
     let nothing = app.selection().is_empty();
     // The first button is where focus returns to when an edit of a profile ends.
-    choices.push(if nothing {
-        action_with_id(
-            fl!("chooser-current", label = fl!("apps-profile-nothing")),
-            Some(Message::ProfileChosen(None)),
-            Emphasis::Primary,
-            PROFILE_CHOOSER,
-        )
-    } else {
-        action_with_id(
-            fl!("apps-profile-nothing"),
-            Some(Message::ProfileChosen(None)),
-            Emphasis::Secondary,
-            PROFILE_CHOOSER,
-        )
-    });
+    choices.push(choice(
+        fl!("apps-profile-nothing"),
+        nothing,
+        Some(Message::ProfileChosen(None)),
+        Some(PROFILE_CHOOSER),
+        Fit::Row,
+    ));
     for (index, profile) in app.profiles().iter().enumerate() {
         if profile.problem.is_some() {
             // Listed, so that it is seen, but never chosen: it is greyed, its reason is
             // written under the chooser and the only thing it offers is to be deleted.
-            choices.push(action(profile_label(profile), None, Emphasis::Secondary));
+            choices.push(choice(
+                profile_label(profile),
+                false,
+                None,
+                None,
+                Fit::Row,
+            ));
             continue;
         }
-        let current = !nothing && is_current(app, profile);
-        let button = choice_button(
+        let current = !nothing && is_current(app, index);
+        let button = choice(
             profile_label(profile),
             current,
-            Message::ProfileChosen(Some(index)),
+            Some(Message::ProfileChosen(Some(index))),
+            None,
+            Fit::Row,
         );
         if profile.description.is_empty() {
             choices.push(button);
@@ -126,7 +125,7 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
         }
     }
     Row::with_children(choices)
-        .spacing(SPACING)
+        .spacing(CHOICE_GAP)
         .align_y(iced::Alignment::Center)
         .wrap()
         .into()
@@ -254,6 +253,12 @@ fn chosen_actions<'a>(
 }
 
 /// The name field of a save as or a rename, or the question of a delete.
+///
+/// In the form of a save as or a rename, Confirm is the one primary button and Cancel is
+/// secondary. In the question of a delete nothing is primary: primary means the page's action,
+/// and a dialog that asks whether to destroy something has none. A dialog that exists because an
+/// action cannot be undone must not put that action under a reflex click, so the destructive
+/// choice is drawn as [`Emphasis::Danger`], Cancel is secondary, and the focus is on Cancel.
 fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'a, Message> {
     match edit.mode {
         EditMode::ConfirmDelete => column![
@@ -265,12 +270,12 @@ fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'
                 action(
                     fl!("apps-profile-delete"),
                     Some(Message::ProfileDeleteConfirmed),
-                    Emphasis::Secondary,
+                    Emphasis::Danger,
                 ),
                 action_with_id(
                     fl!("apps-profile-cancel"),
                     Some(Message::ProfileEditCancel),
-                    Emphasis::Primary,
+                    Emphasis::Secondary,
                     PROFILE_CANCEL_BUTTON,
                 ),
             ])
@@ -311,9 +316,15 @@ fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'
     }
 }
 
-fn is_current(app: &App, profile: &ProfileChoice) -> bool {
-    let chosen: BTreeSet<&AppId> = profile.selection.iter().collect();
-    chosen == app.selection().iter().collect::<BTreeSet<_>>()
+/// Whether the mark of the chooser belongs on the profile at `index`: it is the profile the
+/// person chose, and the ticks still are what it ticks.
+///
+/// The mark follows the choice and not the ticks, so it is on one profile at most: two profiles
+/// that tick the same applications, a copy made with Save As and the profile it was made from,
+/// are not both marked. It goes as soon as the ticks stop matching the profile, so it never
+/// claims a choice the person did not make.
+fn is_current(app: &App, index: usize) -> bool {
+    app.chosen_profile == Some(index) && !app.profile_changed()
 }
 
 fn profile_label(profile: &ProfileChoice) -> String {
@@ -326,27 +337,29 @@ fn profile_label(profile: &ProfileChoice) -> String {
     }
 }
 
-/// A choice among several: the current one is marked with a word as well as by its look.
-fn choice_button<'a>(label: String, current: bool, message: Message) -> Element<'a, Message> {
-    if current {
-        action(
-            fl!("chooser-current", label = label),
-            Some(message),
-            Emphasis::Primary,
-        )
-    } else {
-        action(label, Some(message), Emphasis::Secondary)
-    }
-}
+/// How many lines the label of a category has room for: the name and its count, which come last
+/// and are the part a cut would take away. A name that needs more is cut after the second line.
+const CATEGORY_LINES: u8 = 2;
 
 /// The categories of the catalog, with how many applications each holds.
+///
+/// Every chip is as wide as the column and as tall as two lines of text, whatever its name, so
+/// the column is an even stack. A name that does not fit on a line wraps, and the count that
+/// ends it stays readable: `iced` has no ellipsis, and a hard cut at the edge would take the
+/// count first. The names are a catalog's identifiers when there is no translation, so there is
+/// no length they can be assumed to stay under: what is left of the third line is cut.
 fn categories(app: &App) -> Element<'_, Message> {
-    let mut entries = Column::new().spacing(SPACING / 2.0);
+    let fit = Fit::Column {
+        lines: CATEGORY_LINES,
+    };
+    let mut entries = Column::new().spacing(CHOICE_GAP).width(Length::Fill);
     let total = app.catalog.len();
-    entries = entries.push(choice_button(
+    entries = entries.push(choice(
         fl!("apps-category-all", count = total),
         app.category().is_none(),
-        Message::CategoryChosen(None),
+        Some(Message::CategoryChosen(None)),
+        None,
+        fit,
     ));
     for (category, count) in app.category_counts() {
         let chosen = app.category() == Some(&category);
@@ -355,16 +368,22 @@ fn categories(app: &App) -> Element<'_, Message> {
             name = category_label(&category),
             count = count
         );
-        entries = entries.push(choice_button(
+        entries = entries.push(choice(
             label,
             chosen,
-            Message::CategoryChosen(Some(category)),
+            Some(Message::CategoryChosen(Some(category))),
+            None,
+            fit,
         ));
     }
-    scrollable(container(entries).padding([0, 12]))
-        .width(CATEGORY_WIDTH)
-        .height(Length::Fill)
-        .into()
+    scrollable(
+        container(entries)
+            .padding([0, 12])
+            .width(Length::Fill),
+    )
+    .width(CATEGORY_WIDTH)
+    .height(Length::Fill)
+    .into()
 }
 
 /// One row per application that the search and the category let through.
