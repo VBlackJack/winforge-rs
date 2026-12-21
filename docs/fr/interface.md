@@ -28,10 +28,16 @@ profils enregistrés, qui sont alors absents du sélecteur.
 
 ## Cinq endroits, dans une liste à gauche
 
+La liste marque l'endroit affiché d'une coche devant son nom, sans jamais changer le nom. Chaque
+bouton dit une seule chose par son aspect : le violet plein est l'action de la page, une teinte
+pâle bordée de violet est le choix en vigueur parmi plusieurs, et le rouge détruit quelque chose.
+
 ### 1. Applications
 
 - Un champ de recherche, qui a le focus à l'ouverture de la fenêtre.
 - Les catégories sur le côté, prises dans le catalogue, jamais une liste figée dans le code.
+  Chacune est une pastille aussi large que la colonne et haute de deux lignes, quel que soit son
+  nom, si bien que choisir ne déplace rien. La catégorie courante porte la coche devant son nom.
 - Une ligne par application : le nom, une description d'une ligne, la version installée
   quand elle est là, une case à cocher. Une application déjà présente sur l'ordinateur est
   montrée comme telle plutôt que masquée, parce que la masquer fait changer la liste sous
@@ -39,14 +45,17 @@ profils enregistrés, qui sont alors absents du sélecteur.
 - Un sélecteur de profil en haut : les profils livrés, ceux de l'utilisateur, et "Aucun (tout
   décocher)". Il remplit les cases ; il ne les verrouille pas. Un profil livré montre un nom et
   une description traduits (en français "Geek / Dev / IA" pour `personnel`, "Geek / Dev / AI" en anglais) ; son identifiant
-  ne change pas.
+  ne change pas. Le profil en vigueur porte la coche devant son nom, la même que dessinent les
+  cases à cocher. La coche est sur le profil choisi, jamais sur un autre qui cocherait les mêmes
+  applications, et elle disparaît dès qu'une case diffère de ce profil.
 - Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
   raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.
 - Le compte de ce qui est coché est toujours visible, à côté du bouton qui mène au plan.
 - Sous le sélecteur, une fois un profil choisi, les boutons qui le modifient. Un profil
   enregistré propose "Mettre à jour le profil" (actif quand les cases diffèrent du profil),
   "Enregistrer sous", "Renommer" et "Supprimer", qui demande d'abord confirmation, Annuler
-  ayant le focus. Un profil fourni n'est jamais modifié : il ne propose que "Enregistrer sous",
+  ayant le focus. Dans cette question, Supprimer est dessiné en rouge et aucun bouton n'est le
+  violet : elle existe parce que la suppression ne se défait pas. Un profil fourni n'est jamais modifié : il ne propose que "Enregistrer sous",
   avec `<nom>-2` suggéré, et dit pourquoi. Un profil posé à côté de l'exécutable ne propose que
   "Enregistrer sous". La copie élevée ne propose aucune modification, ni l'enregistrement sur
   Résultat, parce qu'elle peut tourner sous un autre compte dont les Documents ne sont pas ceux
@@ -285,7 +294,8 @@ La modification des profils suit la même règle : `winforge profiles save`,
 `profiles save --update`, `profiles rename` et `profiles delete` font ce que font les boutons de
 la fenêtre, sur le même dossier.
 
-Également mesuré et pas encore traité : le thème est fixe en clair, il n'y a pas de mode à
+Également mesuré et pas encore traité : le thème est fixe (Dracula ; les tests de contraste couvrent aussi
+le thème clair, l'autre qu'elle pourra proposer), il n'y a pas de mode à
 contraste élevé, et le texte ne suit pas la taille de texte du système (Ctrl+plus et
 Ctrl+moins zooment).
 

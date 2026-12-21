@@ -28,21 +28,31 @@ profiles, which are then left out of the chooser.
 
 ## Five places, in a left-hand list
 
+The list marks the place on screen with a check mark in front of its name, never by changing the
+name. Every button says one thing with its look: the solid violet one is the action of the page,
+a pale tint with a violet edge is the choice in force among several, and red destroys something.
+
 ### 1. Applications
 
 - A search field that is focused when the window opens.
-- Categories down the side, from the catalog, never a fixed list in code.
+- Categories down the side, from the catalog, never a fixed list in code. Each is a chip as wide
+  as the column and two lines tall, whatever its name, so choosing one moves nothing. The current
+  one carries the check mark in front of its name.
 - One row per application: name, one-line description, the version installed when it is
   there, a tick box. An application already on the computer is shown as such rather than
   hidden, because hiding it makes the list change under somebody who reinstalls.
 - A profile chooser at the top: the shipped profiles, the user ones, and "None (untick all)". It
   fills the tick boxes; it does not lock them. A shipped profile shows a translated name and
   description (in French "Geek / Dev / IA" for `personnel`, shown in English as "Geek / Dev / AI"); its identifier is unchanged.
+  The profile in force carries the check mark in front of its name, the same mark the tick boxes
+  draw. The mark is on the profile that was chosen, never on another one that happens to tick
+  the same applications, and it goes as soon as a tick differs from that profile.
 - An application that cannot be installed on this computer is shown greyed with the
   reason on hover and in its accessible name. It is never silently absent.
 - Under the chooser, once a profile is chosen, the buttons that edit it. A saved profile
   offers "Update profile" (enabled when the ticks differ from it), "Save as", "Rename" and
-  "Delete", which asks first, with Cancel focused. A shipped profile is never changed: it
+  "Delete", which asks first, with Cancel focused. In that question Delete is drawn red and
+  no button is the violet one: it exists because the delete cannot be undone. A shipped profile is never changed: it
   offers only "Save as", with `<name>-2` suggested, and says why. A profile beside the
   executable offers only "Save as". The elevated copy offers no edit at all, nor the save on
   Result, because it may run as another account whose Documents are not the person's.
@@ -257,7 +267,8 @@ command line could only be handed a file path.
 Editing profiles follows the same rule: `winforge profiles save`, `profiles save --update`,
 `profiles rename` and `profiles delete` do what the window's buttons do, on the same folder.
 
-Also measured and not yet addressed: the theme is fixed light, there is no high-contrast
+Also measured and not yet addressed: the theme is fixed (Dracula; the contrast tests also cover
+Light, the other one it may offer), there is no high-contrast
 mode, and text does not follow the system text size (Ctrl+plus and Ctrl+minus zoom).
 
 ## Rendering on a computer with no graphics driver
