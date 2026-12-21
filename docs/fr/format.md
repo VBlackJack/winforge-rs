@@ -26,10 +26,15 @@ ci-dessous l'autorisent, et rien ne promet qu'il le sera.
 ## Chaque forme numérotée, et ce que son lecteur accepte
 
 Ce tableau couvre les formes qui **portent un numéro de format**. Ce n'est pas tout ce que ce
-programme écrit : les deux temporaires à côté d'un reçu, le marqueur de reprise consommée qui
-remplace un état de reprise, `run.lock` dans le dossier des reçus et les journaux par application
-ne portent aucun numéro et n'ont aucun lecteur, et les chemins des journaux sont gelés comme des
-chemins et non comme une forme.
+programme écrit : le temporaire à côté de chaque fichier écrit par l'aide durable, soit
+un reçu, un état de reprise et un enregistrement de réglages, le marqueur de reprise consommée qui
+remplace un état de reprise, `run.lock` dans le dossier des reçus, le temporaire qu'un magasin de
+profils écrit quand il remplace un profil, et les journaux par application ne portent aucun numéro
+et n'ont aucun lecteur, et les chemins des journaux sont gelés comme des chemins et non comme une
+forme. Deux d'entre eux portent un motif plutôt qu'un nom : celui du magasin de profils est
+`profile.toml.<pid>-<millis>.tmp`, construit depuis le processus et l'horloge, et les journaux
+portent le plan et l'application. Un motif se gèle, mais pas comme un nom se gèle, et cette page
+le dit plutôt que de lister un nom que personne ne peut prévoir.
 
 Toute constante de format déclarée sous `crates/*/src` est nommée dans le tableau ci-dessous, et
 c'est une garde qui l'affirme plutôt qu'un lecteur qui le croit :
