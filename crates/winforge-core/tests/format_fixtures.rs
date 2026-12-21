@@ -49,6 +49,16 @@
 //! TOML fixtures carry the standard header, except that the two portable-profile fixtures
 //! carry it at the end (see the test of the portable profile).
 //!
+//! # The setting file has a reader-side fixture only
+//!
+//! `setting-declaration.toml`, `setting-future-format.toml` and `unknown-fields-setting.toml`
+//! are hand-written, and there is no golden of the setting file, on purpose. The program has
+//! no writer for it: `write_entry` has two callers, `write_application` and `write_profile`,
+//! both reached from the legacy importer, and nothing serialises a `Setting` to a file, so a
+//! golden would be compared with a serialisation that no run of the program produces. A
+//! setting file is authored by a person and read by this build. When a writer for it exists,
+//! it gets a golden through that writer, next to the other seven.
+//!
 //! # What the golden comparison is, and is not
 //!
 //! The header region of the written text, everything up to and including the first blank
@@ -83,9 +93,9 @@ use winforge_core::app::{
 };
 use winforge_core::catalog::legacy::{Imported, run_import};
 use winforge_core::catalog::toml_io::{
-    application_to_toml, parse_application, parse_catalog_profile, parse_profile, profile_to_toml,
-    read_application, read_catalog, read_catalog_profile, read_directory, read_profile,
-    write_application, write_profile,
+    application_to_toml, parse_application, parse_catalog_profile, parse_profile, parse_setting,
+    profile_to_toml, read_application, read_catalog, read_catalog_profile, read_directory,
+    read_profile, write_application, write_profile,
 };
 use winforge_core::detection::{
     DetectionObstacle, DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath,
@@ -95,6 +105,9 @@ use winforge_core::error::CoreError;
 use winforge_core::ids::{AppId, Category, Priority, ProfileName};
 use winforge_core::install::{InstallSpec, InstallerFamily, UnattendedObstacle};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
+use winforge_core::setting::{
+    KeyPath, RegistryValue, SETTING_FORMAT, Setting, SettingHive, SettingId, ValueName,
+};
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
 use winforge_core::version::Version;
 
@@ -1283,4 +1296,79 @@ applications = \"not a list\"
 ";
     let sentence = refusal_text(&parse_profile(profile, Path::new("profile.toml")).unwrap_err());
     assert!(!sentence.contains("this build reads format"), "{sentence}");
+}
+
+// ---------------------------------------------------------------------------------------
+// The setting file: read by this build, written by nobody
+// ---------------------------------------------------------------------------------------
+
+/// The path a setting file of the fixtures is read as. The file name must be the identifier,
+/// which the committed files are not (they are named for what they pin), so the reader is given
+/// the name it would have in a catalog, as the application tests do.
+fn setting_path() -> PathBuf {
+    PathBuf::from("settings").join("example-setting.toml")
+}
+
+fn declared_setting() -> Setting {
+    Setting {
+        format: Some(SETTING_FORMAT),
+        id: SettingId::new("example-setting").unwrap(),
+        name: "Example setting".to_owned(),
+        description: "A setting written by hand, with every field the reader knows.".to_owned(),
+        hive: SettingHive::CurrentUser,
+        key_path: KeyPath::new(r"Software\Example\Advanced").unwrap(),
+        value_name: ValueName::new("ExampleValue").unwrap(),
+        wanted: RegistryValue::Sz {
+            value: "Consolas".to_owned(),
+        },
+        maintainer_notes: vec![
+            "Measured on a real machine.".to_owned(),
+            "Second note, never shown to the user.".to_owned(),
+        ],
+        last_verified: Some(Date::constant(2026, 12, 15)),
+        verified: true,
+    }
+}
+
+#[test]
+fn a_committed_setting_file_is_read_with_every_field_it_declares() {
+    // There is no `a_written_catalog_setting_file_has_the_committed_shape` next to this one
+    // because nothing in the program writes a setting file; see the module documentation. What
+    // is pinned is the reading side: the names of the keys, the spelling of the hive and of the
+    // value kind, and that a literal-quoted key path keeps its backslashes.
+    let text = fixture("setting-declaration.toml");
+    let parsed = parse_setting(&text, &setting_path())
+        .unwrap_or_else(|error| panic!("setting-declaration.toml does not parse: {error}"));
+    assert_eq!(parsed, declared_setting());
+}
+
+#[test]
+fn a_committed_setting_file_from_a_higher_format_is_refused_naming_both_numbers() {
+    // Hand-written and never regenerated from this build: a file produced today would carry
+    // whatever SETTING_FORMAT is, and would become readable after a bump. Its body holds a
+    // value kind this build refuses, so only a number read before the body can refuse the
+    // file as newer instead of calling it corrupt.
+    let text = fixture("setting-future-format.toml");
+    let error = parse_setting(&text, &setting_path()).expect_err("a higher format is refused");
+    let sentence = refusal_text(&error);
+    assert!(sentence.contains("setting"), "{sentence}");
+    assert!(sentence.contains("99"), "{sentence}");
+    assert!(sentence.contains(&SETTING_FORMAT.to_string()), "{sentence}");
+}
+
+#[test]
+fn an_unknown_field_in_a_catalog_setting_file_is_ignored() {
+    // Hand-written like unknown-fields-application.toml. It stands for a file written by a
+    // later build that has only added keys: one at the top level, one inside `wanted` and a
+    // whole table. An unknown VALUE KIND is another matter and is refused, never folded, as
+    // `setting.rs` explains: the payload is the value.
+    let text = fixture("unknown-fields-setting.toml");
+    let parsed =
+        parse_setting(&text, &setting_path()).expect("unknown keys do not refuse the file");
+    assert_eq!(parsed.format, Some(SETTING_FORMAT));
+    assert_eq!(parsed.id.as_str(), "example-setting");
+    assert_eq!(parsed.key_path.as_str(), r"Software\Example\Advanced");
+    assert_eq!(parsed.value_name.as_str(), "ExampleValue");
+    assert_eq!(parsed.wanted, RegistryValue::Dword { value: 7 });
+    assert!(!parsed.verified);
 }

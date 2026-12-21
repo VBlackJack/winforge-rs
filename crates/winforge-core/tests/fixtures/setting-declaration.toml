@@ -1,0 +1,17 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+format = 1
+id = "example-setting"
+name = "Example setting"
+description = "A setting written by hand, with every field the reader knows."
+hive = "HKCU"
+key_path = 'Software\Example\Advanced'
+value_name = "ExampleValue"
+maintainer_notes = ["Measured on a real machine.", "Second note, never shown to the user."]
+last_verified = "2026-12-15"
+verified = true
+
+[wanted]
+kind = "sz"
+value = "Consolas"

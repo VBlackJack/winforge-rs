@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "plan_id": "20261203T100000Z",
+  "started_at": "2026-12-03T10:00:00Z",
+  "lines": [
+    {
+      "setting_id": "alpha-text",
+      "name": "Alpha text",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "AlphaText",
+      "previous": {
+        "kind": "present",
+        "value": {
+          "kind": "sz",
+          "value": "old"
+        }
+      },
+      "written": {
+        "kind": "sz",
+        "value": "new"
+      },
+      "outcome": {
+        "kind": "written"
+      }
+    },
+    {
+      "setting_id": "beta-number",
+      "name": "Beta number",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "BetaNumber",
+      "previous": {
+        "kind": "present",
+        "value": {
+          "kind": "dword",
+          "value": 0
+        }
+      },
+      "written": {
+        "kind": "dword",
+        "value": 0
+      },
+      "outcome": {
+        "kind": "already_correct"
+      }
+    },
+    {
+      "setting_id": "gamma-unreadable",
+      "name": "Gamma unreadable",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "GammaUnreadable",
+      "previous": {
+        "kind": "unknown"
+      },
+      "written": {
+        "kind": "dword",
+        "value": 1
+      },
+      "outcome": {
+        "kind": "failed",
+        "detail": "cannot read the value, so it was left alone: access is denied"
+      }
+    },
+    {
+      "setting_id": "delta-binary",
+      "name": "Delta binary",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "DeltaBinary",
+      "previous": {
+        "kind": "other",
+        "registry_type": "REG_BINARY",
+        "data_hex": "0a0b"
+      },
+      "written": {
+        "kind": "dword",
+        "value": 1
+      },
+      "outcome": {
+        "kind": "written"
+      }
+    },
+    {
+      "setting_id": "epsilon-absent",
+      "name": "Epsilon absent",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "EpsilonAbsent",
+      "previous": {
+        "kind": "absent"
+      },
+      "written": {
+        "kind": "sz",
+        "value": "added"
+      },
+      "outcome": {
+        "kind": "outcome_not_recorded"
+      }
+    }
+  ]
+}

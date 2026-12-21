@@ -1,0 +1,19 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+format = 1
+id = "example-setting"
+name = "Example setting"
+description = "A setting with keys a later build might add."
+hive = "HKCU"
+key_path = 'Software\Example\Advanced'
+value_name = "ExampleValue"
+future_top_level_key = "ignored"
+
+[wanted]
+kind = "dword"
+value = 7
+future_nested_key = "ignored"
+
+[future_table]
+anything = true

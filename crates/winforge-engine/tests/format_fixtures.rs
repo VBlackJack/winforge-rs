@@ -14,25 +14,50 @@
  * limitations under the License.
  */
 
-//! The bytes of the two JSON files a run leaves on disk, and the file names that tell them
-//! apart.
+//! The bytes of the JSON files a run leaves on disk, and the file names that tell them apart.
 //!
-//! The two golden tests go through the production writers, `write_receipt` and
-//! `write_resume`, into a temporary directory, then read the file they left back as bytes
-//! and compare it with the committed golden. Nothing in that comparison calls `serde_json`
-//! itself, so a change to `write_json_durably` (compact output, a byte order mark, a trailing
-//! newline) fails it. The read-back and refusal tests read the committed files with the
-//! production readers instead.
+//! Four shapes are pinned here: a receipt, a resume state, an offline archive's manifest and a
+//! settings record. Each one has the same three kinds of fixture, as far as its writer allows:
+//! a golden (the bytes this build writes), a `-future-format` file (a format number from the
+//! future, to prove the reader refuses it clearly), and a `-from-a-later-build` file (unknown
+//! fields a later build might add, to prove the reader tolerates them).
+//!
+//! The golden tests go through the production writers, `write_receipt`, `write_resume`,
+//! `write_manifest` and `apply_settings`, into a temporary directory, then read the file they
+//! left back as bytes and compare it with the committed golden. Nothing in that comparison
+//! calls `serde_json` itself, so a change to `write_json_durably` (compact output, a byte
+//! order mark, a trailing newline) or to `write_manifest` fails it. The read-back and refusal
+//! tests read the committed files with the production readers instead.
+//!
+//! The settings record is the one shape whose golden cannot be the finished file. The writer
+//! of a record is private, so the only door is `apply_settings`, and that function stamps
+//! `finished_at` with the clock when the run ends. A finished file therefore differs from one
+//! run to the next, and a golden of it would have to be edited by the test before comparing,
+//! which would no longer be the bytes the writer left. The golden is instead the file as it is
+//! on disk at the instant the last setting is about to be written: every earlier line is
+//! final, the last line carries its previous value and `outcome_not_recorded`, and there is no
+//! `finished_at` yet. It is a real state of a real run (the one a power cut would leave), and
+//! it is deterministic. What it does not pin is the spelling of `finished_at`, which the test
+//! of the finished file reads back instead.
 //!
 //! The golden files under `tests/fixtures` are read at run time, so that a change to one is
-//! a change to a file in the diff and not to a string baked into the binary. They end
-//! without a newline, because `write_json_durably` writes none. The
-//! `receipt-from-a-later-build.json`, `receipt-future-format.json` and
-//! `resume-from-a-later-build.json` files are written by hand and are never produced by this
-//! build.
+//! a change to a file in the diff and not to a string baked into the binary. The receipt,
+//! resume and settings goldens end without a newline, because `write_json_durably` writes
+//! none; `manifest-golden.json` ends with one, because `write_manifest` pushes one. The
+//! `receipt-from-a-later-build.json`, `receipt-future-format.json`,
+//! `resume-from-a-later-build.json`, `manifest-from-a-later-build.json`,
+//! `manifest-future-format.json`, `settings-record-from-a-later-build.json` and
+//! `settings-record-future-format.json` files are written by hand and are never produced by
+//! this build.
+//!
+//! Pinning bytes does not freeze a shape. A golden makes a change visible in the diff of one
+//! file; it does not forbid the change. Updating a golden on purpose is allowed, and each
+//! assertion says what else the change means.
 //!
 //! The `.json` fixtures carry no licence header, because JSON has no comments.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -47,12 +72,24 @@ use winforge_core::plan::{
     SkipReason, StartRefusal, WhatRan,
 };
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
-use winforge_core::source::SourceKind;
+use winforge_core::setting::{KeyPath, RegistryValue, Setting, SettingHive, SettingId, ValueName};
+use winforge_core::setting_record::{
+    MIN_SETTINGS_RECORD_FORMAT, PreviousValue, SETTINGS_RECORD_FORMAT, SettingOutcome,
+    SettingRecordLine, SettingsRecord,
+};
+use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_core::version::Version;
+use winforge_engine::archive::{
+    ArchiveError, MANIFEST_FORMAT, MIN_MANIFEST_FORMAT, Manifest, ManifestEntry, manifest_path,
+    read_manifest, write_manifest,
+};
 use winforge_engine::error::EngineError;
 use winforge_engine::receipts::{
     log_relative_path, mark_resume_taken_up, read_receipt, read_resume, receipt_path, resume_path,
     scan_resumes, write_receipt, write_resume,
+};
+use winforge_engine::settings::{
+    RegistryAccess, SettingsError, apply_settings, read_settings_record, settings_record_path,
 };
 
 const PLAN: &str = "20261203T100000Z";
@@ -841,5 +878,578 @@ fn a_resume_state_committed_by_an_earlier_build_is_found_and_named_by_the_curren
         resume_path(&directory, &plan_id).unwrap(),
         directory.join(committed_name),
         "the writer no longer names a resume state the way the committed file is named"
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// The manifest of an offline archive
+// ---------------------------------------------------------------------------------------
+
+fn digest(pair: &str) -> Sha256Digest {
+    Sha256Digest::parse(&pair.repeat(32)).expect("thirty-two repeats of a pair is 64 digits")
+}
+
+/// A manifest with every timestamp and number frozen. It is built field by field and not with
+/// `Manifest::new`, which stamps the moment and the version of the program that is running, so
+/// the golden would change with every clock tick and every release. The bytes still come from
+/// the production writer: only the value handed to it is built here.
+fn manifest() -> Manifest {
+    Manifest {
+        format: MANIFEST_FORMAT,
+        created_at: ts("2026-12-03T10:00:00Z"),
+        winforge_version: "0.0.0-golden".to_owned(),
+        entries: vec![
+            ManifestEntry {
+                app_id: app("alpha"),
+                url: "https://example.com/alpha/setup.exe".to_owned(),
+                file: "setup.exe".to_owned(),
+                bytes: 1_048_576,
+                sha256: digest("ab"),
+                catalog_pinned: true,
+            },
+            ManifestEntry {
+                app_id: app("beta"),
+                url: "https://example.com/beta/download?id=7".to_owned(),
+                file: "beta-installer.msi".to_owned(),
+                bytes: 2048,
+                sha256: digest("cd"),
+                catalog_pinned: false,
+            },
+        ],
+    }
+}
+
+/// An archive folder in a temporary directory whose manifest holds exactly `bytes`, so that a
+/// committed fixture can be handed to `read_manifest`, which takes the folder of an archive and
+/// not the path of a file. The directory is returned so that it outlives the read.
+fn archive_holding(bytes: &[u8]) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    let path = manifest_path(directory.path());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, bytes).unwrap();
+    directory
+}
+
+fn archive_holding_fixture(name: &str) -> tempfile::TempDir {
+    archive_holding(&fs::read(fixture_path(name)).unwrap())
+}
+
+#[test]
+fn a_manifest_is_written_exactly_as_the_golden_file_says() {
+    let directory = tempfile::tempdir().unwrap();
+    write_manifest(directory.path(), &manifest()).unwrap();
+    assert_file_matches_golden(
+        &manifest_path(directory.path()),
+        "manifest-golden.json",
+        "decide whether MANIFEST_FORMAT must move: an archive is packed on one computer and \
+         installed from on another, by whichever build is there, so a renamed or dropped field \
+         can leave an archive that is already packed unreadable. Archives written by the \
+         published pre-release must stay readable, which is what MIN_MANIFEST_FORMAT records.",
+    );
+}
+
+#[test]
+fn a_manifest_is_read_back_from_the_golden_file() {
+    let archive = archive_holding_fixture("manifest-golden.json");
+    let read = read_manifest(archive.path()).expect("the golden manifest reads");
+    assert_eq!(read, manifest());
+}
+
+#[test]
+fn a_manifest_from_a_higher_format_is_refused_naming_both_numbers() {
+    // Hand-written like receipt-future-format.json and never regenerated from this build: a
+    // file produced today would carry whatever MANIFEST_FORMAT is, and would become readable
+    // after a bump. It also carries a field this build has no name for, to show that the
+    // number is what refuses it.
+    let archive = archive_holding_fixture("manifest-future-format.json");
+    let error = read_manifest(archive.path()).expect_err("a higher format must be refused");
+    match &error {
+        ArchiveError::ManifestFormat { found, supported } => {
+            assert_eq!(*found, 99);
+            assert_eq!(*supported, MANIFEST_FORMAT);
+        }
+        other => panic!("expected a ManifestFormat refusal, got {other:?}"),
+    }
+    let sentence = error.to_string();
+    assert!(
+        sentence.contains("99"),
+        "the refusal must name the number found: {sentence}"
+    );
+    assert!(
+        sentence.contains(&format!("{MIN_MANIFEST_FORMAT} to {MANIFEST_FORMAT}")),
+        "the refusal must name the range this build reads: {sentence}"
+    );
+}
+
+#[test]
+fn a_manifest_below_the_minimum_format_is_refused_naming_both_numbers() {
+    let mut value = committed_json("manifest-golden.json");
+    value["format"] = serde_json::json!(MIN_MANIFEST_FORMAT - 1);
+    let archive = archive_holding(serde_json::to_string_pretty(&value).unwrap().as_bytes());
+    let error = read_manifest(archive.path()).expect_err("a format below the minimum is refused");
+    match &error {
+        ArchiveError::ManifestFormat { found, supported } => {
+            assert_eq!(*found, MIN_MANIFEST_FORMAT - 1);
+            assert_eq!(*supported, MANIFEST_FORMAT);
+        }
+        other => panic!("expected a ManifestFormat refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_later_build_manifest_whose_body_does_not_parse_is_refused_as_a_format_refusal() {
+    // The body is deliberately unreadable under this build's types: `entries` is a string.
+    // The number must be read and refused first, so the person is told the file is newer
+    // rather than that it is corrupt.
+    let later = MANIFEST_FORMAT + 1;
+    let value = serde_json::json!({
+        "format": later,
+        "created_at": "2026-12-03T10:00:00Z",
+        "entries": "a shape this build has never seen",
+    });
+    let archive = archive_holding(serde_json::to_string_pretty(&value).unwrap().as_bytes());
+    let error = read_manifest(archive.path()).expect_err("a later format must be refused");
+    match &error {
+        ArchiveError::ManifestFormat { found, supported } => {
+            assert_eq!(*found, later);
+            assert_eq!(*supported, MANIFEST_FORMAT);
+        }
+        other => panic!("expected a ManifestFormat refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_manifest_without_a_format_number_is_refused_naming_the_field() {
+    let mut value = committed_json("manifest-golden.json");
+    value.as_object_mut().unwrap().remove("format").unwrap();
+    let archive = archive_holding(serde_json::to_string_pretty(&value).unwrap().as_bytes());
+    let error = read_manifest(archive.path()).expect_err("a manifest with no format is refused");
+    let sentence = error.to_string();
+    assert!(
+        sentence.contains("format") && sentence.contains("missing field"),
+        "the refusal must name the missing field: {sentence}"
+    );
+}
+
+#[test]
+fn a_manifest_a_later_build_could_have_written_reads_with_unknown_parts_set_aside() {
+    // Hand-written like receipt-from-a-later-build.json: never regenerate it from this build.
+    // It stands for a file written by a later build that has only added things, so it
+    // declares the format this build reads. The committed bytes must carry an unknown field at
+    // the top level (`written_by`) and one inside the first entry (`a_future_entry_field`);
+    // the reader must accept the file anyway.
+    let committed = committed_json("manifest-from-a-later-build.json");
+    assert!(
+        committed.get("written_by").is_some(),
+        "manifest-from-a-later-build.json must carry the unknown top-level field `written_by`"
+    );
+    assert!(
+        committed["entries"][0]
+            .get("a_future_entry_field")
+            .is_some(),
+        "manifest-from-a-later-build.json must carry the unknown field `a_future_entry_field` \
+         inside its first entry"
+    );
+
+    let archive = archive_holding_fixture("manifest-from-a-later-build.json");
+    let read = read_manifest(archive.path())
+        .expect("a later build's additions must not make a manifest unreadable");
+    assert_eq!(read.format, MANIFEST_FORMAT);
+    assert_eq!(read.created_at, ts("2026-12-06T10:00:00Z"));
+    assert_eq!(read.winforge_version, "0.2.0");
+    assert_eq!(read.entries.len(), 2);
+
+    // Every known field of the entry that carries an unknown one reads back exactly.
+    let alpha = read.entry(&app("alpha")).expect("alpha is in the manifest");
+    assert_eq!(alpha.url, "https://example.com/alpha/setup.exe");
+    assert_eq!(alpha.file, "setup.exe");
+    assert_eq!(alpha.bytes, 1_048_576);
+    assert_eq!(
+        alpha.sha256,
+        Sha256Digest::parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+            .unwrap()
+    );
+    assert!(alpha.catalog_pinned);
+    let beta = read.entry(&app("beta")).expect("beta is in the manifest");
+    assert!(!beta.catalog_pinned);
+}
+
+// ---------------------------------------------------------------------------------------
+// The record of a settings run
+// ---------------------------------------------------------------------------------------
+
+const SETTINGS_KEY: &str = r"Software\WinForgeGolden";
+
+fn golden_setting(id: &str, name: &str, value_name: &str, wanted: RegistryValue) -> Setting {
+    Setting {
+        format: None,
+        id: SettingId::new(id).unwrap(),
+        name: name.to_owned(),
+        description: format!("{name} for the golden record."),
+        hive: SettingHive::CurrentUser,
+        key_path: KeyPath::new(SETTINGS_KEY).unwrap(),
+        value_name: ValueName::new(value_name).unwrap(),
+        wanted,
+        maintainer_notes: Vec::new(),
+        last_verified: None,
+        verified: false,
+    }
+}
+
+fn dword(value: u32) -> RegistryValue {
+    RegistryValue::Dword { value }
+}
+
+fn text(value: &str) -> RegistryValue {
+    RegistryValue::Sz {
+        value: value.to_owned(),
+    }
+}
+
+/// Five settings, chosen so that the record holds every kind of previous value (a value that
+/// was there, one that was already right, one that could not be read, one of a kind this
+/// build cannot write, one that was absent) and every kind of outcome.
+fn golden_settings() -> Vec<Setting> {
+    vec![
+        golden_setting("alpha-text", "Alpha text", "AlphaText", text("new")),
+        golden_setting("beta-number", "Beta number", "BetaNumber", dword(0)),
+        golden_setting(
+            "gamma-unreadable",
+            "Gamma unreadable",
+            "GammaUnreadable",
+            dword(1),
+        ),
+        golden_setting("delta-binary", "Delta binary", "DeltaBinary", dword(1)),
+        golden_setting(
+            "epsilon-absent",
+            "Epsilon absent",
+            "EpsilonAbsent",
+            text("added"),
+        ),
+    ]
+}
+
+/// A registry in memory that answers each read from a table and, when the value named
+/// `snapshot_at` is about to be written, copies the record file as it is on disk at that
+/// moment to `snapshot`. Nothing here is the writer of the record: the copy is of the bytes the
+/// production writer left.
+struct SnapshottingRegistry {
+    reads: HashMap<&'static str, Result<PreviousValue, String>>,
+    snapshot_at: &'static str,
+    record: PathBuf,
+    snapshot: PathBuf,
+    written: RefCell<Vec<String>>,
+}
+
+impl RegistryAccess for SnapshottingRegistry {
+    fn read(
+        &self,
+        _hive: SettingHive,
+        _key: &KeyPath,
+        name: &ValueName,
+    ) -> Result<PreviousValue, String> {
+        match self.reads.get(name.as_str()) {
+            Some(answer) => answer.clone(),
+            None => panic!("the test registry has no answer for {name:?}"),
+        }
+    }
+
+    fn write(
+        &self,
+        _hive: SettingHive,
+        _key: &KeyPath,
+        name: &ValueName,
+        _value: &RegistryValue,
+    ) -> Result<(), String> {
+        self.written.borrow_mut().push(name.as_str().to_owned());
+        if name.as_str() == self.snapshot_at {
+            fs::copy(&self.record, &self.snapshot).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+fn golden_reads() -> HashMap<&'static str, Result<PreviousValue, String>> {
+    HashMap::from([
+        (
+            "AlphaText",
+            Ok(PreviousValue::Present { value: text("old") }),
+        ),
+        ("BetaNumber", Ok(PreviousValue::Present { value: dword(0) })),
+        ("GammaUnreadable", Err("access is denied".to_owned())),
+        (
+            "DeltaBinary",
+            Ok(PreviousValue::Other {
+                registry_type: "REG_BINARY".to_owned(),
+                data_hex: "0a0b".to_owned(),
+            }),
+        ),
+        ("EpsilonAbsent", Ok(PreviousValue::Absent)),
+    ])
+}
+
+fn golden_line(
+    id: &str,
+    name: &str,
+    value_name: &str,
+    previous: PreviousValue,
+    written: RegistryValue,
+    outcome: SettingOutcome,
+) -> SettingRecordLine {
+    SettingRecordLine {
+        setting_id: SettingId::new(id).unwrap(),
+        name: name.to_owned(),
+        hive: SettingHive::CurrentUser,
+        key_path: KeyPath::new(SETTINGS_KEY).unwrap(),
+        value_name: ValueName::new(value_name).unwrap(),
+        previous,
+        written,
+        outcome,
+    }
+}
+
+/// The record as it is on disk while the last of the five settings is about to be written:
+/// four lines final, the fifth holding its previous value and no outcome yet, and no finish
+/// time.
+fn in_flight_record() -> SettingsRecord {
+    SettingsRecord {
+        format: SETTINGS_RECORD_FORMAT,
+        plan_id: PlanId::from_text(PLAN),
+        started_at: ts("2026-12-03T10:00:00Z"),
+        finished_at: None,
+        lines: vec![
+            golden_line(
+                "alpha-text",
+                "Alpha text",
+                "AlphaText",
+                PreviousValue::Present { value: text("old") },
+                text("new"),
+                SettingOutcome::Written,
+            ),
+            golden_line(
+                "beta-number",
+                "Beta number",
+                "BetaNumber",
+                PreviousValue::Present { value: dword(0) },
+                dword(0),
+                SettingOutcome::AlreadyCorrect,
+            ),
+            golden_line(
+                "gamma-unreadable",
+                "Gamma unreadable",
+                "GammaUnreadable",
+                PreviousValue::Unknown,
+                dword(1),
+                SettingOutcome::Failed {
+                    detail: "cannot read the value, so it was left alone: access is denied"
+                        .to_owned(),
+                },
+            ),
+            golden_line(
+                "delta-binary",
+                "Delta binary",
+                "DeltaBinary",
+                PreviousValue::Other {
+                    registry_type: "REG_BINARY".to_owned(),
+                    data_hex: "0a0b".to_owned(),
+                },
+                dword(1),
+                SettingOutcome::Written,
+            ),
+            golden_line(
+                "epsilon-absent",
+                "Epsilon absent",
+                "EpsilonAbsent",
+                PreviousValue::Absent,
+                text("added"),
+                SettingOutcome::OutcomeNotRecorded,
+            ),
+        ],
+    }
+}
+
+/// Runs the five golden settings through `apply_settings` into a fresh directory, with the
+/// registry copying the record when `snapshot_at` is about to be written. Returns the
+/// directory of the record, the directory of the copy, the registry and the record the call
+/// returned.
+fn run_golden_settings(
+    snapshot_at: &'static str,
+) -> (
+    tempfile::TempDir,
+    tempfile::TempDir,
+    SnapshottingRegistry,
+    SettingsRecord,
+) {
+    let records = tempfile::tempdir().unwrap();
+    let copies = tempfile::tempdir().unwrap();
+    let plan_id = PlanId::from_text(PLAN);
+    let registry = SnapshottingRegistry {
+        reads: golden_reads(),
+        snapshot_at,
+        record: settings_record_path(records.path(), &plan_id).unwrap(),
+        snapshot: copies.path().join("snapshot.json"),
+        written: RefCell::new(Vec::new()),
+    };
+    let record = apply_settings(
+        &registry,
+        &golden_settings(),
+        plan_id,
+        ts("2026-12-03T10:00:00Z"),
+        records.path(),
+    )
+    .expect("the settings run completes");
+    (records, copies, registry, record)
+}
+
+#[test]
+fn a_settings_record_is_on_disk_exactly_as_the_golden_file_says_while_its_last_setting_is_written()
+{
+    let (_records, copies, registry, _record) = run_golden_settings("EpsilonAbsent");
+    // The three writes are the three settings that needed one: the value already right and
+    // the value that could not be read were not written, so the copy was taken at the last.
+    assert_eq!(
+        *registry.written.borrow(),
+        ["AlphaText", "DeltaBinary", "EpsilonAbsent"]
+    );
+    assert_file_matches_golden(
+        &copies.path().join("snapshot.json"),
+        "settings-record-golden.json",
+        "decide whether SETTINGS_RECORD_FORMAT must move: this record holds the only copy of \
+         the value a run replaced, so a record that an older or a newer build can no longer \
+         read is a value nobody can put back.",
+    );
+}
+
+#[test]
+fn a_settings_record_is_read_back_from_the_golden_file() {
+    let read = read_settings_record(&fixture_path("settings-record-golden.json")).unwrap();
+    assert_eq!(read, in_flight_record());
+}
+
+#[test]
+fn a_finished_settings_record_carries_the_time_the_run_ended_and_reads_back_as_returned() {
+    // The golden above cannot pin this, because `apply_settings` stamps `finished_at` with the
+    // clock, so the bytes of a finished file differ from one run to the next. What is pinned
+    // here instead is that the key is written, that it holds a timestamp, and that the file
+    // reads back as the record the call returned.
+    let (records, _copies, _registry, record) = run_golden_settings("");
+    let path = settings_record_path(records.path(), &PlanId::from_text(PLAN)).unwrap();
+    let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let finished = on_disk["finished_at"]
+        .as_str()
+        .expect("a finished record carries `finished_at` as text");
+    assert!(
+        ts(finished) >= ts("2026-12-03T10:00:00Z"),
+        "the finish time must not precede the start: {finished}"
+    );
+    assert_eq!(read_settings_record(&path).unwrap(), record);
+    assert_eq!(
+        record.lines.last().map(|line| &line.outcome),
+        Some(&SettingOutcome::Written),
+        "the in-flight line must have been revised once its write reported"
+    );
+}
+
+#[test]
+fn a_settings_record_from_a_higher_format_is_refused_naming_both_numbers() {
+    // Hand-written like receipt-future-format.json and never regenerated from this build: a
+    // file produced today would carry whatever SETTINGS_RECORD_FORMAT is, and would become
+    // readable after a bump. Its body holds a value kind this build refuses to fold, so the
+    // test also shows the number is read before the body is.
+    let error = read_settings_record(&fixture_path("settings-record-future-format.json"))
+        .expect_err("a higher format must be refused");
+    match &error {
+        SettingsError::Format {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, 99);
+            assert_eq!(*expected, SETTINGS_RECORD_FORMAT);
+        }
+        other @ SettingsError::Engine(_) => {
+            panic!("expected a Format refusal, got {other:?}")
+        }
+    }
+    let sentence = error.to_string();
+    assert!(
+        sentence.contains("99"),
+        "the refusal must name the number found: {sentence}"
+    );
+    assert!(
+        sentence.contains(&format!(
+            "{MIN_SETTINGS_RECORD_FORMAT} to {SETTINGS_RECORD_FORMAT}"
+        )),
+        "the refusal must name the range this build reads: {sentence}"
+    );
+}
+
+#[test]
+fn a_settings_record_below_the_minimum_format_is_refused_naming_both_numbers() {
+    let mut value = committed_json("settings-record-golden.json");
+    value["format"] = serde_json::json!(MIN_SETTINGS_RECORD_FORMAT - 1);
+    let directory = tempfile::tempdir().unwrap();
+    let path = settings_record_path(directory.path(), &PlanId::from_text(PLAN)).unwrap();
+    fs::write(&path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let error = read_settings_record(&path).expect_err("a format below the minimum is refused");
+    match &error {
+        SettingsError::Format {
+            found, expected, ..
+        } => {
+            assert_eq!(*found, MIN_SETTINGS_RECORD_FORMAT - 1);
+            assert_eq!(*expected, SETTINGS_RECORD_FORMAT);
+        }
+        other @ SettingsError::Engine(_) => {
+            panic!("expected a Format refusal, got {other:?}")
+        }
+    }
+}
+
+#[test]
+fn a_settings_record_a_later_build_could_have_written_reads_with_unknown_parts_set_aside() {
+    // Hand-written like receipt-from-a-later-build.json: never regenerate it from this build.
+    // It stands for a file written by a later build that has only added fields, so it declares
+    // the format this build reads. The committed bytes must carry an unknown field at the top
+    // level, in the first line, inside that line's previous value and inside its outcome; the
+    // reader must accept the file anyway.
+    //
+    // This is about unknown FIELDS only. A value kind or an outcome this build does not know
+    // is refused on purpose, never folded: the payload is the value a run replaced.
+    let committed = committed_json("settings-record-from-a-later-build.json");
+    assert!(
+        committed.get("written_by").is_some(),
+        "the file must carry the unknown top-level field `written_by`"
+    );
+    let first = &committed["lines"][0];
+    assert!(first.get("a_future_line_field").is_some());
+    assert!(
+        first["previous"]["value"]
+            .get("a_future_value_field")
+            .is_some()
+    );
+    assert!(first["outcome"].get("a_future_outcome_field").is_some());
+
+    let read = read_settings_record(&fixture_path("settings-record-from-a-later-build.json"))
+        .expect("a later build's additions must not make a settings record unreadable");
+    assert_eq!(read.format, SETTINGS_RECORD_FORMAT);
+    assert_eq!(read.plan_id, PlanId::from_text("20261206T100000Z"));
+    assert_eq!(read.started_at, ts("2026-12-06T10:00:00Z"));
+    assert_eq!(read.finished_at, Some(ts("2026-12-06T10:00:05Z")));
+    assert_eq!(read.lines.len(), 2);
+    assert_eq!(
+        read.lines[0],
+        golden_line(
+            "alpha-text",
+            "Alpha text",
+            "AlphaText",
+            PreviousValue::Present { value: text("old") },
+            text("new"),
+            SettingOutcome::Written,
+        )
+    );
+    assert_eq!(read.lines[1].previous, PreviousValue::Absent);
+    assert_eq!(
+        read.lines[1].outcome,
+        SettingOutcome::Failed {
+            detail: "cannot write the value: access is denied".to_owned()
+        }
     );
 }

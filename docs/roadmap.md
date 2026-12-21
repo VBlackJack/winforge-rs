@@ -3058,10 +3058,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   it has no serialised shape to freeze was wrong about the path. Both halves are pinned now.
   The receipt field is, byte for byte, and the writer that fills it is compared against that
   field: `the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout`
-  (`crates/winforge-engine/tests/format_fixtures.rs:774`) reads the golden, finds the one entry <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout -->
+  (`crates/winforge-engine/tests/format_fixtures.rs:811`) reads the golden, finds the one entry <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout -->
   that carries a log, and asserts that `log_relative_path` still produces that string, so
   changing the layout in the writer turns it red. Two hard-coded copies of the layout survive in
-  tests, at `crates/winforge-engine/tests/format_fixtures.rs:154` and <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = installed.log = Some(format!("logs/{PLAN}/alpha.log")); -->
+  tests, at `crates/winforge-engine/tests/format_fixtures.rs:191` and <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = installed.log = Some(format!("logs/{PLAN}/alpha.log")); -->
   `crates/winforge-engine/tests/receipts.rs:62`; both build a value rather than check one, so <!-- cite: crates/winforge-engine/tests/receipts.rs = log: Some(format!("logs/20261202T210000Z/{id}.log")) -->
   they would move with a rename and are not what holds the layout. Closed on 2026-12-06 in
   commit 2ba3b30. The sentence here before that said nothing called `log_relative_path` and
@@ -3177,15 +3177,19 @@ no parsing rule, which is this list's own test for what belongs on it.
   red.
   `crates/winforge-engine/tests/resume.rs:123`, the test that writes a file literally named <!-- cite: crates/winforge-engine/tests/resume.rs = fn a_damaged_resume_state_is_reported_and_does_not_hide_the_good_one -->
   `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
-  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:705` asserts `resume_path`'s <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = assert!(resume_name.ends_with(".resume.json") -->
+  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:742` asserts `resume_path`'s <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = assert!(resume_name.ends_with(".resume.json") -->
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
   and by `crates/winforge-cli/tests/cli.rs:1403`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
   `crates/winforge-cli/src/data.rs:239` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
-  listed as one, which guards the command line constant. `format_fixtures.rs:758` and `:764` are
+  listed as one, which guards the command line constant. `crates/winforge-engine/tests/format_fixtures.rs:799` <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not end in .json: {marker}" -->
+  and `crates/winforge-engine/tests/format_fixtures.rs:803` are <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not look like a waiting resume state: {marker}" -->
   not among those guards: the first asserts the marker has no `json` extension and the second
-  that it does not end in `.resume.json`, so changing `TAKEN_UP_SUFFIX` to `".done"` or
+  that it does not end in `.resume.json`. Both were written as a bare file name and a line until
+  2026-12-21, which the citation guard ignores by design, so they had drifted by 37 lines unseen;
+  they now name the assertion message rather than its `assert!`, because a dozen lines of this
+  file read `assert!(` and an anchor that matches any of them is no anchor at all, so changing `TAKEN_UP_SUFFIX` to `".done"` or
   `".taken"` leaves both green. They check a property, that the marker does not end in the
   suffix and does not have the `json` extension, which is what the two scanners depend on,
   and not the literal. So what is left of this item is not an
