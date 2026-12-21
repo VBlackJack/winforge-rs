@@ -71,17 +71,16 @@ const CURRENT_EDGE_WIDTH: f32 = 2.0;
 /// (`mix(tone, page, share)` gives the page that share, so the rest is the primary colour): the
 /// share grows until the text of the window reads on the fill at [`TONE_TEXT_CONTRAST`].
 const CURRENT_TINT_SHARE: f32 = 0.30;
-/// How much of the page background is mixed into the fill of the current choice when the pointer
-/// is over it. Toward the page and not toward the text: the label is the text of the page, so a
-/// step toward the page always raises the contrast of the label, where a step toward the text
-/// lowers it.
-const CURRENT_HOVER_SHARE: f32 = 0.08;
 /// The contrast a button label is held to on its fill: WCAG's 4.5 to one plus a margin, because
 /// the luminance formula of the toolkit and an independent one differ in the last digits, and a
 /// fill that lands on the line would read 4.49 to the second.
 const BUTTON_TEXT_CONTRAST: f32 = 4.6;
+/// The contrast a hovered fill is brought to against the fill at rest, so that the pointer can be
+/// seen: a ratio of 1.20 to one with a margin, for the reason given for
+/// [`BUTTON_TEXT_CONTRAST`].
+const HOVER_CONTRAST: f32 = 1.21;
 /// How many steps lead from a fill toward black or white, in the search for the fill a label
-/// reads on.
+/// reads on and for the fill of a hovered button.
 const BUTTON_FILL_STEPS: u8 = 20;
 /// The fraction of its opacity a disabled fill keeps, which is what the toolkit does.
 const DISABLED_FILL_ALPHA: f32 = 0.5;
@@ -157,8 +156,28 @@ enum Edge {
     Line(Color, f32),
 }
 
+/// How the fill of a button answers to the pointer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hover {
+    /// With the hovered colour of the toolkit, which the style that is handed over already holds.
+    Toolkit,
+    /// With a fill derived from the one at rest by [`hovered_fill`]: the style that is handed over
+    /// holds the colours at rest, whatever the status is.
+    Derived,
+}
+
+/// The status to ask the toolkit for when the hovered fill is derived from the one at rest.
+fn at_rest(status: button::Status) -> button::Status {
+    if status == button::Status::Hovered {
+        button::Status::Active
+    } else {
+        status
+    }
+}
+
 fn primary_style(theme: &Theme, status: button::Status) -> button::Style {
-    shaped(theme, button::primary(theme, status), status, &Edge::Fill)
+    let toolkit = button::primary(theme, at_rest(status));
+    shaped(theme, toolkit, status, &Edge::Fill, Hover::Derived)
 }
 
 fn secondary_style(theme: &Theme, status: button::Status) -> button::Style {
@@ -166,21 +185,28 @@ fn secondary_style(theme: &Theme, status: button::Status) -> button::Style {
     // theme, under the 3 that WCAG 1.4.11 asks of the boundary of a control. The edge is the
     // strong shade of the family, which reads at 3 to one against the page in both themes (the
     // boundary test holds it), whatever the fill does.
+    //
+    // The fills are left as the toolkit draws them, hovered one included, which already differs
+    // from the one at rest. In the light theme that costs the label some contrast under the
+    // pointer (7.14 to 5.12 to one), and it still reads.
     let line = theme.extended_palette().secondary.strong.color;
     shaped(
         theme,
         button::secondary(theme, status),
         status,
         &Edge::Line(line, EDGE_WIDTH),
+        Hover::Toolkit,
     )
 }
 
 fn plain_style(theme: &Theme, status: button::Status) -> button::Style {
-    shaped(theme, button::text(theme, status), status, &Edge::Bare)
+    let toolkit = button::text(theme, status);
+    shaped(theme, toolkit, status, &Edge::Bare, Hover::Toolkit)
 }
 
 fn danger_style(theme: &Theme, status: button::Status) -> button::Style {
-    shaped(theme, button::danger(theme, status), status, &Edge::Fill)
+    let toolkit = button::danger(theme, at_rest(status));
+    shaped(theme, toolkit, status, &Edge::Fill, Hover::Derived)
 }
 
 /// The fill of the button that marks the current choice, and the text that reads on it.
@@ -201,19 +227,10 @@ pub fn current_fill(theme: &Theme) -> Pair {
 fn current_style(theme: &Theme, status: button::Status) -> button::Style {
     let palette = theme.extended_palette();
     let rest = current_fill(theme);
-    let fill = if status == button::Status::Hovered {
-        mix(
-            rest.color,
-            palette.background.base.color,
-            CURRENT_HOVER_SHARE,
-        )
+    let fill = if status == button::Status::Disabled {
+        rest.color.scale_alpha(DISABLED_FILL_ALPHA)
     } else {
         rest.color
-    };
-    let fill = if status == button::Status::Disabled {
-        fill.scale_alpha(DISABLED_FILL_ALPHA)
-    } else {
-        fill
     };
     let base = button::Style {
         background: Some(Background::Color(fill)),
@@ -225,6 +242,7 @@ fn current_style(theme: &Theme, status: button::Status) -> button::Style {
         base,
         status,
         &Edge::Line(palette.primary.base.color, CURRENT_EDGE_WIDTH),
+        Hover::Derived,
     )
 }
 
@@ -236,8 +254,9 @@ fn current_style(theme: &Theme, status: button::Status) -> button::Style {
 /// one on its fill in the light theme, under the 4.5 of WCAG, and worse under the pointer. Every
 /// opaque fill that does not carry its label at [`BUTTON_TEXT_CONTRAST`] is stepped away from the
 /// label by [`readable_fill`], so the fill yields and the text never does. A fill that already
-/// reads is left exactly as the toolkit draws it. The edge of [`Edge::Fill`] is taken from the
-/// fill after that step, so that it follows the fill.
+/// reads is left as it is. Under the pointer, a button of [`Hover::Derived`] takes the fill that
+/// [`hovered_fill`] derives from the readable one. The edge of [`Edge::Fill`] is taken from the
+/// fill after those steps, so that it follows the fill.
 ///
 /// The toolkit halves the opacity of the fill and of the label of a disabled button, which
 /// leaves a primary label at 1.41 to one against the window of the light theme. The fill is
@@ -247,13 +266,18 @@ fn shaped(
     mut style: button::Style,
     status: button::Status,
     edge: &Edge,
+    hover: Hover,
 ) -> button::Style {
     let disabled = status == button::Status::Disabled;
     if let Some(Background::Color(color)) = style.background
         && !disabled
         && color.a >= 1.0
     {
-        style.background = Some(Background::Color(readable_fill(color, style.text_color)));
+        let mut fill = readable_fill(color, style.text_color);
+        if hover == Hover::Derived && status == button::Status::Hovered {
+            fill = hovered_fill(fill, style.text_color);
+        }
+        style.background = Some(Background::Color(fill));
     }
     let fill = match style.background {
         Some(Background::Color(color)) => Some(color),
@@ -277,6 +301,17 @@ fn shaped(
     style
 }
 
+/// Black and white, ordered for a `fill` that carries `label`: first the one that leads away from
+/// the label (black when the label is lighter than the fill, white otherwise), then the one that
+/// leads toward it.
+fn away_and_toward(label: Color, fill: Color) -> (Color, Color) {
+    if label.relative_luminance() > fill.relative_luminance() {
+        (Color::BLACK, Color::WHITE)
+    } else {
+        (Color::WHITE, Color::BLACK)
+    }
+}
+
 /// The fill nearest to `fill` that carries `label` at [`BUTTON_TEXT_CONTRAST`] to one.
 ///
 /// A fill that already reads is returned as it is, bit for bit, with no colour arithmetic. Else
@@ -291,11 +326,7 @@ fn readable_fill(fill: Color, label: Color) -> Color {
     if contrast(fill) >= BUTTON_TEXT_CONTRAST {
         return fill;
     }
-    let (first, second) = if label.relative_luminance() > fill.relative_luminance() {
-        (Color::BLACK, Color::WHITE)
-    } else {
-        (Color::WHITE, Color::BLACK)
-    };
+    let (first, second) = away_and_toward(label, fill);
     let mut best = fill;
     for away in [first, second] {
         for step in 1..=BUTTON_FILL_STEPS {
@@ -310,6 +341,27 @@ fn readable_fill(fill: Color, label: Color) -> Color {
         }
     }
     best
+}
+
+/// The fill of a button under the pointer, whose fill at rest is `rest` and whose label is
+/// `label`.
+///
+/// `rest` is mixed away from the label, one of [`BUTTON_FILL_STEPS`] at a time, and the first step
+/// that stands [`HOVER_CONTRAST`] to one from `rest` is taken. Moving away from the label can only
+/// raise the contrast of the label and of a ring of its colour. When no step of that direction
+/// reaches the target, which is a `rest` already near the end of the scale, the last one, black or
+/// white, is returned: the other direction is not searched, because it leads toward the label.
+fn hovered_fill(rest: Color, label: Color) -> Color {
+    let (away, _) = away_and_toward(label, rest);
+    let mut candidate = rest;
+    for step in 1..=BUTTON_FILL_STEPS {
+        let share = f32::from(step) / f32::from(BUTTON_FILL_STEPS);
+        candidate = mix(rest, away, share);
+        if candidate.relative_contrast(rest) >= HOVER_CONTRAST {
+            break;
+        }
+    }
+    candidate
 }
 
 /// What `fill`, which may be half transparent, looks like laid over the opaque `under` when the

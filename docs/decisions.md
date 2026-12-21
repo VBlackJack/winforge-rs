@@ -6447,7 +6447,9 @@ also the choice in force among several (the current place in the left-hand list,
 category, the current profile), and the current choice also changed its own label with a "> "
 prefix. The list of places is on every page, so the two meanings met on every screen, and the
 specification already said the opposite: one primary button per page. Six decisions came out of
-a read-only review of the toolkit's source, and each is held by a test.
+a read-only review of the toolkit's source. Tests hold all of them but the fifth, which they hold
+only in part: "What no test proves", below, says which part. (Corrected later the same day: this
+paragraph first said that each was held by a test, which that section contradicted.)
 
 **1. The mark of the current choice is the check glyph of the toolkit's icon font, never a
 character in a translation.** iced 0.14 embeds two fonts, Fira Sans and its icon font, and the
@@ -6490,12 +6492,37 @@ found what the 2026-12-20 measurement could not see, because it measured only th
 own primary label reads 4.43 to one on the light theme at rest and 3.58 under the pointer, its
 danger label 3.31 under the pointer, and a hovered danger fill in Dracula stood 2.72 to one from a
 box behind it. Each enabled fill is now stepped away from its label until the label reads at 4.6
-to one, WCAG's 4.5 with a margin for the last digits two luminance formulas disagree on. A fill that
-already reads is left exactly as iced draws it, and a test pins that. The ring of each filled
+to one, WCAG's 4.5 with a margin for the last digits two luminance formulas disagree on. A fill at
+rest that already reads is left exactly as iced draws it, and a test pins that on the secondary
+button, in every enabled state. The ring of each filled
 button is the colour of its label, so the 3.58 that this document called "the lowest value
 anywhere" on 2026-12-20 no longer stands: every ring on an enabled fill now reads at least as well
-as the label on it. The hover of the current choice now moves toward the page rather than toward
-the text, which raised the label instead of lowering it to 4.04.
+as the label on it.
+
+**The pointer moves the fill away from the label.** The rule above had a cost that nothing
+measured: iced darkens or lightens a hovered fill toward the label, the step that makes the label
+read brought it back, and it landed beside the fill at rest. The two stood 1.03 to one apart on a
+primary and on a danger button of the light theme, so pointing at the button showed nothing. The
+hovered fill of a primary, a danger and a current button is now derived from the fill at rest and
+no longer from iced's hovered colour: it is stepped toward black under a light label and toward
+white under a dark one, until it stands 1.21 to one from the fill at rest. That direction can only
+raise the contrast of the label and of the ring, so no threshold above had to give. It also
+replaces the rule this entry first had for the current choice, whose hover moved toward the page
+by a fixed share and could hardly be seen either.
+
+| Button | Light, before | Light, after | Dracula, before | Dracula, after |
+|---|---|---|---|---|
+| Primary | 1.03 | 1.239 | 1.30 | 1.212 |
+| Secondary | 1.40 | 1.396 | 1.21 | 1.208 |
+| Danger | 1.03 | 1.235 | 1.09 | 1.214 |
+| Current | 1.10 | 1.243 | 1.05 | 1.220 |
+
+The secondary button keeps iced's own colours, hovered one included, because they already differ
+enough. It is the one button whose hover goes toward the label in the light theme, from 7.14 to
+5.12 to one, which still reads. WCAG sets no minimum between two states of one control: the 1.20
+that `tests/colour.rs` asserts is this project's own floor. A pressed button takes the fill at rest
+again, as iced draws it, which is what the press looks like. One figure went down: the primary
+button of Dracula had 1.30 by moving toward its label, and has 1.212 by moving away from it.
 
 **A disabled label is measured under both ways of blending.** The GPU renderer blends a half
 transparent fill in linear light, the software renderer used on a computer with no graphics driver
@@ -6505,8 +6532,10 @@ disabled control is exempt from WCAG; the 3.2 is this project's own floor for "R
 is disabled when the window opens.
 
 **What the tests hold.** `tests/colour.rs` measures all five emphases, both themes and all four
-states for the label, the ring and the boundary of a control, and an exhaustive `match` with no
-wildcard arm means a sixth emphasis or surface does not compile until it is named there.
+states for the label, the ring and the boundary of a control. It measures the fill under the
+pointer against the fill at rest, against the page and against every other filled button. An
+exhaustive `match` with no wildcard arm means a sixth emphasis or surface does not compile until
+it is named there.
 `tests/choices.rs` holds the chips to one width and one height with a name too long for two lines,
 holds every label and chip in place across a change of choice, and holds the mark to one profile
 among three with the same ticks. Where the list of places and a page heading now read alike
