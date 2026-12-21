@@ -24,6 +24,7 @@
 use std::path::Path;
 
 use winforge_core::plan::OperationKind;
+use winforge_core::preferences::{WindowLanguage, WindowTheme};
 
 use crate::machine::ShellFailure;
 
@@ -40,20 +41,47 @@ pub const START_OPTION: &str = "--start";
 /// and an elevated process: see [`crate::launch::update_requested`].
 pub const UPDATE_OPTION: &str = "--update";
 
+/// The command-line option that names the language to show.
+pub const LANGUAGE_OPTION: &str = "--language";
+
+/// The command-line option that names the theme to draw in.
+pub const THEME_OPTION: &str = "--theme";
+
+/// How the window that asks for elevation looks, which the copy it starts is told to take:
+/// that copy does not read the preferences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
+    /// The language on screen, when it is one the window has.
+    pub language: Option<WindowLanguage>,
+    /// The theme on screen.
+    pub theme: WindowTheme,
+}
+
 /// The parameters the elevated copy is started with: the profile, quoted because its path
-/// may hold spaces, the digest of the approved plan and, for a plan of updates, the flag that
-/// says so. Without the flag the copy builds an installation plan, whose digest is another one,
-/// so it starts nothing.
+/// may hold spaces, the digest of the approved plan, for a plan of updates the flag that says
+/// so, and the look to take. Without the flag the copy builds an installation plan, whose
+/// digest is another one, so it starts nothing. The language and the theme come from closed
+/// sets, so neither can add an argument.
 #[must_use]
-pub fn relaunch_parameters(profile: &Path, digest: &str, kind: OperationKind) -> String {
-    let base = format!(
-        "{PROFILE_OPTION} \"{}\" {START_OPTION} {digest}",
-        profile.display()
-    );
-    match kind {
-        OperationKind::Install => base,
-        OperationKind::Update => format!("{base} {UPDATE_OPTION}"),
-    }
+pub fn relaunch_parameters(
+    profile: &Path,
+    digest: &str,
+    kind: OperationKind,
+    look: Look,
+) -> String {
+    let update = match kind {
+        OperationKind::Install => String::new(),
+        OperationKind::Update => format!(" {UPDATE_OPTION}"),
+    };
+    let language = look
+        .language
+        .map(|language| format!(" {LANGUAGE_OPTION} {}", language.as_str()))
+        .unwrap_or_default();
+    format!(
+        "{PROFILE_OPTION} \"{}\" {START_OPTION} {digest}{update}{language} {THEME_OPTION} {}",
+        profile.display(),
+        look.theme.as_str()
+    )
 }
 
 /// Microsoft's official winget page, which has an "Install winget" section that points to App
@@ -124,7 +152,8 @@ pub fn open_url(_url: &str) -> Result<(), ShellFailure> {
 
 /// Starts this executable again through `runas`, which makes Windows raise its one
 /// administrator prompt, and hands it `profile` as the selection to open on and `digest` as the
-/// digest of the plan that was approved. For a plan of updates the copy is also told so.
+/// digest of the plan that was approved. For a plan of updates the copy is also told so, and it
+/// is told the `look` to take.
 ///
 /// # Errors
 ///
@@ -135,6 +164,7 @@ pub fn relaunch_elevated(
     profile: &Path,
     digest: &str,
     kind: OperationKind,
+    look: Look,
 ) -> Result<(), ShellFailure> {
     use winsafe::{SHELLEXECUTEINFO, ShellExecuteEx, co};
 
@@ -142,7 +172,7 @@ pub fn relaunch_elevated(
         detail: error.to_string(),
     })?;
     let executable = executable.to_string_lossy();
-    let parameters = relaunch_parameters(profile, digest, kind);
+    let parameters = relaunch_parameters(profile, digest, kind, look);
     ShellExecuteEx(&SHELLEXECUTEINFO {
         verb: Some("runas"),
         file: &executable,
@@ -166,6 +196,7 @@ pub fn relaunch_elevated(
     _profile: &Path,
     _digest: &str,
     _kind: OperationKind,
+    _look: Look,
 ) -> Result<(), ShellFailure> {
     Err(ShellFailure::NotWindows)
 }
@@ -175,8 +206,17 @@ mod tests {
     use std::path::Path;
 
     use winforge_core::plan::OperationKind;
+    use winforge_core::preferences::{WindowLanguage, WindowTheme};
 
-    use super::{PROFILE_OPTION, START_OPTION, UPDATE_OPTION, relaunch_parameters};
+    use super::{
+        LANGUAGE_OPTION, Look, PROFILE_OPTION, START_OPTION, THEME_OPTION, UPDATE_OPTION,
+        relaunch_parameters,
+    };
+
+    const FRENCH_LIGHT: Look = Look {
+        language: Some(WindowLanguage::French),
+        theme: WindowTheme::Light,
+    };
 
     #[test]
     fn the_parameters_name_the_profile_and_the_digest() {
@@ -184,10 +224,14 @@ mod tests {
             Path::new("C:\\scratch\\selection.toml"),
             "abc123",
             OperationKind::Install,
+            FRENCH_LIGHT,
         );
         assert_eq!(
             parameters,
-            format!("{PROFILE_OPTION} \"C:\\scratch\\selection.toml\" {START_OPTION} abc123")
+            format!(
+                "{PROFILE_OPTION} \"C:\\scratch\\selection.toml\" {START_OPTION} abc123 \
+                 {LANGUAGE_OPTION} fr {THEME_OPTION} light"
+            )
         );
     }
 
@@ -197,22 +241,27 @@ mod tests {
             Path::new("C:\\Users\\Jane Doe\\a b.toml"),
             "ff",
             OperationKind::Install,
+            Look {
+                language: None,
+                theme: WindowTheme::Dracula,
+            },
         );
         assert!(parameters.starts_with("--profile \"C:\\Users\\Jane Doe\\a b.toml\" "));
-        assert!(parameters.ends_with(" --start ff"));
+        assert!(parameters.ends_with(" --start ff --theme dracula"));
     }
 
     #[test]
     fn relaunch_parameters_carry_update() {
         let profile = Path::new("C:\\scratch\\selection.toml");
-        let update = relaunch_parameters(profile, "abc123", OperationKind::Update);
+        let update = relaunch_parameters(profile, "abc123", OperationKind::Update, FRENCH_LIGHT);
         assert_eq!(
             update,
             format!(
-                "{PROFILE_OPTION} \"C:\\scratch\\selection.toml\" {START_OPTION} abc123 {UPDATE_OPTION}"
+                "{PROFILE_OPTION} \"C:\\scratch\\selection.toml\" {START_OPTION} abc123 \
+                 {UPDATE_OPTION} {LANGUAGE_OPTION} fr {THEME_OPTION} light"
             )
         );
-        let install = relaunch_parameters(profile, "abc123", OperationKind::Install);
+        let install = relaunch_parameters(profile, "abc123", OperationKind::Install, FRENCH_LIGHT);
         assert!(
             !install.contains(UPDATE_OPTION),
             "an installation plan is not marked as one of updates"

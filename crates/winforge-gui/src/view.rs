@@ -24,7 +24,7 @@ use winforge_core::plan::OperationKind;
 use winforge_core::source::SourceKind;
 use winforge_engine::{EngineCause, MissingTool, tool_name};
 
-use crate::app::{App, Message, Notice, Place};
+use crate::app::{App, Message, Notice, Place, theme_of};
 use crate::i18n::fl;
 use crate::launch::{Banner, ElevationFailure};
 use crate::machine::ShellFailure;
@@ -34,7 +34,9 @@ use crate::widgets::{
     Emphasis, Fit, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, choice, heading, note,
     toned,
 };
-use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
+use crate::{
+    view_afterwards, view_applications, view_plan, view_preferences, view_progress, view_updates,
+};
 
 impl App {
     /// The window's content.
@@ -46,6 +48,7 @@ impl App {
             Place::Plan => view_plan::page(self),
             Place::Progress => view_progress::page(self),
             Place::Afterwards => view_afterwards::page(self),
+            Place::Preferences => view_preferences::page(self),
         };
         let mut content = column![].spacing(SPACING).width(Length::Fill);
         // The progress page says it beside the stopping control, once. Every other page would
@@ -73,15 +76,16 @@ impl App {
 }
 
 /// The places of the list on the left.
-const NAVIGATION_PLACES: [Place; 5] = [
+const NAVIGATION_PLACES: [Place; 6] = [
     Place::Applications,
     Place::Updates,
     Place::Plan,
     Place::Progress,
     Place::Afterwards,
+    Place::Preferences,
 ];
 
-/// The list of the five places, in the order the work goes.
+/// The list of the places, in the order the work goes, the preferences last.
 fn navigation(app: &App) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
         choice(
@@ -99,6 +103,7 @@ fn navigation(app: &App) -> Element<'_, Message> {
         entry(Place::Plan, fl!("nav-plan")),
         entry(Place::Progress, fl!("nav-progress")),
         entry(Place::Afterwards, fl!("nav-afterwards")),
+        entry(Place::Preferences, fl!("nav-preferences")),
     ]
     .spacing(SPACING)
     .width(Length::Fill);
@@ -369,7 +374,7 @@ fn elevation_failed(failure: &ElevationFailure, kind: OperationKind) -> String {
 /// the window can show.
 #[must_use]
 pub fn theme(app: &App) -> Theme {
-    app.theme.clone()
+    theme_of(app.choices.theme)
 }
 
 /// The sentences for the tools a plan needs and this computer lacks: which tool, which

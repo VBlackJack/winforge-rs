@@ -106,9 +106,9 @@ machine-readable output this puts an obligation on the reader, and it is written
 nothing else states it: **a reader of `--json` must ignore keys it does not know.** The number
 tells it what the keys it recognises mean, and nothing at all about whether others are there.
 
-**The window's preferences keep what this program does not know.** The file holds `theme` (`dracula` or `light`) and `language` (`en` or `fr`), each optional: an
-absent theme is Dracula, and an absent language is the language of Windows, which is also how that
-choice is saved. A key this build does not know, at any depth, is kept when the file is written
+**The window's preferences keep what this program does not know.** The file holds `theme`
+(`dracula` or `light`) and `language` (`en` or `fr`), each optional: an absent theme is Dracula,
+and an absent language is the language of Windows, which is also how that choice is saved. A key this build does not know, at any depth, is kept when the file is written
 again. A value it does not know for a key it does know counts as absent, and stays in the file
 until somebody chooses another one. A file it cannot read or parse, or whose number is above 1, is
 never written over. What a rewrite does lose is the comments and the order of the keys, because the

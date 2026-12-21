@@ -26,7 +26,7 @@ or it ticks an application the catalog does not have (one the person could not u
 since it has no row, and which would fail every plan). The same rule applies to the saved
 profiles, which are then left out of the chooser.
 
-## Five places, in a left-hand list
+## Six places, in a left-hand list
 
 The list marks the place on screen with a check mark in front of its name, never by changing the
 name. Every button says one thing with its look: the solid violet one is the action of the page,
@@ -164,6 +164,28 @@ One primary button. One way back.
   taken up. There is no listing of what is installed beside what has a newer version, no way to
   run what an elevated copy left out, and a package that winget pins is not offered.
 
+### 6. Preferences
+
+- The last entry of the list, and the one that can always be opened, a run in progress included.
+- The theme, Dracula or light, applied to the window at once. The page opens with the focus on
+  the theme in force, so a second press of Enter changes nothing on screen and saves that theme.
+- The language: the one of Windows, English or French. It applies the next time WinForge opens,
+  and the page says so in a sentence. Nothing in the running window changes language.
+- The choices are kept in `%APPDATA%\WinForge\config\preferences.toml`, described in
+  `docs/format.md`. The file is written when somebody chooses, never when the window opens.
+- A file that cannot be read, is damaged or was written by a newer version is left exactly as it
+  is: the window opens with the defaults, the page says why, and no choice is saved over it. A
+  choice that could not be saved says so under the choices it belongs to. The theme then lasts
+  until the window closes; the language would have no effect at all, so its mark does not move.
+- The copy WinForge starts with administrator permission shows the page with every choice
+  disabled and a sentence saying why. It may run as another account, so it neither reads nor
+  writes that account's file: the window that starts it hands over the language and the theme it
+  is showing, on the command line, from a closed set of values.
+- Limits, for now. The theme does not follow the light or dark mode of Windows. The command line
+  does not read this file: it has `--language`, for one command at a time. The list of places
+  does not scroll, so the label of this last entry is cut at the largest zooms: at 1.9 in a window
+  of the opening size and at 1.5 in the smallest one, and nothing of it is left above that.
+
 ## Administrator permission
 
 One prompt, at the start of the run, when the plan needs it. Never one per application.
@@ -268,9 +290,12 @@ command line could only be handed a file path.
 Editing profiles follows the same rule: `winforge profiles save`, `profiles save --update`,
 `profiles rename` and `profiles delete` do what the window's buttons do, on the same folder.
 
-Also measured and not yet addressed: the theme is fixed (Dracula; the contrast tests also cover
-Light, the other one the window may offer), there is no high-contrast mode, and text does not
-follow the system text size (Ctrl+plus and Ctrl+minus zoom).
+One page of the window has no such command: the Preferences choose the look and the language of
+the window, and mean nothing without it. The language of a command is its `--language` option.
+
+Also measured and not yet addressed: the window offers two themes, Dracula and light, and both
+are measured by the contrast tests, but there is no high-contrast mode, and text does not follow
+the system text size (Ctrl+plus and Ctrl+minus zoom).
 
 ## Rendering on a computer with no graphics driver
 

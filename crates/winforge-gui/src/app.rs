@@ -33,6 +33,7 @@ use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
 use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
+use winforge_core::preferences::{PREFERENCES_FILE, WindowLanguage, WindowTheme};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
@@ -44,13 +45,16 @@ use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
 use winforge_engine::{EngineCause, MissingTool, plan_digest, plan_kind};
 
 use crate::close::Closing;
-use crate::launch::{Banner, ElevationFailure, Launch, update_honoured};
+use crate::i18n::current_language;
+use crate::launch::{Banner, ElevationFailure, Launch, is_relay_copy, update_honoured};
 use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
     Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, resolve_in,
     save_failure_of, shipped_profiles, user_profiles,
 };
+use crate::preferences::{Choices, Opening};
 use crate::scroll::{self, ScrollKey, Seen};
+use crate::system::Look;
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
@@ -92,6 +96,12 @@ pub const UPDATES_PAGE: &str = "updates-page";
 /// The name of the button that asks what has a newer version.
 pub const UPDATES_CHECK: &str = "updates-check";
 
+/// The name of the scrolling page of the preferences.
+pub const PREFERENCES_PAGE: &str = "preferences-page";
+
+/// The name of the choice of the theme in force, which the preferences page opens on.
+pub const PREFERENCES_THEME: &str = "preferences-theme";
+
 /// The name of the field a profile name is typed in, so that the window can focus it.
 pub const PROFILE_NAME_FIELD: &str = "profile-name";
 
@@ -106,9 +116,15 @@ pub const PROFILE_CHOOSER: &str = "profile-chooser";
 /// The number that makes the suggested name of a copy: `<name>-2`.
 const COPY_SUFFIX: &str = "-2";
 
-/// The theme the window opens in: the Dracula theme `iced` ships, the same palette the author's
-/// other products are themed with.
-pub const DEFAULT_THEME: Theme = Theme::Dracula;
+/// The theme of the toolkit that draws `theme`. The Dracula one ships with `iced` and is the
+/// palette the author's other products are themed with.
+#[must_use]
+pub const fn theme_of(theme: WindowTheme) -> Theme {
+    match theme {
+        WindowTheme::Dracula => Theme::Dracula,
+        WindowTheme::Light => Theme::Light,
+    }
+}
 
 /// How far one zoom step changes the scale of the window.
 pub const ZOOM_STEP: f32 = 0.1;
@@ -117,7 +133,7 @@ pub const ZOOM_MIN: f32 = 0.7;
 /// The largest scale the window can be zoomed to.
 pub const ZOOM_MAX: f32 = 2.0;
 
-/// One of the five places in the list on the left.
+/// One of the places in the list on the left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     /// Choosing applications.
@@ -130,6 +146,8 @@ pub enum Place {
     Afterwards,
     /// Asking what has a newer version.
     Updates,
+    /// Choosing the theme and the language.
+    Preferences,
 }
 
 /// Where the work that must not block the window runs.
@@ -157,13 +175,17 @@ pub struct Paths {
     pub downloads: PathBuf,
     /// A scratch folder, for the selection handed to the elevated copy of this program.
     pub scratch: PathBuf,
+    /// The preferences file. `None` when Windows gives no folder for it: a preference is
+    /// never kept in the temporary folder.
+    pub preferences: Option<PathBuf>,
 }
 
 impl Paths {
     /// The folders of the person running this program.
     #[must_use]
     pub fn system() -> Self {
-        let data = directories::ProjectDirs::from("", "", "WinForge").map_or_else(
+        let project = directories::ProjectDirs::from("", "", "WinForge");
+        let data = project.as_ref().map_or_else(
             || std::env::temp_dir().join("WinForge"),
             |dirs| dirs.data_local_dir().to_path_buf(),
         );
@@ -177,6 +199,7 @@ impl Paths {
             profiles,
             downloads: DownloadOptions::default().work_root,
             scratch: std::env::temp_dir().join("winforge-handoff"),
+            preferences: project.map(|dirs| dirs.config_dir().join(PREFERENCES_FILE)),
         }
     }
 
@@ -188,6 +211,7 @@ impl Paths {
             profiles: root.join("profiles"),
             downloads: root.join("downloads"),
             scratch: root.join("scratch"),
+            preferences: Some(root.join("config").join(PREFERENCES_FILE)),
         }
     }
 }
@@ -216,6 +240,8 @@ pub struct Config {
     /// argument, an approved digest and an elevated process, so it is the elevated copy of an
     /// update that builds a plan of updates, and nothing else.
     pub update: bool,
+    /// The theme and the language the window opens with.
+    pub opening: Opening,
     /// Where background work runs.
     pub work: Work,
 }
@@ -577,6 +603,10 @@ pub enum Message {
     Escape,
     /// The window was asked to close.
     CloseRequested(window::Id),
+    /// A theme was chosen.
+    ThemeChosen(WindowTheme),
+    /// A language was chosen for the next opening. `None` is the language of Windows.
+    LanguageChosen(Option<WindowLanguage>),
 }
 
 mod notice {
@@ -707,8 +737,9 @@ pub struct App {
     pub(crate) run: Option<RunState>,
     pub(crate) closing: Closing,
     pub(crate) scale: f32,
-    /// The theme the window is drawn in, read every frame by [`crate::view::theme`].
-    pub(crate) theme: Theme,
+    /// The theme and the language, as the preferences page shows them. The theme is read
+    /// every frame by [`crate::view::theme`].
+    pub(crate) choices: Choices,
 }
 
 impl App {
@@ -718,17 +749,7 @@ impl App {
     /// the window opens on the plan with that selection loaded. Otherwise it opens on the
     /// applications with the search field focused.
     pub fn new(config: Config) -> (Self, Task<Message>) {
-        let environment = config.machine.environment();
-        let availability: BTreeMap<AppId, Availability> = config
-            .catalog
-            .applications()
-            .map(|application| {
-                (
-                    application.id.clone(),
-                    availability(application, environment),
-                )
-            })
-            .collect();
+        let availability = availability_in(&config);
         let mut profiles = shipped_profiles(&config.catalog);
         profiles.extend(user_profiles(
             &config.catalog,
@@ -746,6 +767,10 @@ impl App {
             config.profile_argument.as_deref(),
             config.approved_digest.as_deref(),
             config.machine.is_elevated(),
+        );
+        let relay_copy = is_relay_copy(
+            config.profile_argument.as_deref(),
+            config.approved_digest.as_deref(),
         );
         let approved_digest = config.approved_digest;
         let mut app = Self {
@@ -782,7 +807,7 @@ impl App {
             run: None,
             closing: Closing::default(),
             scale: 1.0,
-            theme: DEFAULT_THEME,
+            choices: Choices::opened(config.opening, relay_copy),
         };
 
         let mut tasks = vec![app.start_detection()];
@@ -1150,7 +1175,7 @@ impl App {
     pub fn can_open(&self, place: Place) -> bool {
         let running = self.run.as_ref().is_some_and(RunState::is_running);
         match place {
-            Place::Applications => true,
+            Place::Applications | Place::Preferences => true,
             Place::Plan => {
                 // An update plan is on screen without anything being ticked.
                 let has_plan = !self.selection.is_empty()
@@ -1399,6 +1424,21 @@ impl App {
                 self.scale = 1.0;
                 Task::none()
             }
+            Message::ThemeChosen(theme) => {
+                // Refused here and not only drawn disabled: a relay copy writes nothing.
+                if !self.choices.relay_copy {
+                    let file = self.paths.preferences.as_deref();
+                    self.choices.choose_theme(theme, file);
+                }
+                Task::none()
+            }
+            Message::LanguageChosen(language) => {
+                if !self.choices.relay_copy {
+                    let file = self.paths.preferences.as_deref();
+                    self.choices.choose_language(language, file);
+                }
+                Task::none()
+            }
             Message::Escape => {
                 // An edit that is open is closed before Escape means what it usually does.
                 if self.place == Place::Applications && self.profile_edit.is_some() {
@@ -1431,7 +1471,7 @@ impl App {
                 Task::batch([building, self.focus_primary()])
             }
             Place::Progress => Task::batch([self.focus_primary(), self.arrive_on_progress()]),
-            Place::Afterwards | Place::Updates => self.focus_primary(),
+            Place::Afterwards | Place::Updates | Place::Preferences => self.focus_primary(),
         }
     }
 
@@ -1488,6 +1528,8 @@ impl App {
                 .as_ref()
                 .is_some_and(|run| run.end.is_some())
                 .then_some(AFTERWARDS_PRIMARY),
+            // A relay copy has no choice to press there.
+            Place::Preferences => (!self.choices.relay_copy).then_some(PREFERENCES_THEME),
         }
     }
 
@@ -1522,6 +1564,7 @@ impl App {
         match self.place {
             Place::Applications => key.is_large().then_some(APPLICATIONS_LIST),
             Place::Updates => Some(UPDATES_PAGE),
+            Place::Preferences => Some(PREFERENCES_PAGE),
             Place::Plan => matches!(self.plan, PlanState::Ready(_)).then_some(PLAN_LIST),
             Place::Progress => self.run.is_some().then_some(PROGRESS_ROWS),
             Place::Afterwards => self
@@ -2230,8 +2273,13 @@ impl App {
             .create_timestamped(&ids, saved_description(), jiff::Timestamp::now())
             .map_err(|error| ElevationFailure::NotWritten(save_failure_of(error)))
             .and_then(|file| {
+                // The copy does not read the preferences: it is told what is on screen.
+                let look = Look {
+                    language: WindowLanguage::parse(&current_language()),
+                    theme: self.choices.theme,
+                };
                 self.machine
-                    .relaunch_elevated(&file, &digest, kind)
+                    .relaunch_elevated(&file, &digest, kind, look)
                     .map_err(ElevationFailure::Shell)
             });
         match outcome {
@@ -2434,6 +2482,21 @@ fn run_download_options(paths: &Paths) -> DownloadOptions {
         .allowed_hosts
         .extend(hosts.into_iter().map(|host| host.name));
     options
+}
+
+/// What can be installed on this computer, for every application of the catalog.
+fn availability_in(config: &Config) -> BTreeMap<AppId, Availability> {
+    let environment = config.machine.environment();
+    config
+        .catalog
+        .applications()
+        .map(|application| {
+            (
+                application.id.clone(),
+                availability(application, environment),
+            )
+        })
+        .collect()
 }
 
 fn apply_download(run: &mut RunState, event: DownloadEvent) {

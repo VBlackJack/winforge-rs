@@ -34,15 +34,31 @@ use iced::{Background, Color, Theme};
 use support::contrast::{NON_TEXT_MINIMUM, TEXT_MINIMUM, contrast_ratio, rgb};
 use support::{FakeMachine, app_with, catalog_of, config};
 use tempfile::TempDir;
-use winforge_gui::app::Work;
+use winforge_core::preferences::WindowTheme;
+use winforge_gui::app::{Work, theme_of};
 use winforge_gui::focus::{Surface, ring_color};
 use winforge_gui::view;
 use winforge_gui::widgets::{Emphasis, Tone};
 
-/// Every theme the window can be drawn in, by name. The window opens in one of them and has no
-/// way to change it yet: when it gains one, its choices belong here.
+/// Every theme the window can be drawn in, by name. A person chooses among them on the
+/// preferences page, and a test below holds this list to those choices.
 fn themes_the_window_can_show() -> Vec<(&'static str, Theme)> {
     vec![("Light", Theme::Light), ("Dracula", Theme::Dracula)]
+}
+
+#[test]
+fn the_themes_measured_here_are_exactly_the_ones_that_can_be_chosen() {
+    let measured: Vec<Theme> = themes_the_window_can_show()
+        .into_iter()
+        .map(|(_, theme)| theme)
+        .collect();
+    let chosen: Vec<Theme> = WindowTheme::ALL.into_iter().map(theme_of).collect();
+    for theme in &chosen {
+        assert!(measured.contains(theme), "{theme:?} is not measured");
+    }
+    for theme in &measured {
+        assert!(chosen.contains(theme), "{theme:?} cannot be chosen");
+    }
 }
 
 /// Every emphasis a button has.

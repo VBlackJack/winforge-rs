@@ -6,7 +6,7 @@
 
 window-title = WinForge
 
-# The list of the four places, on the left.
+# The list of places, on the left.
 nav-title = WinForge
 nav-applications = Applications
 nav-plan = Plan
@@ -610,3 +610,23 @@ store-ambiguous = { $count } saved profiles are named { $name }.
 store-changed = The file { $path } changed since WinForge read it. The list was read again: check the profile, then try again.
 store-empty = Tick at least one application first: a profile must tick an application or a setting.
 store-serialize = The profile could not be turned into a TOML file: { $detail }
+
+# The preferences: the theme and the language of the window.
+nav-preferences = Preferences
+preferences-heading = Preferences
+preferences-relay-note = WinForge opened this window itself to carry out a plan you approved. Choose the theme and the language in the window you open yourself.
+preferences-file-unreadable = Your saved preferences could not be read. WinForge left the file as it is. { $detail }
+preferences-file-later = Your preferences were saved by a newer version of WinForge (format { $found }, this version reads format { $expected }). WinForge left the file as it is: { $path }
+preferences-theme-title = Theme
+preferences-theme-dracula = Dracula (dark)
+preferences-theme-light = Light
+preferences-theme-not-saved = This theme stays until WinForge closes, but it was not saved. { $detail }
+preferences-language-title = Language
+preferences-language-windows = Windows language
+preferences-language-english = English
+preferences-language-french = Français
+preferences-language-note = The language changes the next time WinForge opens.
+preferences-language-not-saved = Your choice of language was not saved, so it will not apply the next time WinForge opens. { $detail }
+preferences-not-saved-file = WinForge never saves over a preferences file it cannot use.
+preferences-not-saved-no-folder = Windows gave WinForge no folder for its preferences.
+preferences-not-saved-form = The preferences could not be written as text: { $detail }

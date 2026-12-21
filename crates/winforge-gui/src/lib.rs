@@ -16,7 +16,7 @@
 
 //! The `WinForge` window: choose applications, read the plan, watch it run, see what it left.
 //!
-//! The window is one `iced` application with five places in a list on the left. When a
+//! The window is one `iced` application with its places in a list on the left. When a
 //! `profile.toml` sits beside the executable it opens on the plan instead, which is the
 //! gesture the product is sold on: receive a folder, double click, see what is about to be
 //! installed, press one button.
@@ -25,12 +25,14 @@
 //! whole interface can be driven in a test with a fake inventory and a fake installer.
 
 pub mod app;
+pub mod arguments;
 pub mod close;
 pub mod focus;
 pub mod i18n;
 pub mod launch;
 pub mod machine;
 pub mod model;
+pub mod preferences;
 pub mod scroll;
 pub mod system;
 pub mod texts;
@@ -38,6 +40,7 @@ pub mod view;
 pub mod view_afterwards;
 pub mod view_applications;
 pub mod view_plan;
+pub mod view_preferences;
 pub mod view_progress;
 pub mod view_updates;
 pub mod widgets;
@@ -48,13 +51,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::{Size, window};
+use winforge_core::catalog::Catalog;
 use winforge_core::catalog::embedded::shipped_catalog;
+use winforge_core::preferences::{WindowLanguage, WindowTheme};
 use winforge_engine::diagnostics;
 
 use crate::app::{App, Config, Paths, Work};
+use crate::arguments::value_of;
 use crate::launch::update_requested;
-use crate::machine::SystemMachine;
-use crate::system::{PROFILE_OPTION, START_OPTION};
+use crate::machine::{Machine, SystemMachine};
+use crate::preferences::Opening;
+use crate::system::{LANGUAGE_OPTION, PROFILE_OPTION, START_OPTION, THEME_OPTION};
 
 /// The front-end name the window's diagnostics files carry.
 const LOG_FRONT: &str = "winforge-gui";
@@ -69,37 +76,76 @@ const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
 
 /// The profile named by `--profile <file>` on the command line, if there is one.
 ///
-/// A `--profile` that is the value of `--start` is a digest, not the option.
+/// A `--profile` that is the value of another option is that value, not the option.
 #[must_use]
 pub fn profile_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
-    let mut arguments = arguments.into_iter();
-    while let Some(argument) = arguments.next() {
-        if argument == PROFILE_OPTION {
-            return arguments.next().map(PathBuf::from);
-        } else if argument == START_OPTION {
-            // Whatever follows is the digest, even when it reads like an option.
-            arguments.next();
-        }
-    }
-    None
+    value_of(arguments, PROFILE_OPTION).map(PathBuf::from)
 }
 
 /// The digest of the approved plan given by `--start <digest>` on the command line, if there
 /// is one.
 ///
-/// A `--start` that is the value of `--profile` is a file name, not the option.
+/// A `--start` that is the value of another option is that value, not the option.
 #[must_use]
 pub fn start_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<String> {
-    let mut arguments = arguments.into_iter();
-    while let Some(argument) = arguments.next() {
-        if argument == PROFILE_OPTION {
-            // Whatever follows is the profile's path, even when it reads like an option.
-            arguments.next();
-        } else if argument == START_OPTION {
-            return arguments.next().and_then(|value| value.into_string().ok());
-        }
+    value_of(arguments, START_OPTION).and_then(|value| value.into_string().ok())
+}
+
+/// The language given by `--language <tag>` on the command line, if it is one the window has.
+#[must_use]
+pub fn language_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<WindowLanguage> {
+    closed_argument(arguments, LANGUAGE_OPTION, WindowLanguage::parse)
+}
+
+/// The theme given by `--theme <name>` on the command line, if it is one the window has.
+#[must_use]
+pub fn theme_argument(arguments: impl IntoIterator<Item = OsString>) -> Option<WindowTheme> {
+    closed_argument(arguments, THEME_OPTION, WindowTheme::parse)
+}
+
+/// The value of an option that takes one of a closed set. Any other value is logged, escaped,
+/// and goes no further.
+fn closed_argument<T>(
+    arguments: impl IntoIterator<Item = OsString>,
+    option: &str,
+    parse: fn(&str) -> Option<T>,
+) -> Option<T> {
+    let value = value_of(arguments, option)?;
+    let parsed = value.to_str().and_then(parse);
+    if parsed.is_none() {
+        log::warn!(
+            "the value given to {option} is not known, so it is ignored: {:?}",
+            value.to_string_lossy()
+        );
     }
-    None
+    parsed
+}
+
+/// What the window is built from for one command line, without the program name.
+///
+/// Reads the preferences under `paths`, unless the command line is that of a relay copy.
+/// Nothing is written or created, and no text is worded.
+#[must_use]
+pub fn configure(
+    arguments: &[OsString],
+    paths: Paths,
+    machine: Arc<dyn Machine>,
+    catalog: Arc<Catalog>,
+    executable_dir: Option<PathBuf>,
+    work: Work,
+) -> Config {
+    let opening = Opening::read(arguments, paths.preferences.as_deref());
+    Config {
+        machine,
+        catalog,
+        paths,
+        executable_dir,
+        profile_argument: profile_argument(arguments.iter().cloned()),
+        approved_digest: start_argument(arguments.iter().cloned()),
+        update: update_requested(arguments.iter().cloned()),
+        opening,
+        work,
+    }
 }
 
 /// Opens the window and runs it until it is closed.
@@ -117,7 +163,7 @@ pub fn run() -> iced::Result {
             .map(directories::ProjectDirs::data_local_dir),
     );
     diagnostics::install(&folder, LOG_FRONT, level, None);
-    i18n::init();
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let catalog = shipped_catalog().map_err(|error| {
         log::error!("the shipped catalog cannot be read: {error}");
         iced::Error::WindowCreationFailed(Box::new(error))
@@ -127,16 +173,16 @@ pub fn run() -> iced::Result {
     let executable_dir = std::env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
-    let config = Config {
-        machine: Arc::new(SystemMachine),
-        catalog: Arc::new(catalog),
-        paths: Paths::system(),
+    let config = configure(
+        &arguments,
+        Paths::system(),
+        Arc::new(SystemMachine),
+        Arc::new(catalog),
         executable_dir,
-        profile_argument: profile_argument(std::env::args_os().skip(1)),
-        approved_digest: start_argument(std::env::args_os().skip(1)),
-        update: update_requested(std::env::args_os().skip(1)),
-        work: Work::Background,
-    };
+        Work::Background,
+    );
+    // The language is settled here, before any text: it is one of the answers read above.
+    i18n::init(config.opening.language);
 
     iced::application(move || App::new(config.clone()), App::update, App::view)
         .title(App::title)

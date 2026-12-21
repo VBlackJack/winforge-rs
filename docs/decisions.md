@@ -6557,3 +6557,82 @@ current choice, so focusing it recolours the edge rather than changing its shape
 nothing is ticked, including at start-up, which follows the ticks rather than a choice. The mark is
 drawn at the size of the text, larger than the check inside a tick box. A label wider than its
 button is clipped at the button's outer edge, across its padding.
+
+## 2026-12-21 - The window remembers its theme and its language
+
+The window had one theme, fixed in the code, and the language of the desktop. It now has a sixth
+place, Preferences, with a theme (Dracula or light) and a language (the one of Windows, English or
+French), and one small file that remembers both. An independent review attacked the design before
+any code was written; what it changed is said below where it did.
+
+**Where the file is.** `%APPDATA%\WinForge\config\preferences.toml`, the per-user configuration
+folder that already holds the catalog overlay of the command line. Not beside the executable: that
+folder is the artifact one person hands to another, nothing is ever written into it, and a taste
+is not part of a profile. Not the registry: `RegistryAccess` is the only door to it and exists to
+apply the settings of a profile. When Windows gives no such folder the choice lasts for the
+session and the page says that it was not saved, rather than being saved in a temporary folder
+that anything may empty.
+
+**What it holds, and what a rewrite keeps.** `format = 1`, `theme` and `language`, each optional.
+The shape and its reader are in the core, which already depends on `toml`; the durable write is in
+the engine, beside the one of the receipts; the window gained no dependency. The document is kept
+whole as it was parsed, so a key a later build adds survives a choice made in this one, and so does
+a value this build does not know, until somebody chooses another one for that key.
+
+| The file | What the window does |
+|---|---|
+| is not there | defaults, no message, and nothing is created until somebody chooses |
+| cannot be read, or is damaged | defaults, the cause in the log and on the page, never written over |
+| has a later format number | the same, and the page names both numbers |
+| holds a key this build does not know | the key is kept when the file is written again |
+| holds an unknown value for a known key | default for that key, said in the log, and the value is kept |
+| cannot be written | the theme holds for the session, and the page says what was not saved |
+
+**A save reads the file again first.** Two windows can be open, and the second one to save must
+not put back what it read when it started. A save therefore reads, changes one key, and writes;
+when the change leaves the document as it was, nothing is written. That comparison is made on the
+file and not on what the window remembers: clicking the theme already on screen is still saved when
+another window saved the other one meanwhile. The file is written through a temporary with a name
+of its own, synced, then renamed. A file marked read-only is refused before that, because a rename
+is not guaranteed to respect the mark. No lock is taken, so two saves within the same few
+milliseconds can still lose one of two choices.
+
+**The theme applies at once and the language at the next start.** The texts live in one loader
+shared by the whole process, and switching it while something else looks a message up is a race
+this project has already met in its tests. The language is chosen once, before the toolkit starts,
+as before; the page says when a choice will apply. The order is `--language`, then the file, then
+Windows, then English. The mark on the page is the language that was saved, which is not always
+the one on screen, so a choice of language that could not be saved does not move it: nothing at all
+would come of it.
+
+**The elevated copy neither reads nor writes the file.** It may run as another account, whose
+preferences are not the person's. The window that starts it hands over the language it is showing
+and the theme on screen, as `--language` and `--theme`, taken from the two closed enumerations and
+never from a text that was read. A value the copy does not know is ignored and logged. It is known
+for a copy by the two arguments only the relaunch writes, the profile and the approved digest, and
+not by its elevation: the question "is this process elevated" answers no when it cannot tell, which
+is the safe answer before running something and the wrong one before writing a file. The first
+design had that term, and the review removed it. The refusal is in the handler of the two messages
+and not only in the disabled buttons.
+
+**The page follows the rules the others follow.** It opens with the focus on the theme in force:
+a key still down does nothing there, because its repeats are not presses, and a second press
+changes nothing on screen. That press is still a choice, and it is saved: with no file it creates
+one that names the theme on screen, and it replaces a theme this build does not know. Every message
+has a slot that is always there, because the toolkit keeps the focus by position and a box inserted
+above a button would take it away.
+
+**This page has no command, on purpose.** Whatever the window does to a computer, `winforge` has
+to be able to do, because the command line is the accessible path. A theme and a language of the
+window are not something done to the computer, and the command line already has `--language` for
+each command. It does not read this file: a script would then change language with a click made in
+a window.
+
+**Limits, accepted.** Comments and the order of the keys are lost when the file is written again.
+A process killed before the rename leaves its temporary behind. A value this build does not know is
+said in the log and not on the page. The theme does not follow the light or dark mode of Windows.
+The sixth entry makes the list of places taller than a window at the largest zooms, and the list
+does not scroll. Drawn at each zoom, its label is whole up to 1.8 in a window of the opening size
+and up to 1.4 in the smallest one, is cut at 1.9 and at 1.5, and is gone at 2.0 and from 1.6. Making
+the list scroll changes all six places and what the keyboard does in them, so it was left out of
+this change.

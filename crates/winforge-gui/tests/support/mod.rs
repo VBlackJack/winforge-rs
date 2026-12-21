@@ -61,6 +61,8 @@ use winforge_gui::app::{App, Config, Message, Paths, Work};
 use winforge_gui::machine::{
     Machine, Presence, RunJob, ShellFailure, UpdatePlan, detect_all, plan_with, update_plan_with,
 };
+use winforge_gui::preferences::Opening;
+use winforge_gui::system::Look;
 use winforge_gui::widgets::{CURRENT_MARK, MARK_GAP, NAV_WIDTH};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
 
@@ -88,6 +90,8 @@ pub struct FakeMachine {
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     /// The kind of plan each relaunch announced, in the order of [`FakeMachine::relaunched`].
     pub relaunched_kinds: Mutex<Vec<OperationKind>>,
+    /// The look each relaunch passed on, in the order of [`FakeMachine::relaunched`].
+    pub relaunched_looks: Mutex<Vec<Look>>,
     /// What winget offers, by winget identifier: the version it sees installed and the one it
     /// offers.
     offers: Mutex<BTreeMap<String, (String, String)>>,
@@ -130,6 +134,7 @@ impl FakeMachine {
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
             relaunched_kinds: Mutex::new(Vec::new()),
+            relaunched_looks: Mutex::new(Vec::new()),
             offers: Mutex::new(BTreeMap::new()),
             upgrades: Mutex::new(HashMap::new()),
             check_failure: Mutex::new(None),
@@ -333,6 +338,7 @@ impl Machine for FakeMachine {
         profile: &Path,
         digest: &str,
         kind: OperationKind,
+        look: Look,
     ) -> Result<(), ShellFailure> {
         if let Some(error) = self.relaunch_error.lock().unwrap().clone() {
             return Err(ShellFailure::Refused { detail: error });
@@ -342,6 +348,7 @@ impl Machine for FakeMachine {
             .unwrap()
             .push((profile.to_path_buf(), digest.to_owned()));
         self.relaunched_kinds.lock().unwrap().push(kind);
+        self.relaunched_looks.lock().unwrap().push(look);
         Ok(())
     }
 }
@@ -555,6 +562,7 @@ pub fn config(
         profile_argument: None,
         approved_digest: None,
         update: false,
+        opening: Opening::default(),
         work,
     }
 }

@@ -26,7 +26,7 @@ ou il coche une application que le catalogue n'a pas (que la personne ne pourrai
 décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
 profils enregistrés, qui sont alors absents du sélecteur.
 
-## Cinq endroits, dans une liste à gauche
+## Six endroits, dans une liste à gauche
 
 La liste marque l'endroit affiché d'une coche devant son nom, sans jamais changer le nom. Chaque
 bouton dit une seule chose par son aspect : le violet plein est l'action de la page, une teinte
@@ -182,6 +182,31 @@ Un bouton principal. Un seul retour.
   liste de ce qui est installé à côté de ce qui a une version plus récente, ni moyen d'exécuter
   ce qu'une copie élevée a laissé de côté, et un paquet que winget épingle n'est pas proposé.
 
+### 6. Préférences
+
+- La dernière entrée de la liste, et celle qui s'ouvre toujours, y compris pendant une exécution.
+- Le thème, Dracula ou clair, appliqué tout de suite à la fenêtre. La page s'ouvre avec le focus
+  sur le thème en vigueur : un second appui sur Entrée ne change donc rien à l'écran et
+  enregistre ce thème.
+- La langue : celle de Windows, l'anglais ou le français. Elle s'applique à la prochaine ouverture
+  de WinForge, et la page le dit dans une phrase. Rien ne change de langue dans la fenêtre ouverte.
+- Les choix sont gardés dans `%APPDATA%\WinForge\config\preferences.toml`, décrit dans
+  `docs/fr/format.md`. Le fichier est écrit quand quelqu'un choisit, jamais à l'ouverture.
+- Un fichier illisible, abîmé ou écrit par une version plus récente est laissé exactement tel
+  quel : la fenêtre s'ouvre avec les valeurs par défaut, la page dit pourquoi, et aucun choix
+  n'est enregistré par-dessus. Un choix qui n'a pas pu être enregistré le dit sous les choix
+  auxquels il appartient. Le thème dure alors jusqu'à la fermeture de la fenêtre ; la langue
+  n'aurait aucun effet, donc sa coche ne bouge pas.
+- La copie que WinForge démarre avec les droits d'administrateur montre la page avec tous les
+  choix désactivés et une phrase qui dit pourquoi. Elle peut tourner sous un autre compte : elle
+  ne lit ni n'écrit donc le fichier de ce compte. La fenêtre qui la démarre lui remet la langue et
+  le thème qu'elle affiche, sur la ligne de commande, pris dans un ensemble fermé de valeurs.
+- Limites, pour l'instant. Le thème ne suit pas le mode clair ou sombre de Windows. La ligne de
+  commande ne lit pas ce fichier : elle a `--language`, pour une commande à la fois. La liste
+  des endroits ne défile pas, donc le libellé de cette dernière entrée est coupé aux plus grands
+  zooms : à 1,9 dans une fenêtre à sa taille d'ouverture et à 1,5 dans la plus petite, et il n'en
+  reste rien au-dessus.
+
 ## Droits d'administrateur
 
 Une seule demande, au début de l'exécution, quand le plan en a besoin. Jamais une par
@@ -295,10 +320,13 @@ La modification des profils suit la même règle : `winforge profiles save`,
 `profiles save --update`, `profiles rename` et `profiles delete` font ce que font les boutons de
 la fenêtre, sur le même dossier.
 
-Également mesuré et pas encore traité : le thème est fixe (Dracula ; les tests de contraste
-couvrent aussi le thème clair, l'autre que la fenêtre pourra proposer), il n'y a pas de mode
-à contraste élevé, et le texte ne suit pas la taille de texte du système (Ctrl+plus et
-Ctrl+moins zooment).
+Une page de la fenêtre n'a pas de commande équivalente : les Préférences choisissent l'aspect et
+la langue de la fenêtre, et ne veulent rien dire sans elle. La langue d'une commande est son option
+`--language`.
+
+Également mesuré et pas encore traité : la fenêtre propose deux thèmes, Dracula et clair, tous
+deux mesurés par les tests de contraste, mais il n'y a pas de mode à contraste élevé, et le texte
+ne suit pas la taille de texte du système (Ctrl+plus et Ctrl+moins zooment).
 
 ## Affichage sur un ordinateur sans pilote graphique
 

@@ -115,18 +115,18 @@ les clés qu'il ne connaît pas.** Le numéro lui dit ce que veulent dire les cl
 reconnaît, et rien du tout sur la présence des autres.
 
 **Les préférences de la fenêtre conservent ce que ce programme ne connaît pas.** Le fichier porte
-`theme` (`dracula` ou `light`) et `language` (`en` ou
-`fr`), chacun facultatif : un thème absent vaut Dracula, et une langue absente vaut la langue de
-Windows, ce qui est aussi la façon dont ce choix s'enregistre. Une clé que cette version ne connaît
-pas, à n'importe quelle profondeur, est conservée quand le fichier est réécrit. Une valeur inconnue
-pour une clé connue compte comme absente, et reste dans le fichier jusqu'à ce que quelqu'un en
-choisisse une autre. Un fichier qui ne peut pas être lu ou analysé, ou dont le numéro dépasse 1,
-n'est jamais réécrit. Ce qu'une réécriture perd, ce sont les commentaires et l'ordre des clés,
-parce que le fichier est analysé en valeur et réécrit depuis elle, et un lien portant ce nom est
-remplacé par un fichier. Deux fenêtres qui enregistrent dans les mêmes millisecondes peuvent perdre
-un choix sur deux, et un processus tué avant le renommage laisse son temporaire derrière lui : rien
-ne le lit et rien ne le supprime. Un fichier marqué en lecture seule est laissé tel quel, et la
-page dit que le choix n'a pas été enregistré.
+`theme` (`dracula` ou `light`) et `language` (`en` ou `fr`), chacun facultatif : un thème absent
+vaut Dracula, et une langue absente vaut la langue de Windows, ce qui est aussi la façon dont ce
+choix s'enregistre. Une clé que cette version ne connaît pas, à n'importe quelle profondeur, est
+conservée quand le fichier est réécrit. Une valeur inconnue pour une clé connue compte comme
+absente, et reste dans le fichier jusqu'à ce que quelqu'un en choisisse une autre. Un fichier qui
+ne peut pas être lu ou analysé, ou dont le numéro dépasse 1, n'est jamais réécrit. Ce qu'une
+réécriture perd, ce sont les commentaires et l'ordre des clés, parce que le fichier est analysé en
+valeur et réécrit depuis elle, et un lien portant ce nom est remplacé par un fichier. Deux fenêtres
+qui enregistrent dans les mêmes millisecondes peuvent perdre l'un des deux choix, et un processus
+tué avant le renommage laisse son temporaire derrière lui : rien ne le lit et rien ne le supprime.
+Un fichier marqué en lecture seule est laissé tel quel, et la page dit que le choix n'a pas été
+enregistré.
 
 **Un enregistrement de réglages porte le nom d'un reçu et n'en est pas un.** Les deux s'appellent
 `<id de plan>.json`, et ce sont les dossiers qui les distinguent : un enregistrement vit dans
