@@ -45,7 +45,7 @@ pub enum CoreError {
     )]
     PriorityOutOfRange(u16),
 
-    /// A catalog or profile file could not be read.
+    /// A catalog, profile or preferences file could not be read.
     #[error("cannot read {path}")]
     Read {
         /// The file that could not be read.
@@ -55,7 +55,7 @@ pub enum CoreError {
         source: std::io::Error,
     },
 
-    /// A catalog or profile file is not valid TOML, or does not match the schema.
+    /// A catalog, profile or preferences file is not valid TOML, or does not match the schema.
     #[error("cannot parse {path}")]
     Parse {
         /// The file that could not be parsed.
@@ -136,7 +136,7 @@ pub enum CoreCause {
         /// The refused value.
         value: u16,
     },
-    /// A catalog or profile file could not be read.
+    /// A catalog, profile or preferences file could not be read.
     Read {
         /// The file that could not be read.
         path: PathBuf,
@@ -145,7 +145,7 @@ pub enum CoreCause {
         /// The file system's own message.
         detail: String,
     },
-    /// A catalog or profile file could not be parsed.
+    /// A catalog, profile or preferences file could not be parsed.
     Parse {
         /// The file that could not be parsed.
         path: PathBuf,

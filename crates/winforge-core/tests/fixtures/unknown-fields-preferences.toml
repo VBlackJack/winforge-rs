@@ -1,0 +1,13 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+format = 1
+theme = "solarized"
+language = "de"
+future_top_level_key = "kept"
+
+[future_table]
+anything = true
+
+[future_table.nested]
+future_nested_key = 2

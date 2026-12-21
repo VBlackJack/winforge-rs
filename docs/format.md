@@ -19,8 +19,9 @@ the on-disk formats may change in a later version without any migration, and tha
 path is promised to the next version. That disclaimer is in the published release body, not
 only in this repository. It names the profile, the receipts, the resume state and the
 configuration; the archive manifest is not in its list, although that build writes one, and
-"configuration" has no row in the table below. So a file written by that build is read by a
-later build when the numbers below allow it, and nothing promises that it will be.
+that build wrote no configuration file at all: the window's preferences, in the table below, are
+the first one, and came after it. So a file written by that build is read by a later build when
+the numbers below allow it, and nothing promises that it will be.
 
 ## Every numbered shape, and what its reader accepts
 
@@ -29,10 +30,12 @@ writes: the temporary beside each file written through the durable helper, which
 state and a settings record, the taken-up marker that supersedes a resume state, `run.lock` in the
 receipts folder, the temporary a profile store writes when it overwrites a profile, and the
 per-application log files carry no number and have no reader, and the log files' paths are frozen
-as paths rather than as a shape. Two of those are named by a pattern rather than by a name: the
-profile store's is `profile.toml.<pid>-<millis>.tmp`, built from the process and the clock, and
-the log files carry the plan and the application. A pattern can be frozen, but not the way a name
-is, and this page says so rather than listing a name nobody can predict.
+as paths rather than as a shape. The temporary of the window's preferences is on that list too.
+Three of those are named by a pattern rather than by a name: the profile store's is
+`profile.toml.<pid>-<millis>.tmp`, built from the process and the clock, the preferences' is
+`preferences.toml.<pid>-<millis>.tmp`, built the same way, and the log files carry the plan and
+the application. A pattern can be frozen, but not the way a name is, and this page says so rather
+than listing a name nobody can predict.
 
 Every format constant declared under `crates/*/src` is named in the table below, and a guard
 asserts that rather than a reader believing it: `crates/winforge-cli/tests/documented_formats.rs`
@@ -50,8 +53,10 @@ stood here can only ever be true on the day somebody writes it.
 
 A format number is the first thing read, before the body, so a file from a build this one does
 not understand is refused for its number rather than for its contents: the JSON readers answer a
-format refusal naming the numbers, and the TOML reader answers a parse error that carries the
-refusal, not a complaint about invalid TOML.
+format refusal naming the numbers, the TOML reader of the catalog and the profiles answers a parse
+error that carries the refusal, not a complaint about invalid TOML, and the reader of the window's
+preferences answers a refusal of its own, because the window words that case differently from a
+damaged file.
 
 | Shape | File | Number it writes | What the reader accepts | Where the check is |
 |---|---|---|---|---|
@@ -62,10 +67,11 @@ refusal, not a complaint about invalid TOML.
 | Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 2 (`PROFILE_FORMAT` again, the same constant) | the same two numbers, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Catalog setting | `<catalog root>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Settings record | `settings-records/<plan id>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 only, read as `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, both 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
+| Window preferences | `%APPDATA%\WinForge\config\preferences.toml` | 1 (`PREFERENCES_FORMAT`), and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/preferences.rs`, `read_preferences` |
 | Archive manifest | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 only, read as `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, both 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Machine-readable output | standard output, under `--json` | 1 for every shape but one, 2 for `removals` | nothing in this program reads it back | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Six things in that table are worth reading twice.
+Seven things in that table are worth reading twice.
 
 **A missing number is format 1, for the TOML files only.** A person writing a catalog file or a
 profile by hand does not have to stamp it, and the program stamps it when it writes one. The
@@ -99,6 +105,17 @@ reader would have had to act on, which is why the profile's number moved. For th
 machine-readable output this puts an obligation on the reader, and it is written here because
 nothing else states it: **a reader of `--json` must ignore keys it does not know.** The number
 tells it what the keys it recognises mean, and nothing at all about whether others are there.
+
+**The window's preferences keep what this program does not know.** The file holds `theme` (`dracula` or `light`) and `language` (`en` or `fr`), each optional: an
+absent theme is Dracula, and an absent language is the language of Windows, which is also how that
+choice is saved. A key this build does not know, at any depth, is kept when the file is written
+again. A value it does not know for a key it does know counts as absent, and stays in the file
+until somebody chooses another one. A file it cannot read or parse, or whose number is above 1, is
+never written over. What a rewrite does lose is the comments and the order of the keys, because the
+file is parsed to a value and written from it, and a link by that name is replaced by a file. Two
+windows saving in the same few milliseconds can lose one of two choices, and a process killed
+before the rename leaves its temporary behind: nothing reads it and nothing removes it. A file
+marked read-only is left alone, and the page says that the choice was not saved.
 
 **A settings record is named like a receipt and is not one.** Both are `<plan id>.json`, and the
 two folders are what tells them apart: a record lives in `settings-records` and a receipt in

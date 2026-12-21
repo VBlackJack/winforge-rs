@@ -59,6 +59,13 @@
 //! setting file is authored by a person and read by this build. When a writer for it exists,
 //! it gets a golden through that writer, next to the other seven.
 //!
+//! # The preferences file
+//!
+//! `preferences.toml` is a golden of `Preferences::to_toml`, written by hand and compared by
+//! value; `preferences-future-format.toml` and `unknown-fields-preferences.toml` are
+//! hand-written. The latter stands for a file from a later build, with unknown keys and
+//! unknown values, and it pins that a rewrite keeps what this build does not know.
+//!
 //! # What the golden comparison is, and is not
 //!
 //! The header region of the written text, everything up to and including the first blank
@@ -104,6 +111,9 @@ use winforge_core::detection::{
 use winforge_core::error::CoreError;
 use winforge_core::ids::{AppId, Category, Priority, ProfileName};
 use winforge_core::install::{InstallSpec, InstallerFamily, UnattendedObstacle};
+use winforge_core::preferences::{
+    PreferenceChange, Preferences, PreferencesError, WindowLanguage, WindowTheme, read_preferences,
+};
 use winforge_core::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use winforge_core::setting::{
     KeyPath, RegistryValue, SETTING_FORMAT, Setting, SettingHive, SettingId, ValueName,
@@ -798,6 +808,54 @@ fn an_unknown_field_in_a_portable_profile_is_ignored() {
         settings: Vec::new(),
     };
     assert_eq!(parsed, expected);
+}
+
+// ---------------------------------------------------------------------------------------
+// The preferences file
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn the_written_preferences_have_the_committed_shape() {
+    let mut preferences = Preferences::default();
+    preferences.apply(PreferenceChange::Theme(WindowTheme::Light));
+    preferences.apply(PreferenceChange::Language(Some(WindowLanguage::French)));
+    let written = preferences.to_toml().expect("the preferences serialise");
+    assert_body_matches_golden("preferences.toml", &written);
+
+    let read = read_preferences(&fixtures_dir().join("preferences.toml"))
+        .expect("the committed preferences read")
+        .expect("the committed preferences are there");
+    assert_eq!(read.theme(), Some(WindowTheme::Light));
+    assert_eq!(read.language(), Some(WindowLanguage::French));
+}
+
+#[test]
+fn a_preferences_file_in_a_future_format_is_refused() {
+    let path = fixtures_dir().join("preferences-future-format.toml");
+    match read_preferences(&path) {
+        Err(PreferencesError::LaterFormat {
+            found, expected, ..
+        }) => assert_eq!((found, expected), (99, 1)),
+        other => panic!("expected a later format, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_preferences_file_from_a_later_build_is_rewritten_keeping_what_is_unknown() {
+    let name = "unknown-fields-preferences.toml";
+    let mut preferences = read_preferences(&fixtures_dir().join(name))
+        .expect("unknown keys and values do not refuse the file")
+        .expect("the fixture is there");
+    assert_eq!(preferences.unknown_values().len(), 2);
+    assert!(preferences.apply(PreferenceChange::Theme(WindowTheme::Light)));
+    let written = preferences.to_toml().expect("the preferences serialise");
+
+    let mut expected = as_value(name, &fixture(name));
+    expected
+        .as_table_mut()
+        .expect("a document is a table")
+        .insert("theme".to_owned(), toml::Value::String("light".to_owned()));
+    assert_eq!(as_value("the written text", &written), expected);
 }
 
 // ---------------------------------------------------------------------------------------
