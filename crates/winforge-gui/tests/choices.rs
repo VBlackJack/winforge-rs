@@ -42,6 +42,8 @@ use iced_test::selector::{self, Candidate};
 use tempfile::TempDir;
 use winforge_core::catalog::Catalog;
 use winforge_core::ids::{AppId, Category, ProfileName};
+use winforge_core::profile::{Profile, ProfileSetting};
+use winforge_core::setting::SettingId;
 use winforge_engine::profile_store::{ProfileStore, flat_profile};
 use winforge_gui::app::{App, EditMode, Message, PROFILE_CANCEL_BUTTON, Work};
 use winforge_gui::i18n::use_language;
@@ -244,9 +246,13 @@ fn category_labels() -> Vec<&'static str> {
 ///
 /// Protects the column from going ragged again. A chip that takes the width of its label (a
 /// `Shrink` width) or the height of its label (a height that is not fixed) makes the column
-/// jump around the current choice, which is what the redesign removed. The long name is the
-/// case that breaks a height taken from the label, and the check that its text stays inside
-/// its chip is the one that breaks a width taken from it.
+/// jump around the current choice, which is what the redesign removed. The comparison of the
+/// sizes of the chips is what catches a width or a height taken from the label. The long name
+/// is the case that would make a height taken from the label differ from the others, and the
+/// vertical check that its text stays inside its chip catches a name that wraps onto more lines
+/// than the fixed height holds, which spills out of the chip. The horizontal check is the
+/// weaker one: the text fills the width of its chip, so it holds as long as the chip is in
+/// place, and it only guards against the text being laid out beside the chip.
 ///
 /// What is observed is the bounds of each button, through its focus wrapper. How many lines
 /// the long name wraps onto is not observable, only that its text is inside a chip of the same
@@ -290,6 +296,12 @@ fn every_category_chip_has_the_same_width_and_height_even_for_a_very_long_name()
         long_words.x >= long_chip.x - LAYOUT_TOLERANCE
             && long_words.x + long_words.width <= long_chip.x + long_chip.width + LAYOUT_TOLERANCE,
         "the long name is drawn inside its chip: text {long_words:?}, chip {long_chip:?}"
+    );
+    assert!(
+        long_words.y >= long_chip.y - LAYOUT_TOLERANCE
+            && long_words.y + long_words.height
+                <= long_chip.y + long_chip.height + LAYOUT_TOLERANCE,
+        "the long name does not spill out of its chip vertically: text {long_words:?}, chip {long_chip:?}"
     );
     assert!(
         long_chip.x >= NAV_WIDTH,
@@ -359,6 +371,62 @@ fn choosing_a_profile_moves_and_resizes_no_label() {
             "only {label:?} is marked once it is chosen"
         );
     }
+}
+
+/// The name of a profile that ticks a Windows setting and no application, and its label.
+const SETTINGS_ONLY: &str = "settings-only";
+const SETTINGS_ONLY_LABEL: &str = "settings-only";
+/// The setting that profile ticks.
+const SETTINGS_ONLY_SETTING: &str = "show-file-extensions";
+
+/// A profile that ticks only Windows settings is marked once it is chosen, and the choice that
+/// ticks nothing is not: the window has no ticked application to show for it, but it is the
+/// choice the person made.
+///
+/// Protects the mark from following the ticks alone. A mark that is withheld whenever no
+/// application is ticked hands it to "None (untick all)" for a profile that is usable and
+/// offered in the chooser, and so says the person chose something they did not.
+#[test]
+fn a_profile_that_ticks_only_settings_is_marked_when_chosen() {
+    let dir = TempDir::new().unwrap();
+    let mut catalog = catalog();
+    catalog.insert_profile(Profile {
+        format: None,
+        name: ProfileName::new(SETTINGS_ONLY).unwrap(),
+        description: "Ticks a setting".to_owned(),
+        inherits: Vec::new(),
+        applications: Vec::new(),
+        settings: vec![ProfileSetting {
+            setting_id: SettingId::new(SETTINGS_ONLY_SETTING).unwrap(),
+            selected: true,
+        }],
+    });
+    let mut app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        catalog,
+        dir.path(),
+        None,
+        Work::Inline,
+    ));
+    let labels = [NOTHING_LABEL, SHIPPED_LABEL, SETTINGS_ONLY_LABEL];
+
+    choose(&mut app, SETTINGS_ONLY);
+    assert!(
+        app.selection().is_empty(),
+        "the profile ticks no application"
+    );
+    assert_eq!(
+        marked_among(&app, &labels),
+        vec![SETTINGS_ONLY_LABEL.to_owned()],
+        "the profile is marked, and the choice that ticks nothing is not"
+    );
+
+    feed(&mut app, [Message::ProfileChosen(None)]);
+    assert_eq!(
+        marked_among(&app, &labels),
+        vec![NOTHING_LABEL.to_owned()],
+        "once nothing is chosen, only the choice that ticks nothing is marked"
+    );
 }
 
 /// Two profiles with the same content are never both marked: the mark is on the one the person

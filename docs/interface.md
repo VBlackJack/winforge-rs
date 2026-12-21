@@ -52,8 +52,9 @@ a pale tint with a violet edge is the choice in force among several, and red des
 - Under the chooser, once a profile is chosen, the buttons that edit it. A saved profile
   offers "Update profile" (enabled when the ticks differ from it), "Save as", "Rename" and
   "Delete", which asks first, with Cancel focused. In that question Delete is drawn red and
-  no button is the violet one: it exists because the delete cannot be undone. A shipped profile is never changed: it
-  offers only "Save as", with `<name>-2` suggested, and says why. A profile beside the
+  no button is the violet one: it exists because the delete cannot be undone. A shipped
+  profile is never changed: it offers only "Save as", with `<name>-2` suggested, and says why.
+  A profile beside the
   executable offers only "Save as". The elevated copy offers no edit at all, nor the save on
   Result, because it may run as another account whose Documents are not the person's.
 - "Update profile" writes the ticks into the file and nothing else. The profiles it inherits
@@ -268,8 +269,8 @@ Editing profiles follows the same rule: `winforge profiles save`, `profiles save
 `profiles rename` and `profiles delete` do what the window's buttons do, on the same folder.
 
 Also measured and not yet addressed: the theme is fixed (Dracula; the contrast tests also cover
-Light, the other one it may offer), there is no high-contrast
-mode, and text does not follow the system text size (Ctrl+plus and Ctrl+minus zoom).
+Light, the other one the window may offer), there is no high-contrast mode, and text does not
+follow the system text size (Ctrl+plus and Ctrl+minus zoom).
 
 ## Rendering on a computer with no graphics driver
 

@@ -55,8 +55,9 @@ pâle bordée de violet est le choix en vigueur parmi plusieurs, et le rouge dé
   enregistré propose "Mettre à jour le profil" (actif quand les cases diffèrent du profil),
   "Enregistrer sous", "Renommer" et "Supprimer", qui demande d'abord confirmation, Annuler
   ayant le focus. Dans cette question, Supprimer est dessiné en rouge et aucun bouton n'est le
-  violet : elle existe parce que la suppression ne se défait pas. Un profil fourni n'est jamais modifié : il ne propose que "Enregistrer sous",
-  avec `<nom>-2` suggéré, et dit pourquoi. Un profil posé à côté de l'exécutable ne propose que
+  violet : elle existe parce que la suppression ne se défait pas. Un profil fourni n'est
+  jamais modifié : il ne propose que "Enregistrer sous", avec `<nom>-2` suggéré, et dit
+  pourquoi. Un profil posé à côté de l'exécutable ne propose que
   "Enregistrer sous". La copie élevée ne propose aucune modification, ni l'enregistrement sur
   Résultat, parce qu'elle peut tourner sous un autre compte dont les Documents ne sont pas ceux
   de la personne.
@@ -294,9 +295,9 @@ La modification des profils suit la même règle : `winforge profiles save`,
 `profiles save --update`, `profiles rename` et `profiles delete` font ce que font les boutons de
 la fenêtre, sur le même dossier.
 
-Également mesuré et pas encore traité : le thème est fixe (Dracula ; les tests de contraste couvrent aussi
-le thème clair, l'autre qu'elle pourra proposer), il n'y a pas de mode à
-contraste élevé, et le texte ne suit pas la taille de texte du système (Ctrl+plus et
+Également mesuré et pas encore traité : le thème est fixe (Dracula ; les tests de contraste
+couvrent aussi le thème clair, l'autre que la fenêtre pourra proposer), il n'y a pas de mode
+à contraste élevé, et le texte ne suit pas la taille de texte du système (Ctrl+plus et
 Ctrl+moins zooment).
 
 ## Affichage sur un ordinateur sans pilote graphique

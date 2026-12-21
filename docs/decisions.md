@@ -6465,7 +6465,8 @@ whether the choice is current or not, so choosing moves no label.
 height of two lines.** A chip as wide as its own text was the main cause of the ragged column,
 and it was independent of the prefix: all three widths are needed, or nothing moves. iced 0.14 has
 no ellipsis, so a name longer than two lines is cut after the second one and its count goes with
-it. Every translated category name fits; only an untranslated catalog identifier can reach that.
+it. The longest translated name, "Intelligence artificielle", fits in the 150 or so pixels a line
+has, by reading rather than by a test; an untranslated catalog identifier can be longer.
 
 **4. "Current choice" is an emphasis of its own.** `Emphasis::Current` is a pale tint of the primary
 colour with a two pixel violet edge, and violet fill means the action of the page and nothing
@@ -6517,7 +6518,8 @@ style, so nothing proves that the delete question draws no primary button; a tes
 focus is asked for Cancel and that the id belongs to the button that says Cancel. The style is a
 line of `edit_form`.
 
-**Open, and left as they are.** Decision 4 says one primary button per page, and decision 5 keeps
+**Open, and left as they are.** The specification says one primary button per page, which
+decision 4 relies on, and decision 5 keeps
 Confirm primary in a Save As form, which then stands beside the primary "Review plan" of the
 footer, with the resume banner's button as a possible third at start-up: the two rules disagree
 on that page and the choice is Julien's. The focus ring is drawn over the two pixel edge of the

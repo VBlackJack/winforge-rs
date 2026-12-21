@@ -57,8 +57,9 @@ const EMPHASES: [Emphasis; 5] = [
 /// Where `emphasis` stands in [`EMPHASES`].
 ///
 /// The match has no wildcard arm on purpose: a sixth emphasis does not compile until it is named
-/// here, and `every_emphasis_is_measured` then refuses the list until it holds it too, so a new
-/// look can never be added without the contrast tests reading it.
+/// here. That is all the compiler guarantees. Whoever names it must also add it to [`EMPHASES`]
+/// and raise [`EMPHASES_NAMED`], and `every_emphasis_is_measured` checks that the list and the
+/// count agree with each other and with this match for the emphases they hold.
 const fn emphasis_position(emphasis: Emphasis) -> usize {
     match emphasis {
         Emphasis::Primary => 0,
@@ -69,7 +70,8 @@ const fn emphasis_position(emphasis: Emphasis) -> usize {
     }
 }
 
-/// How many emphases [`emphasis_position`] names: one more than its highest position.
+/// How many emphases [`emphasis_position`] names: one more than its highest position. Written by
+/// hand, to be raised together with the match when an emphasis is added.
 const EMPHASES_NAMED: usize = 5;
 
 /// Every surface a focus ring can be drawn over.
@@ -93,7 +95,8 @@ const fn surface_position(surface: Surface) -> usize {
     }
 }
 
-/// How many surfaces [`surface_position`] names: one more than its highest position.
+/// How many surfaces [`surface_position`] names: one more than its highest position. Written by
+/// hand, to be raised together with the match, and with [`SURFACES`], when a surface is added.
 const SURFACES_NAMED: usize = 5;
 
 /// The contrast the label of a disabled button is brought to, which is the target of

@@ -74,7 +74,7 @@ pub fn page(app: &App) -> Element<'_, Message> {
 /// and the ticks stay free to change afterwards.
 fn profile_chooser(app: &App) -> Element<'_, Message> {
     let mut choices: Vec<Element<'_, Message>> = vec![text(fl!("apps-profile-label")).into()];
-    let nothing = app.selection().is_empty();
+    let nothing = nothing_is_current(app);
     // The first button is where focus returns to when an edit of a profile ends.
     choices.push(choice(
         fl!("apps-profile-nothing"),
@@ -90,10 +90,9 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
             choices.push(choice(profile_label(profile), false, None, None, Fit::Row));
             continue;
         }
-        let current = !nothing && is_current(app, index);
         let button = choice(
             profile_label(profile),
-            current,
+            is_current(app, index),
             Some(Message::ProfileChosen(Some(index))),
             None,
             Fit::Row,
@@ -317,8 +316,19 @@ fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'
 /// that tick the same applications, a copy made with Save As and the profile it was made from,
 /// are not both marked. It goes as soon as the ticks stop matching the profile, so it never
 /// claims a choice the person did not make.
+///
+/// A profile is marked whatever it ticks, a profile that ticks only settings included: it
+/// shows no ticked application, and is still the choice the person made.
 fn is_current(app: &App, index: usize) -> bool {
     app.chosen_profile == Some(index) && !app.profile_changed()
+}
+
+/// Whether the mark of the chooser belongs on the choice that ticks nothing: no application is
+/// ticked and no profile is marked, so that a chosen profile that ticks only settings keeps the
+/// mark it is owed.
+fn nothing_is_current(app: &App) -> bool {
+    let a_profile_is_marked = app.chosen_profile.is_some() && !app.profile_changed();
+    app.selection().is_empty() && !a_profile_is_marked
 }
 
 fn profile_label(profile: &ProfileChoice) -> String {

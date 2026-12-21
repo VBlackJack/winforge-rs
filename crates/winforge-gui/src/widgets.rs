@@ -163,9 +163,9 @@ fn primary_style(theme: &Theme, status: button::Status) -> button::Style {
 
 fn secondary_style(theme: &Theme, status: button::Status) -> button::Style {
     // The fill of a secondary button is 2.94 to one against the white window of the light
-    // theme, under the 3 that WCAG 1.4.11 asks of the boundary of a control. The strong shade
-    // of the family reads at 4.1 and more in both themes, and is the colour the fill takes
-    // under the pointer, so the line only follows the fill there.
+    // theme, under the 3 that WCAG 1.4.11 asks of the boundary of a control. The edge is the
+    // strong shade of the family, which reads at 3 to one against the page in both themes (the
+    // boundary test holds it), whatever the fill does.
     let line = theme.extended_palette().secondary.strong.color;
     shaped(
         theme,
@@ -279,25 +279,37 @@ fn shaped(
 
 /// The fill nearest to `fill` that carries `label` at [`BUTTON_TEXT_CONTRAST`] to one.
 ///
-/// Step 0 is `fill` itself, so a fill that already reads is returned unchanged. The next steps
-/// mix `fill` toward black when the label is lighter than the fill, toward white otherwise, one
-/// of [`BUTTON_FILL_STEPS`] at a time, and the first that reads is taken. When no step reads,
-/// the last one, the extreme, is the best the fill can do.
+/// A fill that already reads is returned as it is, bit for bit, with no colour arithmetic. Else
+/// `fill` is mixed, one of [`BUTTON_FILL_STEPS`] at a time, toward black when the label is lighter
+/// than the fill and toward white otherwise, and the first step that reads is taken. The luminance
+/// alone does not say which direction can reach the target (a label that is lighter than a dark
+/// fill, but far from white, may reach it only toward white), so when no step of that direction
+/// reads, the other direction is searched. When neither reads, the candidate with the highest
+/// contrast seen is the best the fill can do.
 fn readable_fill(fill: Color, label: Color) -> Color {
-    let away = if label.relative_luminance() > fill.relative_luminance() {
-        Color::BLACK
+    let contrast = |candidate: Color| label.relative_contrast(candidate);
+    if contrast(fill) >= BUTTON_TEXT_CONTRAST {
+        return fill;
+    }
+    let (first, second) = if label.relative_luminance() > fill.relative_luminance() {
+        (Color::BLACK, Color::WHITE)
     } else {
-        Color::WHITE
+        (Color::WHITE, Color::BLACK)
     };
-    let mut candidate = fill;
-    for step in 0..=BUTTON_FILL_STEPS {
-        let share = f32::from(step) / f32::from(BUTTON_FILL_STEPS);
-        candidate = mix(fill, away, share);
-        if label.relative_contrast(candidate) >= BUTTON_TEXT_CONTRAST {
-            break;
+    let mut best = fill;
+    for away in [first, second] {
+        for step in 1..=BUTTON_FILL_STEPS {
+            let share = f32::from(step) / f32::from(BUTTON_FILL_STEPS);
+            let candidate = mix(fill, away, share);
+            if contrast(candidate) >= BUTTON_TEXT_CONTRAST {
+                return candidate;
+            }
+            if contrast(candidate) > contrast(best) {
+                best = candidate;
+            }
         }
     }
-    candidate
+    best
 }
 
 /// What `fill`, which may be half transparent, looks like laid over the opaque `under` when the
