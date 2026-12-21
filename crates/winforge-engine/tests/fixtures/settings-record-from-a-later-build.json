@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "plan_id": "20261206T100000Z",
+  "started_at": "2026-12-06T10:00:00Z",
+  "finished_at": "2026-12-06T10:00:05Z",
+  "written_by": "a later build",
+  "lines": [
+    {
+      "setting_id": "alpha-text",
+      "name": "Alpha text",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "AlphaText",
+      "previous": {
+        "kind": "present",
+        "value": { "kind": "sz", "value": "old", "a_future_value_field": true }
+      },
+      "written": { "kind": "sz", "value": "new" },
+      "outcome": { "kind": "written", "a_future_outcome_field": [1, 2] },
+      "a_future_line_field": { "nested": "ignored" }
+    },
+    {
+      "setting_id": "beta-number",
+      "name": "Beta number",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "BetaNumber",
+      "previous": { "kind": "absent" },
+      "written": { "kind": "dword", "value": 1 },
+      "outcome": { "kind": "failed", "detail": "cannot write the value: access is denied" }
+    }
+  ]
+}

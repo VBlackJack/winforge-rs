@@ -1,0 +1,20 @@
+{
+  "format": 99,
+  "plan_id": "20261203T100000Z",
+  "started_at": "2026-12-03T10:00:00Z",
+  "lines": [
+    {
+      "setting_id": "alpha-text",
+      "name": "Alpha text",
+      "hive": "HKCU",
+      "key_path": "Software\\WinForgeGolden",
+      "value_name": "AlphaText",
+      "previous": {
+        "kind": "present",
+        "value": { "kind": "qword", "value": 1 }
+      },
+      "written": { "kind": "qword", "value": 2 },
+      "outcome": { "kind": "written" }
+    }
+  ]
+}

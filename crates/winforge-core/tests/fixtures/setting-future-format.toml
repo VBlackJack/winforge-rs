@@ -1,0 +1,14 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+format = 99
+id = "example-setting"
+name = "Example setting"
+description = "A setting from a build that is far ahead of this one."
+hive = "HKCU"
+key_path = 'Software\Example\Advanced'
+value_name = "ExampleValue"
+
+[wanted]
+kind = "a_value_kind_this_build_has_never_seen"
+value = 1

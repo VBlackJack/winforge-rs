@@ -6389,3 +6389,53 @@ way, which is what was broken.
 One constant moved outside the documents: the number of citation anchors the guard expects, from
 66 to 72, because six anchors were added by this change. It is the bookkeeping of this prose and
 it is verified by counting the markers in the file.
+
+## 2026-12-21 - Three shapes that nothing watched now have committed bytes
+
+A receipt and a resume state each had three fixtures: the bytes this build writes, a file from a
+format number that does not exist yet, and a file carrying fields a later build might add. Three
+other shapes this program writes had none at all. Nothing would have noticed a field being renamed
+in any of them.
+
+**Pinning bytes is not freezing a shape, and the tests say so rather than implying it.** A golden
+file makes a change visible; it does not forbid one. Changing a shape after this means updating a
+golden on purpose, which is the point: the change appears in a diff, with a sentence beside it
+saying what breaks.
+
+**The offline archive's manifest got all three.** The reason is written into the assertion's
+consequence rather than left to be inferred: an archive is packed on one machine and installed
+from on another, by whatever build is sitting there, so a renamed field can strand an archive that
+has already been packed, and archives written by the published pre-release must stay readable. The
+value handed to the writer is built field by field rather than through the constructor, because the
+constructor stamps the clock and the crate version and a golden built that way would change on
+every release.
+
+**The settings record got all three, and its golden is not a finished file.** The only way in is
+the function that applies settings, which stamps the moment the run ended, so a finished record is
+never byte stable. The golden is the record as it lies on disk at the instant before the last
+setting is written, taken by copying the file the production writer left, not by serialising
+anything again. That is also the state a power cut leaves behind, so the fixture earns its keep
+twice. What it cannot pin is the name of the field holding the end time, and a separate test
+covers that instead. Its consequence says the thing that matters: the record holds the only copy
+of the value a run replaced, so a record no build can read is a value nobody can put back.
+
+**The catalog's setting file got reader fixtures only, because it has no writer.** The function
+that writes a catalog entry has two callers, applications and profiles, both reached only from the
+legacy importer; nothing in the workspace serialises a setting outside one round-trip unit test.
+A writer-side golden would have required inventing a writer so the golden could exist, which is
+backwards. It has a file the reader accepts, a file from a future format, and a file with unknown
+fields, and the test file says a golden belongs here the day a writer does.
+
+**The reference rot found yesterday was not finished.** Two more references in this document were
+written as a bare file name and a line, the class the citation guard ignores by design, and both
+had drifted by thirty-seven lines without a thing going red. They are repaired and anchored, and
+they now name the assertion's own message rather than its `assert!`, because a dozen lines of that
+file read `assert!(` and an anchor matching any of them is not an anchor. That is the second time
+in two days this class has rotted, which is evidence enough: a reference worth writing is worth
+anchoring.
+
+Two observations came back that are not part of this work and are recorded so they are not
+rediscovered. The manifest is written with a plain write and a rename rather than through the
+durable helper, so it does not flush before the rename, unlike a receipt. And the command line has
+a second serialisation of the manifest for its machine-readable output, on a path with no golden
+of its own.
