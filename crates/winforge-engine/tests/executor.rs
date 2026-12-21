@@ -2406,6 +2406,68 @@ fn an_installer_deleted_between_two_attempts_is_refused_as_not_saved() {
 }
 
 #[test]
+fn an_installer_that_cannot_be_read_when_its_turn_comes_is_a_program_that_could_not_start() {
+    use winforge_engine::drivers::{
+        ArtifactDriver, DriverReport, InstallDriver, InstallRequest, UninstallRequest,
+    };
+
+    /// The real artifact driver, its installer gone between the last digest check and its
+    /// own look at the file.
+    struct VanishingInstaller;
+    impl InstallDriver for VanishingInstaller {
+        fn handles(&self, source: SourceKind) -> bool {
+            ArtifactDriver.handles(source)
+        }
+        fn install(
+            &self,
+            request: &InstallRequest<'_>,
+        ) -> winforge_engine::error::Result<DriverReport> {
+            std::fs::remove_file(request.artifact.unwrap()).unwrap();
+            ArtifactDriver.install(request)
+        }
+        fn uninstall(
+            &self,
+            _: &UninstallRequest<'_>,
+        ) -> winforge_engine::error::Result<DriverReport> {
+            unreachable!()
+        }
+    }
+    let squirrel = detaching_application();
+    let catalog = catalog_of(vec![squirrel.clone()]);
+    let plan = plan_of(vec![operation(&squirrel, SourceKind::Direct)]);
+    let inventory = FakeInventory::new();
+    let folder = TempDir::new().unwrap();
+    let saved = artifact(&folder, true);
+    let unreadable = format!("# cannot read {}", saved.path.display());
+    let mut downloads = DownloadSet::empty();
+    downloads.insert(app_id("squirrel-app"), Ok(saved));
+    let mut drivers = DriverSet::new();
+    drivers.push(Box::new(VanishingInstaller));
+    let receipts = TempDir::new().unwrap();
+    let executor = Executor::new(&catalog, &inventory, &drivers, receipts.path(), options());
+
+    let report = executor
+        .run(&plan, downloads, &RunsToTheEnd, &mut |_| {})
+        .unwrap();
+
+    let entry = report.receipt.entry(&app_id("squirrel-app")).unwrap();
+    assert_eq!(
+        cause_of(&entry.outcome),
+        &FailureCause::DriverCouldNotStart {
+            refusal: StartRefusal::CouldNotStart {
+                failure: IoFailureKind::NotFound
+            }
+        }
+    );
+    let log = std::fs::read_to_string(receipts.path().join(entry.log.as_ref().unwrap())).unwrap();
+    let matched = log
+        .find("matches the catalog")
+        .expect("the download is noted");
+    let refused = log.find(&unreadable).expect("the refusal is noted");
+    assert!(matched < refused, "{log}");
+}
+
+#[test]
 fn an_unchanged_installer_is_retried_after_1618() {
     let (run, installs) = retried_direct_run(Swap::Keep);
 

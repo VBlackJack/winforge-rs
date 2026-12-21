@@ -1938,17 +1938,34 @@ drifted into the cited line rather than on the construct the sentence names, so 
   stderr to a null sink. The pattern has not varied once: a field is declared
   free text because it carries a third party's words, and nobody checked whose words they are.
 
-- **A file that cannot be read is declared not to be a Windows Installer package, and is then
-  run as a program.** `is_windows_installer_package` in `winforge-engine/src/drivers/artifact.rs`
-  answers by extension first, and otherwise by reading the OLE signature with
-  `File::open(path).and_then(read_exact).is_ok_and(..)`. A file it cannot open answers false,
-  which is indistinguishable from a file it read and found not to be a package, so the caller
-  takes the executable branch. The consequence today is a worse message rather than a wrong
-  action, because starting a Windows Installer package as a program fails anyway; what is wrong
-  is that a refusal to look is reported as a measurement, which is the same mistake the
-  detection code was corrected for on 2026-12-03. The honest fix is for the check to answer with
-  a result rather than a bool, which needs the refusal vocabulary that is not designed yet, so
-  it waits for that lot.
+- **Closed on 2026-12-21: a file that could not be read was declared not to be a Windows Installer
+  package, and was then run as a program.** `is_windows_installer_package` in
+  `winforge-engine/src/drivers/artifact.rs` answered by extension first, and otherwise by reading
+  the OLE signature with `File::open(path).and_then(read_exact).is_ok_and(..)`, so a file it could
+  not open answered false, which is indistinguishable from a file it read and found not to be a
+  package, and the caller took the executable branch. The consequence was a worse message rather
+  than a wrong action, because starting a Windows Installer package as a program fails anyway. It
+  now answers with a result: a failure to open or to read is `EngineError::Io` with
+  `IoAction::Read`, nothing is started, the run log says it, and the receipt carries the refusal
+  the engine already had for a program that did not start, `StartRefusal::CouldNotStart`, with its
+  class of failure. No refusal had to be added to the vocabulary, which is what this item was
+  waiting for. A file that is read and is shorter than the signature is still not a package, and
+  the `.msi` extension still answers without a read. This is the last look at the file and not the
+  first: one that is already unreadable when it is hashed again, just before, is refused there,
+  which is the next item. A hold that begins between the two looks and ends before the start could
+  have gone unnoticed and is now a refusal, with no second try.
+
+- **An installer that can no longer be read is said to have not been saved.** The hash taken again
+  just before the start (`DownloadedArtifact::verify_unchanged`) opens and reads the whole file,
+  and fails with the same `EngineError::Io` and `IoAction::Read`. `acquisition_refusal` in
+  `winforge-engine/src/executor.rs` does not look at the action and answers
+  `AcquisitionRefusal::NotSaved`, so both interfaces say that the installer could not be obtained
+  because the downloaded file could not be saved, when it was obtained and saved and something
+  else holds it or removed it since. Nothing is started, so only the words are wrong. Read in the
+  code on 2026-12-21. The class was decided on purpose for a file that has gone, it is written in
+  `docs/decisions.md` and two tests pin it, so changing it is a decision and not a repair. The
+  shape already exists: `StartRefusal::CouldNotStart`, as in the item above, with no change of
+  format.
 
 - **One error variant means two opposite things, and one of them tells the reader the program
   never started.** `EngineError::Spawn` is built at two places in `winforge-engine/src/runner.rs`:

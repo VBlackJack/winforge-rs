@@ -114,8 +114,9 @@ pub trait InstallDriver {
     /// # Errors
     ///
     /// Returns an error when nothing could be run: the program is missing, the installer
-    /// cannot run unattended, the program did not finish in time. A program that ran and
-    /// failed is not an error: it is a [`DriverReport`] with the class of its exit code.
+    /// could not be read or cannot run unattended, the program did not finish in time. A
+    /// program that ran and failed is not an error: it is a [`DriverReport`] with the class of
+    /// its exit code.
     fn install(&self, request: &InstallRequest<'_>) -> Result<DriverReport>;
 
     /// Runs one update of a package that is already installed and waits for the program to

@@ -664,6 +664,11 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let report = match ran {
             Ran::Report(Ok(report)) => report,
             Ran::Report(Err(error)) => {
+                // The log says where the installer came from: end it on what went wrong.
+                // Without an artifact there may be no log, and a note would create one.
+                if artifact.is_some() {
+                    append_note(log_path, &error.to_string());
+                }
                 return Settled::failed(
                     error.to_string(),
                     FailureCause::DriverCouldNotStart {
@@ -1230,12 +1235,23 @@ fn acquisition_refusal(error: &EngineError) -> AcquisitionRefusal {
 /// Exhaustive on purpose, like [`acquisition_refusal`]. One known imprecision: the runner
 /// reports a failed wait on a program that did start as the same error as a failed start, so
 /// that case reads as [`StartRefusal::CouldNotStart`].
+///
+/// The action of an [`EngineError::Io`] tells what failed. [`IoAction::Read`] is a driver
+/// that could not read the installer it was about to run, so the program could not be
+/// started. Every other action reads as [`StartRefusal::LogUnavailable`]: preparing the log
+/// in the runner only reports [`IoAction::Create`], [`IoAction::Open`] and
+/// [`IoAction::Share`].
 fn start_refusal(error: &EngineError) -> StartRefusal {
     match error {
         EngineError::ToolMissing { .. } => StartRefusal::CouldNotStart {
             failure: IoFailureKind::NotFound,
         },
-        EngineError::Spawn { source, .. } => StartRefusal::CouldNotStart {
+        EngineError::Spawn { source, .. }
+        | EngineError::Io {
+            action: IoAction::Read,
+            source,
+            ..
+        } => StartRefusal::CouldNotStart {
             failure: IoFailureKind::from(source),
         },
         EngineError::Timeout { seconds, .. } => StartRefusal::TimedOut { seconds: *seconds },
@@ -1509,6 +1525,36 @@ mod tests {
                     failure: IoFailureKind::Other {
                         detail: "locked".to_owned(),
                     },
+                },
+            ),
+            (
+                EngineError::io(
+                    IoAction::Open,
+                    PathBuf::from("log"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                StartRefusal::LogUnavailable {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
+                EngineError::io(
+                    IoAction::Create,
+                    PathBuf::from("logs"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                StartRefusal::LogUnavailable {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
+                EngineError::io(
+                    IoAction::Read,
+                    PathBuf::from("setup.exe"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                StartRefusal::CouldNotStart {
+                    failure: IoFailureKind::PermissionDenied,
                 },
             ),
             (
