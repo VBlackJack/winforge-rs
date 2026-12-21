@@ -6439,3 +6439,92 @@ rediscovered. The manifest is written with a plain write and a rename rather tha
 durable helper, so it does not flush before the rename, unlike a receipt. And the command line has
 a second serialisation of the manifest for its machine-readable output, on a path with no golden
 of its own.
+
+## 2026-12-21 - Each button says one thing
+
+The window used one look for two meanings. The violet primary fill marked the action of a page and
+also the choice in force among several (the current place in the left-hand list, the current
+category, the current profile), and the current choice also changed its own label with a "> "
+prefix. The list of places is on every page, so the two meanings met on every screen, and the
+specification already said the opposite: one primary button per page. Six decisions came out of
+a read-only review of the toolkit's source, and each is held by a test.
+
+**1. The mark of the current choice is the check glyph of the toolkit's icon font, never a
+character in a translation.** iced 0.14 embeds two fonts, Fira Sans and its icon font, and the
+check mark is in neither as a text character: written into a `.ftl` file it would depend on a
+system font. The glyph comes from the renderer (`CHECKMARK_ICON`, `ICON_FONT`), the one the tick
+boxes of the page draw, so "checked" has one shape in the whole window.
+
+**2. The mark sits in its own text widget, left of the label, in a slot every choice keeps.** On
+the left because the scroll bar floats over the right edge without reserving room. In its own
+widget because the translated label then stays an exact string: the window tests find a label by
+its exact words, and a label that changed with the state changed a test with it. The slot is kept
+whether the choice is current or not, so choosing moves no label.
+
+**3. The category chips, their column and its container are all `Length::Fill`, with a fixed
+height of two lines.** A chip as wide as its own text was the main cause of the ragged column,
+and it was independent of the prefix: all three widths are needed, or nothing moves. iced 0.14 has
+no ellipsis, so a name longer than two lines is cut after the second one and its count goes with
+it. The longest translated name, "Intelligence artificielle", fits in the 150 or so pixels a line
+has, by reading rather than by a test; an untranslated catalog identifier can be longer.
+
+**4. "Current choice" is an emphasis of its own.** `Emphasis::Current` is a pale tint of the primary
+colour with a two pixel violet edge, and violet fill means the action of the page and nothing
+else. `Emphasis::Danger` was added beside it for decision 5; it is a button style, while
+`Tone::Danger` is a box with no pressed or hovered state, so the two cannot stand in for each
+other. Whether `Emphasis::Danger` stays is still open.
+
+**5. A dialog that exists because something cannot be undone has no primary button.** Delete is
+drawn in the danger style, Cancel is secondary and holds the focus, for the reason given for the
+plan page on 2026-12-20: such a dialog must not put the destruction under a reflex. A form that
+destroys nothing, Save As or Rename, keeps Confirm as its primary button.
+
+**6. The mark follows the profile that was chosen, and goes as soon as a tick differs from it.**
+The old test compared sets of ticks and ignored which profile was chosen, so a copy made with
+Save As and the profile it was made from were marked together, which an existing test reached.
+The mark is now on `chosen_profile` while the ticks are still that profile's, so it is on one
+profile at most and never claims a choice the person did not make.
+
+**The fill yields, never the text, on buttons too.** Measuring every emphasis in every state
+found what the 2026-12-20 measurement could not see, because it measured only the ring: iced's
+own primary label reads 4.43 to one on the light theme at rest and 3.58 under the pointer, its
+danger label 3.31 under the pointer, and a hovered danger fill in Dracula stood 2.72 to one from a
+box behind it. Each enabled fill is now stepped away from its label until the label reads at 4.6
+to one, WCAG's 4.5 with a margin for the last digits two luminance formulas disagree on. A fill that
+already reads is left exactly as iced draws it, and a test pins that. The ring of each filled
+button is the colour of its label, so the 3.58 that this document called "the lowest value
+anywhere" on 2026-12-20 no longer stands: every ring on an enabled fill now reads at least as well
+as the label on it. The hover of the current choice now moves toward the page rather than toward
+the text, which raised the label instead of lowering it to 4.04.
+
+**A disabled label is measured under both ways of blending.** The GPU renderer blends a half
+transparent fill in linear light, the software renderer used on a computer with no graphics driver
+blends in sRGB, and the label chosen for a disabled button was measured under the second only:
+under the first it read 2.6 to 3.1 in Dracula against a promised 3.2. Both are measured now. A
+disabled control is exempt from WCAG; the 3.2 is this project's own floor for "Review plan", which
+is disabled when the window opens.
+
+**What the tests hold.** `tests/colour.rs` measures all five emphases, both themes and all four
+states for the label, the ring and the boundary of a control, and an exhaustive `match` with no
+wildcard arm means a sixth emphasis or surface does not compile until it is named there.
+`tests/choices.rs` holds the chips to one width and one height with a name too long for two lines,
+holds every label and chip in place across a change of choice, and holds the mark to one profile
+among three with the same ticks. Where the list of places and a page heading now read alike
+("Plan"), the window tests say which one they mean, because the test selector returns the first
+match without an error and a click silently sent elsewhere is worse than a red test.
+
+**What no test proves.** A view test sees the text, the id and the bounds of a widget, never its
+style, so nothing proves that the delete question draws no primary button; a test proves that the
+focus is asked for Cancel and that the id belongs to the button that says Cancel. The style is a
+line of `edit_form`.
+
+**Open, and left as they are.** The specification says one primary button per page, which
+decision 4 relies on, and decision 5 keeps
+Confirm primary in a Save As form, which then stands beside the primary "Review plan" of the
+footer, with the resume banner's button as a possible third at start-up: the two rules disagree
+on that page and the choice is Julien's. The focus ring is drawn over the two pixel edge of the
+current choice, so focusing it recolours the edge rather than changing its shape, which reads at
+2.26 to one between focused and not focused in Dracula. "None (untick all)" is marked whenever
+nothing is ticked, including at start-up, which follows the ticks rather than a choice. The mark is
+drawn at the size of the text, larger than the check inside a tick box. A label wider than its
+button is clipped at the button's outer edge, across its padding.

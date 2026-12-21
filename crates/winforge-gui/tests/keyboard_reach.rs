@@ -58,6 +58,7 @@ use winforge_gui::worker::{EndKind, RunEnd, RunEvent, RunWarning};
 
 use support::{
     Drawn, FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed,
+    shows_on_the_page,
 };
 
 /// The smallest window, 760 by 520 logical pixels, seen at the highest zoom: the page has
@@ -750,7 +751,7 @@ fn a_plan_that_names_thirty_applications_left_out_keeps_both_buttons_in_view() {
         "and so is the way back"
     );
     assert!(
-        ui.find("Plan").is_ok(),
+        shows_on_the_page(&mut ui, "Plan"),
         "the heading is still there to say where this is"
     );
 }

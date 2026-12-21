@@ -39,8 +39,8 @@ use winforge_gui::launch::Banner;
 use winforge_gui::model::{ProfileOrigin, ProfileProblem, StoreFailure};
 
 use support::{
-    FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, shows,
-    text_containing_any,
+    FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, is_marked,
+    shows, text_containing_any,
 };
 
 const SHIPPED: &str = "everything";
@@ -195,7 +195,10 @@ fn save_as_creates_a_user_profile_that_is_listed_and_chosen() {
     assert_eq!(chosen.name.as_str(), "my-copy");
     assert_eq!(chosen.origin, ProfileOrigin::User);
     let mut ui = draw(&app, WINDOW);
-    assert!(shows(&mut ui, "> my-copy (saved by you)"));
+    assert!(
+        is_marked(&mut ui, "my-copy (saved by you)"),
+        "the new profile is the one marked as current in the chooser"
+    );
     assert!(shows(&mut ui, "Update profile"), "it can now be edited");
 }
 

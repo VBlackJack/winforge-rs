@@ -37,7 +37,7 @@ use winforge_gui::worker::RunEvent;
 
 use support::{
     FakeMachine, UPDATE_PAGE_FORBIDDEN, WINDOW, app_id, app_with, application, catalog_of, config,
-    draw, feed, shows, text_containing_any,
+    draw, feed, shows, shows_on_the_page, text_containing_any,
 };
 
 /// The language is process-wide state: tests that read or switch it take turns.
@@ -112,8 +112,15 @@ fn the_plan_page_heading_names_the_kind_of_plan_it_shows_in_both_languages() {
     ] {
         use_language(language);
         let mut ui = draw(&app, WINDOW);
-        assert!(shows(&mut ui, shown), "{language}: an installation plan");
-        assert!(!shows(&mut ui, other), "{language}: and not the other");
+        // The list of places also says "Plan": only the page tells which plan it shows.
+        assert!(
+            shows_on_the_page(&mut ui, shown),
+            "{language}: an installation plan"
+        );
+        assert!(
+            !shows_on_the_page(&mut ui, other),
+            "{language}: and not the other"
+        );
     }
 
     feed(
@@ -127,8 +134,14 @@ fn the_plan_page_heading_names_the_kind_of_plan_it_shows_in_both_languages() {
     ] {
         use_language(language);
         let mut ui = draw(&app, WINDOW);
-        assert!(shows(&mut ui, shown), "{language}: a plan of updates");
-        assert!(!shows(&mut ui, other), "{language}: and not the other");
+        assert!(
+            shows_on_the_page(&mut ui, shown),
+            "{language}: a plan of updates"
+        );
+        assert!(
+            !shows_on_the_page(&mut ui, other),
+            "{language}: and not the other"
+        );
     }
     use_language("en");
 }
@@ -189,7 +202,7 @@ fn the_installation_plan_being_built_keeps_its_own_words_and_says_nothing_of_a_l
     assert!(matches!(app.plan(), PlanState::Building));
     use_language("en");
     let mut ui = draw(&app, WINDOW);
-    assert!(shows(&mut ui, "Plan"));
+    assert!(shows_on_the_page(&mut ui, "Plan"));
     assert!(!shows(&mut ui, "Update plan"));
     assert!(text_containing_any(&mut ui, &["a minute or more"]).is_none());
 }

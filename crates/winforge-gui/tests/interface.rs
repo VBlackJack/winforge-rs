@@ -43,8 +43,8 @@ use winforge_gui::model::{Availability, ProfileProblem};
 use winforge_gui::worker::{EndKind, RunEvent};
 
 use support::{
-    FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, requires,
-    shows, text_containing_any,
+    FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed, is_marked,
+    requires, shows, shows_on_the_page, text_containing_any,
 };
 
 fn ids(values: &[&str]) -> BTreeSet<AppId> {
@@ -155,7 +155,15 @@ fn the_categories_come_from_the_catalog() {
     let mut ui = draw(&app, WINDOW);
     assert!(shows(&mut ui, "Browsers (1)"));
     assert!(shows(&mut ui, "Utilities (4)"));
-    assert!(shows(&mut ui, "> All (5)"));
+    assert!(shows(&mut ui, "All (5)"));
+    assert!(
+        is_marked(&mut ui, "All (5)"),
+        "the category chip that is current carries the mark"
+    );
+    assert!(
+        !is_marked(&mut ui, "Browsers (1)") && !is_marked(&mut ui, "Utilities (4)"),
+        "and the other chips do not"
+    );
 }
 
 #[test]
@@ -583,7 +591,14 @@ fn a_profile_beside_the_executable_opens_the_window_on_its_plan() {
         shows(&mut ui, "Install 2 applications"),
         "one primary button"
     );
-    assert!(shows(&mut ui, "Plan"));
+    assert!(
+        shows_on_the_page(&mut ui, "Plan"),
+        "the page is headed Plan, not only the list of places"
+    );
+    assert!(
+        is_marked(&mut ui, "Plan"),
+        "and the list of places marks Plan as the current place"
+    );
 }
 
 #[test]

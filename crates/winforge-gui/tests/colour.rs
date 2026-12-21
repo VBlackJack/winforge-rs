@@ -28,6 +28,7 @@ mod support;
 use std::sync::Arc;
 
 use iced::theme::Base;
+use iced::theme::palette::mix;
 use iced::widget::{button, container};
 use iced::{Background, Color, Theme};
 use support::contrast::{NON_TEXT_MINIMUM, TEXT_MINIMUM, contrast_ratio, rgb};
@@ -45,7 +46,63 @@ fn themes_the_window_can_show() -> Vec<(&'static str, Theme)> {
 }
 
 /// Every emphasis a button has.
-const EMPHASES: [Emphasis; 3] = [Emphasis::Primary, Emphasis::Secondary, Emphasis::Plain];
+const EMPHASES: [Emphasis; 5] = [
+    Emphasis::Primary,
+    Emphasis::Secondary,
+    Emphasis::Plain,
+    Emphasis::Current,
+    Emphasis::Danger,
+];
+
+/// Where `emphasis` stands in [`EMPHASES`].
+///
+/// The match has no wildcard arm on purpose: a sixth emphasis does not compile until it is named
+/// here. That is all the compiler guarantees. Whoever names it must also add it to [`EMPHASES`]
+/// and raise [`EMPHASES_NAMED`], and `every_emphasis_is_measured` checks that the list and the
+/// count agree with each other and with this match for the emphases they hold.
+const fn emphasis_position(emphasis: Emphasis) -> usize {
+    match emphasis {
+        Emphasis::Primary => 0,
+        Emphasis::Secondary => 1,
+        Emphasis::Plain => 2,
+        Emphasis::Current => 3,
+        Emphasis::Danger => 4,
+    }
+}
+
+/// How many emphases [`emphasis_position`] names: one more than its highest position. Written by
+/// hand, to be raised together with the match when an emphasis is added.
+const EMPHASES_NAMED: usize = 5;
+
+/// Every surface a focus ring can be drawn over.
+const SURFACES: [Surface; 5] = [
+    Surface::Page,
+    Surface::Primary,
+    Surface::Secondary,
+    Surface::Current,
+    Surface::Danger,
+];
+
+/// Where `surface` stands in [`SURFACES`], with no wildcard arm for the reason given for
+/// [`emphasis_position`].
+const fn surface_position(surface: Surface) -> usize {
+    match surface {
+        Surface::Page => 0,
+        Surface::Primary => 1,
+        Surface::Secondary => 2,
+        Surface::Current => 3,
+        Surface::Danger => 4,
+    }
+}
+
+/// How many surfaces [`surface_position`] names: one more than its highest position. Written by
+/// hand, to be raised together with the match, and with [`SURFACES`], when a surface is added.
+const SURFACES_NAMED: usize = 5;
+
+/// The contrast the label of a disabled button is brought to, which is the target of
+/// `disabled_label` in the toolkit module: a disabled button is exempt from WCAG, but its label
+/// is still held at this, under the 4.5 of an enabled one.
+const DISABLED_LABEL_MINIMUM: f64 = 3.2;
 
 /// Every tone a box has.
 const TONES: [Tone; 4] = [Tone::Neutral, Tone::Success, Tone::Attention, Tone::Danger];
@@ -59,6 +116,13 @@ const STATES: [button::Status; 4] = [
     button::Status::Pressed,
     button::Status::Disabled,
 ];
+
+/// The states a button answers to: every one but the disabled one.
+fn enabled_states() -> impl Iterator<Item = button::Status> {
+    STATES
+        .into_iter()
+        .filter(|state| *state != button::Status::Disabled)
+}
 
 /// The colour of a fill, which must be a plain colour for its contrast to mean anything.
 fn plain(background: Option<Background>, what: &str) -> Color {
@@ -89,40 +153,60 @@ fn page_fills(theme: &Theme) -> [Color; 2] {
     ]
 }
 
-/// Every colour the ring of a button of `emphasis` can be drawn over in `theme`.
-fn fills_under(emphasis: Emphasis, theme: &Theme) -> Vec<(String, button::Status, Color)> {
+/// The two places a button is laid, by name, with what is under it in each.
+fn places(theme: &Theme) -> [(&'static str, Color); 2] {
+    let [window, boxed] = page_fills(theme);
+    [("window", window), ("box", boxed)]
+}
+
+/// Every colour a button of `emphasis` is seen over in `state` in `theme`, by description: what
+/// its ring is drawn over and what its label is read on.
+fn fills_in(emphasis: Emphasis, theme: &Theme, state: button::Status) -> Vec<(String, Color)> {
     let style = emphasis.style();
     let mut fills = Vec::new();
-    for state in STATES {
-        match style(theme, state).background {
-            // A fill that lets what is under it show through, as a disabled button's does, is
-            // read as it looks: laid over the window and over a box.
-            Some(Background::Color(fill)) if fill.a < 1.0 => {
-                for (place, under) in ["window", "box"].into_iter().zip(page_fills(theme)) {
-                    fills.push((
-                        format!("{emphasis:?} button over the {place}, {state:?}"),
-                        state,
-                        laid_over(fill, under),
-                    ));
-                }
+    match style(theme, state).background {
+        // A fill that lets what is under it show through, as a disabled button's does, is
+        // read as it looks: laid over the window and over a box.
+        // The two renderers of the toolkit blend differently, so both composites are measured:
+        // the software one (tiny-skia) in sRGB, the graphics one (wgpu) in linear light.
+        Some(Background::Color(fill)) if fill.a < 1.0 => {
+            for (place, under) in places(theme) {
+                fills.push((
+                    format!("{emphasis:?} button over the {place}, {state:?}, blended in sRGB"),
+                    laid_over(fill, under),
+                ));
+                fills.push((
+                    format!("{emphasis:?} button over the {place}, {state:?}, blended in linear"),
+                    mix(under, Color { a: 1.0, ..fill }, fill.a),
+                ));
             }
-            Some(background) => fills.push((
-                format!("{emphasis:?} button, {state:?}"),
-                state,
-                plain(Some(background), "the fill of a button"),
-            )),
-            None => {
-                for (place, fill) in ["window", "box"].into_iter().zip(page_fills(theme)) {
-                    fills.push((
-                        format!("{emphasis:?} button on the {place}, {state:?}"),
-                        state,
-                        fill,
-                    ));
-                }
+        }
+        Some(background) => fills.push((
+            format!("{emphasis:?} button, {state:?}"),
+            plain(Some(background), "the fill of a button"),
+        )),
+        None => {
+            for (place, fill) in places(theme) {
+                fills.push((
+                    format!("{emphasis:?} button on the {place}, {state:?}"),
+                    fill,
+                ));
             }
         }
     }
     fills
+}
+
+/// Every colour the ring of a button of `emphasis` can be drawn over in `theme`.
+fn fills_under(emphasis: Emphasis, theme: &Theme) -> Vec<(String, button::Status, Color)> {
+    STATES
+        .into_iter()
+        .flat_map(|state| {
+            fills_in(emphasis, theme, state)
+                .into_iter()
+                .map(move |(place, fill)| (place, state, fill))
+        })
+        .collect()
 }
 
 #[test]
@@ -153,11 +237,65 @@ fn the_contrast_formula_does_not_depend_on_which_colour_is_lighter() {
 }
 
 #[test]
+fn every_emphasis_is_measured() {
+    // The list is held to the exhaustive match above: each emphasis stands where the match says,
+    // and the match names as many as the list holds.
+    for (index, emphasis) in EMPHASES.into_iter().enumerate() {
+        assert_eq!(
+            emphasis_position(emphasis),
+            index,
+            "{emphasis:?} is not where EMPHASES lists it"
+        );
+    }
+    assert_eq!(
+        EMPHASES.len(),
+        EMPHASES_NAMED,
+        "EMPHASES does not hold every emphasis emphasis_position names"
+    );
+}
+
+#[test]
+fn every_focus_ring_surface_is_measured_and_is_the_surface_of_an_emphasis() {
+    for (index, surface) in SURFACES.into_iter().enumerate() {
+        assert_eq!(
+            surface_position(surface),
+            index,
+            "{surface:?} is not where SURFACES lists it"
+        );
+        assert!(
+            EMPHASES
+                .into_iter()
+                .any(|emphasis| emphasis.surface() == surface),
+            "no emphasis is drawn over {surface:?}, so no test measures a ring on it"
+        );
+    }
+    assert_eq!(
+        SURFACES.len(),
+        SURFACES_NAMED,
+        "SURFACES does not hold every surface surface_position names"
+    );
+    for emphasis in EMPHASES {
+        assert!(
+            SURFACES.contains(&emphasis.surface()),
+            "{emphasis:?} is drawn over a surface SURFACES does not list"
+        );
+    }
+}
+
+#[test]
+fn the_current_and_danger_buttons_have_a_ring_surface_of_their_own() {
+    assert_eq!(Emphasis::Current.surface(), Surface::Current);
+    assert_eq!(Emphasis::Danger.surface(), Surface::Danger);
+}
+
+#[test]
 fn the_focus_ring_stays_visible_on_every_button_fill_of_every_theme() {
+    let mut violations = Vec::new();
     for (name, theme) in themes_the_window_can_show() {
         for emphasis in EMPHASES {
             for (place, state, fill) in fills_under(emphasis, &theme) {
-                // A button that is drawn disabled takes the ring made for that.
+                // A button that is drawn disabled takes the ring made for that: the window wraps
+                // an inert button it keeps with the ring of the page (see `reachable`).
                 let surface = if state == button::Status::Disabled {
                     Surface::Page
                 } else {
@@ -165,13 +303,15 @@ fn the_focus_ring_stays_visible_on_every_button_fill_of_every_theme() {
                 };
                 let ring = ring_color(&theme, surface);
                 let ratio = contrast_ratio(ring, fill);
-                assert!(
-                    ratio >= NON_TEXT_MINIMUM,
-                    "{name}: the ring on the {place} is {ratio:.2} to one, under {NON_TEXT_MINIMUM}"
-                );
+                if ratio < NON_TEXT_MINIMUM {
+                    violations.push(format!(
+                        "{name}: the ring on the {place} is {ratio:.2} to one, under {NON_TEXT_MINIMUM}"
+                    ));
+                }
             }
         }
     }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
 }
 
 #[test]
@@ -196,6 +336,210 @@ fn the_focus_ring_follows_the_surface_it_is_drawn_on() {
     let primary = ring_color(&theme, Surface::Primary);
     assert_eq!(primary, theme.extended_palette().primary.base.text);
     assert_ne!(primary, theme.palette().text);
+}
+
+#[test]
+fn the_label_of_every_enabled_button_is_readable_on_its_fill_in_every_theme() {
+    let mut violations = Vec::new();
+    for (name, theme) in themes_the_window_can_show() {
+        for emphasis in EMPHASES {
+            for state in enabled_states() {
+                let label = emphasis.style()(&theme, state).text_color;
+                for (place, fill) in fills_in(emphasis, &theme, state) {
+                    // A label that is not opaque, as the hovered one of a plain button is, is
+                    // read as it looks over its ground.
+                    let ratio = contrast_ratio(laid_over(label, fill), fill);
+                    if ratio < TEXT_MINIMUM {
+                        violations.push(format!(
+                            "{name}: the label of the {place} is {ratio:.2} to one, under {TEXT_MINIMUM}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
+}
+
+#[test]
+fn the_label_of_a_disabled_button_keeps_the_contrast_it_is_brought_to_in_every_theme() {
+    // A disabled button is exempt from WCAG 1.4.3, so the bar is the one the toolkit module
+    // sets itself, over the window and over a box, the two places a button is laid.
+    let mut violations = Vec::new();
+    for (name, theme) in themes_the_window_can_show() {
+        for emphasis in EMPHASES {
+            let label = emphasis.style()(&theme, button::Status::Disabled).text_color;
+            for (place, fill) in fills_in(emphasis, &theme, button::Status::Disabled) {
+                let ratio = contrast_ratio(laid_over(label, fill), fill);
+                if ratio < DISABLED_LABEL_MINIMUM {
+                    violations.push(format!(
+                        "{name}: the disabled label of the {place} is {ratio:.2} to one, under {DISABLED_LABEL_MINIMUM}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
+}
+
+#[test]
+fn the_boundary_of_every_button_that_draws_one_is_visible_on_the_page_in_every_theme() {
+    // WCAG 1.4.11: what identifies a control must reach 3 to one against what is next to it.
+    // That is the border when the button draws one, and its fill when it does not. Measured in
+    // every state a button answers to; a disabled one is exempt from the criterion.
+    let mut violations = Vec::new();
+    for (name, theme) in themes_the_window_can_show() {
+        for emphasis in EMPHASES {
+            if emphasis == Emphasis::Plain {
+                // A plain button is its label and nothing else: no fill and no border, so it has
+                // no boundary to measure. `a_plain_button_draws_neither_a_fill_nor_a_border`
+                // pins that, so the exemption ends the day it is given a fill.
+                continue;
+            }
+            for state in enabled_states() {
+                let style = emphasis.style()(&theme, state);
+                let boundary = if style.border.width > 0.0 {
+                    style.border.color
+                } else {
+                    plain(style.background, "the fill of a button")
+                };
+                for (place, under) in places(&theme) {
+                    let ratio = contrast_ratio(laid_over(boundary, under), under);
+                    if ratio < NON_TEXT_MINIMUM {
+                        violations.push(format!(
+                            "{name}: the boundary of a {emphasis:?} button over the {place}, {state:?}, is {ratio:.2} to one, under {NON_TEXT_MINIMUM}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
+}
+
+#[test]
+fn a_plain_button_draws_neither_a_fill_nor_a_border() {
+    for (name, theme) in themes_the_window_can_show() {
+        for state in STATES {
+            let style = Emphasis::Plain.style()(&theme, state);
+            assert!(
+                style.background.is_none(),
+                "{name}: a plain button has a fill in {state:?}: measure its boundary"
+            );
+            assert!(
+                style.border.width <= 0.0,
+                "{name}: a plain button has a border in {state:?}: measure its boundary"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_current_choice_is_not_drawn_as_the_page_it_stands_on() {
+    for (name, theme) in themes_the_window_can_show() {
+        for state in enabled_states() {
+            let fill = plain(
+                Emphasis::Current.style()(&theme, state).background,
+                "the fill of the current choice",
+            );
+            for (place, under) in places(&theme) {
+                assert_ne!(
+                    fill, under,
+                    "{name}: the current choice has the fill of the {place}, {state:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_current_choice_is_not_taken_for_a_primary_button() {
+    for (name, theme) in themes_the_window_can_show() {
+        for state in enabled_states() {
+            let current = Emphasis::Current.style()(&theme, state);
+            let primary = Emphasis::Primary.style()(&theme, state);
+            assert_ne!(
+                current.background, primary.background,
+                "{name}: the current choice has the fill of a primary button, {state:?}"
+            );
+        }
+        // Its edge is in the primary colour and thicker than the edge of any other button, so
+        // that it is marked by a shape as well as by a tint.
+        let current = Emphasis::Current.style()(&theme, button::Status::Active);
+        assert_eq!(
+            current.border.color,
+            theme.extended_palette().primary.base.color,
+            "{name}: the edge of the current choice"
+        );
+        for other in EMPHASES {
+            if other == Emphasis::Current {
+                continue;
+            }
+            let edge = other.style()(&theme, button::Status::Active).border.width;
+            assert!(
+                current.border.width > edge,
+                "{name}: the edge of the current choice is not thicker than that of {other:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_button_that_has_a_fill_has_one_of_its_own_in_every_theme() {
+    // A fill shared with another emphasis, or with the page, would say nothing the other does
+    // not: the danger button must not collapse into the primary one, nor the current choice into
+    // the page.
+    for (name, theme) in themes_the_window_can_show() {
+        let fills: Vec<(Emphasis, Color)> = EMPHASES
+            .into_iter()
+            .filter(|emphasis| *emphasis != Emphasis::Plain)
+            .map(|emphasis| {
+                let style = emphasis.style()(&theme, button::Status::Active);
+                (emphasis, plain(style.background, "the fill of a button"))
+            })
+            .collect();
+        for (index, (first, first_fill)) in fills.iter().enumerate() {
+            for (_, under) in places(&theme) {
+                assert_ne!(
+                    *first_fill, under,
+                    "{name}: a {first:?} button is drawn with the fill of the page"
+                );
+            }
+            for (second, second_fill) in &fills[index + 1..] {
+                assert_ne!(
+                    first_fill, second_fill,
+                    "{name}: {first:?} and {second:?} buttons are drawn with the same fill"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fill_that_already_reads_is_drawn_as_the_toolkit_draws_it() {
+    // The adjustment of the fill touches only a fill whose label does not read on it. The
+    // secondary button reads at the target in both themes by the numbers of the toolkit, so its
+    // fill must come out exactly as `button::secondary` gives it.
+    for (name, theme) in themes_the_window_can_show() {
+        let drawn = Emphasis::Secondary.style()(&theme, button::Status::Active).background;
+        let toolkit = button::secondary(&theme, button::Status::Active).background;
+        assert_eq!(
+            drawn, toolkit,
+            "{name}: a fill that already reads was changed"
+        );
+    }
+}
+
+#[test]
+fn hovering_the_current_choice_changes_its_fill() {
+    for (name, theme) in themes_the_window_can_show() {
+        let active = Emphasis::Current.style()(&theme, button::Status::Active).background;
+        let hovered = Emphasis::Current.style()(&theme, button::Status::Hovered).background;
+        assert_ne!(
+            hovered, active,
+            "{name}: the current choice does not answer to the pointer"
+        );
+    }
 }
 
 #[test]

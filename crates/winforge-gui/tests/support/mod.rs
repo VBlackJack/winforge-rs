@@ -35,7 +35,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use iced::{Element, Settings, Size};
+use iced::{Element, Rectangle, Settings, Size};
+use iced_test::selector::Candidate;
 use iced_test::simulator::Simulator;
 use winforge_core::app::{Application, Dependency, DependencyKind, Environment};
 use winforge_core::catalog::Catalog;
@@ -60,6 +61,7 @@ use winforge_gui::app::{App, Config, Message, Paths, Work};
 use winforge_gui::machine::{
     Machine, Presence, RunJob, ShellFailure, UpdatePlan, detect_all, plan_with, update_plan_with,
 };
+use winforge_gui::widgets::{CURRENT_MARK, MARK_GAP, NAV_WIDTH};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
 
 /// The text of an application's key in the fake computer: its detection rule, however it is
@@ -620,6 +622,75 @@ pub const WINDOW: Size = Size::new(1100.0, 900.0);
 /// Whether the text `label` is drawn anywhere in the window.
 pub fn shows(ui: &mut Drawn<'_>, label: &str) -> bool {
     ui.find(label).is_ok()
+}
+
+/// Every piece of text the window draws, with where it sits, in the order the tree is walked.
+///
+/// A label is found by its words, and `find` returns the first text that has them: two places
+/// that read the same are not told apart by it. This lists them all, so that a test can say
+/// which one it means.
+pub fn texts(ui: &mut Drawn<'_>) -> Vec<(String, Rectangle)> {
+    let seen: Arc<Mutex<Vec<(String, Rectangle)>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    // A selector that never selects walks the whole tree, and keeps what it passes on the way.
+    let _ = ui.find(move |candidate: Candidate<'_>| -> Option<()> {
+        if let Candidate::Text {
+            bounds, content, ..
+        } = candidate
+        {
+            sink.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((content.to_owned(), bounds));
+        }
+        None
+    });
+    seen.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Whether the text `label` is drawn in the page, to the right of the list of places, where the
+/// list of places also says "Plan" and "Result".
+pub fn shows_on_the_page(ui: &mut Drawn<'_>, label: &str) -> bool {
+    texts(ui)
+        .iter()
+        .any(|(content, bounds)| content == label && bounds.x >= NAV_WIDTH)
+}
+
+/// Whether the text `label` is drawn in the list of places on the left.
+pub fn shows_in_the_places(ui: &mut Drawn<'_>, label: &str) -> bool {
+    texts(ui)
+        .iter()
+        .any(|(content, bounds)| content == label && bounds.x < NAV_WIDTH)
+}
+
+/// The labels of the choices the window marks as the current one: each text that has the mark
+/// glyph directly in front of it, on its line, in the slot a choice keeps for it. A label that
+/// is not marked has nothing in front of it.
+pub fn marked(ui: &mut Drawn<'_>) -> Vec<String> {
+    let all = texts(ui);
+    let glyph = CURRENT_MARK.to_string();
+    let tolerance = 0.5;
+    all.iter()
+        .filter(|(content, _)| *content == glyph)
+        .filter_map(|(_, mark)| {
+            all.iter()
+                .find(|(content, label)| {
+                    *content != glyph
+                        && (label.x - (mark.x + mark.width) - MARK_GAP).abs() <= tolerance
+                        && mark.center_y() >= label.y
+                        && mark.center_y() <= label.y + label.height
+                })
+                .map(|(content, _)| content.clone())
+        })
+        .collect()
+}
+
+/// Whether the choice labelled `label` is the one marked as current.
+///
+/// A label read in two places (a profile in the chooser, a category in its list) is marked in
+/// at most one of them, and the list of places marks its own current entry too: asking by the
+/// label of the choice keeps a test from reading the wrong mark.
+pub fn is_marked(ui: &mut Drawn<'_>, label: &str) -> bool {
+    marked(ui).iter().any(|marked_label| marked_label == label)
 }
 
 /// What the window must never say about an update run, whichever way it ends: the

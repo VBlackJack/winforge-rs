@@ -12,9 +12,7 @@ nav-applications = Applications
 nav-plan = Plan
 nav-progress = Progress
 nav-afterwards = Result
-nav-current = > { $label }
 nav-disabled-note = A dimmed entry has nothing to show yet, or cannot be opened while a run is in progress.
-chooser-current = > { $label }
 
 # Applications.
 apps-search-placeholder = Search applications
