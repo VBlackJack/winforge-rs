@@ -87,13 +87,7 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
         if profile.problem.is_some() {
             // Listed, so that it is seen, but never chosen: it is greyed, its reason is
             // written under the chooser and the only thing it offers is to be deleted.
-            choices.push(choice(
-                profile_label(profile),
-                false,
-                None,
-                None,
-                Fit::Row,
-            ));
+            choices.push(choice(profile_label(profile), false, None, None, Fit::Row));
             continue;
         }
         let current = !nothing && is_current(app, index);
@@ -344,10 +338,11 @@ const CATEGORY_LINES: u8 = 2;
 /// The categories of the catalog, with how many applications each holds.
 ///
 /// Every chip is as wide as the column and as tall as two lines of text, whatever its name, so
-/// the column is an even stack. A name that does not fit on a line wraps, and the count that
-/// ends it stays readable: `iced` has no ellipsis, and a hard cut at the edge would take the
-/// count first. The names are a catalog's identifiers when there is no translation, so there is
-/// no length they can be assumed to stay under: what is left of the third line is cut.
+/// the column is an even stack. A name that does not fit on a line wraps, and a name that fits
+/// two lines, which every translated category name does, keeps its count. The names are a
+/// catalog's identifiers when there is no translation, so there is no length they can be assumed
+/// to stay under: what is left after the second line is cut, and the count with it, because
+/// `iced` 0.14 has no ellipsis to mark the cut.
 fn categories(app: &App) -> Element<'_, Message> {
     let fit = Fit::Column {
         lines: CATEGORY_LINES,
@@ -376,14 +371,10 @@ fn categories(app: &App) -> Element<'_, Message> {
             fit,
         ));
     }
-    scrollable(
-        container(entries)
-            .padding([0, 12])
-            .width(Length::Fill),
-    )
-    .width(CATEGORY_WIDTH)
-    .height(Length::Fill)
-    .into()
+    scrollable(container(entries).padding([0, 12]).width(Length::Fill))
+        .width(CATEGORY_WIDTH)
+        .height(Length::Fill)
+        .into()
 }
 
 /// One row per application that the search and the category let through.

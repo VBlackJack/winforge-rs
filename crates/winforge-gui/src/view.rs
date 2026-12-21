@@ -31,8 +31,8 @@ use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
 use crate::widgets::{
-    Emphasis, Fit, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, choice,
-    heading, note, toned,
+    Emphasis, Fit, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, choice, heading, note,
+    toned,
 };
 use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
 

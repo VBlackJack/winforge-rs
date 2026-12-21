@@ -67,13 +67,22 @@ const EDGE_WIDTH: f32 = 1.0;
 /// How thick the edge of the button that marks the current choice is. It is drawn inside the
 /// button, so it never changes the size of the button.
 const CURRENT_EDGE_WIDTH: f32 = 2.0;
-/// How much of the colour of the primary family is in the fill of the current choice, which is
-/// where its fill starts: the fill is paler until the text of the window reads on it at
-/// [`TONE_TEXT_CONTRAST`].
+/// How much of the page is in the fill of the current choice, which is where its fill starts
+/// (`mix(tone, page, share)` gives the page that share, so the rest is the primary colour): the
+/// share grows until the text of the window reads on the fill at [`TONE_TEXT_CONTRAST`].
 const CURRENT_TINT_SHARE: f32 = 0.30;
-/// How much of the text colour is mixed into the fill of the current choice when the pointer is
-/// over it.
+/// How much of the page background is mixed into the fill of the current choice when the pointer
+/// is over it. Toward the page and not toward the text: the label is the text of the page, so a
+/// step toward the page always raises the contrast of the label, where a step toward the text
+/// lowers it.
 const CURRENT_HOVER_SHARE: f32 = 0.08;
+/// The contrast a button label is held to on its fill: WCAG's 4.5 to one plus a margin, because
+/// the luminance formula of the toolkit and an independent one differ in the last digits, and a
+/// fill that lands on the line would read 4.49 to the second.
+const BUTTON_TEXT_CONTRAST: f32 = 4.6;
+/// How many steps lead from a fill toward black or white, in the search for the fill a label
+/// reads on.
+const BUTTON_FILL_STEPS: u8 = 20;
 /// The fraction of its opacity a disabled fill keeps, which is what the toolkit does.
 const DISABLED_FILL_ALPHA: f32 = 0.5;
 /// The contrast the label of a disabled button is brought to, against what lies under it: a
@@ -177,8 +186,8 @@ fn danger_style(theme: &Theme, status: button::Status) -> button::Style {
 /// The fill of the button that marks the current choice, and the text that reads on it.
 ///
 /// A tint of the primary colour in the page: the text of the page is readable on it, and it is
-/// paler than the fill of a primary button in both themes. The edge of the button, in the
-/// primary colour itself, is what draws its boundary.
+/// closer to the page than the fill of a primary button in both themes. The edge of the button,
+/// in the primary colour itself, is what draws its boundary.
 #[must_use]
 pub fn current_fill(theme: &Theme) -> Pair {
     let palette = theme.extended_palette();
@@ -193,7 +202,11 @@ fn current_style(theme: &Theme, status: button::Status) -> button::Style {
     let palette = theme.extended_palette();
     let rest = current_fill(theme);
     let fill = if status == button::Status::Hovered {
-        mix(rest.color, rest.text, CURRENT_HOVER_SHARE)
+        mix(
+            rest.color,
+            palette.background.base.color,
+            CURRENT_HOVER_SHARE,
+        )
     } else {
         rest.color
     };
@@ -216,8 +229,15 @@ fn current_style(theme: &Theme, status: button::Status) -> button::Style {
 }
 
 /// Gives a style of the toolkit the shape every button of the window shares: one corner radius,
-/// the one of the focus ring, an edge when `edge` says so, and a label that can be read when
-/// the button is disabled.
+/// the one of the focus ring, an edge when `edge` says so, a fill the label reads on, and a label
+/// that can be read when the button is disabled.
+///
+/// The toolkit does not check its own pairs: the default label of a primary button reads 4.43 to
+/// one on its fill in the light theme, under the 4.5 of WCAG, and worse under the pointer. Every
+/// opaque fill that does not carry its label at [`BUTTON_TEXT_CONTRAST`] is stepped away from the
+/// label by [`readable_fill`], so the fill yields and the text never does. A fill that already
+/// reads is left exactly as the toolkit draws it. The edge of [`Edge::Fill`] is taken from the
+/// fill after that step, so that it follows the fill.
 ///
 /// The toolkit halves the opacity of the fill and of the label of a disabled button, which
 /// leaves a primary label at 1.41 to one against the window of the light theme. The fill is
@@ -229,21 +249,25 @@ fn shaped(
     edge: &Edge,
 ) -> button::Style {
     let disabled = status == button::Status::Disabled;
+    if let Some(Background::Color(color)) = style.background
+        && !disabled
+        && color.a >= 1.0
+    {
+        style.background = Some(Background::Color(readable_fill(color, style.text_color)));
+    }
     let fill = match style.background {
         Some(Background::Color(color)) => Some(color),
         _ => None,
     };
     let (color, width) = match *edge {
         Edge::Bare => (Color::TRANSPARENT, 0.0),
+        // The fill of a disabled button is already half transparent, and so is its edge.
         Edge::Fill => (fill.unwrap_or(Color::TRANSPARENT), EDGE_WIDTH),
+        Edge::Line(color, width) if disabled => (color.scale_alpha(DISABLED_FILL_ALPHA), width),
         Edge::Line(color, width) => (color, width),
     };
     style.border = Border {
-        color: if disabled {
-            color.scale_alpha(DISABLED_FILL_ALPHA)
-        } else {
-            color
-        },
+        color,
         width,
         radius: CONTROL_RADIUS.into(),
     };
@@ -253,7 +277,32 @@ fn shaped(
     style
 }
 
-/// What `fill`, which may be half transparent, looks like laid over the opaque `under`.
+/// The fill nearest to `fill` that carries `label` at [`BUTTON_TEXT_CONTRAST`] to one.
+///
+/// Step 0 is `fill` itself, so a fill that already reads is returned unchanged. The next steps
+/// mix `fill` toward black when the label is lighter than the fill, toward white otherwise, one
+/// of [`BUTTON_FILL_STEPS`] at a time, and the first that reads is taken. When no step reads,
+/// the last one, the extreme, is the best the fill can do.
+fn readable_fill(fill: Color, label: Color) -> Color {
+    let away = if label.relative_luminance() > fill.relative_luminance() {
+        Color::BLACK
+    } else {
+        Color::WHITE
+    };
+    let mut candidate = fill;
+    for step in 0..=BUTTON_FILL_STEPS {
+        let share = f32::from(step) / f32::from(BUTTON_FILL_STEPS);
+        candidate = mix(fill, away, share);
+        if label.relative_contrast(candidate) >= BUTTON_TEXT_CONTRAST {
+            break;
+        }
+    }
+    candidate
+}
+
+/// What `fill`, which may be half transparent, looks like laid over the opaque `under` when the
+/// colours are blended as stored, in sRGB. That is how the software renderer of the toolkit
+/// (tiny-skia, used on a computer with no graphics driver) blends.
 fn laid_over(fill: Color, under: Color) -> Color {
     Color {
         r: fill.r * fill.a + under.r * (1.0 - fill.a),
@@ -263,16 +312,28 @@ fn laid_over(fill: Color, under: Color) -> Color {
     }
 }
 
+/// What `fill`, which may be half transparent, looks like laid over the opaque `under` when the
+/// colours are blended in linear light. That is how the graphics renderer of the toolkit (wgpu,
+/// with an sRGB surface) blends, and the two renderers give different colours for one fill.
+fn laid_over_linear(fill: Color, under: Color) -> Color {
+    mix(under, Color { a: 1.0, ..fill }, fill.a)
+}
+
 /// The colour of the label of a disabled button whose fill is `fill`, when it has one.
 ///
 /// The text colour of the page, faded toward what lies under the label for as long as it stays
 /// at [`DISABLED_LABEL_CONTRAST`] to one against it, both over the window and over a box on it,
-/// which are the two places a button is laid.
+/// which are the two places a button is laid, and under both ways of blending a half transparent
+/// fill ([`laid_over`] and [`laid_over_linear`]), because which one is drawn depends on the
+/// renderer the computer runs. When no step reaches it, the text of the page is kept.
 fn disabled_label(theme: &Theme, fill: Option<Color>) -> Color {
     let palette = theme.extended_palette();
     let page = palette.background.base;
-    let unders = [page.color, palette.background.weakest.color]
-        .map(|under| fill.map_or(under, |fill| laid_over(fill, under)));
+    let unders = [page.color, palette.background.weakest.color].map(|under| {
+        fill.map_or([under, under], |fill| {
+            [laid_over(fill, under), laid_over_linear(fill, under)]
+        })
+    });
     (0..=DISABLED_LABEL_STEPS)
         .rev()
         .map(|step| f32::from(step) / f32::from(DISABLED_LABEL_STEPS))
@@ -280,6 +341,7 @@ fn disabled_label(theme: &Theme, fill: Option<Color>) -> Color {
         .find(|label| {
             unders
                 .iter()
+                .flatten()
                 .all(|under| label.relative_contrast(*under) >= DISABLED_LABEL_CONTRAST)
         })
         .unwrap_or(page.text)

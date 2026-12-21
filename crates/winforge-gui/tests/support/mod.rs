@@ -644,8 +644,7 @@ pub fn texts(ui: &mut Drawn<'_>) -> Vec<(String, Rectangle)> {
         }
         None
     });
-    let found = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    found
+    seen.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// Whether the text `label` is drawn in the page, to the right of the list of places, where the
@@ -683,6 +682,15 @@ pub fn marked(ui: &mut Drawn<'_>) -> Vec<String> {
                 .map(|(content, _)| content.clone())
         })
         .collect()
+}
+
+/// Whether the choice labelled `label` is the one marked as current.
+///
+/// A label read in two places (a profile in the chooser, a category in its list) is marked in
+/// at most one of them, and the list of places marks its own current entry too: asking by the
+/// label of the choice keeps a test from reading the wrong mark.
+pub fn is_marked(ui: &mut Drawn<'_>, label: &str) -> bool {
+    marked(ui).iter().any(|marked_label| marked_label == label)
 }
 
 /// What the window must never say about an update run, whichever way it ends: the

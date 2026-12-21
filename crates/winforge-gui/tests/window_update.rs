@@ -43,7 +43,7 @@ use winforge_gui::machine::{Machine, UpdateCheck};
 
 use support::{
     FakeMachine, UPDATE_PAGE_FORBIDDEN, WINDOW, app_id, app_with, application, catalog_of, config,
-    draw, feed, shows, text_containing_any,
+    draw, feed, is_marked, shows, text_containing_any,
 };
 
 /// The language is process-wide state: tests that read or switch it take turns.
@@ -865,13 +865,13 @@ fn the_handed_profile_is_labelled_as_the_approved_selection_only_in_the_elevated
     for (language, handoff, folder) in [
         (
             "en",
-            "> selection-test (the selection you approved)",
-            "> selection-test (from this folder)",
+            "selection-test (the selection you approved)",
+            "selection-test (from this folder)",
         ),
         (
             "fr",
-            "> selection-test (la sélection que vous avez approuvée)",
-            "> selection-test (de ce dossier)",
+            "selection-test (la sélection que vous avez approuvée)",
+            "selection-test (de ce dossier)",
         ),
     ] {
         let state = TempDir::new().unwrap();
@@ -879,7 +879,10 @@ fn the_handed_profile_is_labelled_as_the_approved_selection_only_in_the_elevated
         feed(&mut copy, [Message::Navigate(Place::Applications)]);
         use_language(language);
         let mut ui = draw(&copy, WINDOW);
-        assert!(shows(&mut ui, handoff), "{language}");
+        assert!(
+            is_marked(&mut ui, handoff),
+            "{language}: the handed profile is the current one"
+        );
         assert!(!shows(&mut ui, folder), "{language}");
         drop(ui);
 
@@ -889,7 +892,7 @@ fn the_handed_profile_is_labelled_as_the_approved_selection_only_in_the_elevated
         use_language(language);
         let mut ui = draw(&plain, WINDOW);
         assert!(
-            shows(&mut ui, folder),
+            is_marked(&mut ui, folder),
             "{language}: without a digest the profile is a folder given"
         );
         assert!(!shows(&mut ui, handoff), "{language}");
