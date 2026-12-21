@@ -32,8 +32,8 @@ use crate::i18n::fl;
 use crate::machine::UpdateCheck;
 use crate::texts::{self, skip_reason, source_label};
 use crate::widgets::{
-    Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, action_with_id, boxed, heading,
-    kept_action_with_id, note,
+    Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, action_with_id, boxed, group_title,
+    heading, kept_action_with_id, note,
 };
 
 /// The button that leaves the plan: back to choosing applications for an installation, back to
@@ -106,11 +106,20 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     for (index, operation) in plan.operations.iter().enumerate() {
         list = list.push(operation_row(app, kind, index, operation));
     }
-    for skipped in shown {
-        list = list.push(skipped_row(app, kind, skipped));
-    }
-    if folded > 0 {
-        list = list.push(note(fl!("plan-skipped-folded-update", count = folded)));
+    // What the plan leaves out is a group of its own, headed with its count the way the result
+    // page heads its groups: past the numbered operations the person would otherwise scroll
+    // into unnumbered rows with nothing but a narrow word to say they are another thing. The
+    // count is the one the summary gives, the rows folded into the line below included.
+    if !plan.skipped.is_empty() {
+        let mut group: Column<'a, Message> =
+            column![group_title(skipped_group_title(kind, plan.skipped.len()))].spacing(SPACING);
+        for skipped in shown {
+            group = group.push(skipped_row(app, kind, skipped));
+        }
+        if folded > 0 {
+            group = group.push(note(fl!("plan-skipped-folded-update", count = folded)));
+        }
+        list = list.push(boxed(group));
     }
 
     // Everything above the buttons scrolls, the heading and the sentences and the boxes with
@@ -181,6 +190,14 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     ]
     .spacing(SPACING)
     .into()
+}
+
+/// The title of the group of what the plan leaves out, in the vocabulary of the kind of plan.
+fn skipped_group_title(kind: OperationKind, count: usize) -> String {
+    match kind {
+        OperationKind::Install => fl!("plan-group-skipped", count = count),
+        OperationKind::Update => fl!("plan-group-skipped-update", count = count),
+    }
 }
 
 /// The sentence that counts what the plan holds, in the vocabulary of what it does.

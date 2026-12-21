@@ -33,8 +33,8 @@ use crate::focus::focusable;
 use crate::i18n::fl;
 use crate::model::{Availability, ProfileChoice, ProfileOrigin};
 use crate::texts::{
-    application_name, category_label, presence_sentence, profile_problem, shipped_profile_about,
-    shipped_profile_name, store_failure, unavailable_reason,
+    application_about, application_name, category_label, presence_sentence, profile_problem,
+    shipped_profile_about, shipped_profile_name, store_failure, unavailable_reason,
 };
 use crate::widgets::{
     BOLD, CATEGORY_WIDTH, Emphasis, SMALL_TEXT, SPACING, action, action_with_id, boxed, note,
@@ -427,8 +427,10 @@ fn application_row<'a>(app: &'a App, application: &'a Application) -> Element<'a
         );
 
     let mut lines: Column<'a, Message> = column![tick].spacing(2);
-    lines = lines
-        .push(container(text(application.description.as_str()).size(SMALL_TEXT)).padding([0, 28]));
+    lines = lines.push(
+        container(text(application_about(id, &application.description)).size(SMALL_TEXT))
+            .padding([0, 28]),
+    );
     // The word that says the application is already here is the line to find when scanning the
     // list, so it is set in bold. It stays a sentence: its weight is an addition to its words.
     if let Some(sentence) = app.presence_of(id).and_then(presence_sentence) {
