@@ -2599,9 +2599,15 @@ are the numbers that drifted. Two of the 18 close one part of their item and say
 header, one for the misspellings and one for the JSON reader, so "closed" here means the header
 says closed and nothing more. One item counted open says in its own body that both of its halves
 were settled on 2026-12-06: it is the census of byte shapes and durable files, and its counts are
-what is now stale, because `receipts/run.lock` and the profile store's temporary are in neither
-its enumeration nor the table in `docs/format.md`. It stays open on its numbers, not on its
-work.
+what is now stale. Three files the program writes were in neither its enumeration nor the table in
+`docs/format.md`: `receipts/run.lock`, the temporary a profile store writes when it overwrites a
+profile, and the temporary of a settings record. The counts were corrected on 2026-12-21, and so
+was this sentence, which said before that `run.lock` was missing from the table in
+`docs/format.md`. That was true and misleading at once: the table carries only the shapes that
+carry a format number, so `run.lock` cannot be in it, and the page names it in the prose above the
+table that says what the table leaves out. A sentence in a document about counts going wrong
+should not let a reader infer a silence that is not there. It stays open on its numbers, not on
+its work, and what it would take to close it is written in the item.
 
 Those four numbers are measured from this section, by
 `crates/winforge-cli/tests/documented_figures.rs`, which counts the items by the words their
@@ -3022,9 +3028,11 @@ no parsing rule, which is this list's own test for what belongs on it.
   after the freeze; that gap is still there, through `cause-detection-other`, and is written
   down with the others.
 
-- **Five byte shapes reach a disk, six durable files carry one, seven durable files are written,
-  and two temporary names, an eighth and a ninth, are written on every save.** The scope is the
-  receipts folder and the catalog and profile folders. The five shapes: a receipt and a resume
+- **Five byte shapes reach a disk, six durable files carry one, eight durable files are written,
+  and four temporary names, a ninth through a twelfth, are written on one save or another.** The
+  scope is the receipts folder and the catalog and profile folders. The counts in this header were
+  corrected on 2026-12-21, and what they were before is in the paragraph at the end of this item,
+  with how they came to be wrong. The five shapes: a receipt and a resume
   state are JSON
   through `write_json_durably`; a catalog application file and a catalog profile file are TOML with our
   header, both through the same `write_entry`, and both reachable in production only from the
@@ -3040,7 +3048,8 @@ no parsing rule, which is this list's own test for what belongs on it.
   the five, and a reader that went by contents could not tell the two apart. A plan that freezes
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
-  file per application under `logs/{plan_id}/{app_id}.log` (`receipts.rs:81`, used from
+  file per application under `logs/{plan_id}/{app_id}.log`
+  (`crates/winforge-engine/src/receipts.rs:134`, used from <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn log_relative_path -->
   `crates/winforge-engine/src/executor.rs:482`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
@@ -3066,7 +3075,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   **every** successful save and then renames it into place, so bytes always reach the disk under
   `<plan_id>.json.tmp` or `<plan_id>.resume.json.tmp`. The name survives when the process dies
   and also when the rename itself fails, because the error path of the rename at
-  `receipts.rs:392` returns
+  `crates/winforge-engine/src/durable.rs:60` returns <!-- cite: crates/winforge-engine/src/durable.rs = std::fs::rename(&temporary, path).map_err(|error| EngineError::io(IoAction::Save, path, error)) -->
   without removing it, and nothing else ever does. That is what makes it notable: the download
   path cleans up its own `.part` file on every failure path
   (`crates/winforge-engine/src/download.rs:474`, `:482`, `:492`), so the product is inconsistent <!-- cite: crates/winforge-engine/src/download.rs =             let _ = fs::remove_file(&partial); -->
@@ -3077,6 +3086,53 @@ no parsing rule, which is this list's own test for what belongs on it.
   Six files carry a serialised shape, but the two temporaries carry a complete receipt and a
   complete resume state, shapes one and two, so counting the files that can hold a serialised
   shape gives eight.
+
+  **Three more files were found on 2026-12-21, and the counts above are the corrected ones.**
+  The eighth durable file is `receipts/run.lock`, which `acquire_run_lock`
+  (`crates/winforge-engine/src/run_lock.rs:62`) creates in the receipts folder and which nothing <!-- cite: crates/winforge-engine/src/run_lock.rs = let path = receipts_dir.join(RUN_LOCK_FILE); -->
+  ever removes: the lock is released by a `File`'s `Drop`, and releasing a lock is not deleting a
+  file. It is counted here even though **no byte is ever written into it**: the handle is opened
+  with `truncate(false)` on purpose and nothing writes through it, so the file is permanently
+  empty. A zero byte file counts on this list for the same reason the taken-up marker counts: this
+  list has been counting names that exist on disk, not calls that write bytes, since the marker was
+  added to it. Its name is already held by tests rather than by this document, at
+  `crates/winforge-cli/tests/cli.rs:2766`, which asserts the receipts folder holds nothing but it. <!-- cite: crates/winforge-cli/tests/cli.rs = "run.lock" -->
+  The eleventh name is the temporary a profile store writes when it **overwrites** a profile,
+  built at `crates/winforge-engine/src/profile_store.rs:478` as <!-- cite: crates/winforge-engine/src/profile_store.rs = let temp = stored.folder.join(format!( -->
+  `profile.toml.<pid>-<millis>.tmp`. That is a pattern and not a name, so it cannot be pinned the
+  way `run.lock` and `.resume.json.tmp` can, and the exit condition of this item is met for it the
+  way it is met for the upgrade log this list puts out of scope: by saying what the pattern is
+  rather than by freezing a string nobody can predict. It is written on an overwrite only, because
+  the other write path of that same store, `write_new`, opens the final name directly with
+  `create_new(true)` and syncs nothing, where the overwrite path writes a temporary, syncs it, and
+  renames. **That is the better example of this product arguing with itself than the one above**:
+  not two different subsystems treating a temporary differently, but one store writing the same
+  file name in the same folder two ways, one atomic and durable and one neither. The temporary is
+  also removed on every failure path of the overwrite, like the download's `.part` and unlike
+  `.json.tmp`.
+  The twelfth name is the temporary of a settings record. `write_json_durably` has **three**
+  callers in production, not the two this item has been describing: the receipt, the resume state,
+  and `write_record` at `crates/winforge-engine/src/settings.rs:424`, so a settings run also <!-- cite: crates/winforge-engine/src/settings.rs = write_json_durably(path, record)?; -->
+  writes `<plan_id>.json.tmp`, in the settings records folder rather than beside a receipt, and
+  writes it repeatedly: once before the registry is touched, once after each setting and once at
+  the end. Whether that folder is inside this item's declared scope is genuinely arguable, since it
+  is a sibling of the receipts folder and deliberately not inside it, so that the receipt lister
+  cannot read a record as a corrupt receipt. It is counted here anyway, because the alternative is
+  a sentence saying "the two temporaries" that is wrong about the program whatever the scope is
+  held to be, and because `docs/format.md` has no scope to hide behind at all: it opens by saying
+  what shape each file this program writes has.
+
+  **How these counts went wrong is the same way twice.** Four of this item's references are written
+  in a short form, a bare file name and a line, and the citation guard ignores a path without a
+  `crates/` prefix by design, which is written in that guard's own documentation. So a short form
+  rots in silence. Two of the four had rotted: the rename that leaves a temporary behind was given
+  as `receipts.rs:392`, which is now a line of a doc comment, and the log path helper was given as
+  `receipts.rs:81`, which is now 134. Both are repaired above and both are now written in full with
+  an anchor, so the guard can see them. The other two, `archive.rs:88` and `download.rs:464`, were
+  checked on 2026-12-21 and still name what they claim to. The lesson is not that a count was
+  wrong, which this item already says of itself twice. It is that **this document has two classes
+  of reference and only one of them is checked**, and the unchecked class looks exactly like the
+  checked one to a reader.
   Disposed of on 2026-12-06, as a property accepted on purpose rather than by a fixture, which is
   what the condition above allows: no reader ever opens the two temporaries or the taken-up
   marker, because the receipts listing filters on the `json` extension and the resume scan on the

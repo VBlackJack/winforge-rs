@@ -25,9 +25,14 @@ later build when the numbers below allow it, and nothing promises that it will b
 ## Every numbered shape, and what its reader accepts
 
 This table covers the shapes that **carry a format number**. It is not every file this program
-writes: the two temporaries beside a receipt, the taken-up marker that supersedes a resume state,
-`run.lock` in the receipts folder and the per-application log files carry no number and have no
-reader, and the log files' paths are frozen as paths rather than as a shape.
+writes: the temporary beside each file written through the durable helper, which is a receipt, a resume
+state and a settings record, the taken-up marker that supersedes a resume state, `run.lock` in the
+receipts folder, the temporary a profile store writes when it overwrites a profile, and the
+per-application log files carry no number and have no reader, and the log files' paths are frozen
+as paths rather than as a shape. Two of those are named by a pattern rather than by a name: the
+profile store's is `profile.toml.<pid>-<millis>.tmp`, built from the process and the clock, and
+the log files carry the plan and the application. A pattern can be frozen, but not the way a name
+is, and this page says so rather than listing a name nobody can predict.
 
 Every format constant declared under `crates/*/src` is named in the table below, and a guard
 asserts that rather than a reader believing it: `crates/winforge-cli/tests/documented_formats.rs`

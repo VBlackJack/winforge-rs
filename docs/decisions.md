@@ -6328,3 +6328,64 @@ accompanying assertion showed that past the clamp a row in the middle of a list 
 end. Both are now written as they are. None of this was reachable in this program, where the
 longest list is a few hundred rows, but a comment that overstates a guarantee is worse than no
 comment, because the next reader trusts it instead of the code.
+
+## 2026-12-21 - The census counts three more files, and one of its reference classes is unchecked
+
+The freeze list holds an item that counts the byte shapes and durable files this program writes.
+Its own body says both of its halves were settled two weeks ago, so it stands open on its numbers
+alone. The numbers were wrong by three files.
+
+**What was missing.** `receipts/run.lock`, which a run creates in the receipts folder and which
+nothing ever removes, because the lock is released by a handle's `Drop` and releasing a lock is
+not deleting a file. The temporary a profile store writes when it overwrites a profile. And the
+temporary of a settings record, which exists because the durable write helper has three callers in
+production and this item had been describing two.
+
+**`run.lock` is counted even though no byte is ever written into it.** The handle is opened with
+truncation off on purpose and nothing writes through it, so the file is permanently empty. It
+belongs on a list whose header says files "are written" because that list has been counting names
+that exist on disk rather than calls that write bytes ever since the taken-up marker was added to
+it, and the marker is a rename. The item now says that in a clause instead of leaving a reader to
+reconcile the two.
+
+**The profile store's temporary is a pattern, not a name**, built from the process and the clock,
+so it cannot be frozen the way `run.lock` can. The item's exit condition asks for file names to be
+pinned, and this one is satisfied the way it is satisfied for the upgrade log the list puts out of
+scope: by writing down what the pattern is rather than freezing a string nobody can predict. Along
+the way it produced a better example of this product arguing with itself than the one the item
+already carried. The point there was that the download cleans up its partial file on every failure
+path while the durable helper leaves its temporary behind. The sharper version is inside one
+module: a profile store overwriting a profile writes a temporary, syncs it and renames, and cleans
+up on failure, while the same store creating a profile opens the final name directly, syncs
+nothing, and is neither atomic nor durable, for the same file name in the same folder.
+
+**My own diagnosis was wrong on one point, and it is worth recording because of what it was wrong
+about.** The paragraph above the list said those files were in "neither its enumeration nor the
+table in `docs/format.md`". I read that as false for `run.lock`, since the format page names it.
+A challenge showed the sentence is literally true: the page names it in the prose **above** the
+table, in the sentence that says what the table leaves out, and it cannot be in the table at all,
+because the table carries only shapes that have a format number. The sentence was misleading
+rather than false. In a document whose subject is counts going wrong, calling a true sentence false
+would have been the same class of error it documents, so the correction says misleading and says
+exactly where the page does name the file.
+
+**The structural finding is the one worth keeping.** This document has two classes of reference
+and only one is checked. The citation guard ignores a path without a `crates/` prefix, by its own
+documented design, so a reference written as a bare file name and a line rots in silence while
+looking identical to a checked one. Four of this item's references were in the short form and two
+had already rotted: the rename that leaves a temporary behind pointed at a line that is now a doc
+comment, and the log path helper pointed fifty lines above where it now lives. Both are repaired,
+and all the short forms that name something checkable are now written in full with an anchor. The
+other two were verified by hand on the same day.
+
+**What this does not do is close the item.** The guard files an item as open unless its header
+begins with the closing words, so correcting five numbers inside that header changes nothing it
+sees. Two things would have to be settled first, and both are the owner's: whether the repair the
+item asks for in its own body, making the taken-up marker distinguishable from a waiting resume
+state, is still wanted, and whether the settings records folder, a deliberate sibling of the
+receipts folder, falls inside this item's declared scope at all. The counts are honest now either
+way, which is what was broken.
+
+One constant moved outside the documents: the number of citation anchors the guard expects, from
+66 to 72, because six anchors were added by this change. It is the bookkeeping of this prose and
+it is verified by counting the markers in the file.
