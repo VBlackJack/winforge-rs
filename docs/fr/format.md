@@ -144,9 +144,13 @@ désinstallation porte la clé où l'inscription a été lue (`registry_key`), l
 se trouve (`registry_view`), et `registration` : `appeared` quand le balayage fait avant
 l'installation ne la listait pas et que celui d'après la liste, `already_there` quand elle y était
 déjà, `not_known` sinon, ce qui est aussi le sens d'une clé absente ou d'une valeur inconnue. C'est
-ce que deux balayages ont vu, jamais une affirmation sur l'auteur de l'inscription. Rien n'agit
-dessus pour l'instant. Cet ajout n'a pas relevé le numéro, parce qu'une version qui ne connaît pas
-ces clés les ignore sans dommage.
+ce que deux balayages ont vu, jamais une affirmation sur l'auteur de l'inscription. Depuis le
+2026-12-22, un retrait par code produit ou par commande silencieuse lit les trois : il ne se lance
+que si Windows liste encore, à cette clé et dans cette vue, une inscription qui publie le moyen
+enregistré, et avec `--yes` seulement si `registration` vaut `appeared`. Pour un reçu écrit avant
+ces clés, toute inscription qui publie le moyen enregistré convient, et `--yes` ne retire jamais
+l'application. Un retrait par un gestionnaire de paquets ne lit aucune des trois. Cet ajout n'a pas
+relevé le numéro, parce qu'une version qui ne connaît pas ces clés les ignore sans dommage.
 
 **Un reçu garde ce que cette version ne connaît pas, et un profil non.** Marquer une application
 comme retirée réécrit son reçu. Un reçu qui porte une clé ou une valeur inconnue de cette version

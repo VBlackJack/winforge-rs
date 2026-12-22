@@ -70,7 +70,7 @@ cli-arg-resume-list = List the interrupted runs and stop.
 cli-arg-resume-forget = Set the newest interrupted run aside, so that it is not offered again.
 cli-arg-receipts-plan-id = The plan identifier, as "receipts list" shows it.
 cli-arg-uninstall-apps = The applications to remove.
-cli-arg-uninstall-yes = Do not ask for confirmation.
+cli-arg-uninstall-yes = Do not ask for confirmation. An application is then left for you to confirm when nothing shows that its Windows entry appeared during the installation, unless a package manager removes it.
 cli-arg-import-root = The folder of the old product.
 cli-arg-settings-status-ids = The settings to check. Default: all of them.
 cli-arg-settings-apply-ids = The settings to apply.
@@ -458,10 +458,12 @@ settings-explorer-note = Some of these changes do not appear until Explorer is r
 
 uninstall-list = Asked to remove:
 uninstall-entry-registered = { $name }, by removing the Windows entry named { $registered }
+uninstall-entry-registered-unsure = { $name }, by removing the Windows entry named { $registered }, though nothing shows that it appeared when WinForge installed the application: check that it is the right one
 uninstall-entry-unattended = { $name }, by running the method this run recorded
 uninstall-entry-by-hand = { $name }, which this program will not remove on its own: it shows you the command instead
 uninstall-entry-by-hand-none = { $name }, which this program will not remove on its own, and no command to run was recorded for it
 uninstall-entry-already-removed = { $name }, already removed, so nothing will be done
+uninstall-entry-refused = { $name }, which will not be removed: { $reason }
 
 uninstall-confirm =
     { $count ->
@@ -476,6 +478,11 @@ uninstall-failed = Could not remove { $name }: { $detail }
 uninstall-by-hand = { $name } was not removed: { $reason }
 uninstall-by-hand-command = Run this command yourself to remove it:
 uninstall-by-hand-none = { $name } publishes no command to run: use Windows Settings, Installed apps.
+uninstall-by-hand-confirm = To remove it, run "winforge uninstall { $id }" without --yes: it names the Windows entry and asks first.
+uninstall-by-hand-elevated = To remove it, run "winforge uninstall { $id }" from a terminal opened with "Run as administrator", or use Windows Settings, Installed apps.
+uninstall-by-hand-unelevated = To remove it, run "winforge uninstall { $id }" from a terminal opened without administrator permission, or use Windows Settings, Installed apps.
+uninstall-by-hand-again = To remove it, run "winforge uninstall { $id }" again and check what it says will be removed.
+uninstall-by-hand-settings = To remove it, use Windows Settings, Installed apps.
 uninstall-already-removed = { $name } was already removed ({ $moment } UTC): nothing to do.
 uninstall-stop-requested = Stop requested. The removal in progress will finish, then the run will stop. Press Ctrl+C again to stop at once.
 uninstall-progress-started = [{ $index }/{ $total }] Removing { $name }...
@@ -490,6 +497,15 @@ removal-blocker-publishes-no-quiet-command = it publishes no command that remove
 removal-blocker-publishes-no-method = the application publishes no way of removing it
 removal-blocker-manager-not-supported = the package manager { $manager } is not one this version can drive
 removal-blocker-needs-elevation = it needs administrator permission and this run does not have it
+removal-blocker-registry-not-read = the list of installed applications could not be read
+removal-blocker-registration-not-found = its Windows entry was not found: it may have been updated or removed since
+removal-blocker-registration-changed = its Windows entry now publishes another way of removing it than the one recorded
+removal-blocker-weak-evidence = nothing shows that its Windows entry appeared during the installation, so it may belong to another application
+removal-blocker-registered-for-one-account = it is registered for one account only, and this run has administrator permission
+removal-blocker-program-not-a-full-path = its uninstall command does not start with the full path of an .exe on a drive of this computer
+removal-blocker-program-outside-protected-folders = its uninstall program is not named by a path under Program Files, so it is not run with administrator permission
+removal-blocker-identifier-not-plain = the identifier recorded for the package manager is not a valid one
+removal-blocker-record-changed = what was recorded about it changed while the question was on screen
 
 ## Catalog
 

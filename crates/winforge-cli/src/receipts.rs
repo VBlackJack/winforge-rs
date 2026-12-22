@@ -16,23 +16,26 @@
 
 //! `receipts` and `uninstall`: what past installations did, and taking it off again.
 //!
-//! Removal runs only what the engine can prove silent. For everything else the engine
-//! hands back a command, and this module prints it. It never runs it: an uninstaller that
+//! Removal runs only what the engine can prove silent. For everything else the engine says
+//! why, at times with a command, which this module prints. It never runs it: an uninstaller that
 //! opens a window and waits would hang, and running a published command on somebody's
 //! behalf is not this program's call.
 
 use std::path::PathBuf;
 
+use i18n_embed::fluent::FluentLanguageLoader;
 use i18n_embed_fl::fl;
 use serde::{Deserialize, Serialize};
-use winforge_core::detection::{Inventory, UninstallMethod};
+use winforge_core::detection::{Inventory, RemovalBlocker};
 use winforge_core::ids::AppId;
 use winforge_core::plan::OperationOutcome;
 use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
 use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
 use winforge_engine::receipts::{is_plain_plan_id, mark_removed, read_receipt, receipt_path};
-use winforge_engine::{RemovalOutcome, StopSignal, remove_entry};
+use winforge_engine::{
+    RemovalAssessment, RemovalOutcome, RemovalRun, StopSignal, assess_removal, remove_entry,
+};
 
 use crate::cli::UninstallArgs;
 use crate::data::{StoredReceipt, read_receipts};
@@ -235,16 +238,44 @@ impl<I: Inventory> Session<'_, I> {
     }
 
     /// Says what each entry will undergo, before the question and on a `--yes` run too.
-    fn say_uninstall_list(&mut self, entries: &[(PlanId, ReceiptEntry)]) -> Result<(), CliError> {
+    ///
+    /// The engine decides it, against what Windows lists now, so that the list cannot promise
+    /// what the removal then refuses. `confirmed` is whether the question follows: it is the
+    /// confirmation the removal will be run with.
+    ///
+    /// Returns what was decided for each entry, in order: what was said is held to.
+    fn say_uninstall_list(
+        &mut self,
+        entries: &[(PlanId, ReceiptEntry)],
+        confirmed: bool,
+    ) -> Result<Vec<RemovalAssessment>, CliError> {
         let heading = fl!(self.loader, "uninstall-list");
         self.term.say(&heading)?;
+        let mut assessments = Vec::with_capacity(entries.len());
         for (_, entry) in entries {
-            let line = match listed_removal(entry) {
+            let run = RemovalRun {
+                elevated: self.services.elevated,
+                confirmed,
+            };
+            let assessment = assess_removal(entry, &self.services.inventory, run);
+            let line = match listed_removal(assessment.clone()) {
                 ListedRemoval::Registered(registered) => fl!(
                     self.loader,
                     "uninstall-entry-registered",
                     name = entry.app_name.clone(),
-                    registered = registered.to_owned()
+                    registered = registered
+                ),
+                ListedRemoval::RegisteredUnsure(registered) => fl!(
+                    self.loader,
+                    "uninstall-entry-registered-unsure",
+                    name = entry.app_name.clone(),
+                    registered = registered
+                ),
+                ListedRemoval::Refused(blocker) => fl!(
+                    self.loader,
+                    "uninstall-entry-refused",
+                    name = entry.app_name.clone(),
+                    reason = removal_blocker_text(&self.loader, &blocker)
                 ),
                 ListedRemoval::Unattended => fl!(
                     self.loader,
@@ -268,8 +299,9 @@ impl<I: Inventory> Session<'_, I> {
                 ),
             };
             self.term.say(&line)?;
+            assessments.push(assessment);
         }
-        Ok(())
+        Ok(assessments)
     }
 
     pub(crate) fn uninstall(&mut self, args: &UninstallArgs) -> Result<Exit, CliError> {
@@ -304,7 +336,7 @@ impl<I: Inventory> Session<'_, I> {
 
         // Said before the prompt, and also on a `--yes` run, so that the user can see which
         // Windows entry a recorded method will act on and catch a wrong pick.
-        self.say_uninstall_list(&entries)?;
+        let listed = self.say_uninstall_list(&entries, !args.yes)?;
 
         if !args.yes {
             let prompt = fl!(
@@ -331,11 +363,9 @@ impl<I: Inventory> Session<'_, I> {
         // follow, so a closed pipe must not stop it, as in `remove_entries`. The first call
         // speaks before anything is engaged, where failing to speak is still harmless to stop on.
         let _ = self.say_unreadable_receipts(&stored, &mut said);
-        let entries: Vec<(PlanId, ReceiptEntry)> = ids
-            .iter()
-            .zip(entries)
-            .map(|(id, before)| removal_source(&stored, id).unwrap_or(before))
-            .collect();
+        // Only an answer to the question approves anything, so only then is the list held to.
+        let shown = (!args.yes).then_some(listed);
+        let (entries, settled) = entries_under_lock(&stored, &ids, entries, shown);
 
         // Armed only now: a press while the question was on screen ended the program, which is
         // what whoever pressed meant.
@@ -343,7 +373,7 @@ impl<I: Inventory> Session<'_, I> {
             .services
             .stop
             .arm(fl!(self.loader, "uninstall-stop-requested"));
-        let reports = self.remove_entries(&entries, stop.as_ref())?;
+        let reports = self.remove_entries(&entries, settled, !args.yes, stop.as_ref())?;
         let left = entries.get(reports.len()..).unwrap_or_default();
         if !left.is_empty() {
             let line = self.not_attempted_line(left);
@@ -381,13 +411,18 @@ impl<I: Inventory> Session<'_, I> {
     /// one: a removal that has started runs to its end, so the entries after the stop are the
     /// ones never attempted. With a single entry that first read is the only one that can
     /// decide, which is why it is not skipped.
+    ///
+    /// `settled` holds, entry by entry, the outcome of those whose answer is already known:
+    /// for them nothing is run.
     fn remove_entries(
         &mut self,
         entries: &[(PlanId, ReceiptEntry)],
+        settled: Vec<Option<RemovalOutcome>>,
+        confirmed: bool,
         stop: &dyn StopSignal,
     ) -> Result<Vec<RemovalReport>, CliError> {
         let mut reports = Vec::with_capacity(entries.len());
-        for (index, (plan_id, entry)) in entries.iter().enumerate() {
+        for (index, ((plan_id, entry), settled)) in entries.iter().zip(settled).enumerate() {
             if stop.stop_requested() {
                 break;
             }
@@ -403,12 +438,19 @@ impl<I: Inventory> Session<'_, I> {
                 name = entry.app_name.clone()
             );
             let _ = self.term.say(&text);
-            let outcome = remove_entry(
-                entry,
-                &self.services.drivers,
-                DEFAULT_INSTALL_TIMEOUT,
-                self.services.elevated,
-            );
+            let outcome = settled.unwrap_or_else(|| {
+                let run = RemovalRun {
+                    elevated: self.services.elevated,
+                    confirmed,
+                };
+                remove_entry(
+                    entry,
+                    &self.services.inventory,
+                    &self.services.drivers,
+                    DEFAULT_INSTALL_TIMEOUT,
+                    run,
+                )
+            });
             if matches!(outcome, RemovalOutcome::Removed { .. }) {
                 // Recorded on the receipt so that a second `uninstall` does not try again.
                 // The removal happened, so failing to write it down is a warning.
@@ -510,7 +552,7 @@ impl<I: Inventory> Session<'_, I> {
                 let text = fl!(
                     self.loader,
                     "uninstall-by-hand",
-                    name = name.clone(),
+                    name = name,
                     reason = removal_blocker_text(&self.loader, &blocker)
                 );
                 self.term.say(&text)?;
@@ -519,7 +561,7 @@ impl<I: Inventory> Session<'_, I> {
                     self.term.say(&text)?;
                     self.term.say(&format!("    {command}"))?;
                 } else {
-                    let text = fl!(self.loader, "uninstall-by-hand-none", name = name);
+                    let text = by_hand_advice(&self.loader, entry, &blocker);
                     self.term.say(&text)?;
                 }
                 Ok(RemovalReport {
@@ -535,10 +577,87 @@ impl<I: Inventory> Session<'_, I> {
     }
 }
 
+/// The entries the run acts on, read again under the lock, and for each the outcome when it
+/// is already settled and nothing may be run.
+///
+/// `shown` is what the list said before the question, and `None` when no question was put:
+/// without one nothing was approved, so what the lock reads is simply used. With one, the
+/// first of these that holds decides an entry:
+///
+/// - recorded as removed meanwhile: not settled here, the engine answers that it is removed;
+/// - no longer the entry that was listed: handed back as changed;
+/// - listed as handed back: the same answer, so that nothing said to stay is removed because
+///   the registry changed while the question was on screen;
+/// - otherwise the engine decides.
+fn entries_under_lock(
+    stored: &[StoredReceipt],
+    ids: &[AppId],
+    listed: Vec<(PlanId, ReceiptEntry)>,
+    shown: Option<Vec<RemovalAssessment>>,
+) -> (Vec<(PlanId, ReceiptEntry)>, Vec<Option<RemovalOutcome>>) {
+    let asked = shown.is_some();
+    let mut shown = shown.into_iter().flatten();
+    ids.iter()
+        .zip(listed)
+        .map(|(id, before)| {
+            let now = removal_source(stored, id).unwrap_or_else(|| before.clone());
+            let assessment = shown.next();
+            let settled = if !asked || now.1.removed_at.is_some() {
+                None
+            } else if now != before {
+                Some(RemovalOutcome::ShowToUser {
+                    command: None,
+                    blocker: RemovalBlocker::RecordChanged,
+                })
+            } else if let Some(RemovalAssessment::HandedBack { command, blocker }) = assessment {
+                Some(RemovalOutcome::ShowToUser { command, blocker })
+            } else {
+                None
+            };
+            (now, settled)
+        })
+        .unzip()
+}
+
+/// What to do about a removal that was handed back with no command to run.
+fn by_hand_advice(
+    loader: &FluentLanguageLoader,
+    entry: &ReceiptEntry,
+    blocker: &RemovalBlocker,
+) -> String {
+    let id = entry.app_id.to_string();
+    // No wildcard: a new blocker must be given its advice here, or this does not compile.
+    match blocker {
+        RemovalBlocker::NotInstalledByThisRun
+        | RemovalBlocker::MethodNotRecorded
+        | RemovalBlocker::PublishesNoMethod
+        | RemovalBlocker::PublishesNoQuietCommand
+        | RemovalBlocker::ManagerNotSupported { .. } => fl!(
+            loader,
+            "uninstall-by-hand-none",
+            name = entry.app_name.clone()
+        ),
+        RemovalBlocker::WeakEvidence => fl!(loader, "uninstall-by-hand-confirm", id = id),
+        RemovalBlocker::NeedsElevation => fl!(loader, "uninstall-by-hand-elevated", id = id),
+        RemovalBlocker::RegisteredForOneAccount => {
+            fl!(loader, "uninstall-by-hand-unelevated", id = id)
+        }
+        RemovalBlocker::RecordChanged => fl!(loader, "uninstall-by-hand-again", id = id),
+        RemovalBlocker::RegistryNotRead
+        | RemovalBlocker::RegistrationNotFound
+        | RemovalBlocker::RegistrationChanged
+        | RemovalBlocker::ProgramNotAFullPath
+        | RemovalBlocker::ProgramOutsideProtectedFolders
+        | RemovalBlocker::IdentifierNotPlain => fl!(loader, "uninstall-by-hand-settings"),
+    }
+}
+
 /// What a listed entry will really undergo when the run goes ahead.
-enum ListedRemoval<'a> {
-    /// An unattended method acts on the Windows entry this program named and recorded.
-    Registered(&'a str),
+enum ListedRemoval {
+    /// An unattended method acts on the Windows entry of this name, as Windows lists it now.
+    Registered(String),
+    /// The same, when nothing shows that the entry appeared during the installation.
+    RegisteredUnsure(String),
     /// An unattended method runs, with no Windows entry of ours to name.
     Unattended,
     /// The method is never run unattended: the recorded command is shown, nothing is removed.
@@ -546,36 +665,49 @@ enum ListedRemoval<'a> {
     /// Nothing is run and no command was recorded to show: the method is `None`, or the
     /// entry carries no uninstall record at all.
     ByHandNoCommand,
+    /// Nothing is run, for a reason the line says.
+    Refused(RemovalBlocker),
     /// The receipt already records the removal: nothing will be done.
     AlreadyRemoved,
 }
 
-/// Decides which line the listing says about an entry.
+/// Turns what the engine decided about an entry into the line the listing says.
 ///
-/// The checks follow `remove_entry` in the same order, but they are not a copy of it:
-/// `remove_entry` also screens the operation kind and the outcome, and this function does
-/// not. The listing agrees with what then happens only because the caller already keeps
-/// exactly the successful install entries before it builds the list.
-///
-/// Only the Windows Installer product code and the published quiet command act on a
-/// registration THIS PROGRAM named and recorded; a package manager removes by its own
-/// identifier, so it is listed as an unattended method without a name.
-fn listed_removal(entry: &ReceiptEntry) -> ListedRemoval<'_> {
-    if entry.removed_at.is_some() {
-        return ListedRemoval::AlreadyRemoved;
-    }
-    let Some(record) = entry.uninstall.as_ref() else {
-        return ListedRemoval::ByHandNoCommand;
-    };
-    // No wildcard: a new method must be classified here, or this does not compile.
-    match (&record.method, record.registered_as.as_deref()) {
-        (UninstallMethod::None, _) => ListedRemoval::ByHandNoCommand,
-        (UninstallMethod::Manual { .. }, _) => ListedRemoval::ByHand,
-        (
-            UninstallMethod::WindowsInstaller { .. } | UninstallMethod::QuietCommand { .. },
-            Some(registered),
-        ) => ListedRemoval::Registered(registered),
-        (UninstallMethod::WindowsInstaller { .. } | UninstallMethod::QuietCommand { .. }, None)
-        | (UninstallMethod::PackageManager { .. }, _) => ListedRemoval::Unattended,
+/// The decision is the engine's, the same one the removal takes, so the two cannot disagree
+/// about the same registry. A registration is always named as Windows shows it now, whether
+/// or not the receipt recorded a name: that is how a person catches a wrong one.
+fn listed_removal(assessment: RemovalAssessment) -> ListedRemoval {
+    match assessment {
+        RemovalAssessment::AlreadyRemoved { .. } => ListedRemoval::AlreadyRemoved,
+        // No wildcard on the blocker: a new one must be classified here.
+        RemovalAssessment::HandedBack { blocker, .. } => match blocker {
+            RemovalBlocker::PublishesNoQuietCommand => ListedRemoval::ByHand,
+            RemovalBlocker::MethodNotRecorded | RemovalBlocker::PublishesNoMethod => {
+                ListedRemoval::ByHandNoCommand
+            }
+            RemovalBlocker::NotInstalledByThisRun
+            | RemovalBlocker::ManagerNotSupported { .. }
+            | RemovalBlocker::NeedsElevation
+            | RemovalBlocker::RegistryNotRead
+            | RemovalBlocker::RegistrationNotFound
+            | RemovalBlocker::RegistrationChanged
+            | RemovalBlocker::WeakEvidence
+            | RemovalBlocker::RegisteredForOneAccount
+            | RemovalBlocker::ProgramNotAFullPath
+            | RemovalBlocker::ProgramOutsideProtectedFolders
+            | RemovalBlocker::IdentifierNotPlain
+            | RemovalBlocker::RecordChanged => ListedRemoval::Refused(blocker),
+        },
+        RemovalAssessment::Allowed {
+            listed_as: Some(name),
+            weak_evidence: true,
+        } => ListedRemoval::RegisteredUnsure(name),
+        RemovalAssessment::Allowed {
+            listed_as: Some(name),
+            weak_evidence: false,
+        } => ListedRemoval::Registered(name),
+        RemovalAssessment::Allowed {
+            listed_as: None, ..
+        } => ListedRemoval::Unattended,
     }
 }

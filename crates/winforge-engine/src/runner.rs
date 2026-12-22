@@ -199,6 +199,12 @@ pub(crate) fn system_directory() -> Option<PathBuf> {
     None
 }
 
+/// Whether a program name is the Windows Installer client written without a folder, which is
+/// the name [`resolve_program`] takes from the system directory.
+pub(crate) fn is_msiexec(name: &str) -> bool {
+    name.eq_ignore_ascii_case(MSIEXEC_NAME) || name.eq_ignore_ascii_case(MSIEXEC_STEM)
+}
+
 /// Chooses the file that is really run for a program name, or `None` when there is none.
 ///
 /// `Command` on Windows looks in the directory of the running application before the PATH,
@@ -225,7 +231,7 @@ pub fn resolve_program(
         return Path::new(name).is_absolute().then(|| PathBuf::from(name));
     }
     if let Some(directory) = system_dir
-        && (name.eq_ignore_ascii_case(MSIEXEC_NAME) || name.eq_ignore_ascii_case(MSIEXEC_STEM))
+        && is_msiexec(name)
     {
         return Some(directory.join(MSIEXEC_NAME));
     }

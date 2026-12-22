@@ -34,8 +34,9 @@ use winforge_engine::drivers::DriverSet;
 use winforge_engine::receipts::{
     RemovalOutcome, mark_removed, read_receipt, receipt_path, remove_entry, write_receipt,
 };
+use winforge_engine::removal::RemovalRun;
 
-use support::{FakeDriver, app_id, boxed};
+use support::{FakeDriver, FakeInventory, app_id, boxed};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -71,6 +72,35 @@ fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -
         digest_verified: false,
         removed_at: None,
     }
+}
+
+/// A run whose question was answered, elevated or not.
+fn run(elevated: bool) -> RemovalRun {
+    RemovalRun {
+        elevated,
+        confirmed: true,
+    }
+}
+
+/// An inventory that lists one registration publishing what `entry` records, in the scope
+/// the record names, or in `scope` when it names none.
+fn listing(entry: &ReceiptEntry, scope: InstallScope) -> FakeInventory {
+    let record = entry.uninstall.as_ref().unwrap();
+    let mut package = support::registered("tool", "tool", None);
+    package.scope = record.scope.unwrap_or(scope);
+    match &record.method {
+        UninstallMethod::WindowsInstaller { product_code } => {
+            package.key.clone_from(product_code);
+            package.msi_product_code = Some(product_code.clone());
+        }
+        UninstallMethod::QuietCommand { command } => {
+            package.quiet_uninstall_string = Some(command.clone());
+        }
+        other => panic!("no registration publishes {other:?}"),
+    }
+    let inventory = FakeInventory::new();
+    inventory.register(package);
+    inventory
 }
 
 fn installed() -> OperationOutcome {
@@ -191,7 +221,13 @@ fn a_windowed_uninstaller_is_handed_to_the_user_and_never_run() {
         }),
     );
 
-    let outcome = remove_entry(&windowed, &DriverSet::new(), TIMEOUT, true);
+    let outcome = remove_entry(
+        &windowed,
+        &FakeInventory::new(),
+        &DriverSet::new(),
+        TIMEOUT,
+        run(true),
+    );
 
     match outcome {
         RemovalOutcome::ShowToUser { command, blocker } => {
@@ -208,14 +244,26 @@ fn an_application_with_no_recorded_method_is_not_removed() {
     let unknown = entry("unknown", installed(), None);
 
     assert!(matches!(
-        remove_entry(&none, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &none,
+            &FakeInventory::new(),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::ShowToUser {
             command: None,
             blocker: RemovalBlocker::PublishesNoMethod
         }
     ));
     assert!(matches!(
-        remove_entry(&unknown, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &unknown,
+            &FakeInventory::new(),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::ShowToUser {
             command: None,
             blocker: RemovalBlocker::MethodNotRecorded
@@ -238,7 +286,13 @@ fn an_update_entry_is_never_removed_even_with_a_method_on_it() {
     update.kind = winforge_core::plan::OperationKind::Update;
 
     assert!(matches!(
-        remove_entry(&update, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &update,
+            &FakeInventory::new(),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::ShowToUser {
             command: None,
             blocker: RemovalBlocker::NotInstalledByThisRun
@@ -262,7 +316,13 @@ fn an_entry_that_was_not_installed_is_never_removed() {
     );
 
     assert!(matches!(
-        remove_entry(&failed, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &failed,
+            &FakeInventory::new(),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::ShowToUser {
             blocker: RemovalBlocker::NotInstalledByThisRun,
             ..
@@ -284,7 +344,13 @@ fn a_package_manager_removal_goes_back_to_the_manager_that_installed_it() {
     let mut drivers = DriverSet::new();
     drivers.push(boxed(driver));
 
-    let outcome = remove_entry(&manager, &drivers, TIMEOUT, true);
+    let outcome = remove_entry(
+        &manager,
+        &FakeInventory::new(),
+        &drivers,
+        TIMEOUT,
+        run(true),
+    );
 
     assert_eq!(
         outcome,
@@ -307,7 +373,13 @@ fn a_product_code_that_is_not_one_is_refused_before_msiexec_is_started() {
     );
 
     assert!(matches!(
-        remove_entry(&bogus, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &bogus,
+            &listing(&bogus, InstallScope::Machine),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::Failed {
             exit_code: None,
             ..
@@ -334,7 +406,13 @@ fn a_machine_wide_removal_is_refused_when_this_process_is_not_elevated() {
     let machine = registered_for(InstallScope::Machine);
 
     assert_eq!(
-        remove_entry(&machine, &DriverSet::new(), TIMEOUT, false),
+        remove_entry(
+            &machine,
+            &listing(&machine, InstallScope::Machine),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(false)
+        ),
         RemovalOutcome::ShowToUser {
             command: Some("unins000.exe".to_owned()),
             blocker: RemovalBlocker::NeedsElevation
@@ -347,7 +425,13 @@ fn a_machine_wide_removal_is_not_refused_when_this_process_is_elevated() {
     let machine = registered_for(InstallScope::Machine);
 
     assert!(matches!(
-        remove_entry(&machine, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &machine,
+            &listing(&machine, InstallScope::Machine),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::Failed {
             exit_code: None,
             ..
@@ -360,7 +444,13 @@ fn a_per_user_removal_does_not_need_elevation() {
     let user = registered_for(InstallScope::User);
 
     assert!(matches!(
-        remove_entry(&user, &DriverSet::new(), TIMEOUT, false),
+        remove_entry(
+            &user,
+            &listing(&user, InstallScope::User),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(false)
+        ),
         RemovalOutcome::Failed {
             exit_code: None,
             ..
@@ -380,7 +470,13 @@ fn a_machine_wide_published_command_removal_is_refused_when_this_process_is_not_
     machine.uninstall.as_mut().unwrap().scope = Some(InstallScope::Machine);
 
     assert_eq!(
-        remove_entry(&machine, &DriverSet::new(), TIMEOUT, false),
+        remove_entry(
+            &machine,
+            &listing(&machine, InstallScope::Machine),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(false)
+        ),
         RemovalOutcome::ShowToUser {
             command: Some("unins000.exe".to_owned()),
             blocker: RemovalBlocker::NeedsElevation
@@ -389,12 +485,18 @@ fn a_machine_wide_published_command_removal_is_refused_when_this_process_is_not_
 }
 
 #[test]
-fn a_removal_with_no_recorded_scope_does_not_need_elevation() {
+fn a_removal_with_no_recorded_scope_of_a_per_user_registration_does_not_need_elevation() {
     let mut unscoped = registered_for(InstallScope::User);
     unscoped.uninstall.as_mut().unwrap().scope = None;
 
     assert!(matches!(
-        remove_entry(&unscoped, &DriverSet::new(), TIMEOUT, false),
+        remove_entry(
+            &unscoped,
+            &listing(&unscoped, InstallScope::User),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(false)
+        ),
         RemovalOutcome::Failed {
             exit_code: None,
             ..
@@ -417,7 +519,13 @@ fn a_package_manager_removal_with_no_recorded_scope_is_left_to_the_manager() {
     drivers.push(boxed(driver));
 
     assert_eq!(
-        remove_entry(&manager, &drivers, TIMEOUT, false),
+        remove_entry(
+            &manager,
+            &FakeInventory::new(),
+            &drivers,
+            TIMEOUT,
+            run(false)
+        ),
         RemovalOutcome::Removed {
             exit_code: 0,
             restart_pending: false
@@ -442,7 +550,13 @@ fn a_removal_the_manager_runs_is_refused_before_the_manager_is_asked() {
     drivers.push(boxed(driver));
 
     assert!(matches!(
-        remove_entry(&manager, &drivers, TIMEOUT, false),
+        remove_entry(
+            &manager,
+            &FakeInventory::new(),
+            &drivers,
+            TIMEOUT,
+            run(false)
+        ),
         RemovalOutcome::ShowToUser {
             blocker: RemovalBlocker::NeedsElevation,
             ..
@@ -492,7 +606,13 @@ fn an_entry_recorded_as_removed_is_refused_and_says_so() {
     removed.removed_at = Some(ts("2026-12-03T10:00:00Z"));
 
     assert_eq!(
-        remove_entry(&removed, &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &removed,
+            &FakeInventory::new(),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::AlreadyRemoved {
             removed_at: ts("2026-12-03T10:00:00Z")
         }
@@ -524,7 +644,13 @@ fn recording_a_removal_marks_the_entry_on_disk() {
     assert_eq!(read.entries[0].removed_at, Some(ts("2026-12-03T10:00:00Z")));
     assert_eq!(read.removable().count(), 0);
     assert!(matches!(
-        remove_entry(&read.entries[0], &DriverSet::new(), TIMEOUT, true),
+        remove_entry(
+            &read.entries[0],
+            &FakeInventory::new(),
+            &DriverSet::new(),
+            TIMEOUT,
+            run(true)
+        ),
         RemovalOutcome::AlreadyRemoved { .. }
     ));
     assert!(

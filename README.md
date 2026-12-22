@@ -38,7 +38,12 @@ These are deliberate limits, written down so nobody has to discover them.
   installer, and most applications do not have one. Where the catalog has one, it is used.
 - **It removes only what it can remove silently.** About a third of installed packages
   publish a quiet uninstall command. For the rest, the command is shown to you to run,
-  not run behind your back.
+  not run behind your back. Before it runs one, it checks that Windows still lists the
+  application with that same command. When that is no longer true, which happens after some
+  updates, it says so and leaves the application alone. With `--yes`, it also leaves aside an
+  application when nothing shows that its Windows entry appeared during the installation,
+  unless a package manager removes it: run the command without `--yes`, check the name it
+  shows, and answer.
 - **It does not restore an older version or a Windows setting.** Removal takes off what
   was installed. That is all it claims.
 - **Installing is not running.** Detection decides whether an application ended up on the

@@ -383,3 +383,8 @@ quand il sera mesuré.
 - Pas de progression qui mente : une barre ne bouge que sur une quantité mesurée. Là où rien
   ne peut être mesuré, l'interface dit en mots ce qu'elle est en train de faire.
 - Aucune affirmation qu'une chose a été installée avant que la détection l'ait confirmé.
+- Pas de retrait. Il se fait en ligne de commande, par `winforge uninstall`, qui liste ce qu'il va
+  retirer et demande. Quand il ne passe pas par un gestionnaire de paquets, il nomme l'entrée Windows
+  et vérifie que Windows publie encore le moyen de retrait enregistré. Une application inscrite pour un seul compte se retire depuis un terminal ouvert sans
+  l'autorisation administrateur, et une application inscrite pour l'ordinateur depuis un terminal
+  ouvert avec elle.

@@ -681,6 +681,39 @@ pub enum RemovalBlocker {
     /// The way found needs an elevated process and this one is not elevated.
     #[error("it needs an elevated process and this one is not elevated")]
     NeedsElevation,
+    /// The uninstall registry could not be read, so nothing could be checked.
+    #[error("the list of installed applications could not be read")]
+    RegistryNotRead,
+    /// No registration publishing the recorded method was found.
+    #[error("its Windows entry was not found: it may have been updated or removed since")]
+    RegistrationNotFound,
+    /// The recorded registration is there and publishes another method.
+    #[error("its Windows entry now publishes another way of removing it than the one recorded")]
+    RegistrationChanged,
+    /// The registration was not seen to appear, and nobody confirmed the removal.
+    #[error(
+        "nothing shows that its Windows entry appeared during the installation, so it may belong to another application"
+    )]
+    WeakEvidence,
+    /// The registration is for one account and this process is elevated.
+    #[error("it is registered for one account only, and this run has administrator permission")]
+    RegisteredForOneAccount,
+    /// The quiet command names its program by something other than a full path.
+    #[error(
+        "its uninstall command does not start with the full path of an .exe on a drive of this computer"
+    )]
+    ProgramNotAFullPath,
+    /// This process is elevated and the program is outside the protected folders.
+    #[error(
+        "its uninstall program is not named by a path under Program Files, so it is not run with administrator permission"
+    )]
+    ProgramOutsideProtectedFolders,
+    /// The recorded identifier could be read as something other than one package.
+    #[error("the identifier recorded for the package manager is not a valid one")]
+    IdentifierNotPlain,
+    /// The receipt no longer says what the person was shown when they agreed.
+    #[error("what was recorded about it changed while the question was on screen")]
+    RecordChanged,
 }
 
 impl RemovalBlocker {
@@ -690,7 +723,7 @@ impl RemovalBlocker {
     /// [`Self::ManagerNotSupported`] holds a `String`, which a constant array cannot build.
     /// The manager name here is a sample: the exhaustiveness is over the variants.
     #[must_use]
-    pub fn all() -> [Self; 6] {
+    pub fn all() -> [Self; 15] {
         [
             Self::NotInstalledByThisRun,
             Self::MethodNotRecorded,
@@ -700,6 +733,15 @@ impl RemovalBlocker {
                 manager: "sample".to_owned(),
             },
             Self::NeedsElevation,
+            Self::RegistryNotRead,
+            Self::RegistrationNotFound,
+            Self::RegistrationChanged,
+            Self::WeakEvidence,
+            Self::RegisteredForOneAccount,
+            Self::ProgramNotAFullPath,
+            Self::ProgramOutsideProtectedFolders,
+            Self::IdentifierNotPlain,
+            Self::RecordChanged,
         ]
     }
 }
@@ -1365,7 +1407,16 @@ mod tests {
                 | RemovalBlocker::PublishesNoQuietCommand
                 | RemovalBlocker::PublishesNoMethod
                 | RemovalBlocker::ManagerNotSupported { .. }
-                | RemovalBlocker::NeedsElevation => {}
+                | RemovalBlocker::NeedsElevation
+                | RemovalBlocker::RegistryNotRead
+                | RemovalBlocker::RegistrationNotFound
+                | RemovalBlocker::RegistrationChanged
+                | RemovalBlocker::WeakEvidence
+                | RemovalBlocker::RegisteredForOneAccount
+                | RemovalBlocker::ProgramNotAFullPath
+                | RemovalBlocker::ProgramOutsideProtectedFolders
+                | RemovalBlocker::IdentifierNotPlain
+                | RemovalBlocker::RecordChanged => {}
             }
         }
     }

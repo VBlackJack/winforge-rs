@@ -42,7 +42,10 @@
 /// Whether this process holds an elevated token.
 ///
 /// Returns `false` when the token cannot be read: refusing an operation that needs
-/// elevation is the safe answer to a doubt.
+/// elevation is the safe answer to a doubt. A removal is the exception: `false` is there the
+/// looser answer, since it accepts the registrations of one account and asks nothing of the
+/// folder of the program. Reading its own token does not fail in practice, and a failure is
+/// logged.
 #[cfg(windows)]
 #[must_use]
 pub fn is_elevated() -> bool {

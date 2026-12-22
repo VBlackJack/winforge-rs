@@ -41,7 +41,12 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
   catalogue en a un, c'est celui-là qui est utilisé.
 - **Il ne désinstalle que ce qu'il sait désinstaller silencieusement.** Environ un tiers
   des paquets installés publient une commande de désinstallation silencieuse. Pour les
-  autres, la commande vous est affichée, pas exécutée dans votre dos.
+  autres, la commande vous est affichée, pas exécutée dans votre dos. Avant d'en lancer
+  une, il vérifie que Windows liste encore l'application avec cette même commande. Si ce n'est
+  plus le cas, ce qui arrive après certaines mises à jour, il le dit et laisse l'application en
+  place. Avec `--yes`, il laisse aussi de côté une application quand rien ne montre que son
+  entrée Windows est apparue pendant l'installation, sauf si un gestionnaire de paquets la
+  retire : relancez la commande sans `--yes`, vérifiez le nom affiché, et répondez.
 - **Il ne restaure ni une version antérieure ni un réglage Windows.** La désinstallation
   retire ce qui a été installé. C'est tout ce qu'elle affirme.
 - **Installer n'est pas avoir installé.** C'est la détection qui décide si une application

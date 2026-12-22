@@ -398,6 +398,23 @@ pub fn removal_blocker_text(loader: &FluentLanguageLoader, blocker: &RemovalBloc
             manager = manager.clone()
         ),
         RemovalBlocker::NeedsElevation => fl!(loader, "removal-blocker-needs-elevation"),
+        RemovalBlocker::RegistryNotRead => fl!(loader, "removal-blocker-registry-not-read"),
+        RemovalBlocker::RegistrationNotFound => {
+            fl!(loader, "removal-blocker-registration-not-found")
+        }
+        RemovalBlocker::RegistrationChanged => fl!(loader, "removal-blocker-registration-changed"),
+        RemovalBlocker::WeakEvidence => fl!(loader, "removal-blocker-weak-evidence"),
+        RemovalBlocker::RegisteredForOneAccount => {
+            fl!(loader, "removal-blocker-registered-for-one-account")
+        }
+        RemovalBlocker::ProgramNotAFullPath => {
+            fl!(loader, "removal-blocker-program-not-a-full-path")
+        }
+        RemovalBlocker::ProgramOutsideProtectedFolders => {
+            fl!(loader, "removal-blocker-program-outside-protected-folders")
+        }
+        RemovalBlocker::IdentifierNotPlain => fl!(loader, "removal-blocker-identifier-not-plain"),
+        RemovalBlocker::RecordChanged => fl!(loader, "removal-blocker-record-changed"),
     }
 }
 
@@ -3551,7 +3568,7 @@ mod tests {
     /// otherwise the sweep could not see English left in that case. Entries are never removed
     /// even when a later, shorter phrase implies them. A bare `[variant]` selector name such as
     /// `one` or `other` must never be an entry: see `definition_value`.
-    const ENGLISH_WORDS: [&str; 27] = [
+    const ENGLISH_WORDS: [&str; 31] = [
         "not listed",
         "newer",
         "several",
@@ -3579,6 +3596,10 @@ mod tests {
         "no source",
         "not installed on",
         "offers",
+        "another way of",
+        "registered for",
+        "on screen",
+        "nothing shows",
     ];
 
     /// Twin of `crates/winforge-gui/tests/ftl_text/mod.rs`: fix a parsing bug in both.
@@ -3713,8 +3734,8 @@ mod tests {
             assert_rendered(&skip_text(&en, &reason), &french, &name);
             for word in ENGLISH_WORDS {
                 // "installer" is also the French infinitive, which this sentence ends with, so
-                // that one phrase cannot tell the two languages apart here. The other twenty-six
-                // still can, and the differential assertion above is fully effective for this
+                // that one phrase cannot tell the two languages apart here. The others still
+                // can, and the differential assertion above is fully effective for this
                 // standalone sentence.
                 if word == "installer" && matches!(reason, SkipReason::NoSupportedSource) {
                     continue;
@@ -3747,7 +3768,7 @@ mod tests {
         // Exact text, because the English-word sweep cannot see a missing French key for
         // clauses that share no phrase with it, and a dropped argument would render the
         // literal placeholder.
-        let expected: [(RemovalBlocker, &str); 6] = [
+        let expected: [(RemovalBlocker, &str); 15] = [
             (
                 RemovalBlocker::NotInstalledByThisRun,
                 "elle n'a pas été installée par cette exécution",
@@ -3774,6 +3795,47 @@ mod tests {
             (
                 RemovalBlocker::NeedsElevation,
                 "elle demande l'autorisation administrateur et cette exécution ne l'a pas",
+            ),
+            (
+                RemovalBlocker::RegistryNotRead,
+                "la liste des applications installées n'a pas pu être lue",
+            ),
+            (
+                RemovalBlocker::RegistrationNotFound,
+                "son entrée Windows est introuvable : elle a pu être mise à jour ou retirée depuis",
+            ),
+            (
+                RemovalBlocker::RegistrationChanged,
+                "son entrée Windows publie maintenant un autre moyen de la retirer que celui qui \
+                 a été enregistré",
+            ),
+            (
+                RemovalBlocker::WeakEvidence,
+                "rien ne montre que son entrée Windows est apparue pendant l'installation, elle \
+                 appartient donc peut-être à une autre application",
+            ),
+            (
+                RemovalBlocker::RegisteredForOneAccount,
+                "elle est enregistrée pour un seul compte, et cette exécution a l'autorisation \
+                 administrateur",
+            ),
+            (
+                RemovalBlocker::ProgramNotAFullPath,
+                "sa commande de désinstallation ne commence pas par le chemin complet d'un .exe \
+                 sur un disque de cet ordinateur",
+            ),
+            (
+                RemovalBlocker::ProgramOutsideProtectedFolders,
+                "son programme de désinstallation n'est pas désigné par un chemin sous Program \
+                 Files, il n'est donc pas lancé avec l'autorisation administrateur",
+            ),
+            (
+                RemovalBlocker::IdentifierNotPlain,
+                "l'identifiant enregistré pour le gestionnaire de paquets n'est pas valide",
+            ),
+            (
+                RemovalBlocker::RecordChanged,
+                "ce qui est enregistré à son sujet a changé pendant que la question était affichée",
             ),
         ];
         for (blocker, text) in &expected {
