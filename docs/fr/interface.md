@@ -108,7 +108,7 @@ s'exécute :
 - **ce qui va être sauté et pourquoi**, dans la même liste, pas en note de bas de page :
   déjà présent, pas de source, installation silencieuse impossible, détection impossible
   sur cet ordinateur ;
-- si l'exécution va demander les droits d'administrateur, une fois, avant de commencer.
+- si l'exécution va demander l'autorisation administrateur, une fois, avant de commencer.
 
 Un bouton principal. Un seul retour.
 
@@ -128,9 +128,12 @@ Un bouton principal. Un seul retour.
   comme une exécution interrompue, pour pouvoir la reprendre ; la fenêtre se ferme ensuite
   d'elle-même quand l'exécution est terminée. Pendant l'attente, la fenêtre dit qu'elle se ferme
   quand l'étape en cours se termine (téléchargements ou installation en cours). Une seconde
-  fermeture quitte tout de suite et n'écrit rien pour ce qui restait. Une fenêtre sans exécution en cours se ferme tout de suite.
-  Les téléchargements ne sont pas interrompus : une fermeture pendant les téléchargements les
-  attend. Une exécution reprise puis fermée en route remplace son ancien état par ce qui reste.
+  fermeture quitte tout de suite et n'écrit rien pour ce qui restait. Une installation en cours à
+  ce moment peut encore se terminer, et aucun reçu ne dit que WinForge l'a faite : `winforge
+  uninstall` refusera donc de la retirer. Une fenêtre sans exécution en cours se ferme tout de
+  suite. Les téléchargements ne sont pas interrompus : une fermeture pendant les téléchargements
+  les attend. Une exécution reprise puis fermée en route remplace son ancien état par ce qui
+  reste, et fermée deux fois elle garde l'état dont elle vient.
 - Une seule exécution à la fois par compte. Quand une autre exécution de ce compte tient le
   verrou (l'autre fenêtre, ou la ligne de commande), l'exécution ne démarre pas : la page
   Résultat dit "Une autre exécution de WinForge est en cours pour ce compte", et rien n'a été
@@ -145,6 +148,11 @@ Un bouton principal. Un seul retour.
   du plan sans le bloquer. La copie lancée par le passage en administrateur ne regarde pas
   les exécutions enregistrées ; la perte possible de la marque "reprise" pendant ce passage
   subsiste.
+- La bannière d'une exécution enregistrée a un bouton pour dire que l'on n'en veut plus, "Ne plus
+  proposer". Il met le fichier de côté, renommé et non supprimé, et jette les installeurs
+  téléchargés pour elle. Une autre exécution enregistrée, s'il y en a une, est proposée au prochain
+  lancement et non tout de suite au même endroit, où un second appui la mettrait de côté aussi.
+  Pendant qu'une autre exécution de WinForge est en cours, le bouton ne change rien et le dit.
 
 ### 4. Résultat
 
@@ -184,9 +192,10 @@ Un bouton principal. Un seul retour.
   applications demande ce qui est coché, c'est-à-dire une installation, et le remplace. Un plan
   de mises à jour est consommé par son exécution : rouvrir le plan ensuite ne propose pas une
   seconde fois les mêmes mises à jour, et le contrôle se redemande depuis cet endroit.
-- Limites, pour l'instant. La fenêtre refuse toujours de continuer une exécution de mise à
-  jour enregistrée : elle affiche la commande qui la termine, et une exécution de mise à jour
-  lancée ici ne marque jamais un état de mise à jour enregistré comme repris. Il n'y a ni
+- Limites, pour l'instant. La fenêtre refuse toujours de continuer une exécution de mises à jour
+  enregistrée : elle dit comment mettre à jour ce qui reste, et aucune exécution de mises à jour ne
+  marque jamais comme faite celle qui est enregistrée, donc sa bannière revient tant que l'on
+  n'appuie pas sur "Ne plus proposer". Il n'y a ni
   liste de ce qui est installé à côté de ce qui a une version plus récente, ni moyen d'exécuter
   ce qu'une copie élevée a laissé de côté, et un paquet que winget épingle n'est pas proposé.
 
@@ -205,18 +214,18 @@ Un bouton principal. Un seul retour.
   n'est enregistré par-dessus. Un choix qui n'a pas pu être enregistré le dit sous les choix
   auxquels il appartient. Le thème dure alors jusqu'à la fermeture de la fenêtre ; la langue
   n'aurait aucun effet, donc sa coche ne bouge pas.
-- La copie que WinForge démarre avec les droits d'administrateur montre la page avec tous les
+- La copie que WinForge démarre avec l'autorisation administrateur montre la page avec tous les
   choix désactivés et une phrase qui dit pourquoi. Elle peut tourner sous un autre compte : elle
   ne lit ni n'écrit donc le fichier de ce compte. La fenêtre qui la démarre lui remet la langue et
   le thème qu'elle affiche, sur la ligne de commande, pris dans un ensemble fermé de valeurs.
 - Limites, pour l'instant. Le thème ne suit pas le mode clair ou sombre de Windows. La ligne de
   commande ne lit pas ce fichier : elle a `--language`, pour une commande à la fois.
 
-## Droits d'administrateur
+## Autorisation administrateur
 
 Une seule demande, au début de l'exécution, quand le plan en a besoin. Jamais une par
 application. L'exécutable lui-même tourne avec le compte qui l'a lancé, donc les écrans en
-lecture seule fonctionnent pour quelqu'un qui n'a aucun droit d'administrateur.
+lecture seule fonctionnent pour quelqu'un qui n'a aucun compte administrateur.
 
 Une opération qui n'a pas besoin d'élévation **n'est pas exécutée par la copie élevée** : un
 `winget upgrade` élevé d'une application installée dans le profil de l'utilisateur peut poser
@@ -245,6 +254,13 @@ Une copie reste une copie quand la sélection qu'elle a reçue est inutilisable.
 sur les applications et dit pourquoi, que rien n'a été installé ni mis à jour, et qu'il faut
 relancer WinForge. Si on s'en sert quand même, elle laisse de côté les mêmes opérations et ne
 modifie aucun profil.
+
+Quand la fenêtre ne peut pas s'afficher du tout, ou qu'une erreur dont elle ne peut pas se remettre
+y met fin, une boîte de message de Windows le dit, avec ce qui a été signalé et le dossier des
+fichiers de diagnostic. La copie démarrée avec l'autorisation administrateur le dit aussi : la
+fenêtre qui l'a démarrée est alors déjà fermée. Une exécution en cours continue tant que cette boîte
+est ouverte, et OK met fin au programme. Un plantage dans un pilote graphique, ou un processus arrêté
+par Windows, ne laisse aucune boîte.
 
 Quand la fenêtre n'est pas élevée et que le plan en a besoin, appuyer sur le bouton remet la
 sélection à une copie élevée du programme, qui s'ouvre, reconstruit le plan et **lance

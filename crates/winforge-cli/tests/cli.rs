@@ -1139,7 +1139,7 @@ fn the_plan_lists_what_it_will_not_do_with_the_reason_beside_what_it_will() {
         text.contains("not-in-the-catalog (not-in-the-catalog): not in the catalog"),
         "{text}"
     );
-    assert!(text.contains("needs administrator rights"), "{text}");
+    assert!(text.contains("needs administrator permission"), "{text}");
 }
 
 #[test]
@@ -1229,7 +1229,7 @@ fn the_plan_speaks_french_when_asked() {
     assert_eq!(exit, Exit::Success);
     assert!(text.contains("À installer, dans cet ordre"), "{text}");
     assert!(
-        text.contains("demande les droits d'administrateur"),
+        text.contains("demande l'autorisation administrateur"),
         "{text}"
     );
 }
@@ -2166,7 +2166,7 @@ fn a_plan_that_needs_administrator_rights_stops_before_installing_and_says_why()
     assert!(
         outcome
             .err
-            .contains("Nothing was installed: 7-Zip needs administrator rights"),
+            .contains("Nothing was installed: 7-Zip needs administrator permission"),
         "{}",
         outcome.err
     );
@@ -2564,7 +2564,7 @@ fn without_a_known_account_the_offer_says_so() {
     assert!(
         outcome
             .out
-            .contains("for an account winforge could not read"),
+            .contains("for an account WinForge could not read"),
         "{}",
         outcome.out
     );
@@ -2589,7 +2589,7 @@ fn when_the_plan_and_the_bootstrap_both_need_elevation_the_remedy_is_said_once()
     assert!(
         outcome
             .err
-            .contains("Nothing was downloaded: installing winget needs administrator rights"),
+            .contains("Nothing was downloaded: installing winget needs administrator permission"),
         "{}",
         outcome.err
     );
@@ -2684,7 +2684,7 @@ fn the_refusal_that_names_the_flag_speaks_french_when_asked() {
     assert_eq!(outcome.exit, Exit::MissingTool);
     assert!(outcome.err.contains("--install-winget"), "{}", outcome.err);
     assert!(
-        outcome.err.contains("winforge l'installera d'abord"),
+        outcome.err.contains("WinForge l'installera d'abord"),
         "{}",
         outcome.err
     );
@@ -2812,7 +2812,7 @@ fn the_offer_speaks_french_when_asked() {
     assert!(
         outcome
             .out
-            .contains("winforge peut télécharger environ 328 Mo"),
+            .contains("WinForge peut télécharger environ 328 Mo"),
         "{}",
         outcome.out
     );
@@ -2852,7 +2852,7 @@ fn with_the_flag_the_elevation_the_bootstrap_needs_is_announced_before_any_quest
     assert!(
         flagged
             .err
-            .contains("installing winget needs administrator rights"),
+            .contains("installing winget needs administrator permission"),
         "{}",
         flagged.err
     );
@@ -4262,6 +4262,183 @@ fn a_waiting_update_run_is_named_with_the_command_that_finishes_it() {
 }
 
 // ---------------------------------------------------------------------------------------
+// Setting a saved run aside
+// ---------------------------------------------------------------------------------------
+
+const OLDER_STATE: &str = "20261203T100000Z";
+const NEWER_STATE: &str = "20261204T100000Z";
+
+/// Saves an older install state and a newer state of `kind`.
+fn write_two_states(harness: &Harness, kind: OperationKind) {
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(OLDER_STATE, "2026-12-03T10:05:00Z", &["git"]),
+    )
+    .unwrap();
+    let mut newer = resume_state(NEWER_STATE, "2026-12-04T10:05:00Z", &["7-zip", "vlc"]);
+    newer.kind = kind;
+    write_resume(&harness.receipts_dir(), &newer).unwrap();
+}
+
+fn state_file(harness: &Harness, plan: &str, suffix: &str) -> PathBuf {
+    harness.receipts_dir().join(format!("{plan}{suffix}"))
+}
+
+#[test]
+fn resume_forget_sets_the_newest_run_aside_names_it_and_leaves_the_older_one() {
+    for kind in [OperationKind::Install, OperationKind::Update] {
+        let harness = Harness::new();
+        write_two_states(&harness, kind);
+
+        let outcome = harness.run(&["resume", "--forget"], "");
+
+        assert_eq!(outcome.exit, Exit::Success, "{kind:?}: {}", outcome.err);
+        for part in [
+            "The saved run of plan 20261204T100000Z",
+            "2 applications were left: 7-zip, vlc.",
+            "Its file is kept as 20261204T100000Z.resume.json.done.",
+        ] {
+            assert!(outcome.out.contains(part), "{kind:?}: {}", outcome.out);
+        }
+        assert!(!state_file(&harness, NEWER_STATE, ".resume.json").exists());
+        assert!(state_file(&harness, NEWER_STATE, ".resume.json.done").is_file());
+        assert!(state_file(&harness, OLDER_STATE, ".resume.json").is_file());
+    }
+}
+
+#[test]
+fn resume_forget_with_nothing_waiting_says_so_and_succeeds() {
+    let harness = Harness::new();
+
+    let outcome = harness.run(&["resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert_eq!(
+        outcome.out.trim(),
+        "Nothing to pick up: no run stopped before the end of its plan."
+    );
+}
+
+#[test]
+fn resume_forget_in_json_prints_one_document_holding_what_still_waits() {
+    let harness = Harness::new();
+    write_two_states(&harness, OperationKind::Install);
+
+    let outcome = harness.run(&["--json", "resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let waiting: Vec<ResumeState> =
+        serde_json::from_value(envelope_payload(&outcome.out, "states")).unwrap();
+    let plans: Vec<&str> = waiting.iter().map(|state| state.plan_id.as_str()).collect();
+    assert_eq!(plans, [OLDER_STATE]);
+}
+
+#[test]
+fn resume_forget_changes_nothing_while_another_run_holds_the_lock() {
+    let harness = Harness::new();
+    write_two_states(&harness, OperationKind::Install);
+    let _lock = winforge_engine::acquire_run_lock(&harness.receipts_dir()).unwrap();
+
+    let outcome = harness.run(&["resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.out);
+    assert!(outcome.err.contains(BUSY_EN), "{}", outcome.err);
+    assert!(state_file(&harness, NEWER_STATE, ".resume.json").is_file());
+    assert!(!state_file(&harness, NEWER_STATE, ".resume.json.done").exists());
+}
+
+#[test]
+fn resume_forget_that_cannot_rename_the_file_fails_and_claims_nothing() {
+    let harness = Harness::new();
+    write_two_states(&harness, OperationKind::Install);
+    // A folder where the kept file would go: the rename cannot replace it.
+    fs::create_dir_all(state_file(&harness, NEWER_STATE, ".resume.json.done")).unwrap();
+
+    let outcome = harness.run(&["resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.out);
+    assert!(!outcome.err.is_empty());
+    assert!(!outcome.out.contains("is set aside"), "{}", outcome.out);
+    assert!(state_file(&harness, NEWER_STATE, ".resume.json").is_file());
+}
+
+#[test]
+fn resume_forget_leaves_a_damaged_newer_file_and_says_the_answer_is_incomplete() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(OLDER_STATE, "2026-12-03T10:05:00Z", &["git"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, NEWER_STATE);
+
+    let outcome = harness.run(&["resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.out);
+    assert_eq!(outcome.exit.code(), 1);
+    assert!(
+        outcome.err.contains("20261204T100000Z.resume.json"),
+        "{}",
+        outcome.err
+    );
+    assert!(state_file(&harness, NEWER_STATE, ".resume.json").is_file());
+    assert!(state_file(&harness, OLDER_STATE, ".resume.json.done").is_file());
+}
+
+#[test]
+fn resume_forget_is_not_blocked_by_a_catalog_that_does_not_load() {
+    let harness = Harness::new();
+    write_two_states(&harness, OperationKind::Install);
+    let missing = harness.root.path().join("nowhere");
+
+    let outcome = harness.run(&["--catalog", arg(&missing), "resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(state_file(&harness, NEWER_STATE, ".resume.json.done").is_file());
+}
+
+#[test]
+fn resume_forget_discards_the_downloads_of_that_plan() {
+    let harness = Harness::new();
+    let plan = "20261201T000000998Z";
+    let leftover = winforge_engine::DownloadOptions::default()
+        .work_root
+        .join(plan);
+    fs::create_dir_all(&leftover).unwrap();
+    fs::write(leftover.join("left-over.exe"), b"MZ").unwrap();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(plan, "2026-12-01T00:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["resume", "--forget"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(
+        !leftover.exists(),
+        "the forgotten run's folder must be gone"
+    );
+}
+
+#[test]
+fn install_no_longer_names_a_waiting_run_once_it_is_forgotten() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state(OLDER_STATE, "2026-12-03T10:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    assert_eq!(harness.run(&["resume", "--forget"], "").exit, Exit::Success);
+
+    let outcome = harness.run(&["install", "7-zip", "--dry-run"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    assert!(!outcome.out.contains("winforge resume"), "{}", outcome.out);
+}
+
+// ---------------------------------------------------------------------------------------
 // A saved update run is refused by resume
 // ---------------------------------------------------------------------------------------
 
@@ -4295,8 +4472,9 @@ fn resume_refuses_a_saved_update_run_and_leaves_it_where_it_is() {
         assert!(
             outcome.out.contains(
                 "2 applications are left: 7-Zip, VLC Media Player. \"winforge resume\" cannot \
-                 continue an update run, so the saved state was left as it is. To finish it, run \
-                 \"winforge update 7-zip vlc\"."
+                 continue an update run, so the saved state was left as it is. To update what is \
+                 left, run \"winforge update 7-zip vlc\". WinForge does not notice that it was \
+                 done, so this message comes back until \"winforge resume --forget\"."
             ),
             "{arguments:?}: {}",
             outcome.out
@@ -5029,7 +5207,7 @@ fn the_success_message_counts_in_both_languages() {
         "{}",
         english.out
     );
-    assert!(english.out.contains("next to winforge"), "{}", english.out);
+    assert!(english.out.contains("next to WinForge"), "{}", english.out);
     assert!(english.out.contains(&one.display().to_string()));
 
     let several = harness.run(
@@ -5082,7 +5260,7 @@ fn the_success_message_counts_in_both_languages() {
         french_two.out
     );
     assert!(
-        french_two.out.contains("à côté de winforge"),
+        french_two.out.contains("à côté de WinForge"),
         "{}",
         french_two.out
     );
@@ -5689,7 +5867,7 @@ fn a_state_taken_up_by_another_run_while_the_question_is_asked_installs_nothing(
         outcome.err
     );
     assert!(
-        outcome.out.contains("was taken up by another run"),
+        outcome.out.contains("another WinForge took it up"),
         "{}",
         outcome.out
     );
@@ -6311,6 +6489,85 @@ fn profiles_save_update_keeps_what_the_saved_profile_inherits() {
     wanted.insert("vlc".to_owned());
     wanted.insert("git".to_owned());
     assert_eq!(ticked, wanted, "the inherited ticks are still there");
+}
+
+#[test]
+fn profiles_save_update_accepts_a_profile_whose_own_lines_are_all_unticked() {
+    let harness = Harness::new();
+    let file = write_inheriting(
+        &harness,
+        "\n[[applications]]\napp_id = \"vlc\"\nselected = true\n",
+    );
+
+    let updated = harness.run(
+        &["profiles", "save", "inh", "--update", "--without", "vlc"],
+        "",
+    );
+
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    let saved = read_profile(&file).unwrap();
+    assert!(!saved.applications.is_empty());
+    assert!(saved.applications.iter().all(|entry| !entry.selected));
+    assert_eq!(saved.inherits, vec![ProfileName::new("office").unwrap()]);
+}
+
+#[test]
+fn profiles_save_update_without_everything_it_resolves_to_is_refused() {
+    let harness = Harness::new();
+    let file = write_inheriting(&harness, "");
+    let before = fs::read_to_string(&file).unwrap();
+    let inherited = ticked_by("office");
+    let mut arguments = vec!["profiles", "save", "inh", "--update"];
+    for id in &inherited {
+        arguments.extend(["--without", id.as_str()]);
+    }
+
+    let refused = harness.run(&arguments, "");
+
+    assert_eq!(refused.exit, Exit::Failure, "{}", refused.out);
+    assert_eq!(fs::read_to_string(&file).unwrap(), before);
+}
+
+#[test]
+fn profiles_save_update_counts_the_settings_a_profile_inherits() {
+    let harness = Harness::new();
+    let overlay = harness.root.path().join("overlay");
+    fs::create_dir_all(overlay.join("profiles")).unwrap();
+    fs::write(
+        overlay.join("profiles").join("tidy.toml"),
+        "format = 2\nname = \"tidy\"\ndescription = \"ticks a setting\"\n\n[[settings]]\nsetting_id = \"show-file-extensions\"\n",
+    )
+    .unwrap();
+    let directory = saved_folder(&harness).join("heir");
+    fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("profile.toml");
+    fs::write(
+        &file,
+        "format = 2\nname = \"heir\"\ndescription = \"by hand\"\ninherits = [\"tidy\"]\n",
+    )
+    .unwrap();
+
+    let updated = harness.run(
+        &[
+            "--catalog",
+            arg(&overlay),
+            "profiles",
+            "save",
+            "heir",
+            "--update",
+            "--description",
+            "changed",
+        ],
+        "",
+    );
+
+    assert_eq!(updated.exit, Exit::Success, "{}", updated.err);
+    assert!(
+        updated.out.contains("holds 0 applications and 1 setting."),
+        "{}",
+        updated.out
+    );
+    assert_eq!(read_profile(&file).unwrap().description, "changed");
 }
 
 #[test]
@@ -7791,14 +8048,14 @@ fn uninstall_says_a_receipt_could_not_be_read_and_that_no_receipt_it_could_read_
     assert!(
         outcome
             .err
-            .contains("No receipt that winforge could read shows that it installed"),
+            .contains("No receipt that WinForge could read shows that it installed"),
         "{}",
         outcome.err
     );
     assert!(
         !outcome
             .err
-            .contains("No receipt shows that winforge installed"),
+            .contains("No receipt shows that WinForge installed"),
         "the absence is only of what could be read: {}",
         outcome.err
     );
@@ -7814,7 +8071,7 @@ fn uninstall_without_any_damaged_receipt_keeps_the_plain_refusal() {
     assert!(
         outcome
             .err
-            .contains("No receipt shows that winforge installed"),
+            .contains("No receipt shows that WinForge installed"),
         "{}",
         outcome.err
     );
@@ -8238,7 +8495,7 @@ fn a_state_taken_up_meanwhile_says_so_and_names_the_damaged_one_exactly_once() {
     assert!(
         outcome
             .out
-            .contains("was taken up by another run, so there is nothing left for this one to do."),
+            .contains("or it was set aside. There is nothing left for this one to do."),
         "{}",
         outcome.out
     );
@@ -8296,7 +8553,7 @@ fn a_state_taken_up_meanwhile_with_nothing_damaged_says_only_that_it_was_taken_u
     assert!(
         outcome
             .out
-            .contains("was taken up by another run, so there is nothing left for this one to do."),
+            .contains("or it was set aside. There is nothing left for this one to do."),
         "{}",
         outcome.out
     );

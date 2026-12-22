@@ -160,7 +160,7 @@ pub enum Banner {
         cause: EngineCause,
     },
     /// A saved run that was updating applications is waiting. This window cannot continue an
-    /// update run, so the banner only says so and names the command that finishes it.
+    /// update run, so the banner only says so and names the command that updates what is left.
     UpdateResumeUnsupported {
         /// The plan that was interrupted.
         plan_id: PlanId,
@@ -232,6 +232,15 @@ pub enum ElevationFailure {
     NotWritten(SaveFailure),
     /// The shell could not start the new copy.
     Shell(ShellFailure),
+}
+
+/// Why a saved run the person does not want offered again could not be set aside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForgetFailure {
+    /// Another run holds the run lock, and the saved states are its own until it ends.
+    AnotherRun,
+    /// The lock could not be tried, or the file of the state could not be renamed.
+    NotSetAside(EngineCause),
 }
 
 #[cfg(test)]

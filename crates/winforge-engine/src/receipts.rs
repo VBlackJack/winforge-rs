@@ -388,10 +388,10 @@ pub fn catalog_in_saved_order(catalog: &Catalog, state: &ResumeState) -> Catalog
 /// Records that a resume state has been taken up, so it is not offered again.
 ///
 /// The file is renamed, not deleted. A rename is one atomic step and keeps the saved list
-/// for anybody who needs to see what was left; a deletion would erase it. Call this only
-/// after the resumed run has ended: until then the state stays where it is, so a resume that
-/// is interrupted (a crash, a second restart, a closed window) loses nothing, and the next
-/// attempt builds its plan again and detection skips whatever the first attempt installed.
+/// for anybody who needs to see what was left; a deletion would erase it. Call this when the
+/// person says they no longer want it, or after the resumed run has ended and never before:
+/// a resume that is interrupted (a crash, a second restart, a closed window) then loses
+/// nothing, and the next attempt plans again and detection skips what was installed.
 /// A state that is not there, because it was already taken up, is not an error.
 ///
 /// # Errors

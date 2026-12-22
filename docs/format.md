@@ -27,7 +27,7 @@ the numbers below allow it, and nothing promises that it will be.
 
 This table covers the shapes that **carry a format number**. It is not every file this program
 writes: the temporary beside each file written through the durable helper, which is a receipt, a resume
-state and a settings record, the taken-up marker that supersedes a resume state, `run.lock` in the
+state and a settings record, the taken-up marker that supersedes a resume state or sets it aside, `run.lock` in the
 receipts folder, the temporary a profile store writes when it overwrites a profile, and the
 per-application log files carry no number and have no reader, and the log files' paths are frozen
 as paths rather than as a shape. The temporary of the window's preferences is on that list too.

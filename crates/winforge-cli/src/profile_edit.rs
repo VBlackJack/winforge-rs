@@ -29,7 +29,7 @@ use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::Inventory;
 use winforge_core::ids::{AppId, ProfileName};
-use winforge_core::profile::{Profile, ResolvedEntry, resolve};
+use winforge_core::profile::{Profile, ResolvedEntry, ResolvedProfile, resolve};
 use winforge_core::setting::SettingId;
 use winforge_engine::profile_store::{
     ProfileStore, StoreError, StoredProfile, StoredState, Taken, flat_profile, reticked_profile,
@@ -155,7 +155,7 @@ fn source_description(
 fn resolved_parents(
     catalog: &Catalog,
     existing: Option<&StoredProfile>,
-) -> Result<Option<Vec<ResolvedEntry>>, CliError> {
+) -> Result<Option<ResolvedProfile>, CliError> {
     match existing {
         Some(StoredProfile {
             state: StoredState::Usable(profile),
@@ -166,23 +166,17 @@ fn resolved_parents(
                 .map(|shipped| (shipped.name.clone(), shipped.clone()))
                 .collect();
             known.insert(profile.name.clone(), profile.clone());
-            Ok(Some(resolve(profile, &known)?.applications))
+            Ok(Some(resolve(profile, &known)?))
         }
         _ => Ok(None),
     }
 }
 
-/// Whether the profile `profiles save` is about to write ticks a setting: an update keeps the
-/// settings the saved file names, a new profile takes the ones of the profile it starts from.
-fn ticks_a_setting(existing: Option<&StoredProfile>, named: &[SettingId]) -> bool {
-    match existing {
-        Some(StoredProfile {
-            state: StoredState::Usable(profile),
-            ..
-        }) => profile.settings.iter().any(|setting| setting.selected),
-        Some(_) => false,
-        None => !named.is_empty(),
-    }
+/// Whether the profile `profiles save` is about to write ticks a setting. An update is judged
+/// on what the saved profile resolves to, parents included, as what it declares holds only the
+/// differences from them; a new profile has no parent and is judged on what it is written with.
+fn ticks_a_setting(resolved: Option<&ResolvedProfile>, named: &[SettingId]) -> bool {
+    resolved.map_or(!named.is_empty(), |resolved| !resolved.settings.is_empty())
 }
 
 /// The profile to write over `stored` once `ids` are ticked: the loaded one with only its
@@ -275,7 +269,8 @@ impl<I: Inventory> Session<'_, I> {
             };
         let resolved = resolved_parents(catalog, existing.as_ref())?;
         let mut chosen: Vec<AppId> = match (&resolved, &args.source) {
-            (Some(entries), None) => entries
+            (Some(saved), None) => saved
+                .applications
                 .iter()
                 .filter(|entry| entry.selected)
                 .map(|entry| entry.app_id.clone())
@@ -291,7 +286,7 @@ impl<I: Inventory> Session<'_, I> {
             .into_iter()
             .filter(|id| !removed.contains(id))
             .collect();
-        if ids.is_empty() && !ticks_a_setting(existing.as_ref(), &named_settings) {
+        if ids.is_empty() && !ticks_a_setting(resolved.as_ref(), &named_settings) {
             return Err(CliError::NothingSelected);
         }
 
@@ -303,7 +298,8 @@ impl<I: Inventory> Session<'_, I> {
                 (None, StoredState::Usable(profile)) => profile.description.clone(),
                 (None, StoredState::Unreadable(_)) => String::new(),
             };
-            let new = rewritten(&stored, resolved.as_deref(), &name, description, &ids);
+            let entries = resolved.as_ref().map(|saved| saved.applications.as_slice());
+            let new = rewritten(&stored, entries, &name, description, &ids);
             store.update(&stored, &new)?;
             (stored.file, new)
         } else {
@@ -322,7 +318,9 @@ impl<I: Inventory> Session<'_, I> {
             path,
             name,
             applications: ids.len(),
-            settings: ticked_count(&written),
+            settings: resolved
+                .as_ref()
+                .map_or_else(|| ticked_count(&written), |saved| saved.settings.len()),
         };
         self.report_saved(&saved)?;
         for id in &ids {

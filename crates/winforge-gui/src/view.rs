@@ -20,13 +20,13 @@ use std::path::Path;
 
 use iced::widget::{column, container, row, rule, scrollable, text};
 use iced::{Element, Length, Theme};
-use winforge_core::plan::OperationKind;
+use winforge_core::plan::{OperationKind, PlanId};
 use winforge_core::source::SourceKind;
 use winforge_engine::{EngineCause, MissingTool, tool_name};
 
 use crate::app::{App, EditMode, Message, NAVIGATION_LIST, Notice, Place, PlanState, theme_of};
 use crate::i18n::fl;
-use crate::launch::{Banner, ElevationFailure};
+use crate::launch::{Banner, ElevationFailure, ForgetFailure};
 use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
 use crate::texts;
@@ -197,10 +197,21 @@ fn show_folder<'a>(folder: &Path) -> Element<'a, Message> {
     )
 }
 
-/// The offer to pick up an interrupted run, with the two buttons, and the count of saved states
-/// beside it that could not be read when there are any, with the way to the folder that holds
-/// them. `emphasis` is that of the button that opens the plan, which the page below may outrank.
+/// The button that says the saved run of `plan_id` is not to be offered again.
+fn forget_resume<'a>(plan_id: &PlanId) -> Element<'a, Message> {
+    action(
+        fl!("banner-resume-forget"),
+        Some(Message::ForgetResume(plan_id.clone())),
+        Emphasis::Secondary,
+    )
+}
+
+/// The offer to pick up an interrupted run, with its three buttons, and the count of saved
+/// states beside it that could not be read when there are any, with the way to the folder that
+/// holds them. `emphasis` is that of the button that opens the plan, which the page below may
+/// outrank.
 fn resume_offer<'a>(
+    plan_id: &PlanId,
     count: usize,
     damaged: usize,
     folder: &Path,
@@ -217,6 +228,7 @@ fn resume_offer<'a>(
             Some(Message::DismissNotice),
             Emphasis::Secondary,
         ),
+        forget_resume(plan_id),
     ]
     .spacing(SPACING);
     if damaged > 0 {
@@ -269,6 +281,19 @@ fn with_open_failure(sentence: String, failure: Option<&ShellFailure>) -> String
     }
 }
 
+/// The sentence, followed by why the saved run it names could not be set aside when that was
+/// asked for.
+fn with_forget_failure(sentence: String, failure: Option<&ForgetFailure>) -> String {
+    let said = match failure {
+        None => return sentence,
+        Some(ForgetFailure::AnotherRun) => fl!("banner-forget-another-run"),
+        Some(ForgetFailure::NotSetAside(cause)) => {
+            fl!("banner-forget-failed", detail = texts::engine_cause(cause))
+        }
+    };
+    format!("{sentence} {said}")
+}
+
 /// The sentences for a relay copy that could not use the selection it was handed: what did
 /// not happen to the approved plan, and what to do about it.
 fn handoff_refused(path: &Path, problem: &ProfileProblem) -> String {
@@ -306,28 +331,31 @@ fn banner_view(notice: &Notice, kind: OperationKind, resume: Emphasis) -> Elemen
         }
         Banner::HandoffRefused { path, problem } => (handoff_refused(path, problem), None),
         Banner::ResumeAvailable {
+            plan_id,
             count,
             damaged,
             folder,
-            ..
-        } => resume_offer(*count, *damaged, folder, resume),
+        } => resume_offer(plan_id, *count, *damaged, folder, resume),
         Banner::ResumeDamaged {
             folder,
             count,
             cause,
         } => resume_damaged(folder, *count, cause),
         Banner::UpdateResumeUnsupported {
+            plan_id,
             ids,
             count,
             damaged,
             folder,
-            ..
         } => {
-            let mut buttons = row![action(
-                fl!("banner-resume-dismiss"),
-                Some(Message::DismissNotice),
-                Emphasis::Secondary,
-            )]
+            let mut buttons = row![
+                action(
+                    fl!("banner-resume-dismiss"),
+                    Some(Message::DismissNotice),
+                    Emphasis::Secondary,
+                ),
+                forget_resume(plan_id),
+            ]
             .spacing(SPACING);
             if *damaged > 0 {
                 buttons = buttons.push(show_folder(folder));
@@ -375,6 +403,7 @@ fn banner_view(notice: &Notice, kind: OperationKind, resume: Emphasis) -> Elemen
         Banner::ElevationFailed(failure) => (elevation_failed(failure, kind), None),
     };
     let sentence = with_open_failure(sentence, notice.open_failure());
+    let sentence = with_forget_failure(sentence, notice.forget_failure());
     let mut body = column![text(sentence)].spacing(SPACING);
     if let Some(follow_up) = follow_up {
         body = body.push(follow_up);

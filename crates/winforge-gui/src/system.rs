@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-//! The two things only the shell can do: open a file with its associated program, and start
-//! this program again asking for administrator permission.
+//! What only Windows itself can do: open a file with its associated program, start this
+//! program again asking for administrator permission, and say in a message box that the
+//! window cannot go on.
 //!
-//! Neither is exercised by a test: one opens a window of another program, the other raises a
-//! permission prompt. They are the whole of this module so that nothing else in the crate
-//! needs to know about the shell.
+//! None is exercised by a test: one opens a window of another program, one raises a permission
+//! prompt, and one waits for a person to press OK. They are the whole of this module so that
+//! nothing else in the crate needs to know about the shell.
 
 use std::path::Path;
 
@@ -88,6 +89,27 @@ pub fn relaunch_parameters(
 /// Installer. The window opens it, and only opens it, when winget is missing. Verified on
 /// 2026-12-08: it answered HTTP 200. Written here and nowhere else.
 pub const WINGET_INSTALL_PAGE: &str = "https://learn.microsoft.com/windows/package-manager/winget/";
+
+/// Says `text` in a message box of its own, for when the window cannot say it, and returns
+/// once it is closed. The box has no parent: there may be no window to give it one.
+#[cfg(windows)]
+pub fn show_failure(text: &str) {
+    use winsafe::{HWND, co, prelude::*};
+
+    if let Err(error) = HWND::NULL.MessageBox(
+        text,
+        &crate::i18n::fl!("window-title"),
+        co::MB::ICONERROR | co::MB::SETFOREGROUND,
+    ) {
+        log::error!("the message box could not be shown: {error}");
+    }
+}
+
+/// Writes `text` where a terminal shows it. Only Windows has the message box.
+#[cfg(not(windows))]
+pub fn show_failure(text: &str) {
+    eprintln!("{text}");
+}
 
 /// Opens `path` with the program the computer associates with it, or opens the folder.
 ///

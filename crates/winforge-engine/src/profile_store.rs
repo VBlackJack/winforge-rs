@@ -253,7 +253,7 @@ pub enum StoreError {
     /// The file is not what it was when it was loaded.
     #[error("{} changed since it was loaded", .0.display())]
     Changed(PathBuf),
-    /// The profile has neither a ticked application nor a ticked setting.
+    /// The profile ticks no application and no setting, and inherits from no other profile.
     #[error("the profile has neither a ticked application nor a ticked setting")]
     Empty,
     /// A file or a folder could not be read or written.
@@ -303,7 +303,7 @@ fn check_reserved(name: &ProfileName) -> Result<(), StoreError> {
 fn check_not_empty(profile: &Profile) -> Result<(), StoreError> {
     let ticks_application = profile.applications.iter().any(|entry| entry.selected);
     let ticks_setting = profile.settings.iter().any(|setting| setting.selected);
-    if ticks_application || ticks_setting {
+    if ticks_application || ticks_setting || !profile.inherits.is_empty() {
         Ok(())
     } else {
         Err(StoreError::Empty)
@@ -420,10 +420,10 @@ impl ProfileStore {
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Empty`] when nothing is ticked, [`StoreError::ReservedName`],
-    /// [`StoreError::NameTaken`] when `taken` or another saved profile has the name,
-    /// [`StoreError::FolderExists`] when the folder is already there, and
-    /// [`StoreError::Io`] or [`StoreError::Serialize`] when writing fails.
+    /// Returns [`StoreError::Empty`] when nothing is ticked or inherited,
+    /// [`StoreError::ReservedName`], [`StoreError::NameTaken`] when `taken` or another saved
+    /// profile has the name, [`StoreError::FolderExists`] when the folder is already there,
+    /// and [`StoreError::Io`] or [`StoreError::Serialize`] when writing fails.
     pub fn create(
         &self,
         profile: &Profile,
@@ -468,9 +468,9 @@ impl ProfileStore {
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Empty`] when nothing is ticked, [`StoreError::Changed`] when
-    /// the file is missing or differs from what was loaded, and [`StoreError::Io`] or
-    /// [`StoreError::Serialize`] when writing fails.
+    /// Returns [`StoreError::Empty`] when nothing is ticked or inherited,
+    /// [`StoreError::Changed`] when the file is missing or differs from what was loaded, and
+    /// [`StoreError::Io`] or [`StoreError::Serialize`] when writing fails.
     pub fn update(&self, stored: &StoredProfile, new: &Profile) -> Result<(), StoreError> {
         check_not_empty(new)?;
         Self::check_unchanged(stored)?;
@@ -1173,6 +1173,17 @@ mod tests {
             store.create(&unticked, &free),
             Err(StoreError::Empty)
         ));
+    }
+
+    #[test]
+    fn a_profile_of_unticked_lines_is_accepted_by_create_and_update_when_it_inherits() {
+        let (_dir, store) = store();
+        let mut child = profile("child");
+        child.inherits = vec![name("base")];
+        child.applications[0].selected = false;
+        store.create(&child, &free).expect("create");
+        let stored = stored_named(&store, "child");
+        store.update(&stored, &child).expect("update");
     }
 
     #[test]

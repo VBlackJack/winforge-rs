@@ -27,9 +27,9 @@
 //! # The run lock
 //!
 //! [`execute_saving`] takes the account's run lock itself, on the worker thread, and holds it
-//! to the end of the run. The window never takes it, and in particular not around the
-//! relaunch of an elevated copy: that copy runs as the same account and would find the lock
-//! taken. Only the process that executes holds it.
+//! to the end of the run. The window takes it only for the moment it sets a saved run aside,
+//! and never around the relaunch of an elevated copy: that copy runs as the same account and
+//! would find the lock taken.
 //!
 //! # Cancelling
 //!

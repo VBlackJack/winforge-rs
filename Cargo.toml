@@ -63,7 +63,8 @@ windows = { version = "0.58.0", default-features = false, features = [
     "Management_Deployment",
 ] }
 # winsafe: safe wrappers with no dependency of its own. advapi for the elevation check,
-# shell for relaunching elevated through ShellExecuteEx "runas".
+# shell for relaunching elevated through ShellExecuteEx "runas" and, through the "user"
+# feature it turns on, for the message box of a window that cannot be shown.
 # "version" reads the VS_VERSIONINFO resource of a file detection found. It costs no new
 # crate: winsafe has no dependencies of its own and this feature only requires its
 # "kernel" feature, which "advapi" already enables. pelite was approved for this job on

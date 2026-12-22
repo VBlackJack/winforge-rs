@@ -276,12 +276,23 @@ pub struct ResumeArgs {
     /// Do not ask for confirmation.
     #[arg(long, conflicts_with_all = ["dry_run", "list"])]
     pub yes: bool,
+    /// What to do instead of carrying out the run.
+    #[command(flatten)]
+    pub instead: ResumeInstead,
+}
+
+/// What `winforge resume` does instead of carrying out the run, one at a time.
+#[derive(Debug, Args)]
+pub struct ResumeInstead {
     /// Show the plan and stop.
     #[arg(long, conflicts_with = "list")]
     pub dry_run: bool,
     /// List the interrupted runs and stop.
     #[arg(long)]
     pub list: bool,
+    /// Set the newest interrupted run aside and stop.
+    #[arg(long, conflicts_with_all = ["yes", "dry_run", "list"])]
+    pub forget: bool,
 }
 
 /// `winforge receipts`.
@@ -537,6 +548,7 @@ fn argument_help(loader: &FluentLanguageLoader, path: &str, id: &str) -> Option<
         ("resume", "yes") => fl!(loader, "cli-arg-resume-yes"),
         ("resume", "dry_run") => fl!(loader, "cli-arg-resume-dry-run"),
         ("resume", "list") => fl!(loader, "cli-arg-resume-list"),
+        ("resume", "forget") => fl!(loader, "cli-arg-resume-forget"),
         ("receipts show", "plan_id") => fl!(loader, "cli-arg-receipts-plan-id"),
         ("uninstall", "apps") => fl!(loader, "cli-arg-uninstall-apps"),
         ("uninstall", "yes") => fl!(loader, "cli-arg-uninstall-yes"),
@@ -914,15 +926,23 @@ mod tests {
         let Command::Resume(bare) = parse(&["resume"]).unwrap().command.unwrap() else {
             panic!("expected resume");
         };
-        assert!(!bare.yes && !bare.dry_run && !bare.list);
+        assert!(!bare.yes && !bare.instead.dry_run && !bare.instead.list && !bare.instead.forget);
         let Command::Resume(list) = parse(&["resume", "--list"]).unwrap().command.unwrap() else {
             panic!("expected resume");
         };
-        assert!(list.list);
+        assert!(list.instead.list);
+        let Command::Resume(forget) = parse(&["resume", "--forget"]).unwrap().command.unwrap()
+        else {
+            panic!("expected resume");
+        };
+        assert!(forget.instead.forget);
         for pair in [
             ["--yes", "--dry-run"],
             ["--yes", "--list"],
             ["--dry-run", "--list"],
+            ["--forget", "--yes"],
+            ["--forget", "--dry-run"],
+            ["--forget", "--list"],
         ] {
             let error = parse(&["resume", pair[0], pair[1]]).unwrap_err();
             assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);

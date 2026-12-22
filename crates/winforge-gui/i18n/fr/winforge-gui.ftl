@@ -5,6 +5,27 @@
 # identifiant de message : le tiret remplace le point de la spécification.
 
 window-title = WinForge
+window-failed =
+    WinForge ne peut pas afficher sa fenêtre et doit se fermer.
+
+    { $detail }
+
+    Un fichier de diagnostic en dit peut-être plus : { $folder }
+window-panicked =
+    WinForge a rencontré une erreur dont il ne peut pas se remettre et doit se fermer.
+
+    { $detail }
+
+    Si une exécution était en cours, elle continue tant que ce message est ouvert. OK ferme WinForge : un installeur déjà lancé peut encore se terminer, sans être enregistré.
+
+    Un fichier de diagnostic en dit peut-être plus : { $folder }
+window-panic-unknown = L'erreur ne portait aucune description.
+window-catalog-failed =
+    WinForge ne peut pas lire sa liste d'applications et doit se fermer.
+
+    { $detail }
+
+    Un fichier de diagnostic en dit peut-être plus : { $folder }
 
 # La liste des endroits, à gauche.
 nav-title = WinForge
@@ -313,10 +334,13 @@ banner-resume-damaged =
     }
 banner-resume-open = Ouvrir le plan pour elles
 banner-resume-dismiss = Plus tard
+banner-resume-forget = Ne plus proposer
+banner-forget-another-run = Une autre exécution est en cours, rien n'a donc été modifié. Réessayez quand elle sera terminée.
+banner-forget-failed = L'exécution enregistrée n'a pas pu être mise de côté : { $detail }
 banner-resume-update-unsupported =
     { $count ->
-        [one] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. 1 application reste à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour mettre à jour ce qui reste depuis cette fenêtre, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour". Pour terminer l'exécution enregistrée elle-même, lancez "winforge update { $ids }" dans un terminal.
-       *[other] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. { $count } applications restent à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour, et l'exécution enregistrée est laissée telle quelle. Pour mettre à jour ce qui reste depuis cette fenêtre, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour". Pour terminer l'exécution enregistrée elle-même, lancez "winforge update { $ids }" dans un terminal.
+        [one] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. 1 application reste à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour. Pour mettre à jour ce qui reste, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour", ou lancez "winforge update { $ids }" dans un terminal. WinForge ne remarque pas que c'est fait : ce message revient tant que vous n'avez pas appuyé sur "Ne plus proposer".
+       *[other] Une exécution de mises à jour s'est arrêtée avant la fin de son plan. { $count } applications restent à mettre à jour. Cette fenêtre ne peut pas reprendre une exécution de mises à jour. Pour mettre à jour ce qui reste, ouvrez Mises à jour et appuyez sur "Chercher les mises à jour", ou lancez "winforge update { $ids }" dans un terminal. WinForge ne remarque pas que c'est fait : ce message revient tant que vous n'avez pas appuyé sur "Ne plus proposer".
     }
 banner-show-folder = Afficher le dossier
 banner-save-failed = La sélection n'a pas pu être enregistrée : { $detail }
@@ -332,7 +356,7 @@ banner-elevation-not-prepared = L'invite administrateur n'a pas pu être demand�
 # Les causes typées que rapporte le coeur, une phrase chacune. Les phrases propres à la fenêtre,
 # plus haut, restent courtes ; celles-ci nomment la cause précise pour une surface qui la veut.
 cause-detection-command = La détection par exécution d'une commande n'est pas encore implémentée.
-cause-detection-store-app = Un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande les droits d'administrateur).
+cause-detection-store-app = Un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande l'autorisation administrateur).
 cause-detection-windows-feature = La détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée.
 cause-detection-no-candidate = La règle de fichier n'indique aucun emplacement à examiner.
 cause-detection-too-many-wildcards = Le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté.

@@ -288,13 +288,13 @@ impl<'a, I: Inventory> Session<'a, I> {
     /// the files the command could not read, when there are any.
     ///
     /// Only a command whose answer is about the receipts folder calls this: `receipts`, and
-    /// `resume` whenever it carries out no run (`--list`, `--dry-run`, nothing pending, a saved
-    /// update run, nothing left, a state taken up by another run). Their exit code already says
-    /// that part of the source was damaged (`Exit::for_answer`, or a failure for the saved
-    /// update run), and this is the same fact inside the document. The commands that carry out a
-    /// run (`install`, `update`, a resume that runs) end with the code of that run, not of the
-    /// folder, and keep to [`Session::json`]: the shape is not what tells them apart, since
-    /// `Plan` is printed by `install --dry-run` and by `resume --dry-run` alike.
+    /// `resume` whenever it carries out no run (`--list`, `--dry-run`, `--forget`, nothing
+    /// pending, a saved update run, nothing left, a state taken up by another run). Their exit
+    /// code already says that part of the source was damaged (`Exit::for_answer`, or a failure
+    /// for the saved update run), and this is the same fact inside the document. The commands
+    /// that carry out a run (`install`, `update`, a resume that runs) end with the code of that
+    /// run, not of the folder, and keep to [`Session::json`]: the shape is not what tells them
+    /// apart, since `Plan` is printed by `install --dry-run` and by `resume --dry-run` alike.
     ///
     /// The entry is absent when nothing was damaged, and never an empty list: a document that
     /// always carried it would be a different contract.

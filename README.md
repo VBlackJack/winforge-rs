@@ -4,7 +4,7 @@
 
 **Set up a Windows PC in one go: pick the applications, look at the plan, let it run.**
 
-winforge-rs is a portable folder that installs and updates Windows applications
+WinForge is a portable folder that installs and updates Windows applications
 from a catalog you own. Put it in a folder with a `profile.toml`, hand the folder to
 somebody, and a double click on `winforge-gui.exe` (today the window; `winforge.exe` is the
 command line) shows the plan for the selection. The window writes that file, and so does
@@ -20,7 +20,7 @@ accepts, and what is deliberately not promised.
 
 ## Why another one of these
 
-| | Ninite | winget / UniGetUI | winforge-rs |
+| | Ninite | winget / UniGetUI | WinForge |
 | --- | --- | --- | --- |
 | Catalog you can add to | no | yes | yes |
 | Works with nothing pre-installed | yes | needs App Installer | bootstraps it |
@@ -140,8 +140,8 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 
 - [ ] Start again from the same folder.
 - [ ] If what is left matches the profile, it is covered by the profile's plan, with no banner.
-- [ ] Otherwise a banner offers "Open the plan for them" or "Not now".
-- [ ] On the command line: `winforge resume --list`, then `winforge resume`.
+- [ ] Otherwise a banner offers "Open the plan for them", "Not now" (it comes back at the next launch) or "Do not offer this again".
+- [ ] On the command line: `winforge resume --list`, then `winforge resume`, or `winforge resume --forget` to set the newest one aside.
 - [ ] Known limit: after the administrator prompt, the pick-up mark can be lost ([details](docs/interface.md#3-progress)).
 
 ### 10. Keep the selection for the next PC
@@ -212,7 +212,7 @@ For scripts: the `winforge` command ends with one of these codes.
 | 0 | The command did what was asked. |
 | 1 | The command failed, or an installation or a removal ended as a problem. Another run of the same account being in progress is also a 1: only one run goes at a time, and the second does nothing. |
 | 2 | The command line was not understood. |
-| 3 | The plan needs administrator rights and this run does not have them. |
+| 3 | The plan needs administrator permission and this run does not have it. |
 | 4 | Something is left for you to do by hand, such as an uninstall command to run. |
 | 5 | You were asked to confirm and did not. |
 | 6 | The plan needs a program this computer does not have, such as winget. |

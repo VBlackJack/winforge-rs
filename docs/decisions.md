@@ -4529,7 +4529,8 @@ state. A question on the way out is one more thing to answer, so there is no dia
 
 Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The closing note now names the step it waits
 for and says that a second close records nothing; writing the remainder on the second close too
-is open for Julien. Still for Julien to validate.
+was left open. Settled on 2026-12-22: it stays as it is, for the reasons in the entry of that day
+about the window that cannot open.
 
 ---
 
@@ -4550,7 +4551,8 @@ Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. The command-line French does
 elsewhere, and the English window still says "This program" because the leak guards key on it.
 Recommended follow-up for Julien: "WinForge" with a capital whenever the program is named,
 lowercase only inside a command; the window says "l'autorisation administrateur" where the
-command line says "droits d'administrateur". Still for Julien to validate.
+command line says "droits d'administrateur". Settled on 2026-12-22, in both languages: see the
+entry of that day about the window that cannot open.
 
 ---
 
@@ -6901,3 +6903,59 @@ changes, and nothing can check that the build which changes it raises the number
 `v0.1.0-pre.1` still drops unknown keys when it removes an application. "Appeared" is what two sweeps
 saw: another installer can register itself between them, and a sweep that misses one key says
 nothing.
+
+---
+
+## 2026-12-22 - A window that cannot open, a saved run nobody wants, and an inherited profile
+
+Five defects seen in the review of the program, or left on the roadmap. The first two answers
+proposed were attacked before anything was written, and the second was replaced.
+
+**1. A window that cannot open says so.** The program has no console: when the graphics toolkit
+failed, or the catalog could not be loaded, it ended without a word. A Windows message box now says
+it, with the cause and the folder of the diagnostics files. The toolkit panics rather than answers
+when the window itself cannot be made, so a panic is caught too, shown with a text of its own, and
+raised again. The text says that a run in progress goes on while the box is open and that OK ends
+the program, because both are true.
+
+**Rejected for the first.** A log alone: nobody looks for a file when a program does nothing. A box
+for errors and not for panics: it misses the case that was named. A box shown by the panic hook: it
+would run inside the message loop that has just failed. The hook writes the log, which alone knows
+the file and the line. Raising the cancel of the run when the window falls: one more path for a case
+this rare, where a sentence that is true is enough.
+
+**2. A saved run that nobody wants can be set aside.** The banner of a saved run came back at every
+launch. For a saved update nothing ever ended it, not even doing what the banner said, and it hid an
+older saved installation behind it. A button, "Do not offer this again", and `winforge resume
+--forget` set the newest one aside. The file is renamed, not deleted. Both take the lock of a run
+first, so a run that is being resumed elsewhere is never forgotten under it. The window offers
+nothing else in the same place: a second press would set aside the next one, the fault repaired on
+2026-12-22 for the profile editor.
+
+**Rejected for the second.** Marking a saved update as done when a later run or check has covered
+what it had left. That was the first design. The challenge found that a check that failed on the
+way, an answer of winget that could not be read, a catalog that no longer holds the application, or
+a disputed detection would each have counted as covered, and a list would have been lost without a
+word. That is what the entry of 2026-12-08 on saved updates refuses, and it stands: nothing marks a
+state but the run that resumes it and the person. The banner says so instead of promising that the
+command finishes the saved run, which was false.
+
+**3. The second close of the window writes nothing, and that is final.** Writing what is left at
+that moment would offer the application whose installer is still running, since the lock ends with
+the process and the installer does not. What is lost is a list of ticks. What was not written
+anywhere is now in `docs/interface.md`: an installation in progress at the second close may finish
+and has no receipt, so `winforge uninstall` refuses it.
+
+**4. The store no longer calls an inherited profile empty.** A profile that says "the parent, minus
+one application" ticks nothing itself, and the store refused to write it with a sentence that was
+false. It now accepts a profile that has a parent, and refuses only what is empty whatever the
+catalog says. The command line, which has the catalog, judges the resolved profile. Rejected: a
+store that loads a catalog.
+
+**5. One name and one phrase.** The program is "WinForge" wherever either interface names it, in
+lower case only inside a command or a file name ("this program" and "ce programme" stay), and what
+Windows asks for is "administrator permission", "l'autorisation administrateur". A test reads the
+four files of texts and the two README files. The keys and values of `--json` do not change.
+
+**What no test proves.** The message box itself, which is replaced by a function in the tests. A
+crash inside a graphics driver, or an abort, is never caught.
