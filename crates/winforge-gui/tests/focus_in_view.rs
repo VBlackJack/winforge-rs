@@ -45,9 +45,11 @@ use iced_test::runtime::user_interface::{Cache, UserInterface};
 use iced_test::runtime::{Action, task};
 use tempfile::TempDir;
 use winforge_core::catalog::Catalog;
+use winforge_core::ids::ProfileName;
+use winforge_engine::profile_store::{ProfileStore, flat_profile};
 use winforge_gui::app::{
-    APPLICATIONS_LIST, App, Message, NAVIGATION_LIST, PLAN_LIST, PREFERENCES_PAGE,
-    PREFERENCES_THEME, PROGRESS_LOG, PROGRESS_ROWS, Place, PlanState, Work, shortcut,
+    APPLICATIONS_LIST, App, EditMode, Message, NAVIGATION_LIST, PLAN_LIST, PREFERENCES_PAGE,
+    PREFERENCES_THEME, PROGRESS_LOG, PROGRESS_ROWS, Place, PlanState, SEARCH_FIELD, Work, shortcut,
 };
 use winforge_gui::i18n::use_language;
 use winforge_gui::widgets::{NAV_WIDTH, PAGE_PADDING};
@@ -384,6 +386,21 @@ impl Screen {
     fn press(&mut self, app: &mut App, named: Named, modifiers: Modifiers) -> Look {
         let press = key_press(named, modifiers);
         let message = shortcut(press, event::Status::Ignored, window::Id::unique())
+            .expect("a key of the window");
+        self.send(app, message)
+    }
+
+    /// Escape as the toolkit delivers it: to the widgets first, where a text field that holds
+    /// focus drops it and takes the event, and then to the window, which hears it all the same.
+    fn escape(&mut self, app: &mut App) -> Look {
+        let press = key_press(Named::Escape, Modifiers::empty());
+        let look = self.events(
+            app,
+            mouse::Cursor::Unavailable,
+            std::slice::from_ref(&press),
+        );
+        assert!(look.focused.is_none(), "the field dropped its focus");
+        let message = shortcut(press, event::Status::Captured, window::Id::unique())
             .expect("a key of the window");
         self.send(app, message)
     }
@@ -891,4 +908,70 @@ fn only_a_zoom_that_changes_the_scale_brings_back_a_row_just_out_of_view() {
     let (before, after) = zoom(&mut screen, &mut app, Message::ZoomOut);
     assert!(!before.focus().whole);
     after.assert_focus_in_view();
+}
+
+// ---- The end of an edit of a profile ----------------------------------------------------
+
+/// Enter pressed where the focus was asked, once an edit of a profile has ended, clears no tick
+/// and opens nothing: a second quick press must not undo the ticks made by hand.
+#[test]
+fn enter_right_after_an_edit_of_a_profile_ends_keeps_the_ticks_and_opens_nothing() {
+    let mut screen = Screen::new(ROOMY);
+    let dir = TempDir::new().unwrap();
+    let profile = flat_profile(
+        ProfileName::new("mine").unwrap(),
+        "Mine".to_owned(),
+        &[app_id("app000")],
+    );
+    ProfileStore::new(dir.path().join("profiles"))
+        .create(&profile, &|_| None)
+        .unwrap();
+    let mut app = on_applications(3, &dir, Work::Inline);
+    let index = app
+        .profiles()
+        .iter()
+        .position(|profile| profile.name.as_str() == "mine")
+        .expect("the saved profile is on offer");
+    screen.send(&mut app, Message::ProfileChosen(Some(index)));
+    screen.send(&mut app, Message::Toggled(app_id("app001"), true));
+    screen.send(&mut app, Message::Toggled(app_id("app002"), true));
+    let ticked = app.selection().clone();
+    assert_eq!(ticked.len(), 3);
+
+    let mode = EditMode::SaveAs;
+    screen.send(&mut app, Message::ProfileEditOpen { index, mode });
+    assert!(app.profile_edit().is_some(), "the form is open");
+    for press in ["first", "second"] {
+        let look = screen.escape(&mut app);
+        assert!(app.profile_edit().is_none(), "{press} Escape");
+        assert_eq!(
+            look.focus().id,
+            Some(Id::from(SEARCH_FIELD)),
+            "{press} Escape"
+        );
+        assert_eq!(
+            app.selection(),
+            &ticked,
+            "{press} Escape: the ticks are intact"
+        );
+    }
+
+    for (mode, end) in [
+        (EditMode::SaveAs, Message::ProfileEditCancel),
+        (EditMode::ConfirmDelete, Message::ProfileDeleteConfirmed),
+    ] {
+        screen.send(&mut app, Message::ProfileEditOpen { index, mode });
+        assert!(app.profile_edit().is_some(), "{mode:?} is open");
+        let look = screen.send(&mut app, end);
+        assert!(app.profile_edit().is_none(), "{mode:?} has ended");
+        assert_eq!(look.focus().id, Some(Id::from(SEARCH_FIELD)), "{mode:?}");
+
+        let enter = key_press(Named::Enter, Modifiers::empty());
+        let look = screen.events(&mut app, mouse::Cursor::Unavailable, &[enter]);
+        assert_eq!(app.selection(), &ticked, "{mode:?}: the ticks are intact");
+        assert!(app.profile_edit().is_none(), "{mode:?}: nothing opened");
+        assert_eq!(app.place(), Place::Applications, "{mode:?}");
+        assert_eq!(look.focus().id, Some(Id::from(SEARCH_FIELD)), "{mode:?}");
+    }
+    assert!(app.chosen_profile().is_none(), "the profile was deleted");
 }

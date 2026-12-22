@@ -65,8 +65,8 @@ pub const MARK_GAP: f32 = 6.0;
 /// How thick the edge of an ordinary button is.
 const EDGE_WIDTH: f32 = 1.0;
 /// How thick the edge of the button that marks the current choice is. It is drawn inside the
-/// button, so it never changes the size of the button.
-const CURRENT_EDGE_WIDTH: f32 = 2.0;
+/// button, so it never changes the size of the button, and the focus ring is drawn inside it.
+pub(crate) const CURRENT_EDGE_WIDTH: f32 = 2.0;
 /// How much of the page is in the fill of the current choice, which is where its fill starts
 /// (`mix(tone, page, share)` gives the page that share, so the rest is the primary colour): the
 /// share grows until the text of the window reads on the fill at [`TONE_TEXT_CONTRAST`].
@@ -247,8 +247,9 @@ fn current_style(theme: &Theme, status: button::Status) -> button::Style {
 }
 
 /// Gives a style of the toolkit the shape every button of the window shares: one corner radius,
-/// the one of the focus ring, an edge when `edge` says so, a fill the label reads on, and a label
-/// that can be read when the button is disabled.
+/// the one of the focus ring (except on the current choice, see
+/// [`ring_geometry`](crate::focus::ring_geometry)), an edge when `edge` says so, a fill the label
+/// reads on, and a label that can be read when the button is disabled.
 ///
 /// The toolkit does not check its own pairs: the default label of a primary button reads 4.43 to
 /// one on its fill in the light theme, under the 4.5 of WCAG, and worse under the pointer. Every

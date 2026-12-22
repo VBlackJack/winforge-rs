@@ -31,6 +31,7 @@ use crate::app::{App, Message, PLAN_BACK, PLAN_LIST, PLAN_START, Place, PlanStat
 use crate::i18n::fl;
 use crate::machine::UpdateCheck;
 use crate::texts::{self, skip_reason, source_label};
+use crate::view::PrimaryButton;
 use crate::widgets::{
     Emphasis, SMALL_TEXT, SPACING, STATE_WIDTH, action, action_with_id, boxed, group_title,
     heading, kept_action_with_id, note,
@@ -178,10 +179,11 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     // While the tools are checked the button stays where Tab stops, drawn disabled: the check
     // ends in a moment, and a button that left the tree would take the focus with it.
     let message = (runnable > 0 && !app.is_checking_tools()).then_some(Message::StartRun);
-    let start = if runnable > 0 {
-        kept_action_with_id(label, message, Emphasis::Primary, PLAN_START)
+    let emphasis = app.emphasis_of(PrimaryButton::Page);
+    let start = if app.has_nothing_to_run() {
+        action(label, None, emphasis)
     } else {
-        action(label, None, Emphasis::Primary)
+        kept_action_with_id(label, message, emphasis, PLAN_START)
     };
     body = body.push(list);
     // Wrapped: in a narrow page the buttons go on a second line and are never cut off.

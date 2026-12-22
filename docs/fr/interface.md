@@ -31,6 +31,11 @@ profils enregistrés, qui sont alors absents du sélecteur.
 La liste marque l'endroit affiché d'une coche devant son nom, sans jamais changer le nom. Chaque
 bouton dit une seule chose par son aspect : le violet plein est l'action de la page, une teinte
 pâle bordée de violet est le choix en vigueur parmi plusieurs, et le rouge détruit quelque chose.
+Il y a au plus un bouton violet à la fois dans la fenêtre. C'est celui de la page, quand elle en a
+un. L'offre de reprendre une exécution interrompue, au-dessus de la page, ne le prend que là où ce
+bouton ne peut encore rien faire : sur Applications tant que rien n'est coché, et sur un plan où il
+n'y a rien à exécuter. Un formulaire qui enregistre ou renomme un profil le prend tant qu'il est
+ouvert.
 
 ### 1. Applications
 
@@ -47,21 +52,23 @@ pâle bordée de violet est le choix en vigueur parmi plusieurs, et le rouge dé
   une description traduits (en français "Geek / Dev / IA" pour `personnel`, "Geek / Dev / AI" en anglais) ; son identifiant
   ne change pas. Le profil en vigueur porte la coche devant son nom, la même que dessinent les
   cases à cocher. La coche est sur le profil choisi, jamais sur un autre qui cocherait les mêmes
-  applications, et elle disparaît dès qu'une case diffère de ce profil.
+  applications, et elle disparaît dès qu'une case diffère de ce profil. "Aucun" la porte quand
+  rien n'est coché et qu'aucun profil n'est choisi.
 - Une application qui ne peut pas être installée sur cet ordinateur est grisée, avec la
   raison au survol et dans son nom accessible. Elle n'est jamais absente en silence.
 - Le compte de ce qui est coché est toujours visible, à côté du bouton qui mène au plan.
-- Sous le sélecteur, une fois un profil choisi, les boutons qui le modifient. Un profil
-  enregistré propose "Mettre à jour le profil" (actif quand les cases diffèrent du profil),
-  "Enregistrer sous", "Renommer" et "Supprimer", qui demande d'abord confirmation, Annuler
-  ayant le focus. Dans cette question, Supprimer est dessiné en rouge et aucun bouton n'est le
-  violet : elle existe parce que la suppression ne se défait pas. Un profil fourni n'est
-  jamais modifié : il ne propose que "Enregistrer sous", avec `<nom>-2` suggéré, et dit
-  pourquoi. Un profil posé à côté de l'exécutable ne propose que
-  "Enregistrer sous". Une copie que WinForge démarre pour exécuter un plan approuvé ne propose
-  aucune modification, ni l'enregistrement sur Résultat, qu'elle ait obtenu ou non
-  l'autorisation administrateur, parce qu'elle peut tourner sous un autre compte dont les
-  Documents ne sont pas ceux de la personne.
+- Sous le sélecteur, une fois un profil choisi, les boutons qui le modifient. Un profil enregistré
+  propose "Mettre à jour le profil" (actif quand les cases diffèrent du profil), "Enregistrer sous",
+  "Renommer" et "Supprimer", qui demande d'abord confirmation, Annuler ayant le focus. Dans cette
+  question, Supprimer est dessiné en rouge et aucun bouton n'est le violet : elle existe parce que
+  la suppression ne se défait pas. Un profil fourni n'est jamais modifié : il ne propose que
+  "Enregistrer sous", avec `<nom>-2` suggéré, et dit pourquoi. Un profil posé à côté de l'exécutable
+  ne propose que "Enregistrer sous". Une copie que WinForge démarre pour exécuter un plan approuvé
+  ne propose aucune modification, ni l'enregistrement sur Résultat, qu'elle ait obtenu ou non
+  l'autorisation administrateur, parce qu'elle peut tourner sous un autre compte dont les Documents
+  ne sont pas ceux de la personne. Quand un formulaire ou la question de suppression se ferme,
+  confirmé ou annulé, et après "Mettre à jour le profil", le focus va au champ de recherche, où un
+  second appui sur Entrée ou sur Échap ne fait rien perdre.
 - "Mettre à jour le profil" écrit les cases dans le fichier et rien d'autre. Les profils dont
   il hérite restent, un ordre d'installation qu'il déclare pour une application reste, et une
   case qui diffère de ce que donnent ses parents est écrite sur une ligne à elle. Une case qui

@@ -6483,7 +6483,8 @@ has, by reading rather than by a test; an untranslated catalog identifier can be
 colour with a two pixel violet edge, and violet fill means the action of the page and nothing
 else. `Emphasis::Danger` was added beside it for decision 5; it is a button style, while
 `Tone::Danger` is a box with no pressed or hovered state, so the two cannot stand in for each
-other. Whether `Emphasis::Danger` stays is still open.
+other. (Settled on 2026-12-22: it stays, and only the button that carries out what cannot be
+undone wears it, never the one that opens the question.)
 
 **5. A dialog that exists because something cannot be undone has no primary button.** Delete is
 drawn in the danger style, Cancel is secondary and holds the focus, for the reason given for the
@@ -6556,7 +6557,8 @@ style, so nothing proves that the delete question draws no primary button; a tes
 focus is asked for Cancel and that the id belongs to the button that says Cancel. The style is a
 line of `edit_form`.
 
-**Open, and left as they are.** The specification says one primary button per page, which
+**Open that day.** The first three were decided on 2026-12-22, in the entry "One violet button at a
+time, and nothing under a reflex". The specification says one primary button per page, which
 decision 4 relies on, and decision 5 keeps
 Confirm primary in a Save As form, which then stands beside the primary "Review plan" of the
 footer, with the resume banner's button as a possible third at start-up: the two rules disagree
@@ -6781,3 +6783,48 @@ the old value, so there `not_saved` has two meanings. What tells the two origins
 the error carries: a download that fails on a file reports a create, a save or a write, never a
 read. A test holds the mapping; that no download reports a read is a convention, written on the
 function.
+
+## 2026-12-22 - One violet button at a time, and nothing under a reflex
+
+Four points of the window were waiting for a decision. A read-only challenge of the answers first
+proposed for them changed three of the four, and a second one, of the code, found two more places
+where the focus was lost.
+
+**1. The window has at most one violet button at a time, and one function says which.** Three could
+be drawn together on the applications page: the offer to resume, Confirm in a form, and "Review the
+plan". The page of the plan had two, the same offer above "Install". Violet belongs to the button of
+the page, when it has one, and to the offer to resume where that button can do nothing yet: on the
+applications page while nothing is ticked, and on a plan with nothing to run. A Save As or Rename
+form takes it for Confirm while it is open, and a delete being asked leaves none. The first answer
+was "always Review the plan": it contradicted decision 5 of 2026-12-21, made Confirm and Cancel look
+the same, and at start-up it left no violet button that can be pressed, just when somebody comes
+back to a run that a restart interrupted.
+
+**2. The focus ring stands inside the edge of the choice in force.** Drawn over that edge it only
+recoloured it, which reads at 2.26 to one in Dracula. Inside, it stands on the fill, at 5.50 to
+one, and both show. The other controls keep the ring on their bounds. The first answer was to move
+every ring: outward it is cut by the lists, which have no margin, and inward it crosses a tick box.
+
+**3. "None (untick all)" is marked when nothing is ticked and no profile is chosen.** At start-up it
+stays marked, which was the question, and it does no harm. The fault was beside it: with a profile
+chosen and everything unticked by hand, "None" was marked while Rename and Delete still acted on
+the profile, against decision 6 of 2026-12-21.
+
+**4. When an edit of a profile ends, the focus goes to the search field.** It went to "None (untick
+all)", the first button of the chooser, so a second quick Enter cleared every tick, after a Cancel
+included. That is the reflex the page of the plan was designed against on 2026-12-20. The search
+field is just before the chooser, it is where the page opens, and Enter does nothing in it. Escape
+does something: the toolkit takes the focus away from a field it is pressed in, so the page gives it
+back. "Update profile" lost the focus as well, with a button that goes inert as soon as it has
+worked, and now sends it to the same place.
+
+**Rejected for the fourth.** The button of the chosen profile: with ticks changed by hand, Enter
+there puts back the ticks of the profile, which loses the same work. The button that opened the
+form, the usual rule for a dialog: it is gone after a delete, and after a Save As two more presses
+write a second copy. One place that is always there and loses nothing is the simpler rule.
+
+**What no test proves.** As on 2026-12-21, a view test never sees a style. The function that names
+the violet button is tested, and the place of the ring is tested as arithmetic. That the banner, the
+form, the footer and the page of the plan ask the function is read in the code: the other pages draw
+their own button violet, since the answer there is always the button of the page. Nobody has looked
+at the ring in the real window yet.

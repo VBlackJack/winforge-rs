@@ -24,7 +24,7 @@ use winforge_core::plan::OperationKind;
 use winforge_core::source::SourceKind;
 use winforge_engine::{EngineCause, MissingTool, tool_name};
 
-use crate::app::{App, Message, NAVIGATION_LIST, Notice, Place, theme_of};
+use crate::app::{App, EditMode, Message, NAVIGATION_LIST, Notice, Place, PlanState, theme_of};
 use crate::i18n::fl;
 use crate::launch::{Banner, ElevationFailure};
 use crate::machine::ShellFailure;
@@ -38,7 +38,63 @@ use crate::{
     view_afterwards, view_applications, view_plan, view_preferences, view_progress, view_updates,
 };
 
+/// The buttons that can be the primary one, the solid violet one. [`App::primary_button`] says
+/// which of them it is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrimaryButton {
+    /// Confirm, in the form of a save as or a rename.
+    ProfileConfirm,
+    /// The way into the plan of an interrupted run, in the banner that offers it.
+    ResumeOpen,
+    /// The page's own button: "Review the plan" on the applications page, and on every other
+    /// page the button that carries out what the page is for, when it draws one.
+    Page,
+}
+
 impl App {
+    /// The one button of the whole window that may be drawn primary now, or `None` while a
+    /// delete is asked for, which has no primary button.
+    ///
+    /// Violet says "this is what the window is for now", which two buttons cannot both say, and
+    /// the banner is drawn above every page beside that page's own button. So every view whose
+    /// button could be a second one asks here, and draws it secondary when the answer is
+    /// another. Violet belongs to the page's button, and to the offer to resume where that
+    /// button can do nothing yet: on the applications page with nothing ticked and no edit of a
+    /// profile open, and on a plan in which nothing can be run. While a plan is being built, or
+    /// once it was refused, the answer stays [`PrimaryButton::Page`] although no such button is
+    /// drawn, so the offer is not put forward over a page that has not said what it holds.
+    #[must_use]
+    pub fn primary_button(&self) -> Option<PrimaryButton> {
+        let offers_resume = matches!(self.notice(), Some(Banner::ResumeAvailable { .. }));
+        if self.place == Place::Plan && offers_resume && self.has_nothing_to_run() {
+            return Some(PrimaryButton::ResumeOpen);
+        }
+        if self.place != Place::Applications {
+            return Some(PrimaryButton::Page);
+        }
+        match view_applications::drawn_edit(self).map(|edit| edit.mode) {
+            Some(EditMode::SaveAs | EditMode::Rename) => Some(PrimaryButton::ProfileConfirm),
+            Some(EditMode::ConfirmDelete) => None,
+            None if offers_resume && self.selection().is_empty() => Some(PrimaryButton::ResumeOpen),
+            None => Some(PrimaryButton::Page),
+        }
+    }
+
+    /// Whether the plan is ready and nothing in it can be run, which is when the plan page
+    /// draws its start button inert for good.
+    pub(crate) fn has_nothing_to_run(&self) -> bool {
+        matches!(self.plan(), PlanState::Ready(_)) && self.runnable_operations() == 0
+    }
+
+    /// How `button` is drawn: primary when it is the window's one, secondary otherwise.
+    pub(crate) fn emphasis_of(&self, button: PrimaryButton) -> Emphasis {
+        if self.primary_button() == Some(button) {
+            Emphasis::Primary
+        } else {
+            Emphasis::Secondary
+        }
+    }
+
     /// The window's content.
     #[must_use]
     pub fn view(&self) -> Element<'_, Message> {
@@ -60,7 +116,8 @@ impl App {
             content = content.push(closing_banner(run.kind()));
         }
         if let Some(notice) = &self.notice {
-            content = content.push(banner_view(notice, self.shown_kind()));
+            let resume = self.emphasis_of(PrimaryButton::ResumeOpen);
+            content = content.push(banner_view(notice, self.shown_kind(), resume));
         }
         content = content.push(page);
         row![
@@ -142,17 +199,18 @@ fn show_folder<'a>(folder: &Path) -> Element<'a, Message> {
 
 /// The offer to pick up an interrupted run, with the two buttons, and the count of saved states
 /// beside it that could not be read when there are any, with the way to the folder that holds
-/// them.
+/// them. `emphasis` is that of the button that opens the plan, which the page below may outrank.
 fn resume_offer<'a>(
     count: usize,
     damaged: usize,
     folder: &Path,
+    emphasis: Emphasis,
 ) -> (String, Option<Element<'a, Message>>) {
     let mut buttons = row![
         action(
             fl!("banner-resume-open"),
             Some(Message::OpenResume),
-            Emphasis::Primary,
+            emphasis,
         ),
         action(
             fl!("banner-resume-dismiss"),
@@ -228,8 +286,9 @@ fn handoff_refused(path: &Path, problem: &ProfileProblem) -> String {
 /// A message above the page, with the failure of the last attempt to open something from it.
 ///
 /// `kind` is the kind of plan on the page below, which the sentences that say what did not
-/// happen are worded in: nothing was installed, or nothing was updated.
-fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
+/// happen are worded in: nothing was installed, or nothing was updated. `resume` is the emphasis
+/// of the button that opens the plan of an interrupted run.
+fn banner_view(notice: &Notice, kind: OperationKind, resume: Emphasis) -> Element<'_, Message> {
     let (sentence, follow_up): (String, Option<Element<'_, Message>>) = match notice.banner() {
         Banner::ProfileRejected { path, problem } => {
             let file = path.display().to_string();
@@ -251,7 +310,7 @@ fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
             damaged,
             folder,
             ..
-        } => resume_offer(*count, *damaged, folder),
+        } => resume_offer(*count, *damaged, folder, resume),
         Banner::ResumeDamaged {
             folder,
             count,

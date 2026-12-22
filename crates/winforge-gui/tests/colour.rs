@@ -30,13 +30,13 @@ use std::sync::Arc;
 use iced::theme::Base;
 use iced::theme::palette::mix;
 use iced::widget::{button, container};
-use iced::{Background, Color, Theme};
+use iced::{Background, Color, Rectangle, Theme};
 use support::contrast::{NON_TEXT_MINIMUM, TEXT_MINIMUM, contrast_ratio, rgb};
 use support::{FakeMachine, app_with, catalog_of, config};
 use tempfile::TempDir;
 use winforge_core::preferences::WindowTheme;
 use winforge_gui::app::{Work, theme_of};
-use winforge_gui::focus::{Surface, ring_color};
+use winforge_gui::focus::{CONTROL_RADIUS, Surface, ring_color, ring_geometry};
 use winforge_gui::view;
 use winforge_gui::widgets::{Emphasis, Tone};
 
@@ -373,6 +373,60 @@ fn the_focus_ring_stays_visible_around_a_tick_on_the_window_and_on_a_box_in_ever
                 "{name}: the ring on {fill:?} is {ratio:.2} to one, under {NON_TEXT_MINIMUM}"
             );
         }
+    }
+}
+
+// The colour of the ring against the fill of the current choice, at rest and hovered, is held by
+// `the_focus_ring_stays_visible_on_every_button_fill_of_every_theme`: what is left to hold is that
+// the fill, and not the edge, is what the ring is drawn over.
+#[test]
+fn the_ring_of_the_current_choice_stands_on_its_fill_and_leaves_its_violet_edge_in_sight() {
+    let bounds = Rectangle {
+        x: 10.0,
+        y: 20.0,
+        width: 120.0,
+        height: 36.0,
+    };
+    let (ring, radius) = ring_geometry(bounds, Surface::Current);
+    for (name, theme) in themes_the_window_can_show() {
+        for state in [button::Status::Active, button::Status::Hovered] {
+            let edge = Emphasis::Current.style()(&theme, state).border;
+            assert!(edge.width > 0.0, "{name}: the current choice has an edge");
+            assert!(
+                ring.x >= bounds.x + edge.width
+                    && ring.y >= bounds.y + edge.width
+                    && ring.x + ring.width <= bounds.x + bounds.width - edge.width
+                    && ring.y + ring.height <= bounds.y + bounds.height - edge.width,
+                "{name}, {state:?}: the ring {ring:?} overlaps the edge of {bounds:?}"
+            );
+            // Against the edge, with no sliver of fill between the two, and round with it.
+            assert_eq!(ring, bounds.shrink(edge.width), "{name}, {state:?}");
+            assert_eq!(
+                radius.to_bits(),
+                (CONTROL_RADIUS - edge.width).max(0.0).to_bits(),
+                "{name}, {state:?}: the corners are concentric with those of the button"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_ring_of_every_other_surface_is_drawn_on_the_bounds_of_the_control() {
+    let bounds = Rectangle {
+        x: 10.0,
+        y: 20.0,
+        width: 120.0,
+        height: 36.0,
+    };
+    for surface in SURFACES
+        .into_iter()
+        .filter(|surface| *surface != Surface::Current)
+    {
+        assert_eq!(
+            ring_geometry(bounds, surface),
+            (bounds, CONTROL_RADIUS),
+            "{surface:?}"
+        );
     }
 }
 

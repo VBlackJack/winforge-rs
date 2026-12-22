@@ -32,8 +32,8 @@ use winforge_core::profile::{Profile, ProfileEntry, resolve};
 use winforge_engine::plan_digest;
 use winforge_engine::profile_store::{ProfileStore, Taken, flat_profile};
 use winforge_gui::app::{
-    App, EditMode, Message, PROFILE_CANCEL_BUTTON, PROFILE_CHOOSER, PROFILE_NAME_FIELD, Place,
-    PlanState, Work,
+    App, EditMode, Message, PROFILE_CANCEL_BUTTON, PROFILE_NAME_FIELD, Place, PlanState,
+    SEARCH_FIELD, Work,
 };
 use winforge_gui::launch::Banner;
 use winforge_gui::model::{ProfileOrigin, ProfileProblem, StoreFailure};
@@ -189,7 +189,7 @@ fn save_as_creates_a_user_profile_that_is_listed_and_chosen() {
     let file = profiles_folder(&dir).join("my-copy").join("profile.toml");
     assert_eq!(declared_ids(&file), ids(&["alpha", "beta"]));
     assert!(app.profile_edit().is_none());
-    assert_eq!(app.last_focus_request(), Some(PROFILE_CHOOSER));
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
     assert!(matches!(app.notice(), Some(Banner::ProfileSaved(saved)) if *saved == file));
     let chosen = app.chosen_profile().expect("the new profile is chosen");
     assert_eq!(chosen.name.as_str(), "my-copy");
@@ -290,6 +290,11 @@ fn update_is_disabled_until_the_ticks_differ_then_rewrites_the_file() {
     assert!(matches!(app.notice(), Some(Banner::ProfileUpdated(name)) if name == "mine"));
     assert!(!app.profile_changed(), "the profile now is the ticks");
     assert_eq!(app.chosen_profile().unwrap().name.as_str(), "mine");
+    assert_eq!(
+        app.last_focus_request(),
+        Some(SEARCH_FIELD),
+        "the button that was pressed is inert now"
+    );
 }
 
 /// Saves a profile that inherits the shipped one and declares `own` itself.
@@ -470,6 +475,7 @@ fn update_after_the_file_changed_elsewhere_says_so_and_writes_nothing() {
         "{:?}",
         app.notice()
     );
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
     let mut ui = draw(&app, WINDOW);
     assert!(text_containing_any(&mut ui, &["changed since WinForge read it"]).is_some());
 }
@@ -518,6 +524,7 @@ fn rename_moves_the_profile_and_refuses_a_taken_name() {
     ));
     assert_eq!(app.chosen_profile().unwrap().name.as_str(), "uno");
     assert!(app.profile_edit().is_none());
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
 }
 
 #[test]
@@ -547,7 +554,7 @@ fn delete_asks_first_with_focus_on_cancel_and_escape_cancels() {
     feed(&mut app, [Message::Escape]);
     assert!(app.profile_edit().is_none(), "Escape cancels the question");
     assert!(file.is_file(), "nothing was deleted");
-    assert_eq!(app.last_focus_request(), Some(PROFILE_CHOOSER));
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
     assert_eq!(app.place(), Place::Applications);
 
     open(&mut app, "mine", EditMode::ConfirmDelete);
@@ -561,7 +568,7 @@ fn delete_asks_first_with_focus_on_cancel_and_escape_cancels() {
         "the chooser is refreshed"
     );
     assert!(app.chosen_profile().is_none());
-    assert_eq!(app.last_focus_request(), Some(PROFILE_CHOOSER));
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
     assert!(matches!(app.notice(), Some(Banner::ProfileDeleted(name)) if name == "mine"));
 }
 
@@ -597,6 +604,7 @@ fn delete_after_the_file_changed_elsewhere_says_so_and_deletes_nothing() {
             .any(|profile| profile.origin == ProfileOrigin::User),
         "the list is read again and still has it"
     );
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
     let mut ui = draw(&app, WINDOW);
     assert!(text_containing_any(&mut ui, &["changed since WinForge read it"]).is_some());
 }

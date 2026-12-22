@@ -24,8 +24,8 @@ use winforge_core::app::Application;
 use winforge_core::ids::AppId;
 
 use crate::app::{
-    APPLICATIONS_LIST, App, EditMode, Message, PROFILE_CANCEL_BUTTON, PROFILE_CHOOSER,
-    PROFILE_NAME_FIELD, ProfileEdit, SEARCH_FIELD,
+    APPLICATIONS_LIST, App, EditMode, Message, PROFILE_CANCEL_BUTTON, PROFILE_NAME_FIELD,
+    ProfileEdit, SEARCH_FIELD,
 };
 use crate::focus::focusable;
 use crate::i18n::fl;
@@ -34,6 +34,7 @@ use crate::texts::{
     application_about, application_name, category_label, presence_sentence, profile_problem,
     shipped_profile_about, shipped_profile_name, store_failure, unavailable_reason,
 };
+use crate::view::PrimaryButton;
 use crate::widgets::{
     BOLD, CATEGORY_WIDTH, CHOICE_GAP, Emphasis, Fit, SMALL_TEXT, SPACING, action, action_with_id,
     boxed, choice, note,
@@ -75,12 +76,11 @@ pub fn page(app: &App) -> Element<'_, Message> {
 fn profile_chooser(app: &App) -> Element<'_, Message> {
     let mut choices: Vec<Element<'_, Message>> = vec![text(fl!("apps-profile-label")).into()];
     let nothing = nothing_is_current(app);
-    // The first button is where focus returns to when an edit of a profile ends.
     choices.push(choice(
         fl!("apps-profile-nothing"),
         nothing,
         Some(Message::ProfileChosen(None)),
-        Some(PROFILE_CHOOSER),
+        None,
         Fit::Row,
     ));
     for (index, profile) in app.profiles().iter().enumerate() {
@@ -124,19 +124,35 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
         .into()
 }
 
+/// The edit of a profile that the page draws, when it draws one. An edit is drawn under the
+/// chosen profile or under a saved one that cannot be used, and nowhere in a window that may
+/// not edit profiles.
+pub(crate) fn drawn_edit(app: &App) -> Option<&ProfileEdit> {
+    if !app.can_edit_profiles() {
+        return None;
+    }
+    let edit = app.profile_edit()?;
+    let profile = app.profiles().get(edit.index)?;
+    let chosen = app.chosen_profile == Some(edit.index) && profile.origin != ProfileOrigin::Handoff;
+    let unusable = profile.problem.is_some() && profile.stored.is_some();
+    (chosen || unusable).then_some(edit)
+}
+
 /// What can be done to the profiles: the chosen one, and each saved one that cannot be used.
 /// The reason a saved profile cannot be used is said in every window. Where the saved profiles
 /// may not be edited, nothing is offered beside it, and nothing for the chosen one.
 fn profile_controls(app: &App) -> Vec<Element<'_, Message>> {
     let mut controls: Vec<Element<'_, Message>> = Vec::new();
     let editable = app.can_edit_profiles();
+    let drawn = drawn_edit(app);
+    let confirm = app.emphasis_of(PrimaryButton::ProfileConfirm);
     if editable
         && let Some(index) = app.chosen_profile
         && let Some(profile) = app.profiles().get(index)
         && profile.origin != ProfileOrigin::Handoff
     {
-        controls.push(match app.profile_edit() {
-            Some(edit) if edit.index == index => edit_form(profile, edit),
+        controls.push(match drawn {
+            Some(edit) if edit.index == index => edit_form(profile, edit, confirm),
             _ => chosen_actions(app, index, profile),
         });
     }
@@ -149,8 +165,8 @@ fn profile_controls(app: &App) -> Vec<Element<'_, Message>> {
             controls.push(reason.into());
             continue;
         }
-        controls.push(match app.profile_edit() {
-            Some(edit) if edit.index == index => column![reason, edit_form(profile, edit)]
+        controls.push(match drawn {
+            Some(edit) if edit.index == index => column![reason, edit_form(profile, edit, confirm)]
                 .spacing(SPACING / 2.0)
                 .into(),
             _ => column![
@@ -251,12 +267,17 @@ fn chosen_actions<'a>(
 
 /// The name field of a save as or a rename, or the question of a delete.
 ///
-/// In the form of a save as or a rename, Confirm is the one primary button and Cancel is
-/// secondary. In the question of a delete nothing is primary: primary means the page's action,
-/// and a dialog that asks whether to destroy something has none. A dialog that exists because an
-/// action cannot be undone must not put that action under a reflex click, so the destructive
-/// choice is drawn as [`Emphasis::Danger`], Cancel is secondary, and the focus is on Cancel.
-fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'a, Message> {
+/// In the form of a save as or a rename, Confirm is drawn as `confirm`, which makes it the
+/// window's one primary button, and Cancel is secondary. In the question of a delete nothing is
+/// primary: primary means the page's action, and a dialog that asks whether to destroy something
+/// has none. A dialog that exists because an action cannot be undone must not put that action
+/// under a reflex click, so the destructive choice is drawn as [`Emphasis::Danger`], Cancel is
+/// secondary, and the focus is on Cancel.
+fn edit_form<'a>(
+    profile: &'a ProfileChoice,
+    edit: &'a ProfileEdit,
+    confirm: Emphasis,
+) -> Element<'a, Message> {
     match edit.mode {
         EditMode::ConfirmDelete => column![
             text(fl!(
@@ -293,7 +314,7 @@ fn edit_form<'a>(profile: &'a ProfileChoice, edit: &'a ProfileEdit) -> Element<'
                     action(
                         fl!("apps-profile-confirm"),
                         Some(Message::ProfileEditSubmit),
-                        Emphasis::Primary,
+                        confirm,
                     ),
                     action_with_id(
                         fl!("apps-profile-cancel"),
@@ -328,11 +349,11 @@ fn is_current(app: &App, index: usize) -> bool {
 }
 
 /// Whether the mark of the chooser belongs on the choice that ticks nothing: no application is
-/// ticked and no profile is marked, so that a chosen profile that ticks only settings keeps the
-/// mark it is owed.
+/// ticked and no profile is chosen. A chosen profile that ticks only settings keeps the mark it
+/// is owed, and a profile whose ticks were all removed by hand is still the one that Rename and
+/// Delete act on, so "None" must not claim that no profile is chosen.
 fn nothing_is_current(app: &App) -> bool {
-    let a_profile_is_marked = app.chosen_profile.is_some() && !app.profile_changed();
-    app.selection().is_empty() && !a_profile_is_marked
+    app.selection().is_empty() && app.chosen_profile.is_none()
 }
 
 fn profile_label(profile: &ProfileChoice) -> String {
@@ -483,6 +504,7 @@ fn application_row<'a>(app: &'a App, application: &'a Application) -> Element<'a
 
 /// The count of what is ticked, always visible, next to the button that leaves for the plan.
 fn footer(app: &App) -> Element<'_, Message> {
+    let emphasis = app.emphasis_of(PrimaryButton::Page);
     let count = app.selection().len();
     boxed(
         row![
@@ -491,7 +513,7 @@ fn footer(app: &App) -> Element<'_, Message> {
             action(
                 fl!("apps-review-plan"),
                 (count > 0).then_some(Message::ReviewPlan),
-                Emphasis::Primary,
+                emphasis,
             ),
         ]
         .spacing(SPACING)

@@ -457,6 +457,34 @@ fn a_profile_that_ticks_only_settings_is_marked_when_chosen() {
     );
 }
 
+/// A profile whose ticks were all removed by hand is still the chosen one, the one Rename and
+/// Delete act on, so nothing in the chooser is marked: not the profile, whose ticks are gone,
+/// and not the choice that ticks nothing, which would say no profile is chosen.
+#[test]
+fn unticking_everything_a_chosen_profile_ticks_marks_nothing_in_the_chooser() {
+    let dir = TempDir::new().unwrap();
+    save_user(&dir, ORIGINAL);
+    save_user(&dir, TWIN);
+    let mut app = window(&dir);
+    choose(&mut app, ORIGINAL);
+
+    feed(
+        &mut app,
+        TICKED.map(|id| Message::Toggled(app_id(id), false)),
+    );
+
+    assert!(app.selection().is_empty());
+    assert!(
+        app.chosen_profile().is_some(),
+        "the profile is still chosen"
+    );
+    assert_eq!(
+        marked_among(&app, &PROFILE_LABELS),
+        Vec::<String>::new(),
+        "nothing in the chooser is marked"
+    );
+}
+
 /// Two profiles with the same content are never both marked: the mark is on the one the person
 /// chose, and on no other, however many others tick the same applications.
 ///
