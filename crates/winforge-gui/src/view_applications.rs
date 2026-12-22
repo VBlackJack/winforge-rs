@@ -125,13 +125,13 @@ fn profile_chooser(app: &App) -> Element<'_, Message> {
 }
 
 /// What can be done to the profiles: the chosen one, and each saved one that cannot be used.
-/// Nothing is offered where the saved profiles may not be edited.
+/// The reason a saved profile cannot be used is said in every window. Where the saved profiles
+/// may not be edited, nothing is offered beside it, and nothing for the chosen one.
 fn profile_controls(app: &App) -> Vec<Element<'_, Message>> {
     let mut controls: Vec<Element<'_, Message>> = Vec::new();
-    if !app.can_edit_profiles() {
-        return controls;
-    }
-    if let Some(index) = app.chosen_profile
+    let editable = app.can_edit_profiles();
+    if editable
+        && let Some(index) = app.chosen_profile
         && let Some(profile) = app.profiles().get(index)
         && profile.origin != ProfileOrigin::Handoff
     {
@@ -145,6 +145,10 @@ fn profile_controls(app: &App) -> Vec<Element<'_, Message>> {
             continue;
         };
         let reason = text(profile_problem(problem, &stored.file)).size(SMALL_TEXT);
+        if !editable {
+            controls.push(reason.into());
+            continue;
+        }
         controls.push(match app.profile_edit() {
             Some(edit) if edit.index == index => column![reason, edit_form(profile, edit)]
                 .spacing(SPACING / 2.0)

@@ -431,6 +431,7 @@ fn the_list_of_places_says_once_why_an_entry_is_dim_and_only_while_one_is() {
         Place::Plan,
         Place::Progress,
         Place::Afterwards,
+        Place::Preferences,
     ] {
         assert!(app.can_open(place), "{place:?} opens after a run");
     }

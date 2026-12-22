@@ -42,6 +42,7 @@ pub mod error;
 pub mod ids;
 pub mod install;
 pub mod plan;
+pub mod preferences;
 pub mod profile;
 pub mod receipt;
 pub mod setting;
@@ -52,5 +53,9 @@ pub mod version;
 pub use app::{Application, Dependency, DependencyKind, EnvironmentRestriction};
 pub use error::{CoreCause, CoreError, Result};
 pub use ids::{AppId, Category, IdentifierKind, IdentifierRefusal, Priority, ProfileName};
+pub use preferences::{
+    PreferenceChange, Preferences, PreferencesCause, PreferencesError, UnknownValue,
+    WindowLanguage, WindowTheme, read_preferences,
+};
 pub use setting::{RegistryValue, Setting, SettingHive, SettingId};
 pub use version::Version;

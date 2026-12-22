@@ -40,6 +40,7 @@ use winforge_gui::app::{App, Message, Place, PlanState, RowState, Work};
 use winforge_gui::i18n::use_language;
 use winforge_gui::launch::Banner;
 use winforge_gui::machine::{Machine, UpdateCheck};
+use winforge_gui::model::ProfileProblem;
 
 use support::{
     FakeMachine, UPDATE_PAGE_FORBIDDEN, WINDOW, app_id, app_with, application, catalog_of, config,
@@ -896,6 +897,217 @@ fn the_handed_profile_is_labelled_as_the_approved_selection_only_in_the_elevated
             "{language}: without a digest the profile is a folder given"
         );
         assert!(!shows(&mut ui, handoff), "{language}");
+    }
+    use_language("en");
+}
+
+/// The window of a relay copy handed a selection that ticks nothing, which it cannot use.
+fn refused_copy(machine: &Arc<FakeMachine>, state: &TempDir) -> App {
+    elevated_copy(machine, state, &[], "approved", false)
+}
+
+#[test]
+fn a_refused_relay_copy_is_elevated_opens_on_the_applications_and_starts_nothing() {
+    let _turn = turn();
+    let state = TempDir::new().unwrap();
+    let pending = ResumeState {
+        format: RESUME_FORMAT,
+        kind: OperationKind::Install,
+        plan_id: PlanId::from_text("20261203T100000Z"),
+        stopped_at: "2026-12-03T10:05:00Z".parse().unwrap(),
+        reason: ResumeReason::Interrupted,
+        completed: Vec::new(),
+        remaining: vec![app_id("gamma")],
+    };
+    write_resume(&state.path().join("receipts"), &pending).unwrap();
+    let machine = computer();
+    assert!(
+        matches!(
+            window(&machine, &state).notice(),
+            Some(Banner::ResumeAvailable { count: 1, .. })
+        ),
+        "an ordinary window offers the pending state"
+    );
+
+    let app = refused_copy(&machine, &state);
+
+    assert!(app.is_elevated_copy());
+    assert_eq!(app.place(), Place::Applications);
+    assert!(
+        matches!(
+            app.notice(),
+            Some(Banner::HandoffRefused {
+                problem: ProfileProblem::Empty,
+                ..
+            })
+        ),
+        "no resume is offered: {:?}",
+        app.notice()
+    );
+    assert!(matches!(app.plan(), PlanState::None));
+    assert!(app.run().is_none(), "nothing was started");
+    assert!(machine.relaunched.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_refused_relay_of_updates_builds_no_plan_and_asks_winget_nothing() {
+    let _turn = turn();
+    let state = TempDir::new().unwrap();
+    let machine = computer();
+
+    let app = elevated_copy(&machine, &state, &[], "approved", true);
+
+    assert!(app.is_elevated_copy());
+    assert_eq!(app.place(), Place::Applications);
+    assert!(matches!(app.notice(), Some(Banner::HandoffRefused { .. })));
+    assert!(matches!(app.plan(), PlanState::None));
+    assert!(app.run().is_none(), "nothing was started");
+    assert_eq!(*machine.update_asks.lock().unwrap(), 0);
+    assert!(machine.relaunched.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_refused_relay_copy_leaves_a_per_user_application_out_of_its_run() {
+    let _turn = turn();
+    let state = TempDir::new().unwrap();
+    let machine = computer();
+    machine.user_only("gamma");
+    let mut app = refused_copy(&machine, &state);
+    feed(
+        &mut app,
+        [
+            Message::Toggled(app_id("gamma"), true),
+            Message::Toggled(app_id("delta"), true),
+            Message::ReviewPlan,
+        ],
+    );
+    assert_eq!(app.left_for_unelevated(), ["Gamma"]);
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(
+            text_containing_any(
+                &mut ui,
+                &["Left for a run without administrator permission: this WinForge window"]
+            )
+            .is_some()
+        );
+    }
+
+    feed(&mut app, [Message::StartRun]);
+
+    let run = app.run().expect("a run");
+    assert_eq!(run.rows.len(), 1, "only what needs elevation was run");
+    assert_eq!(run.rows[0].app_id, app_id("delta"));
+    assert_eq!(app.left_by_last_run(), ["Gamma"]);
+    assert!(machine.relaunched.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_update_plan_in_a_refused_relay_copy_says_the_ticks_are_not_in_it() {
+    let _turn = turn();
+    let state = TempDir::new().unwrap();
+    let machine = computer();
+    let mut app = refused_copy(&machine, &state);
+    feed(&mut app, [Message::Toggled(app_id("gamma"), true)]);
+    check_for_updates(&mut app);
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.plan_kind(), OperationKind::Update);
+    assert!(!app.selection_was_handed_over());
+
+    use_language("en");
+    let mut ui = draw(&app, WINDOW);
+    assert!(text_containing_any(&mut ui, &["ticked on the applications page"]).is_some());
+}
+
+#[test]
+fn an_update_plan_of_the_handed_selection_says_nothing_about_ticks() {
+    let _turn = turn();
+    let state = TempDir::new().unwrap();
+    let machine = computer();
+    let app = elevated_copy(&machine, &state, &["alpha"], &"0".repeat(64), true);
+    assert_eq!(app.place(), Place::Plan);
+    assert_eq!(app.plan_kind(), OperationKind::Update);
+    assert!(!app.selection().is_empty());
+    assert!(app.selection_was_handed_over());
+
+    use_language("en");
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Update plan"));
+    assert_eq!(
+        text_containing_any(&mut ui, &["ticked on the applications page"]),
+        None
+    );
+}
+
+#[test]
+fn the_banner_of_a_refused_relay_says_the_approved_plan_was_not_carried_out_in_both_languages() {
+    let _turn = turn();
+    let machine = computer();
+    for (handed, unreadable) in [
+        ("name = \"quiet\"\n", false),
+        ("this is not toml = = =", true),
+        (
+            "name = \"selection-test\"\ndescription = \"handed over\"\n\n\
+             [[applications]]\napp_id = \"nobody\"\nselected = true\n",
+            true,
+        ),
+    ] {
+        for (language, intro, separator, reason, outro, ordinary) in [
+            (
+                "en",
+                "WinForge started again with the plan you approved, but this window could not use the selection it was handed",
+                ": ",
+                "it ticks neither an application nor a setting.",
+                "Nothing was installed or updated. Close this window and start WinForge again.",
+                "Choose applications below instead.",
+            ),
+            (
+                "fr",
+                "WinForge s'est relancé avec le plan que vous avez approuvé, mais cette fenêtre n'a pas pu utiliser la sélection qui lui a été transmise",
+                " : ",
+                "elle ne coche ni application ni réglage.",
+                "Rien n'a été installé ni mis à jour. Fermez cette fenêtre et relancez WinForge.",
+                "Choisissez plutôt des applications ci-dessous.",
+            ),
+        ] {
+            let state = TempDir::new().unwrap();
+            let folder = state.path().join("handed");
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = folder.join("profile.toml");
+            std::fs::write(&file, handed).unwrap();
+            let mut config = config(
+                Arc::clone(&machine),
+                catalog(),
+                state.path(),
+                None,
+                Work::Inline,
+            );
+            config.profile_argument = Some(file.clone());
+            config.approved_digest = Some("approved".to_owned());
+            let app = app_with(config);
+            // Building the window sets the language, so the choice is made after it.
+            use_language(language);
+            let mut ui = draw(&app, WINDOW);
+
+            let start = format!("{intro} ({})", file.display());
+            let sentence = text_containing_any(&mut ui, &[start.as_str()])
+                .unwrap_or_else(|| panic!("{language}: the banner is drawn for {handed:?}"));
+            if unreadable {
+                assert!(
+                    sentence.starts_with(&format!("{start}{separator}")),
+                    "{sentence}"
+                );
+                assert!(sentence.ends_with(&format!(" {outro}")), "{sentence}");
+                assert!(!sentence.contains(reason), "{sentence}");
+            } else {
+                assert_eq!(sentence, format!("{start}{separator}{reason} {outro}"));
+            }
+            assert_eq!(
+                text_containing_any(&mut ui, &[ordinary]),
+                None,
+                "{language}: not the sentence of a file the person chose"
+            );
+        }
     }
     use_language("en");
 }

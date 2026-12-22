@@ -515,7 +515,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:383`, `resume.rs:80` and `update.rs:77`, by the two readers of the offline
   archive at `archive.rs:123` and `archive.rs:220` of the command line, and the window answers the same
-  from `crates/winforge-gui/src/machine.rs:226`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
+  from `crates/winforge-gui/src/machine.rs:228`. Nothing in the workspace detects a guest or <!-- cite: crates/winforge-gui/src/machine.rs =         Environment::PhysicalMachine -->
   a sandbox, so none of the 28 rows can match today. That did not take the spelling of
   these values off the pre-freeze list below, where the item is now closed: the freeze binds
   what a reader accepts, not what a writer emits. Citations read on 2026-12-06.
@@ -971,7 +971,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   and rewrite the 3 external `LOADER` call sites, in two files: `tests/i18n.rs:136`,
   `tests/i18n.rs:167` and `tests/engine_causes.rs:1181`. It is owed the day a language control
   ships in the window, and not before, because the product cannot reach either race today: the
-  language is chosen once, before iced exists.
+  language is chosen once, before iced exists. A language control shipped on 2026-12-21 and does
+  not change that: the choice applies the next time the window opens, so the language is still
+  chosen once, before iced exists. What is owed is owed the day a language applies at once.
 
 - **The uninstall sweep reports a partial result as a complete one, and the caller it was
   built for is where that becomes dangerous.** `installed_packages` opens three roots, sets
@@ -1950,6 +1952,14 @@ drifted into the cited line rather than on the construct the sentence names, so 
   a result rather than a bool, which needs the refusal vocabulary that is not designed yet, so
   it waits for that lot.
 
+- **A plan of per-user applications only is a dead end in the elevated copy.** The copy started by
+  the relaunch leaves out what installs for one account. When nothing else is in the plan, the
+  button is disabled with a count of zero, and the sentence above it gives the way out, starting
+  WinForge again normally, only for "when this run is over", although no run is possible there. It
+  takes somebody to choose other applications in that copy, which its Result page offers and which
+  a copy whose selection could not be used opens on. Read in the code on 2026-12-21, not seen
+  happen.
+
 - **One error variant means two opposite things, and one of them tells the reader the program
   never started.** `EngineError::Spawn` is built at two places in `winforge-engine/src/runner.rs`:
   where `Command::spawn` fails, which means the program never ran, and where `child.try_wait`
@@ -2242,7 +2252,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `description = ""`. It is reachable by the most ordinary invocation:
   `crates/winforge-cli/src/save.rs:230` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
   so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:2416`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
+  supplies text (`crates/winforge-gui/src/app.rs:2471`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
   committed profile fixtures both carry a real description, and all five shipped profiles do
   too. This is a third class of omission beside the two the catalog-omission item on the
   pre-freeze list already describes, and it is the only one of the three that no test pins. A
@@ -2978,7 +2988,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:2337` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
+  `crates/winforge-gui/src/app.rs:2386` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -3145,6 +3155,13 @@ no parsing rule, which is this list's own test for what belongs on it.
   without the marker ever being examined. The marker's contents stay unpinned on purpose: they
   are the superseded resume state, and freezing them would forbid the repair this item asks for,
   which is to make the marker distinguishable from a waiting resume state.
+  **One more file is written since 2026-12-21, in a folder this item's scope does not name.** The
+  window keeps its theme and its language in `config\preferences.toml`, a ninth durable file and a
+  sixth shape, written through `write_text_durably` under a temporary whose name is a pattern,
+  `preferences.toml.<pid>-<millis>.tmp`, a thirteenth name. The counts in the header stay those of
+  the receipts, catalog and profile folders. It opens no question here: its shape was pinned the
+  day it was written, by a golden, a file in a later format and a file a later build could have
+  written, under `crates/winforge-core/tests/fixtures/`, and `docs/format.md` has its row.
   Two writes are outside the scope and deliberately not counted: `{file_name}.part` and its
   renamed destination under the download folder (`download.rs:464`, `:491`), and
   `winforge-upgrade-<pid>-<nanos>-<serial>.log` under the system temporary folder
@@ -3229,9 +3246,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
   after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
-  two directory names the command line declares. `crates/winforge-gui/src/app.rs:166` and `:167` <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
-  each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:138` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
-  `:149` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:190` and `:192` <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
+  each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:201` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
+  `:213` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
   line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
   tests: the two interfaces are free to drift apart, which would leave one writing receipts where
   the other cannot find them. One shared constant is the repair, and it changes no serialised
@@ -3328,7 +3345,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
   `crates/winforge-cli/src/data.rs:129` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
-  `run_download_options` (`crates/winforge-gui/src/app.rs:2429`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
+  `run_download_options` (`crates/winforge-gui/src/app.rs:2484`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -3461,7 +3478,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:51`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:918`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1925`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1969`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the

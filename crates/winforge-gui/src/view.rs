@@ -18,13 +18,13 @@
 
 use std::path::Path;
 
-use iced::widget::{column, container, row, rule, text};
+use iced::widget::{column, container, row, rule, scrollable, text};
 use iced::{Element, Length, Theme};
 use winforge_core::plan::OperationKind;
 use winforge_core::source::SourceKind;
 use winforge_engine::{EngineCause, MissingTool, tool_name};
 
-use crate::app::{App, Message, Notice, Place};
+use crate::app::{App, Message, NAVIGATION_LIST, Notice, Place, theme_of};
 use crate::i18n::fl;
 use crate::launch::{Banner, ElevationFailure};
 use crate::machine::ShellFailure;
@@ -34,7 +34,9 @@ use crate::widgets::{
     Emphasis, Fit, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, choice, heading, note,
     toned,
 };
-use crate::{view_afterwards, view_applications, view_plan, view_progress, view_updates};
+use crate::{
+    view_afterwards, view_applications, view_plan, view_preferences, view_progress, view_updates,
+};
 
 impl App {
     /// The window's content.
@@ -46,6 +48,7 @@ impl App {
             Place::Plan => view_plan::page(self),
             Place::Progress => view_progress::page(self),
             Place::Afterwards => view_afterwards::page(self),
+            Place::Preferences => view_preferences::page(self),
         };
         let mut content = column![].spacing(SPACING).width(Length::Fill);
         // The progress page says it beside the stopping control, once. Every other page would
@@ -73,15 +76,18 @@ impl App {
 }
 
 /// The places of the list on the left.
-const NAVIGATION_PLACES: [Place; 5] = [
+const NAVIGATION_PLACES: [Place; 6] = [
     Place::Applications,
     Place::Updates,
     Place::Plan,
     Place::Progress,
     Place::Afterwards,
+    Place::Preferences,
 ];
 
-/// The list of the five places, in the order the work goes.
+/// The list of the places, in the order the work goes, the preferences last. It scrolls, for
+/// the zooms at which it is taller than the window, and is a scrollable at every size: the
+/// toolkit keeps focus by position in the tree. The padding is inside it, where the bar floats.
 fn navigation(app: &App) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
         choice(
@@ -99,6 +105,7 @@ fn navigation(app: &App) -> Element<'_, Message> {
         entry(Place::Plan, fl!("nav-plan")),
         entry(Place::Progress, fl!("nav-progress")),
         entry(Place::Afterwards, fl!("nav-afterwards")),
+        entry(Place::Preferences, fl!("nav-preferences")),
     ]
     .spacing(SPACING)
     .width(Length::Fill);
@@ -107,8 +114,8 @@ fn navigation(app: &App) -> Element<'_, Message> {
     if NAVIGATION_PLACES.iter().any(|place| !app.can_open(*place)) {
         places = places.push(note(fl!("nav-disabled-note")));
     }
-    container(places)
-        .padding(PAGE_PADDING)
+    scrollable(container(places).padding(PAGE_PADDING).width(Length::Fill))
+        .id(NAVIGATION_LIST)
         .width(NAV_WIDTH)
         .height(Length::Fill)
         .into()
@@ -204,6 +211,20 @@ fn with_open_failure(sentence: String, failure: Option<&ShellFailure>) -> String
     }
 }
 
+/// The sentences for a relay copy that could not use the selection it was handed: what did
+/// not happen to the approved plan, and what to do about it.
+fn handoff_refused(path: &Path, problem: &ProfileProblem) -> String {
+    let file = path.display().to_string();
+    match problem {
+        ProfileProblem::Unreadable(cause) | ProfileProblem::Unresolvable(cause) => fl!(
+            "banner-handoff-unreadable",
+            path = file,
+            detail = texts::core_cause(cause)
+        ),
+        ProfileProblem::Empty => fl!("banner-handoff-empty", path = file),
+    }
+}
+
 /// A message above the page, with the failure of the last attempt to open something from it.
 ///
 /// `kind` is the kind of plan on the page below, which the sentences that say what did not
@@ -224,6 +245,7 @@ fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
             };
             (sentence, None)
         }
+        Banner::HandoffRefused { path, problem } => (handoff_refused(path, problem), None),
         Banner::ResumeAvailable {
             count,
             damaged,
@@ -369,7 +391,7 @@ fn elevation_failed(failure: &ElevationFailure, kind: OperationKind) -> String {
 /// the window can show.
 #[must_use]
 pub fn theme(app: &App) -> Theme {
-    app.theme.clone()
+    theme_of(app.choices.theme)
 }
 
 /// The sentences for the tools a plan needs and this computer lacks: which tool, which

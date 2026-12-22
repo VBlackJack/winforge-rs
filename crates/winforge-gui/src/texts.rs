@@ -36,6 +36,7 @@ use winforge_core::plan::{
     AcquisitionRefusal, FailureCause, IoFailureKind, MIN_RESUME_FORMAT, OperationKind,
     OperationOutcome, PostRunDetection, SkipReason, StartRefusal, WhatRan,
 };
+use winforge_core::preferences::{PreferencesCause, WindowLanguage, WindowTheme};
 use winforge_core::receipt::MIN_RECEIPT_FORMAT;
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
@@ -43,7 +44,7 @@ use winforge_engine::profile_store::Taken;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
     ArtifactChange, EngineCause, InstallerRefusal, IoAction, RedirectOrigin, RequiredTool,
-    UpdateCheckError, UrlRefusal,
+    SavePreferenceCause, UpdateCheckError, UrlRefusal,
 };
 
 use crate::app::{LogLine, RowState};
@@ -51,6 +52,7 @@ use crate::i18n::{LOADER, fl};
 use crate::launch::ElevationFailure;
 use crate::machine::{Presence, ShellFailure};
 use crate::model::{Availability, ProfileProblem, SaveFailure, StoreFailure};
+use crate::preferences::NotSaved;
 use crate::worker::{AbortCause, EndKind, RunWarning};
 
 /// How a category is called: the translation when there is one, else its identifier read as
@@ -1361,6 +1363,66 @@ fn core_cause_text(cause: &CoreCause) -> String {
             )
         }
     }
+}
+
+/// How a theme is called.
+#[must_use]
+pub fn theme_label(theme: WindowTheme) -> String {
+    match theme {
+        WindowTheme::Dracula => fl!("preferences-theme-dracula"),
+        WindowTheme::Light => fl!("preferences-theme-light"),
+    }
+}
+
+/// How a choice of language is called. `None` is the language of Windows.
+#[must_use]
+pub fn language_label(language: Option<WindowLanguage>) -> String {
+    match language {
+        None => fl!("preferences-language-windows"),
+        Some(WindowLanguage::English) => fl!("preferences-language-english"),
+        Some(WindowLanguage::French) => fl!("preferences-language-french"),
+    }
+}
+
+/// Why the preferences file cannot be used, as the sentence the page shows.
+#[must_use]
+pub fn preferences_trouble(cause: &PreferencesCause) -> String {
+    match cause {
+        PreferencesCause::Unusable(cause) => {
+            fl!("preferences-file-unreadable", detail = core_cause(cause))
+        }
+        PreferencesCause::LaterFormat {
+            path,
+            found,
+            expected,
+        } => fl!(
+            "preferences-file-later",
+            found = (*found),
+            expected = (*expected),
+            path = path.display().to_string()
+        ),
+        PreferencesCause::Serialize { detail } => preferences_not_written(detail),
+    }
+}
+
+/// Why a choice was not saved, as a sentence.
+#[must_use]
+pub fn preference_not_saved(reason: &NotSaved) -> String {
+    match reason {
+        NotSaved::NoFolder => fl!("preferences-not-saved-no-folder"),
+        NotSaved::Refused(SavePreferenceCause::Write(cause)) => engine_cause(cause),
+        NotSaved::Refused(SavePreferenceCause::Preferences(cause)) => match cause {
+            // What is wrong with the file is said above the choices.
+            PreferencesCause::Unusable(_) | PreferencesCause::LaterFormat { .. } => {
+                fl!("preferences-not-saved-file")
+            }
+            PreferencesCause::Serialize { detail } => preferences_not_written(detail),
+        },
+    }
+}
+
+fn preferences_not_written(detail: &str) -> String {
+    sentence_end(&fl!("preferences-not-saved-form", detail = detail))
 }
 
 /// Why the shell could not do what was asked, as a clause that completes a sentence. The
