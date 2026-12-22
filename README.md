@@ -10,11 +10,11 @@ somebody, and a double click on `winforge-gui.exe` (today the window; `winforge.
 command line) shows the plan for the selection. The window writes that file, and so does
 `winforge save-profile`.
 
-Status: **a first pre-release, v0.1.0-pre.1, is published on [GitHub Releases](https://github.com/VBlackJack/winforge-rs/releases).** It is a
+Status: **a second pre-release, v0.1.0-pre.2, is published on [GitHub Releases](https://github.com/VBlackJack/winforge-rs/releases).** It is a
 pre-version: the file formats (profile, receipts, resume state, configuration) may change in
 a later version with no migration. The binaries are not signed, so Windows SmartScreen warns
 ("Windows protected your PC": More info, then Run anyway). See the
-[release notes](docs/release-notes/v0.1.0-pre.1.md) for its known limits, and
+[release notes](docs/release-notes/v0.1.0-pre.2.md) for its known limits, and
 [docs/format.md](docs/format.md) for what each file on disk is, which numbers each reader
 accepts, and what is deliberately not promised.
 
@@ -24,7 +24,7 @@ accepts, and what is deliberately not promised.
 | --- | --- | --- | --- |
 | Catalog you can add to | no | yes | yes |
 | Works with nothing pre-installed | yes | needs App Installer | bootstraps it |
-| Offline or air-gapped | no | partly | first slice, v0.3 |
+| Offline or air-gapped | no | partly | first slice, command line only |
 | Updates without paying | no | yes | yes |
 | Says what it cannot do | no | partly | yes, by design |
 | Portable, no runtime to install | yes | .NET for UniGetUI | yes |
@@ -36,7 +36,11 @@ These are deliberate limits, written down so nobody has to discover them.
 
 - **It does not decline bundled extras.** Doing that means shipping the vendor enterprise
   installer, and most applications do not have one. Where the catalog has one, it is used.
-- **It removes only what it can remove silently.** About a third of installed packages
+- **It removes only what it can remove silently.** Removal is done on the command line, with
+  `winforge uninstall <application>`: the window has no button for it, and only an application
+  that WinForge installed can be removed. An application installed for the whole computer is
+  removed from a terminal opened with administrator permission, one installed for a single
+  account from a terminal opened without it. About a third of installed packages
   publish a quiet uninstall command. For the rest, the command is shown to you to run,
   not run behind your back. Before it runs one, it checks that Windows still lists the
   application with that same command. When that is no longer true, which happens after some
@@ -57,8 +61,11 @@ These are deliberate limits, written down so nobody has to discover them.
   accessibility tree, so the window is one opaque rectangle to assistive software. The
   window is fully operable from the keyboard and every state is a word rather than a
   colour, but if you use a screen reader, use `winforge` on the command line instead: it
-  is a console program, your reader handles it natively, and it can do everything the
-  window can. `winforge profiles` lists the selections the window offers and
+  is a console program, your reader handles it natively, and it can do what the window does.
+  It does not open the administrator prompt itself: when a plan needs that permission, which is
+  the usual case, run it from a terminal opened with "Run as administrator". Nor does it change
+  the window's Preferences; its own language is the `--language` option. `winforge profiles`
+  lists the selections the window offers and
   `winforge install --profile <name>` runs one of them.
 
 ## How it works
@@ -89,9 +96,9 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 
 ### 1. Get the folder
 
-- [ ] Download the pre-release from GitHub Releases, or build from source (see [Building](#building)).
+- [ ] Download the newest pre-release from GitHub Releases, or build from source (see [Building](#building)).
 - [ ] Find `winforge-gui.exe` in the folder: it is the window.
-- [ ] Note that `winforge.exe` is the command line: it shows the profile's plan in a console and asks before installing.
+- [ ] Note that `winforge.exe` is the command line: it shows the profile's plan in a console and asks before installing. It never opens the administrator prompt itself. When the plan needs that permission, which is the usual case, start it with "Run as administrator": otherwise it says so and installs nothing.
 - [ ] Put `profile.toml` next to `winforge-gui.exe` if you have one.
 
 ### 2. First launch
@@ -100,13 +107,16 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 - [ ] If Windows shows a SmartScreen warning, that is expected: the program is not signed yet (More info, then Run anyway).
 - [ ] With a `profile.toml` beside it, the window opens on the plan.
 - [ ] With no profile, it opens on Applications.
+- [ ] To change the look or the language of the window: open Preferences, the last entry of the left-hand list. The theme ("Dracula (dark)" or "Light") changes at once, the language the next time WinForge opens.
+- [ ] Do it in the window you open yourself: the one WinForge reopens as administrator shows the page, but its choices are disabled.
 
 ### 3. Choose what to install
 
 - [ ] Open Applications in the left-hand list.
-- [ ] Either: in the "Profile:" row of buttons, press `base`, `office`, `gaming`, `enterprise` or `personnel`.
+- [ ] Either: in the "Profile:" row of buttons, press "Base", "Office", "Gaming", "Enterprise" or "Geek / Dev / AI" (on the command line: `base`, `office`, `gaming`, `enterprise`, `personnel`).
 - [ ] Or: type in "Search applications" and tick applications one by one.
 - [ ] A profile from the folder shows "(from this folder)"; "None (untick all)" unticks everything.
+- [ ] With the window zoomed in (Ctrl and +), from 140 % at the size it opens in and sooner in a smaller window, the "Profile:" row scrolls with the list (go back to its top to see it) and the categories are behind one button, "Category: ...". The search and "Review the plan" stay in view.
 - [ ] Press "Review the plan".
 
 ### 4. Read the plan
@@ -127,10 +137,13 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 ### 6. Run and watch
 
 - [ ] Press "Install N applications".
+- [ ] When the run needs administrator permission, the window closes once you accept the Windows prompt, and WinForge reopens as administrator. If the plan it rebuilds is the one you approved, the run starts by itself; if the plan has changed, a banner says so and nothing starts.
 - [ ] Watch Progress: several downloads at once, but only one installation at a time.
 - [ ] For the detail: "Show the log".
 - [ ] To stop: "Stop after the current installation". The running installer is not cut off.
-- [ ] At the end: "See the result".
+- [ ] Closing the window during a run also stops it after the step in progress (the downloads or the current installation). Unlike the button, it saves what is left for a later launch, then the window closes by itself. Do not close it a second time: it would quit at once without saving what is left, and an installer already started may finish with no receipt.
+- [ ] One run at a time per account: while another WinForge run is in progress, in a window or on the command line, a run started from the window does not go ahead, and Result says so.
+- [ ] At the end, the window opens Result by itself. If you had left Progress for another page, open Result in the left-hand list.
 
 ### 7. Read the result
 
@@ -156,11 +169,14 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 
 ### 10. Keep the selection for the next PC
 
-- [ ] On Result, press "Save this selection as a profile".
+- [ ] Do this before you install. When the run needs administrator permission, which is the usual case, WinForge reopens as administrator, and that window saves no profile: its Result page has no button for it.
+- [ ] On Applications, press a profile in the "Profile:" row first (it replaces the ticks), then tick or untick applications. "Save as" is offered only when a profile is chosen; a window opened on a `profile.toml` already has that one chosen.
+- [ ] Press "Save as", type a name, press "Confirm".
+- [ ] After an installation that did not reopen the window as administrator, Result also offers "Save this selection as a profile".
 - [ ] Read the path in the banner, or press "Show the folder".
 - [ ] The file is in a WinForge folder in the current account's Documents, already named `profile.toml`.
 - [ ] Copy it next to the program for the next PC.
-- [ ] On the command line: `winforge save-profile <folder> --profile base git`.
+- [ ] On the command line: `winforge save-profile <folder>\profile.toml --profile base git`. The folder is created when it does not exist yet.
 
 ### 10b. Edit a profile
 
@@ -172,9 +188,17 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 - [ ] And: `winforge profiles rename family home`, `winforge profiles delete home`.
 - [ ] `winforge profiles` lists shipped and saved profiles, with where each comes from.
 
+### 10c. Windows settings
+
+- [ ] On the command line only: the window neither shows nor changes a Windows setting.
+- [ ] `winforge settings` lists the settings of the catalog, `winforge settings status` shows what is in place for each.
+- [ ] `winforge settings apply show-file-extensions` shows the value it is asked to set, asks, then sets it for the account running the command and no other: run it from the account that is to have the setting.
+- [ ] The values it replaced are kept in a record, which `winforge settings show <plan identifier>` shows. WinForge has no command that puts them back.
+- [ ] A profile can name settings too. Installing it does not apply them: `winforge settings apply --profile <name>` does.
+
 ### 11. With no network
 
-- [ ] Follow [Offline archive](#offline-archive): `winforge pack D:\archive <applications>`, then `winforge install --from D:\archive` on the other PC.
+- [ ] Follow [Offline archive](#offline-archive): `winforge pack D:\archive <applications>`, then on the other PC, in a terminal opened with "Run as administrator", `D:\archive\winforge.exe install --from D:\archive`.
 - [ ] Do not double-click the executable in the archive folder: it installs nothing, prints the `install --from` command to type and ends with exit code 2. Use `install --from`.
 - [ ] It is all or nothing: `pack` refuses the whole archive if one application cannot be packed.
 
@@ -183,7 +207,7 @@ The window itself is described in [docs/interface.md](docs/interface.md).
 - [ ] Open Updates in the left-hand list.
 - [ ] Press "Check for updates", read the plan, then press the "Update N applications" button.
 - [ ] A result can be "Updated", "Version unchanged" or "Not verified" ([details](docs/interface.md#5-updates)).
-- [ ] An interrupted update cannot be continued from the window: open Updates and press "Check for updates", or use the `winforge update` command the banner gives.
+- [ ] An interrupted update cannot be continued from the window: open Updates and press "Check for updates", or use the `winforge update` command the banner gives. WinForge does not notice that it was done: the banner comes back at each launch until you press "Do not offer this again" (on the command line: `winforge resume --forget`).
 
 ## Offline archive
 
@@ -193,8 +217,9 @@ For a computer with no network, fetch the installers once on one that has one:
 winforge pack D:\archive git steam google-chrome
 ```
 
-then take the folder to the other computer and run `winforge install --from D:\archive`
-there. The folder holds `profile.toml`, a copy of `winforge.exe` and
+then take the folder to the other computer, open a terminal there with "Run as administrator" and
+run `D:\archive\winforge.exe install --from D:\archive`. The folder holds
+`profile.toml`, a copy of `winforge.exe` and
 `artifacts/<app-id>/<file>` with `artifacts/manifest.json` that says what each file is.
 
 - **It is all or nothing.** The archive holds vendor installers only, because a package
@@ -238,8 +263,9 @@ A launch with no command that finds no profile, or finds an archive, waits for E
 cargo xtask check
 ```
 
-That runs formatting, clippy, the tests, `cargo deny` and the typography guard, which is
-what CI runs. The toolchain is pinned in `rust-toolchain.toml`.
+That runs formatting, clippy, the tests, `cargo deny` and the typography guard. CI runs the same
+steps with `cargo xtask ci`, which fails when `cargo deny` is not installed, where `check` skips
+it. The toolchain is pinned in `rust-toolchain.toml`.
 
 ## Layout
 

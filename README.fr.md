@@ -11,12 +11,12 @@ Windows depuis un catalogue qui vous appartient. Posez-le dans un dossier avec u
 (aujourd'hui la fenêtre ; `winforge.exe` est la ligne de commande) affiche le plan de la
 sélection. La fenêtre écrit ce fichier, et `winforge save-profile` aussi.
 
-État : **une première pré-version, v0.1.0-pre.1, est publiée sur [GitHub Releases](https://github.com/VBlackJack/winforge-rs/releases).** C'est une
+État : **une deuxième pré-version, v0.1.0-pre.2, est publiée sur [GitHub Releases](https://github.com/VBlackJack/winforge-rs/releases).** C'est une
 version préliminaire : les formats de fichiers (profil, reçus, état de reprise, configuration)
 peuvent changer dans une version ultérieure, sans migration. Les binaires ne sont pas signés,
 donc Windows SmartScreen avertit ("Windows a protégé votre ordinateur" : Informations
 complémentaires, puis Exécuter quand même). Les limites connues sont dans les
-[notes de version](docs/fr/release-notes/v0.1.0-pre.1.md), et
+[notes de version](docs/fr/release-notes/v0.1.0-pre.2.md), et
 [docs/fr/format.md](docs/fr/format.md) dit ce qu'est chaque fichier sur disque, quels numéros
 chaque lecteur accepte, et ce qui n'est délibérément pas promis.
 
@@ -26,7 +26,7 @@ chaque lecteur accepte, et ce qui n'est délibérément pas promis.
 | --- | --- | --- | --- |
 | Catalogue qu'on peut enrichir | non | oui | oui |
 | Fonctionne sans rien de préinstallé | oui | exige App Installer | l'amorce |
-| Hors ligne ou réseau isolé | non | partiellement | première tranche, v0.3 |
+| Hors ligne ou réseau isolé | non | partiellement | première tranche, en ligne de commande seulement |
 | Mises à jour sans payer | non | oui | oui |
 | Dit ce qu'il ne sait pas faire | non | partiellement | oui, par conception |
 | Portable, aucun runtime à installer | oui | .NET pour UniGetUI | oui |
@@ -39,7 +39,12 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
 - **Il ne refuse pas les logiciels embarqués.** Le faire suppose d'utiliser l'installeur
   entreprise de l'éditeur, et la plupart des applications n'en ont pas. Quand le
   catalogue en a un, c'est celui-là qui est utilisé.
-- **Il ne désinstalle que ce qu'il sait désinstaller silencieusement.** Environ un tiers
+- **Il ne désinstalle que ce qu'il sait désinstaller silencieusement.** La désinstallation se
+  fait en ligne de commande, avec `winforge uninstall <application>` : la fenêtre n'a pas de
+  bouton pour cela, et seule une application installée par WinForge peut être retirée. Une
+  application installée pour tout l'ordinateur se retire depuis un terminal ouvert avec
+  l'autorisation administrateur, une application propre à un seul compte depuis un terminal
+  ouvert sans elle. Environ un tiers
   des paquets installés publient une commande de désinstallation silencieuse. Pour les
   autres, la commande vous est affichée, pas exécutée dans votre dos. Avant d'en lancer
   une, il vérifie que Windows liste encore l'application avec cette même commande. Si ce n'est
@@ -63,7 +68,11 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
   fenêtre est un rectangle opaque. Elle se pilote entièrement au clavier et chaque état
   s'y lit en mots plutôt qu'en couleur, mais si vous utilisez un lecteur d'écran, passez
   par `winforge` en ligne de commande : c'est un programme console, votre lecteur le gère
-  nativement, et il sait tout ce que la fenêtre sait faire. `winforge profiles` liste les
+  nativement, et il sait faire ce que fait la fenêtre. Il n'ouvre pas lui-même l'invite
+  administrateur : quand un plan demande cette autorisation, ce qui est le cas courant, lancez-le
+  depuis un terminal ouvert avec "Exécuter en tant qu'administrateur". Il ne change pas non plus
+  les Préférences de la fenêtre ; sa propre langue est l'option `--language`. `winforge profiles`
+  liste les
   sélections que propose la fenêtre et `winforge install --profile <nom>` en exécute une.
 
 ## Comment il fonctionne
@@ -95,9 +104,9 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 
 ### 1. Récupérer le dossier
 
-- [ ] Télécharger la pré-version sur GitHub Releases, ou compiler depuis les sources (voir [Compiler](#compiler)).
+- [ ] Télécharger la pré-version la plus récente sur GitHub Releases, ou compiler depuis les sources (voir [Compiler](#compiler)).
 - [ ] Repérer `winforge-gui.exe` dans le dossier : c'est lui, la fenêtre.
-- [ ] Noter que `winforge.exe` est la ligne de commande : il affiche le plan du profil dans une console et demande avant d'installer.
+- [ ] Noter que `winforge.exe` est la ligne de commande : il affiche le plan du profil dans une console et demande avant d'installer. Il n'ouvre jamais lui-même l'invite administrateur. Quand le plan demande cette autorisation, ce qui est le cas courant, le lancer avec "Exécuter en tant qu'administrateur" : sinon il le dit et n'installe rien.
 - [ ] Poser `profile.toml` à côté de `winforge-gui.exe` si vous en avez un.
 
 ### 2. Premier lancement
@@ -106,13 +115,16 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Si Windows affiche un avertissement SmartScreen, c'est normal : le programme n'est pas encore signé (Informations complémentaires, puis Exécuter quand même).
 - [ ] Avec un `profile.toml` à côté, la fenêtre s'ouvre sur le plan.
 - [ ] Sans profil, elle s'ouvre sur Applications.
+- [ ] Pour changer l'apparence ou la langue de la fenêtre : ouvrir Préférences, la dernière entrée de la liste de gauche. Le thème ("Dracula (sombre)" ou "Clair") change tout de suite, la langue à la prochaine ouverture de WinForge.
+- [ ] Le faire dans la fenêtre que vous ouvrez vous-même : celle que WinForge rouvre en administrateur montre la page, mais ses choix sont désactivés.
 
 ### 3. Choisir quoi installer
 
 - [ ] Ouvrir Applications dans la liste de gauche.
-- [ ] Au choix : dans la rangée de boutons "Profil :", appuyer sur `base`, `office`, `gaming`, `enterprise` ou `personnel`.
+- [ ] Au choix : dans la rangée de boutons "Profil :", appuyer sur "Base", "Bureautique", "Jeux", "Entreprise" ou "Geek / Dev / IA" (en ligne de commande : `base`, `office`, `gaming`, `enterprise`, `personnel`).
 - [ ] Au choix : écrire dans "Rechercher une application" et cocher les applications une à une.
 - [ ] Un profil du dossier s'affiche avec "(de ce dossier)" ; "Aucun (tout décocher)" décoche tout.
+- [ ] Quand la fenêtre est agrandie par le zoom (Ctrl et +), à partir de 140 % à la taille où elle s'ouvre et plus tôt dans une fenêtre plus petite, la rangée "Profil :" défile avec la liste (remonter en haut pour la voir) et les catégories sont derrière un seul bouton, "Catégorie : ...". La recherche et "Voir le plan" restent visibles.
 - [ ] Appuyer sur "Voir le plan".
 
 ### 4. Lire le plan
@@ -133,10 +145,13 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 ### 6. Lancer et surveiller
 
 - [ ] Appuyer sur "Installer N applications".
+- [ ] Quand l'exécution demande l'autorisation administrateur, la fenêtre se ferme dès que vous acceptez l'invite Windows, et WinForge se rouvre en administrateur. Si le plan reconstruit est celui que vous avez approuvé, l'exécution démarre toute seule ; si le plan a changé, un bandeau le dit et rien ne démarre.
 - [ ] Regarder Progression : plusieurs téléchargements en même temps, mais une seule installation à la fois.
 - [ ] Pour voir le détail : "Afficher le journal".
 - [ ] Pour arrêter : "Arrêter après l'installation en cours". L'installeur en cours n'est pas coupé.
-- [ ] À la fin : "Voir le résultat".
+- [ ] Fermer la fenêtre pendant une exécution l'arrête aussi après l'étape en cours (les téléchargements ou l'installation en cours). Contrairement au bouton, cela enregistre ce qui reste pour un lancement ultérieur, puis la fenêtre se ferme toute seule. Ne pas la fermer une seconde fois : elle quitterait tout de suite sans enregistrer ce qui reste, et un installeur déjà lancé peut se terminer sans reçu.
+- [ ] Une seule exécution à la fois par compte : tant qu'une autre exécution de WinForge est en cours, dans une fenêtre ou en ligne de commande, une exécution lancée depuis la fenêtre ne démarre pas, et Résultat le dit.
+- [ ] À la fin, la fenêtre ouvre Résultat toute seule. Si vous aviez quitté Progression pour une autre page, ouvrir Résultat dans la liste de gauche.
 
 ### 7. Lire le résultat
 
@@ -162,11 +177,14 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 
 ### 10. Garder la sélection pour le PC suivant
 
-- [ ] Sur Résultat, appuyer sur "Enregistrer cette sélection comme profil".
+- [ ] Le faire avant d'installer. Quand l'exécution demande l'autorisation administrateur, ce qui est le cas courant, WinForge se rouvre en administrateur, et cette fenêtre n'enregistre aucun profil : sa page Résultat n'a pas de bouton pour cela.
+- [ ] Sur Applications, appuyer d'abord sur un profil de la ligne "Profil :" (il remplace les cases cochées), puis cocher ou décocher des applications. "Enregistrer sous" n'est proposé que si un profil est choisi ; une fenêtre ouverte sur un `profile.toml` a déjà celui-là de choisi.
+- [ ] Appuyer sur "Enregistrer sous", taper un nom, appuyer sur "Valider".
+- [ ] Après une installation qui n'a pas rouvert la fenêtre en administrateur, Résultat propose aussi "Enregistrer cette sélection comme profil".
 - [ ] Lire le chemin dans le bandeau, ou appuyer sur "Afficher le dossier".
 - [ ] Le fichier est dans un dossier WinForge des Documents du compte courant, déjà nommé `profile.toml`.
 - [ ] Le copier à côté du programme pour le PC suivant.
-- [ ] En ligne de commande : `winforge save-profile <dossier> --profile base git`.
+- [ ] En ligne de commande : `winforge save-profile <dossier>\profile.toml --profile base git`. Le dossier est créé s'il n'existe pas encore.
 
 ### 10b. Modifier un profil
 
@@ -178,9 +196,17 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Et : `winforge profiles rename famille maison`, `winforge profiles delete maison`.
 - [ ] `winforge profiles` liste les profils fournis et enregistrés, avec leur origine.
 
+### 10c. Les réglages de Windows
+
+- [ ] En ligne de commande seulement : la fenêtre ne montre et ne change aucun réglage de Windows.
+- [ ] `winforge settings` liste les réglages du catalogue, `winforge settings status` montre ce qui est en place pour chacun.
+- [ ] `winforge settings apply show-file-extensions` montre la valeur demandée, pose la question, puis met cette valeur en place pour le compte qui lance la commande et aucun autre : la lancer depuis le compte qui doit avoir le réglage.
+- [ ] Les valeurs remplacées sont conservées dans un enregistrement, que `winforge settings show <identifiant du plan>` affiche. WinForge n'a pas de commande qui les remet.
+- [ ] Un profil peut aussi nommer des réglages. L'installer ne les applique pas : `winforge settings apply --profile <nom>` le fait.
+
 ### 11. Sans réseau
 
-- [ ] Suivre [Archive hors ligne](#archive-hors-ligne) : `winforge pack D:\archive <applications>`, puis `winforge install --from D:\archive` sur l'autre PC.
+- [ ] Suivre [Archive hors ligne](#archive-hors-ligne) : `winforge pack D:\archive <applications>`, puis sur l'autre PC, dans un terminal ouvert avec "Exécuter en tant qu'administrateur", `D:\archive\winforge.exe install --from D:\archive`.
 - [ ] Ne pas double-cliquer sur l'exécutable du dossier d'archive : il n'installe rien, affiche la commande `install --from` à taper et se termine avec le code 2. Utiliser `install --from`.
 - [ ] C'est tout ou rien : `pack` refuse l'archive entière si une application n'est pas empaquetable.
 
@@ -189,7 +215,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 - [ ] Ouvrir Mises à jour dans la liste de gauche.
 - [ ] Appuyer sur "Chercher les mises à jour", lire le plan, puis appuyer sur le bouton "Mettre à jour N applications".
 - [ ] Un résultat peut être "Mise à jour effectuée", "Version inchangée" ou "Non vérifiée" ([détail](docs/fr/interface.md#5-mises-à-jour)).
-- [ ] Une mise à jour interrompue ne se reprend pas depuis la fenêtre : ouvrir Mises à jour et appuyer sur "Chercher les mises à jour", ou utiliser la commande `winforge update` que donne le bandeau.
+- [ ] Une mise à jour interrompue ne se reprend pas depuis la fenêtre : ouvrir Mises à jour et appuyer sur "Chercher les mises à jour", ou utiliser la commande `winforge update` que donne le bandeau. WinForge ne remarque pas que c'est fait : le bandeau revient à chaque lancement tant que vous n'avez pas appuyé sur "Ne plus proposer" (en ligne de commande : `winforge resume --forget`).
 
 ## Archive hors ligne
 
@@ -200,7 +226,8 @@ a un :
 winforge pack D:\archive git steam google-chrome
 ```
 
-puis emportez le dossier sur l'autre ordinateur et lancez-y `winforge install --from D:\archive`.
+puis emportez le dossier sur l'autre ordinateur, ouvrez-y un terminal avec "Exécuter en tant
+qu'administrateur" et lancez `D:\archive\winforge.exe install --from D:\archive`.
 Le dossier contient `profile.toml`, une copie de `winforge.exe` et
 `artifacts/<id-application>/<fichier>`, avec `artifacts/manifest.json` qui dit ce qu'est
 chaque fichier.
@@ -248,7 +275,8 @@ cargo xtask check
 ```
 
 Cette commande enchaîne le formatage, clippy, les tests, `cargo deny` et la garde
-typographique, soit ce que lance la CI. La version de la chaîne d'outils est figée dans
+typographique. La CI lance les mêmes étapes avec `cargo xtask ci`, qui échoue quand `cargo deny`
+n'est pas installé, là où `check` le saute. La version de la chaîne d'outils est figée dans
 `rust-toolchain.toml`.
 
 ## Organisation

@@ -14,15 +14,17 @@ remplir avant sont la liste intitulée "Before the first release freezes the on-
 `docs/roadmap.md`. Cette liste dit combien de ses points restent ouverts ; cette page ne recopie
 pas ce compte, parce qu'un compte écrit à deux endroits dérive à l'un des deux.
 
-Une version est publiée : la pré-version `v0.1.0-pre.1`, du 2026-12-09. Ses propres notes disent
-que les formats sur disque peuvent changer dans une version ultérieure sans aucune migration, et
-qu'aucun chemin de mise à jour n'est promis vers la version suivante. Cet avertissement est dans
-le corps de la release publiée, pas seulement dans ce dépôt. Il nomme le profil, les reçus,
-l'état de reprise et la configuration ; le manifeste d'archive n'est pas dans sa liste, bien que
-cette version en écrive un, et cette version n'écrivait aucun fichier de configuration : les
-préférences de la fenêtre, dans le tableau ci-dessous, sont le premier, et sont venues après elle.
-Un fichier écrit par cette version est donc lu par une version ultérieure quand les numéros
-ci-dessous l'autorisent, et rien ne promet qu'il le sera.
+Deux versions sont publiées, toutes deux des pré-versions : `v0.1.0-pre.1`, du 2026-12-09, et
+`v0.1.0-pre.2`, du 2026-12-23. Aucune des deux ne promet quoi que ce soit sur ces formats : ils
+peuvent changer dans une version ultérieure sans aucune migration, et aucun chemin de mise à jour
+n'est promis vers la version suivante. Les notes de `v0.1.0-pre.1` le disent dans le corps de la
+release publiée, pas seulement dans ce dépôt. Elles nomment le profil, les reçus, l'état de reprise
+et la configuration ; le manifeste d'archive n'est pas dans leur liste, bien que cette version en
+écrive un, et cette version n'écrivait aucun fichier de configuration : les préférences de la
+fenêtre, dans le tableau ci-dessous, sont le premier, et `v0.1.0-pre.2` est la première version
+publiée qui les écrit. Un fichier écrit par une version publiée est donc lu par une version
+ultérieure quand les numéros ci-dessous l'autorisent, et rien ne promet qu'il le sera. Dans l'autre
+sens, `v0.1.0-pre.1` ne lit que les profils au format 1, donc elle refuse un profil marqué 2.
 
 ## Chaque forme numérotée, et ce que son lecteur accepte
 
@@ -32,20 +34,23 @@ un reçu, un état de reprise et un enregistrement de réglages, le marqueur de 
 remplace un état de reprise ou le met de côté, `run.lock` dans le dossier des reçus, le temporaire qu'un magasin de
 profils écrit quand il remplace un profil, et les journaux par application ne portent aucun numéro
 et n'ont aucun lecteur, et les chemins des journaux sont gelés comme des chemins et non comme une
-forme. Le temporaire des préférences de la fenêtre est aussi de cette liste. Trois d'entre eux
-portent un motif plutôt qu'un nom : celui du magasin de profils est
-`profile.toml.<pid>-<millis>.tmp`, construit depuis le processus et l'horloge, celui des
-préférences est `preferences.toml.<pid>-<millis>.tmp`, construit de la même façon, et les journaux
-portent le plan et l'application. Un motif se gèle, mais pas comme un nom se gèle, et cette page
-le dit plutôt que de lister un nom que personne ne peut prévoir.
+forme. Le temporaire des préférences de la fenêtre est aussi de cette liste, comme le temporaire
+d'un manifeste d'archive (`artifacts/manifest.json.tmp`), le fichier `.part` dans lequel un
+téléchargement est écrit, et les fichiers de diagnostic de la fenêtre et de la ligne de commande,
+sous `logs` dans le dossier de données de l'utilisateur, au plus un par processus. Plusieurs d'entre
+eux portent un motif plutôt qu'un nom : un fichier de diagnostic est
+`<interface>-<horodatage UTC>-<pid>.log`, un fichier `.part` prend le nom du fichier téléchargé,
+celui du magasin de profils est `profile.toml.<pid>-<millis>.tmp`, construit depuis le processus et
+l'horloge, celui des préférences est `preferences.toml.<pid>-<millis>.tmp`, construit de la même
+façon, et les journaux par application portent le plan et l'application. Un motif se gèle, mais pas
+comme un nom se gèle, et cette page le dit plutôt que de lister un nom que personne ne peut prévoir.
 
-Toute constante de format déclarée sous `crates/*/src` est nommée dans le tableau ci-dessous, et
-c'est une garde qui l'affirme plutôt qu'un lecteur qui le croit :
-`crates/winforge-cli/tests/documented_formats.rs` échoue quand une constante est ajoutée au code
-sans être nommée sur cette page, et échoue pour son propre compte quand elle n'est pas nommée dans
-le miroir anglais. Ce qu'elle contrôle, c'est que le nom apparaisse, pas que la ligne soit juste :
-une ligne qui dit une fausseté sur une constante qu'elle nomme est un défaut qu'aucune garde d'ici
-n'attrape.
+Toute constante de format déclarée sous `crates/*/src` est nommée sur cette page, et c'est une garde
+qui l'affirme plutôt qu'un lecteur qui le croit : `crates/winforge-cli/tests/documented_formats.rs`
+échoue quand une constante est ajoutée au code sans être nommée sur cette page, et échoue pour son
+propre compte quand elle n'est pas nommée dans le miroir anglais. Ce qu'elle contrôle, c'est que le
+nom apparaisse, pas que la ligne soit juste : une ligne qui dit une fausseté sur une constante
+qu'elle nomme est un défaut qu'aucune garde d'ici n'attrape.
 
 Cette garde a été écrite le 2026-12-15 parce que cette page était fausse depuis un jour sans que
 rien ne s'en aperçoive. Le travail sur les réglages avait livré trois constantes et deux formes
@@ -67,7 +72,7 @@ fenêtre ne dit pas ce cas avec les mots d'un fichier abîmé.
 | État de reprise | `receipts/<id de plan>.resume.json` | 1 (`RESUME_FORMAT`) | 1 seulement, lu comme `MIN_RESUME_FORMAT..=RESUME_FORMAT`, tous deux à 1 | `winforge-engine/src/receipts.rs`, `read_resume` |
 | Application du catalogue | `<racine du catalogue>/apps/<id>.toml` | 1 (`APPLICATION_FORMAT`), et le champ est facultatif | 1 seulement, ou pas de champ du tout ; 0 et tout ce qui dépasse 1 sont refusés | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Profil du catalogue | `<racine du catalogue>/profiles/<nom>.toml`, indexé par le nom que le fichier déclare | 2 (`PROFILE_FORMAT`), et le champ est facultatif | 1 et 2, ou pas de champ du tout ; 0 et tout ce qui dépasse 2 sont refusés | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Profil enregistré ou portable | `profile.toml`, dans une archive et dans chaque dossier du magasin de profils enregistrés | 2 (`PROFILE_FORMAT` encore, la même constante) | les deux mêmes numéros, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Profil enregistré ou portable | `profile.toml`, à côté de l'exécutable, dans une archive et dans chaque dossier du magasin de profils enregistrés ; `save-profile` l'écrit dans le fichier qu'on lui donne, ou sous le nom `profile.toml` dans le dossier qu'on lui donne | 2 (`PROFILE_FORMAT` encore, la même constante) | les deux mêmes numéros, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Réglage du catalogue | `<racine du catalogue>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Enregistrement des réglages | `settings-records/<id de plan>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 seulement, lu comme `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, tous deux à 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
 | Préférences de la fenêtre | `%APPDATA%\WinForge\config\preferences.toml` | 1 (`PREFERENCES_FORMAT`), et le champ est facultatif | 1 seulement, ou pas de champ du tout ; 0 et tout ce qui dépasse 1 sont refusés | `winforge-core/src/preferences.rs`, `read_preferences` |
@@ -78,8 +83,8 @@ Voici ce qui mérite une seconde lecture.
 
 **Un numéro absent vaut format 1 (`OLDEST_FILE_FORMAT`), pour les fichiers TOML seulement.** Une personne qui écrit un
 fichier de catalogue ou un profil à la main n'a pas à le marquer, et le programme le marque quand
-c'est lui qui écrit. Les fichiers JSON n'ont pas cette indulgence : un reçu, un état de reprise ou
-un manifeste sans champ `format` est refusé.
+c'est lui qui crée ou met à jour le fichier. Les fichiers JSON n'ont pas cette indulgence : un reçu,
+un état de reprise ou un manifeste sans champ `format` est refusé.
 
 **Le plancher du reçu est 2, pas 1.** Son numéro avait déjà été relevé une fois avant que quoi que
 ce soit ne soit publié, donc aucun reçu en format 1 ne peut exister. Toutes les autres formes ont
@@ -96,11 +101,12 @@ du profil.
 écrit par cette version peut porter une liste de réglages, et une version qui ne lit que le
 format 1 lirait un tel fichier comme un profil qui n'en nomme aucun : elle installerait les
 applications, n'appliquerait rien, et n'en dirait rien. Le numéro transforme ce silence en
-refus. Il a été relevé d'un coup plutôt que fichier par fichier, donc tout profil écrit par
-cette version est marqué 2 qu'il nomme un réglage ou non. Un numéro qui dépendrait du contenu
-a été pesé puis écarté pour ce changement : le jour où il aurait été écrit, rien dans le
-programme ne savait produire un profil nommant un réglage, donc la branche qui écrit 2 n'avait
-aucun test capable de l'atteindre. C'est la règle pour une valeur nouvelle, plus bas.
+refus. Il a été relevé d'un coup plutôt que fichier par fichier, donc tout profil créé ou mis à jour
+par cette version est marqué 2 qu'il nomme un réglage ou non. Un renommage est l'exception : il
+garde le numéro que le fichier avait, ou son absence. Un numéro qui dépendrait du contenu a été pesé
+puis écarté pour ce changement : le jour où il aurait été écrit, rien dans le programme ne savait
+produire un profil nommant un réglage, donc la branche qui écrit 2 n'avait aucun test capable de
+l'atteindre. C'est la règle pour une valeur nouvelle, plus bas.
 
 **Ce que promet un numéro, tranché le 2026-12-16.** Il promet qu'un lecteur qui connaît le
 numéro n'obtiendra pas une mauvaise réponse : ni une valeur fausse, ni le silence sur une chose
@@ -133,25 +139,31 @@ une enveloppe de deux clés : `format`, et une clé qui nomme le contenu. `profi
 quand rien n'a été exécuté, et `resume` répond `run`, `plan` ou `states` selon ce qu'il a trouvé,
 donc un script regarde quelle clé est là. Une troisième clé, `unreadable`, nomme les fichiers du
 dossier des reçus qui n'ont pas pu être lus, pour les commandes dont la réponse porte sur ce
-dossier. Un reçu, un état de reprise, un enregistrement de réglages et un manifeste portent leur
-propre `format` à l'intérieur de l'enveloppe : celui-là est le numéro du fichier, et les deux
-bougent séparément. **Une clé connue peut porter une valeur que le lecteur ne connaît pas**, et
-aucun numéro ne le dit : un script la traite comme inconnue, ce qui pour l'issue d'une opération ne
-veut dire ni réussite ni échec.
+dossier. Chaque élément porte un `path` et une `cause`, dont le `kind` est `io`, `json`,
+`receipt_format`, `resume_format` ou `other`. Une cause `io` porte aussi `io_kind` : `not_found`,
+`permission_denied`, `in_use` quand un autre programme tient le fichier, `invalid_data` quand ce
+n'est pas du texte, ou `other`. Un `detail`, quand une cause en porte un, est un message à afficher
+et non une valeur sur laquelle un script peut décider. Un reçu, un état de reprise, un
+enregistrement de réglages et un manifeste portent leur propre `format` à l'intérieur de
+l'enveloppe : celui-là est le numéro du fichier, et les deux bougent séparément. **Une clé connue
+peut porter une valeur que le lecteur ne connaît pas**, et aucun numéro ne le dit : un script la
+traite comme inconnue, ce qui pour l'issue d'une opération ne veut dire ni réussite ni échec.
 
 **Un reçu consigne ce que le registre a montré d'une installation.** Un enregistrement de
 désinstallation porte la clé où l'inscription a été lue (`registry_key`), la vue du registre où elle
-se trouve (`registry_view`), et `registration` : `appeared` quand le balayage fait avant
-l'installation ne la listait pas et que celui d'après la liste, `already_there` quand elle y était
-déjà, `not_known` sinon, ce qui est aussi le sens d'une clé absente ou d'une valeur inconnue. C'est
-ce que deux balayages ont vu, jamais une affirmation sur l'auteur de l'inscription. Depuis le
-2026-12-22, un retrait par code produit ou par commande silencieuse lit les trois : il ne se lance
-que si Windows liste encore, à cette clé et dans cette vue, une inscription qui publie le moyen
-enregistré, et avec `--yes` seulement si `registration` vaut `appeared`. La seule exception est au
-paragraphe suivant, et elle demande toujours à quelqu'un. Pour un reçu écrit avant
-ces clés, toute inscription qui publie le moyen enregistré convient, et `--yes` ne retire jamais
-l'application. Un retrait par un gestionnaire de paquets ne lit aucune des trois. Cet ajout n'a pas
-relevé le numéro, parce qu'une version qui ne connaît pas ces clés les ignore sans dommage.
+se trouve (`registry_view`), et `registration` : `already_there` quand le balayage fait avant
+l'installation la listait ; `appeared` quand ce balayage ne la listait pas, que le second la listait,
+et que le premier avait listé au moins une inscription dans chaque emplacement du registre où
+le second en a listé ; `not_known` sinon, ce qui est aussi le sens d'une clé absente ou d'une valeur
+inconnue. C'est ce que deux balayages ont vu, jamais une affirmation sur l'auteur de l'inscription.
+Depuis le 2026-12-22, un retrait par code produit ou par commande silencieuse lit les trois : il ne
+se lance que si Windows liste encore, à cette clé et dans cette vue, une inscription qui publie le
+moyen enregistré, et avec `--yes` seulement si `registration` vaut `appeared`. La seule exception
+est au paragraphe suivant, et elle demande toujours à quelqu'un. Pour un reçu écrit avant ces clés,
+toute inscription de la portée enregistrée qui publie le moyen enregistré convient (une exécution en
+administrateur n'accepte que celles de l'ordinateur), et `--yes` ne retire jamais l'application. Un
+retrait par un gestionnaire de paquets ne lit aucune des trois. Cet ajout n'a pas relevé le numéro,
+parce qu'une version qui ne connaît pas ces clés les ignore sans dommage.
 
 **Un reçu consigne la famille d'un produit Windows Installer.** Les versions successives d'un même
 produit partagent un code de mise à niveau, alors qu'une version majeure prend un nouveau code
@@ -161,18 +173,20 @@ familles n'ont pas toutes pu être lues. Un retrait ne le lit que si l'inscripti
 introuvable. Il propose alors le seul autre produit de cette famille, si Windows le liste et s'il y
 est seul, à quelqu'un qui voit son nom et sa version. `--yes` ne le retire jamais. Sans cette clé
 rien n'est proposé, et c'est le cas de tout reçu écrit avant elle. Le numéro n'a pas été relevé non
-plus : une version qui ne la connaît pas répond que l'inscription est introuvable, et ne retire
-rien.
+plus : une version qui ne la connaît pas ne propose jamais l'autre produit. La `v0.1.0-pre.1` retire
+par le code produit enregistré sans regarder d'abord le registre, et signale un échec quand Windows
+Installer refuse.
 
 **Un reçu garde ce que cette version ne connaît pas, et un profil non.** Marquer une application
 comme retirée réécrit son reçu. Un reçu qui porte une clé ou une valeur inconnue de cette version
 est réécrit avec elle, et seule la date du retrait change ; les clés sortent alors par ordre
 alphabétique. La seule exception est une valeur imbriquée plus profondément que l'analyseur ne sait
 tenir, ou un nombre qu'il ne sait pas tenir : le retrait est quand même consigné, et ce qui est
-inconnu est perdu. La pré-version publiée perd tout cela. Un profil enregistré que l'on met à jour ou que l'on
-renomme est écrit à partir de ce que cette version connaît, donc une clé ajoutée par une version
-ultérieure est perdue. Cette perte est acceptée : une clé qui compte pour une version plus ancienne
-aurait relevé le numéro, et le fichier aurait été refusé plutôt que réécrit.
+inconnu est perdu. La première pré-version, `v0.1.0-pre.1`, perd tout cela. Un profil enregistré que
+l'on met à jour ou que l'on renomme est écrit à partir de ce que cette version connaît, donc une clé
+ajoutée par une version ultérieure est perdue. Cette perte est acceptée : une clé qui compte pour
+une version plus ancienne aurait relevé le numéro, et le fichier aurait été refusé plutôt que
+réécrit.
 
 **Un profil nomme une seule fois chaque application, chaque réglage et chaque parent.** Celui qui en
 nomme un deux fois est refusé, avec une phrase qui dit lequel : le lecteur gardait auparavant la
@@ -209,10 +223,11 @@ français nommaient le même fichier de deux façons, et c'est le document qui a
 Le gel exige des fixtures hors du code qui épinglent, pour chaque fichier que ce programme
 analyse et chaque fichier qu'il écrit : ce qu'il écrit à partir d'une valeur fixée, les noms de
 fichiers et de dossiers dont il dépend, et ce que son lecteur fait d'un fichier qu'une version
-ultérieure aurait pu écrire. C'est une condition à remplir, pas une description d'aujourd'hui :
-les points encore ouverts de la liste sont les fichiers où elle ne l'est pas. Trois dérogations
-tiennent même une fois qu'elle l'est, chacune parce que la lecture littérale de cette phrase
-promettrait quelque chose que ce projet ne promet pas.
+ultérieure aurait pu écrire. C'est une condition de la v1.0. Les derniers points encore ouverts de
+la liste ont été réglés le 2026-12-22, les uns par une réparation, les autres en écrivant comme une
+propriété ce que le programme faisait déjà. Trois dérogations tiennent même une fois cette condition
+remplie, chacune parce que la lecture littérale de cette exigence promettrait quelque chose que ce
+projet ne promet pas.
 
 1. **Les fichiers JSON sont épinglés octet par octet.** Leur formateur est fixe dans sa forme et
    aucun des deux arbres ne porte de flottant. Un cas est laissé de côté : un reçu d'une version
@@ -235,8 +250,8 @@ promettrait quelque chose que ce projet ne promet pas.
 
 - **Aucune migration.** Rien ne convertit un fichier écrit par une version vers la forme qu'une
   autre version attend. Un refus nomme les deux numéros et s'arrête.
-- **Aucun chemin de mise à jour par-dessus la pré-version.** La `v0.1.0-pre.1` publiée ne promet
-  rien à la version qui la suit, et le dit dans ses propres notes.
+- **Aucun chemin de mise à jour par-dessus les pré-versions.** Une pré-version ne promet rien à la
+  version qui la suit. La `v0.1.0-pre.1` le dit dans ses propres notes.
 - **Aucune mise à jour automatique.** Ce programme ne vérifie pas s'il existe une version plus
   récente de lui-même. La version suivante se télécharge à la main.
 - **Pas les octets d'un fichier TOML**, pour la raison de la dérogation 2 ci-dessus.
@@ -245,8 +260,8 @@ promettrait quelque chose que ce projet ne promet pas.
   programme laisse la clé de côté ou écrive cette valeur ne l'est pas.
 - **Pas une forme plus large des chaînes.** Un identifiant de plan est fait de lettres ASCII, de
   chiffres, de `-` et de `_`. L'identifiant d'une application, d'une catégorie ou d'un réglage et le
-  nom d'un profil de catalogue font au plus 64 octets de lettres ASCII minuscules, de chiffres, de
-  `-` et de `.`, sans séparateur au début ni à la fin. Une priorité va de 1 à 1000, une empreinte est en
+  nom d'un profil font au plus 64 octets de lettres ASCII minuscules, de chiffres, de `-` et de
+  `.`, sans séparateur au début ni à la fin. Une priorité va de 1 à 1000, une empreinte est en
   SHA-256 et sa clé le dit, et les dates et horodatages ont la forme que ce programme écrit
   aujourd'hui. Une version qui élargit l'une d'elles relève le numéro des fichiers qui la portent.
 - **Rien sur un fichier que ce programme n'a pas écrit.** L'arborescence laissée par l'ancien
@@ -256,5 +271,5 @@ promettrait quelque chose que ce projet ne promet pas.
 
 ## Où est le raisonnement
 
-Chaque décision derrière ce tableau est datée dans `docs/decisions.md`. Ce qui manque encore avant
-le gel, point par point, avec ce que chacun coûte, est dans `docs/roadmap.md`.
+Chaque décision derrière ce tableau est datée dans `docs/decisions.md`. Ce qu'il fallait régler
+avant le gel, point par point, avec la façon dont chacun a été clos, est dans `docs/roadmap.md`.
