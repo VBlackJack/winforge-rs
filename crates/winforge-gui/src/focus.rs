@@ -24,7 +24,8 @@
 //! It wraps a control and adds three things. It registers with the toolkit's focus operations,
 //! so Tab and Shift+Tab (sent as [`iced::widget::operation::focus_next`] by the window) pass
 //! through it in tree order. While it holds focus it draws a two pixel ring around the control,
-//! a shape and not only a colour. And while it holds focus Space and Enter publish its
+//! just inside its edge where that edge is a thick one of its own (see [`ring_geometry`]), a
+//! shape and not only a colour. And while it holds focus Space and Enter publish its
 //! activation message, and the arrow keys publish its navigation messages, so a long list can
 //! be walked with the arrows instead of with a hundred presses of Tab.
 //!
@@ -47,24 +48,28 @@ use iced::{
     mouse,
 };
 
+use crate::widgets::CURRENT_EDGE_WIDTH;
+
 /// How thick the focus ring is, in logical pixels.
 pub const RING_WIDTH: f32 = 2.0;
 
 /// How round the corners of a control are, and so of the ring drawn inside it.
 ///
 /// The ring is drawn inside the bounds of the control it surrounds, so its outer edge is the
-/// edge of the control: when the two radii differ, the ring cuts a corner the control does not
-/// have, or leaves a sliver of the control outside it. A button, a box and the ring share this
-/// one value, and it is the one the toolkit's own bordered box already draws.
+/// edge of the control, except on the current choice (see [`ring_geometry`]): when the two
+/// radii differ, the ring cuts a corner the control does not have, or leaves a sliver of the
+/// control outside it. A button, a box and the ring share this one value, which the ring of the
+/// current choice reduces by its inset, and it is the one the toolkit's own bordered box
+/// already draws.
 pub const CONTROL_RADIUS: f32 = 5.0;
 
 /// What a [`Focusable`] is drawn over, which decides the colour of its ring.
 ///
-/// The ring is a border inside the control's own bounds, so it sits on whatever fills those
-/// bounds. [`Focusable`] cannot read that fill from inside the toolkit: the wrapped control
-/// draws itself, and the wrapper is only told the theme. The caller says which of the theme's
-/// surfaces the control uses, and the ring takes the text colour `iced` computed to be readable
-/// on that surface.
+/// The ring is a border inside the control's own bounds (see [`ring_geometry`]), so it sits on
+/// whatever fills those bounds. [`Focusable`] cannot read that fill from inside the toolkit: the
+/// wrapped control draws itself, and the wrapper is only told the theme. The caller says which of
+/// the theme's surfaces the control uses, and the ring takes the text colour `iced` computed to be
+/// readable on that surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Surface {
     /// The window or a box on it: a checkbox, a button with no fill of its own, and a button
@@ -323,13 +328,14 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Focusable<'_, Message>
         );
         if tree.state.downcast_ref::<State>().focused {
             use iced::advanced::Renderer as _;
+            let (bounds, radius) = ring_geometry(layout.bounds(), self.surface);
             renderer.fill_quad(
                 Quad {
-                    bounds: layout.bounds(),
+                    bounds,
                     border: Border {
                         color: ring_color(theme, self.surface),
                         width: RING_WIDTH,
-                        radius: CONTROL_RADIUS.into(),
+                        radius: radius.into(),
                     },
                     ..Quad::default()
                 },
@@ -360,6 +366,21 @@ impl<'a, Message: Clone + 'a> From<Focusable<'a, Message>> for Element<'a, Messa
     fn from(focusable: Focusable<'a, Message>) -> Self {
         Element::new(focusable)
     }
+}
+
+/// Where the ring of a control with these `bounds` is drawn, and how round its corners are.
+///
+/// On its bounds, except on [`Surface::Current`], where it is drawn inside the violet edge of
+/// the button, with corners that stay concentric with it. Over that edge the ring would read
+/// 2.26 to one against what it replaces in the Dracula theme; inside it, the ring stands on the
+/// fill, at 5.50 to one, and both the edge and the ring stay visible.
+#[must_use]
+pub fn ring_geometry(bounds: Rectangle, surface: Surface) -> (Rectangle, f32) {
+    let inset = match surface {
+        Surface::Current => CURRENT_EDGE_WIDTH,
+        Surface::Page | Surface::Primary | Surface::Secondary | Surface::Danger => 0.0,
+    };
+    (bounds.shrink(inset), (CONTROL_RADIUS - inset).max(0.0))
 }
 
 /// The colour of the ring around a control drawn over `surface`.

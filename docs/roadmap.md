@@ -3041,7 +3041,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:2386` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
+  `crates/winforge-gui/src/app.rs:2394` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -3398,7 +3398,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
   `crates/winforge-cli/src/data.rs:129` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
-  `run_download_options` (`crates/winforge-gui/src/app.rs:2505`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
+  `run_download_options` (`crates/winforge-gui/src/app.rs:2513`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -3531,7 +3531,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:51`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:918`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1969`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1977`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the

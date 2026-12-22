@@ -31,6 +31,10 @@ profiles, which are then left out of the chooser.
 The list marks the place on screen with a check mark in front of its name, never by changing the
 name. Every button says one thing with its look: the solid violet one is the action of the page,
 a pale tint with a violet edge is the choice in force among several, and red destroys something.
+There is at most one violet button at a time in the window. It is the page's own, when the page has
+one. The offer to resume an interrupted run, above the page, takes it only where that button can do
+nothing yet: on Applications while nothing is ticked, and on a plan with nothing to run. A form
+that saves or renames a profile takes it while it is open.
 
 ### 1. Applications
 
@@ -46,7 +50,8 @@ a pale tint with a violet edge is the choice in force among several, and red des
   description (in French "Geek / Dev / IA" for `personnel`, shown in English as "Geek / Dev / AI"); its identifier is unchanged.
   The profile in force carries the check mark in front of its name, the same mark the tick boxes
   draw. The mark is on the profile that was chosen, never on another one that happens to tick
-  the same applications, and it goes as soon as a tick differs from that profile.
+  the same applications, and it goes as soon as a tick differs from that profile. "None" carries
+  it when nothing is ticked and no profile is chosen.
 - An application that cannot be installed on this computer is shown greyed with the
   reason on hover and in its accessible name. It is never silently absent.
 - Under the chooser, once a profile is chosen, the buttons that edit it. A saved profile
@@ -58,6 +63,8 @@ a pale tint with a violet edge is the choice in force among several, and red des
   executable offers only "Save as". A copy that WinForge starts to carry out an approved plan
   offers no edit at all, nor the save on Result, whether or not it obtained the administrator
   permission, because it may run as another account whose Documents are not the person's.
+  When a form or the delete question closes, confirmed or cancelled, and after "Update profile",
+  the focus goes to the search field, where a second press of Enter or Escape loses nothing.
 - "Update profile" writes the ticks into the file and nothing else. The profiles it inherits
   stay, an installation order it declares for an application stays, and a tick that differs from
   what its parents give is written as a line of its own. A tick that agrees with them is not

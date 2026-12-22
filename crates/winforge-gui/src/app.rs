@@ -58,6 +58,10 @@ use crate::system::Look;
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
+///
+/// It is also where focus goes when an edit of a profile ends, however it ends: it sits just
+/// before the chooser in the tab order, and Enter does nothing in it, so a second quick press
+/// cannot clear the ticks, which it would on "None (untick all)".
 pub const SEARCH_FIELD: &str = "applications-search";
 
 /// The name of the scrolling list of places on the left.
@@ -111,10 +115,6 @@ pub const PROFILE_NAME_FIELD: &str = "profile-name";
 /// The name of the button that cancels a profile edit, which is where focus goes when a delete
 /// is asked for: the safe answer is the one under the keyboard.
 pub const PROFILE_CANCEL_BUTTON: &str = "profile-edit-cancel";
-
-/// The name of the first button of the profile chooser, where focus returns to when an edit
-/// ends and the control that opened it is gone.
-pub const PROFILE_CHOOSER: &str = "profile-chooser";
 
 /// The number that makes the suggested name of a copy: `<name>-2`.
 const COPY_SUFFIX: &str = "-2";
@@ -1446,8 +1446,15 @@ impl App {
             }
             Message::Escape => {
                 // An edit that is open is closed before Escape means what it usually does.
-                if self.place == Place::Applications && self.profile_edit.is_some() {
-                    return self.cancel_profile_edit();
+                if self.place == Place::Applications {
+                    if self.profile_edit.is_some() {
+                        return self.cancel_profile_edit();
+                    }
+                    // A field drops its own focus on Escape, the name field of a cancelled form
+                    // as much as the search field: left like that, the next Tab would start
+                    // again from the list of places. So a second press, or a press from a row
+                    // of the list, lands on the search field.
+                    return self.focus(SEARCH_FIELD);
                 }
                 if self.place == Place::Plan {
                     let back = match self.shown_kind() {
@@ -1732,7 +1739,7 @@ impl App {
 
     fn cancel_profile_edit(&mut self) -> Task<Message> {
         if self.profile_edit.take().is_some() {
-            return self.focus(PROFILE_CHOOSER);
+            return self.focus(SEARCH_FIELD);
         }
         Task::none()
     }
@@ -1806,7 +1813,7 @@ impl App {
             Ok((file, banner)) => {
                 self.reload_user_profiles(Some(file));
                 self.notice = Some(banner.into());
-                self.focus(PROFILE_CHOOSER)
+                self.focus(SEARCH_FIELD)
             }
             Err(StoreError::Changed(path)) => self.profile_changed_on_disk(path),
             Err(error) => self.refuse_profile_edit(error.into()),
@@ -1826,7 +1833,7 @@ impl App {
     fn profile_changed_on_disk(&mut self, path: PathBuf) -> Task<Message> {
         self.reload_user_profiles(None);
         self.notice = Some(Banner::ProfileStoreFailed(StoreFailure::Changed(path)).into());
-        self.focus(PROFILE_CHOOSER)
+        self.focus(SEARCH_FIELD)
     }
 
     /// Writes the ticks into the chosen saved profile, keeping its name and description.
@@ -1864,12 +1871,13 @@ impl App {
             Ok(()) => {
                 self.reload_user_profiles(Some(stored.file.clone()));
                 self.notice = Some(Banner::ProfileUpdated(profile.name.to_string()).into());
-                Task::none()
+                // The button that was pressed goes inert, and would take the focus with it.
+                self.focus(SEARCH_FIELD)
             }
             Err(StoreError::Changed(path)) => self.profile_changed_on_disk(path),
             Err(error) => {
                 self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());
-                Task::none()
+                self.focus(SEARCH_FIELD)
             }
         }
     }
@@ -1908,7 +1916,7 @@ impl App {
                 self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());
             }
         }
-        self.focus(PROFILE_CHOOSER)
+        self.focus(SEARCH_FIELD)
     }
 
     /// Runs `job` off the window thread and turns what it returns into a message.
