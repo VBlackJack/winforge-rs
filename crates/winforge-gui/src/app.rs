@@ -60,6 +60,9 @@ use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn
 /// The name of the search field, so that the window can focus it.
 pub const SEARCH_FIELD: &str = "applications-search";
 
+/// The name of the scrolling list of places on the left.
+pub const NAVIGATION_LIST: &str = "navigation-list";
+
 /// The name of the scrolling list of applications, so that the window can scroll it.
 pub const APPLICATIONS_LIST: &str = "applications-list";
 
@@ -1417,24 +1420,15 @@ impl App {
                 self.following.log_seen = Some(seen);
                 Task::none()
             }
-            Message::FocusNext => operation::focus_next(),
-            Message::FocusPrevious => operation::focus_previous(),
+            Message::FocusNext => operation::focus_next().chain(reveal_focused()),
+            Message::FocusPrevious => operation::focus_previous().chain(reveal_focused()),
             Message::FocusSearch => {
                 self.place = Place::Applications;
                 operation::focus(SEARCH_FIELD)
             }
-            Message::ZoomIn => {
-                self.scale = (self.scale + ZOOM_STEP).min(ZOOM_MAX);
-                Task::none()
-            }
-            Message::ZoomOut => {
-                self.scale = (self.scale - ZOOM_STEP).max(ZOOM_MIN);
-                Task::none()
-            }
-            Message::ZoomReset => {
-                self.scale = 1.0;
-                Task::none()
-            }
+            Message::ZoomIn => self.zoom(self.scale + ZOOM_STEP),
+            Message::ZoomOut => self.zoom(self.scale - ZOOM_STEP),
+            Message::ZoomReset => self.zoom(1.0),
             Message::ThemeChosen(theme) => {
                 // Refused here and not only drawn disabled: a relay copy writes nothing.
                 if !self.choices.relay_copy {
@@ -1603,8 +1597,8 @@ impl App {
         self.plan_kind == OperationKind::Update && !matches!(self.plan, PlanState::None)
     }
 
-    /// Moves keyboard focus to the next or previous row of the list, and scrolls the list so
-    /// that the row is in view. The toolkit scrolls nothing into view by itself.
+    /// Moves keyboard focus to the next or previous row of the list, and brings the row into
+    /// view. The toolkit scrolls nothing into view by itself.
     fn move_in_list(&self, from: &AppId, step: i32) -> Task<Message> {
         let ids: Vec<&AppId> = self
             .visible_applications()
@@ -1619,27 +1613,7 @@ impl App {
         } else {
             position.saturating_sub(1)
         };
-        // Rows are about as tall as one another, so the row's place in the list is its place
-        // in the scrolled content, and a proportional offset always leaves it in view.
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "a list of a few hundred rows is far inside f32's exact integers"
-        )]
-        let fraction = if ids.len() > 1 {
-            target as f32 / (ids.len() - 1) as f32
-        } else {
-            0.0
-        };
-        Task::batch([
-            operation::focus(crate::view_applications::row_id(ids[target])),
-            operation::snap_to(
-                APPLICATIONS_LIST,
-                operation::RelativeOffset {
-                    x: 0.0,
-                    y: fraction,
-                },
-            ),
-        ])
+        operation::focus(crate::view_applications::row_id(ids[target])).chain(reveal_focused())
     }
 
     fn choose_profile(&mut self, choice: Option<usize>) {
@@ -1663,10 +1637,26 @@ impl App {
         }
     }
 
-    /// Asks the toolkit to focus the control called `id`, and remembers that it was asked.
+    /// Draws the window at `scale`, held to its bounds. A zoom changes what fits, so a focused
+    /// control that is no longer in view with what is written under it is brought back, when
+    /// that takes a move of one view height at most. One that is in view is left alone.
+    fn zoom(&mut self, scale: f32) -> Task<Message> {
+        let scale = scale.clamp(ZOOM_MIN, ZOOM_MAX);
+        // Steps add up with rounding, so a difference far under a step is no change.
+        let changed = (scale - self.scale).abs() > ZOOM_STEP / 2.0;
+        self.scale = scale;
+        if changed {
+            iced::advanced::widget::operate(scroll::reveal_focused_nearby())
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Asks the toolkit to focus the control called `id`, to bring it into view, and remembers
+    /// that it was asked.
     fn focus(&mut self, id: &'static str) -> Task<Message> {
         self.focus_requested = Some(id);
-        operation::focus(id)
+        operation::focus(id).chain(reveal_focused())
     }
 
     fn store(&self) -> ProfileStore {
@@ -2429,6 +2419,12 @@ impl App {
             window::close_requests().map(Message::CloseRequested),
         ])
     }
+}
+
+/// Asks the toolkit to bring the focused control into view. It is chained after what moves
+/// focus or changes what fits, never batched with it: a batch gives no order.
+fn reveal_focused() -> Task<Message> {
+    iced::advanced::widget::operate(scroll::reveal_focused())
 }
 
 /// Turns a key press into a window-wide message. Tab is taken whatever else saw it first: no

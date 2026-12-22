@@ -183,9 +183,7 @@ One primary button. One way back.
   writes that account's file: the window that starts it hands over the language and the theme it
   is showing, on the command line, from a closed set of values.
 - Limits, for now. The theme does not follow the light or dark mode of Windows. The command line
-  does not read this file: it has `--language`, for one command at a time. The list of places
-  does not scroll, so the label of this last entry is cut at the largest zooms: at 1.9 in a window
-  of the opening size and at 1.5 in the smallest one, and nothing of it is left above that.
+  does not read this file: it has `--language`, for one command at a time.
 
 ## Administrator permission
 
@@ -277,6 +275,11 @@ What was done about it, and what it is worth:
   in focus at all: a focus ring, Tab and Shift+Tab, arrows that scroll a row into view,
   Space and Enter to activate, Ctrl+F to search, Escape to go back. The profile chooser is
   a row of buttons rather than a dropdown for the same reason.
+- A control that takes focus with Tab, Shift+Tab or the arrows, or when a page opens, is brought
+  into view with what is written under it, in the list that holds it: the applications, the
+  categories, the preferences and the places on the left, which scroll like the rest. A zoom does
+  the same when the control is not far from view. Resizing the window does not, and what is outside
+  a list is not moved.
 - That makes the window usable without a mouse. It does not make it usable without sight.
 
 **Decided 2026-12-03: this ships, and it is stated plainly.** The accessible path is the

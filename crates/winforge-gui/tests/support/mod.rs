@@ -585,6 +585,12 @@ pub fn feed(app: &mut App, messages: impl IntoIterator<Item = Message>) {
 /// have ended whole test binaries in other projects of this author.
 static RENDERING: Mutex<()> = Mutex::new(());
 
+/// Takes the turn to render, for a test that makes a renderer of its own. [`draw`] takes it
+/// too, so it must not be called while the turn is held.
+pub fn rendering_turn() -> MutexGuard<'static, ()> {
+    RENDERING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A simulator holding the turn to render until it is dropped.
 pub struct Drawn<'a> {
     // Declared first: dropped, with its renderer, before the turn is given back.
@@ -616,7 +622,7 @@ impl Drawn<'_> {
 
 /// The window of `app`, drawn at `size`.
 pub fn draw(app: &App, size: Size) -> Drawn<'_> {
-    let turn = RENDERING.lock().unwrap_or_else(PoisonError::into_inner);
+    let turn = rendering_turn();
     let element: Element<'_, Message> = app.view();
     Drawn {
         ui: Simulator::with_size(Settings::default(), size, element),

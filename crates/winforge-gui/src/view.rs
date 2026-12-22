@@ -18,13 +18,13 @@
 
 use std::path::Path;
 
-use iced::widget::{column, container, row, rule, text};
+use iced::widget::{column, container, row, rule, scrollable, text};
 use iced::{Element, Length, Theme};
 use winforge_core::plan::OperationKind;
 use winforge_core::source::SourceKind;
 use winforge_engine::{EngineCause, MissingTool, tool_name};
 
-use crate::app::{App, Message, Notice, Place, theme_of};
+use crate::app::{App, Message, NAVIGATION_LIST, Notice, Place, theme_of};
 use crate::i18n::fl;
 use crate::launch::{Banner, ElevationFailure};
 use crate::machine::ShellFailure;
@@ -85,7 +85,9 @@ const NAVIGATION_PLACES: [Place; 6] = [
     Place::Preferences,
 ];
 
-/// The list of the places, in the order the work goes, the preferences last.
+/// The list of the places, in the order the work goes, the preferences last. It scrolls, for
+/// the zooms at which it is taller than the window, and is a scrollable at every size: the
+/// toolkit keeps focus by position in the tree. The padding is inside it, where the bar floats.
 fn navigation(app: &App) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
         choice(
@@ -112,8 +114,8 @@ fn navigation(app: &App) -> Element<'_, Message> {
     if NAVIGATION_PLACES.iter().any(|place| !app.can_open(*place)) {
         places = places.push(note(fl!("nav-disabled-note")));
     }
-    container(places)
-        .padding(PAGE_PADDING)
+    scrollable(container(places).padding(PAGE_PADDING).width(Length::Fill))
+        .id(NAVIGATION_LIST)
         .width(NAV_WIDTH)
         .height(Length::Fill)
         .into()

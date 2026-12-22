@@ -203,10 +203,7 @@ Un bouton principal. Un seul retour.
   ne lit ni n'écrit donc le fichier de ce compte. La fenêtre qui la démarre lui remet la langue et
   le thème qu'elle affiche, sur la ligne de commande, pris dans un ensemble fermé de valeurs.
 - Limites, pour l'instant. Le thème ne suit pas le mode clair ou sombre de Windows. La ligne de
-  commande ne lit pas ce fichier : elle a `--language`, pour une commande à la fois. La liste
-  des endroits ne défile pas, donc le libellé de cette dernière entrée est coupé aux plus grands
-  zooms : à 1,9 dans une fenêtre à sa taille d'ouverture et à 1,5 dans la plus petite, et il n'en
-  reste rien au-dessus.
+  commande ne lit pas ce fichier : elle a `--language`, pour une commande à la fois.
 
 ## Droits d'administrateur
 
@@ -305,6 +302,11 @@ Ce qui a été fait à ce sujet, et ce que cela vaut :
   défiler une ligne jusqu'à la rendre visible, Espace et Entrée pour activer, Ctrl+F pour
   chercher, Échap pour revenir. Le sélecteur de profil est une rangée de boutons plutôt
   qu'une liste déroulante, pour la même raison.
+- Un contrôle qui prend le focus avec Tab, avec Maj+Tab, avec les flèches ou à l'ouverture d'une
+  page est rendu visible, avec ce qui est écrit dessous, dans la liste qui le contient : les
+  applications, les catégories, les préférences et les endroits à gauche, qui défilent comme le
+  reste. Un zoom fait de même quand le contrôle n'est pas loin de l'écran. Redimensionner la
+  fenêtre, non, et ce qui est hors d'une liste n'est pas déplacé.
 - Cela rend la fenêtre utilisable sans souris. Cela ne la rend pas utilisable sans la vue.
 
 **Décidé le 2026-12-03 : ceci est livré, et c'est dit clairement.** Le chemin accessible est

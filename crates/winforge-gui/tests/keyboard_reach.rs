@@ -21,12 +21,11 @@
 //! it is for and a control that goes inert keeps the focus it held, and no page pushes its own
 //! buttons out of the window.
 //!
-//! The toolkit runs a widget operation (a scroll, a focus) only in a real window, and the
-//! simulator these tests draw with cannot run one. So what is pinned is each link a key goes
-//! through: the key is turned into a message by the window's own shortcut function, the message
-//! asks for a scroll or a focus by a name, and the page drawn carries a widget of that name.
-//! What the toolkit does with the name is the toolkit's. The arithmetic of a step is pinned by
-//! the unit tests of `scroll`.
+//! The simulator these tests draw with cannot run a widget operation (a scroll, a focus). So
+//! what is pinned here is each link a key goes through: the key is turned into a message by the
+//! window's own shortcut function, the message asks for a scroll or a focus by a name, and the
+//! page drawn carries a widget of that name. The arithmetic of a step is pinned by the unit
+//! tests of `scroll`, and `focus_in_view.rs` runs the operations themselves.
 //!
 //! The language is process-wide and `App::update` resets it, so every test says it wants
 //! English after its last message and before it draws.

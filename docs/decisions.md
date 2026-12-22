@@ -6218,7 +6218,9 @@ the interface simulator cannot run widget operations. The tests prove each link 
 the key becomes a message, that the message asks for a scroll by id, that a scrollable of that id
 is drawn with content far taller than its view, and that the last row is out of view before any
 key is pressed. The arithmetic of a step is unit tested against a stand-in scroll state. The
-toolkit's own scrolling is trusted. Nobody has watched it happen in the real window.
+toolkit's own scrolling is trusted. Nobody has watched it happen in the real window. (Amended on
+2026-12-21: the operations are now run in a test, with the toolkit's own scrollables; see the entry
+of that date on focus. The real window still is not.)
 
 **And two remainders.** Banners drawn above a page are not inside its scrollable, so a very long
 tools-missing list can still squeeze the page below it, with the zoom-out key as the only remedy.
@@ -6636,7 +6638,8 @@ The sixth entry makes the list of places taller than a window at the largest zoo
 does not scroll. Drawn at each zoom, its label is whole up to 1.8 in a window of the opening size
 and up to 1.4 in the smallest one, is cut at 1.9 and at 1.5, and is gone at 2.0 and from 1.6. Making
 the list scroll changes all six places and what the keyboard does in them, so it was left out of
-this change.
+this change. (Amended on 2026-12-21: the list scrolls and follows the focus; see the entry of that
+date on focus.)
 
 ---
 
@@ -6678,3 +6681,54 @@ pages safe there.
 A plan made only of applications installed for one account holds nothing this window may run: its
 button is disabled, and the sentence above it speaks of a run that will not take place. That was
 already so for a copy whose selection was usable, and is on the roadmap.
+
+---
+
+## 2026-12-21 - What takes the focus is brought into view
+
+**What was wrong.** The toolkit moves the focus and scrolls nothing. Only the arrows of the list of
+applications moved it, to a proportion of its height, which is right only when every row is as tall
+as the next, and they are not. Tab moved nothing: past the last row on screen it
+went on to the next one, out of view, and the ring was nowhere to be seen. The same held for the
+categories when they overflow and for the choices of the preferences at a large zoom. The list of
+places on the left did not scroll at all, so its last entry was cut and then gone at the largest
+zooms, while Tab still reached it. The first of these was there before the preferences page. It was
+found by reading the code while that last limit was being designed away.
+
+**Decided.**
+
+1. After Tab, Shift+Tab and the arrows of the list, and after a page puts the focus on a control by
+   its name, the control that has the focus is brought into view in the nearest scrollable that
+   holds it.
+2. What is written under the control is brought with it, down to the next control of the same list.
+   In the list of applications only the tick box takes the focus, and the description, the reason an
+   application cannot be installed and the notice shown on ticking are written below it.
+3. The move is the smallest one that shows all of that, and there is none when it already shows.
+   What is taller than the view is shown from its top. The first control of a list takes it to its
+   very start and the last one to its very end, provided the control stays whole there: a heading
+   above the first and a note under the last have nothing to stop on, and the keyboard could not
+   reach them otherwise.
+4. A zoom does it too, because it changes what fits, but only when the scale changed, when the
+   control and what is written under it no longer show whole, and when they are at most one view
+   height away. A click gives the focus as well, so a person who ticked a row and then scrolled far
+   away with the wheel would otherwise be thrown back to it.
+5. The list of places is a scrollable, at every size and not only when it overflows, because the
+   toolkit keeps the focus by position in the tree. Its padding is inside it, so the bar floats
+   over an empty margin, and nothing moves when everything fits.
+6. The keys that read on (the arrows, Page Up, Page Down, Home, End) still belong to the page. The
+   list of places is moved by Tab, by the wheel and by its bar.
+
+**How.** Two walks of the tree, because the toolkit hands out the state of a scrollable before it
+visits what the scrollable holds: the first finds the focused control and what is around it, the
+second scrolls. The order after the toolkit's own move of focus comes from chaining the two tasks.
+A batch promises no order, and the toolkit's own way of following one operation with another stops
+after a move of focus, which ends with nothing to pass on.
+
+**What the tests hold.** `tests/focus_in_view.rs` runs the tasks the window returns on the toolkit's
+real interface, and reads where every control and every scrollable ended up. This project had
+written that no test could run them; it is true of the simulator, and not of the toolkit.
+
+**Limits.** Resizing the window does not bring the focused control back. What is in no scrollable is
+not moved: the search field, the chooser of profiles and the buttons of a page can still be out of
+the window when it is too small for them. Only the nearest scrollable moves, and no page puts one
+inside another today. The real window was not watched.

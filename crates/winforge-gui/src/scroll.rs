@@ -14,17 +14,20 @@
  * limitations under the License.
  */
 
-//! Reading a long page from the keyboard.
+//! Reading a long page from the keyboard, and keeping the focused control in view.
 //!
-//! The toolkit scrolls a scrollable with the wheel and the bar only, and a scrollable holds
-//! no control Tab could stop on. A plan of two hundred operations, or a run of two hundred
-//! rows, would be read as far as the first screenful and no further by whoever has no mouse.
-//! This module names the keys that read on ([`ScrollKey`]) and builds the operation that
-//! carries one of them out on a scrollable named by its id, the way the list of applications
-//! is scrolled to keep its focused row in view.
+//! The toolkit scrolls a scrollable with the wheel and the bar only. A plan of two hundred
+//! operations, or a run of two hundred rows, has no control to walk through in most of what it
+//! holds, and would be read as far as the first screenful and no further by whoever has no
+//! mouse. This module names the keys that read on ([`ScrollKey`]) and builds the operation that
+//! carries one of them out on a scrollable named by its id.
+//!
+//! The toolkit brings nothing into view when focus moves either, so a key can put focus on a
+//! control that is scrolled away. [`reveal_focused`] is the operation that follows a move of
+//! focus, and [`reveal_focused_nearby`] the one that follows a zoom.
 
-use iced::advanced::widget::operation::Scrollable;
 use iced::advanced::widget::operation::scrollable::{AbsoluteOffset, RelativeOffset};
+use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable};
 use iced::advanced::widget::{Id, Operation};
 use iced::keyboard::key::Named;
 use iced::{Rectangle, Vector};
@@ -237,6 +240,287 @@ impl<T> Operation<T> for Scroll {
     }
 }
 
+/// How far outside the view a control may reach and still count as whole in it, and how small
+/// a move is not worth making, in logical pixels: a scrollable rounds where it starts to a
+/// whole pixel.
+pub const REVEAL_SLACK: f32 = 0.5;
+
+/// A control inside what a scrollable holds, and what surrounds it there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Held {
+    /// Where the control starts, from the start of the content.
+    top: f32,
+    /// How tall the control is.
+    height: f32,
+    /// Where the control that follows it in the scrollable starts, when one does.
+    next: Option<f32>,
+    /// Whether no control of the scrollable comes before it.
+    first: bool,
+}
+
+impl Held {
+    /// Where what is shown with the control ends in a scrollable showing `seen`: the top of the
+    /// next control, or the end of the content when none follows.
+    fn under(self, seen: Seen) -> f32 {
+        self.next
+            .unwrap_or(seen.content)
+            .max(self.top + self.height)
+    }
+
+    /// Whether the view of `seen`, started at `offset`, holds all from the top of the control
+    /// to `end`.
+    fn whole_at(self, seen: Seen, offset: f32, end: f32) -> bool {
+        self.top >= offset - REVEAL_SLACK && end <= offset + seen.view + REVEAL_SLACK
+    }
+
+    /// Whether the control and what is under it can be seen whole at once.
+    fn fits(self, seen: Seen) -> bool {
+        self.under(seen) - self.top <= seen.view + REVEAL_SLACK
+    }
+
+    /// Whether they are whole in view as `seen` stands.
+    fn is_shown(self, seen: Seen) -> bool {
+        self.fits(seen) && self.whole_at(seen, seen.offset, self.under(seen))
+    }
+}
+
+/// Where a scrollable showing `seen` is to start so that `control` is in view, or `None` when
+/// it is to stay where it is.
+///
+/// What is shown is the control and what is written under it, down to the top of the control
+/// that follows it, or to the end of the content for the last one. The move is the smallest one
+/// that shows all of that, and none is made when it is in view already. When it is taller than
+/// the view, the view starts at the top of the control, which shows as much as there is room
+/// for.
+///
+/// The one exception is the first control of the scrollable: it takes it to its very start when
+/// the control itself is whole there, even if it was already in view, since what is written
+/// above it has no control to stop on and would otherwise stay out of view.
+fn revealing_offset(seen: Seen, control: Held) -> Option<f32> {
+    let furthest = (seen.content - seen.view).max(0.0);
+    let bottom = control.top + control.height;
+    let to_start = control.first && control.whole_at(seen, 0.0, bottom);
+    if !to_start && control.is_shown(seen) {
+        return None;
+    }
+    // Whole pixels, rounded away from the control, so that the rounding of the toolkit does not
+    // cut a sliver of it off.
+    let at_top = control.top.floor();
+    let target = if to_start {
+        0.0
+    } else if !control.fits(seen) || control.top < seen.offset {
+        at_top
+    } else {
+        // Never past the top of the control, or the next look would move back to it.
+        (control.under(seen) - seen.view).ceil().min(at_top)
+    };
+    let target = target.clamp(0.0, furthest);
+    ((target - seen.offset).abs() > REVEAL_SLACK).then_some(target)
+}
+
+/// The move a reveal of that `reach` makes, if it makes one. A reveal that is not the answer to
+/// a move of focus leaves alone a control that is in view, the first one included.
+fn reveal_move(reach: Reach, seen: Seen, control: Held) -> Option<f32> {
+    if matches!(reach, Reach::OneView) && control.is_shown(seen) {
+        return None;
+    }
+    revealing_offset(seen, control).filter(|offset| reach.allows(offset - seen.offset, seen.view))
+}
+
+/// How far a reveal may move a scrollable.
+#[derive(Debug, Clone, Copy, Default)]
+enum Reach {
+    /// As far as it takes.
+    #[default]
+    Any,
+    /// No further than the height of its view.
+    OneView,
+}
+
+impl Reach {
+    fn allows(self, distance: f32, view: f32) -> bool {
+        match self {
+            Self::Any => true,
+            Self::OneView => distance.abs() <= view,
+        }
+    }
+}
+
+/// The operation that brings the focused control into view in the nearest scrollable that
+/// holds it, moving it vertically and as little as [`revealing_offset`] says. It does nothing
+/// when nothing holds focus, or when the control that does is in no scrollable.
+///
+/// It walks the window twice. A scrollable hands out its state before what it holds is
+/// visited, so the first walk finds the focused control and the scrollable around it, and the
+/// second one scrolls.
+#[must_use]
+pub fn reveal_focused<T: Send + 'static>() -> impl Operation<T> {
+    Find::default()
+}
+
+/// [`reveal_focused`] for a change of what fits and not of focus: it brings the focused control
+/// back only when that takes a move of one view height at most. A click gives focus, so a
+/// control left far behind with the wheel is not where the person is reading any more.
+#[must_use]
+pub fn reveal_focused_nearby<T: Send + 'static>() -> impl Operation<T> {
+    Find {
+        reach: Reach::OneView,
+        ..Find::default()
+    }
+}
+
+/// What the first walk records about one scrollable.
+struct Holder {
+    /// What it shows.
+    seen: Seen,
+    /// Where its content starts, in the coordinates its controls are reported in, which do not
+    /// move when it is scrolled.
+    origin: f32,
+    /// How many controls it holds, itself and not through a scrollable inside it.
+    controls: usize,
+}
+
+/// The focused control, as the first walk met it.
+struct Found {
+    /// Which scrollable holds it, by the order of the walk.
+    holder: usize,
+    /// Its rank among the controls of that scrollable.
+    rank: usize,
+    /// Where it starts, from the start of the content.
+    top: f32,
+    /// How tall it is.
+    height: f32,
+    /// Where the next control of the same scrollable starts, when one does.
+    next: Option<f32>,
+}
+
+/// The first walk. Scrollables are told apart by the order the walk meets them in, since not
+/// all of them have a name and the order is the same in the second walk.
+#[derive(Default)]
+struct Find {
+    holders: Vec<Holder>,
+    /// The scrollables around what is being visited, the nearest last.
+    around: Vec<usize>,
+    /// A scrollable just met, whose content the next traversal visits.
+    opened: Option<usize>,
+    focused: Option<Found>,
+    reach: Reach,
+}
+
+impl<T: Send + 'static> Operation<T> for Find {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        // A scrollable asks for the traversal of its content right after it reported itself,
+        // so a scrollable just met is the one this traversal goes into.
+        let opened = self.opened.take();
+        if let Some(holder) = opened {
+            self.around.push(holder);
+        }
+        operate(self);
+        if opened.is_some() {
+            self.around.pop();
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn Scrollable,
+    ) {
+        self.opened = Some(self.holders.len());
+        self.holders.push(Holder {
+            seen: Seen {
+                offset: translation.y,
+                view: bounds.height,
+                content: content_bounds.height,
+            },
+            origin: content_bounds.y,
+            controls: 0,
+        });
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        let Some(&holder) = self.around.last() else {
+            return;
+        };
+        let Some(around) = self.holders.get_mut(holder) else {
+            return;
+        };
+        let top = bounds.y - around.origin;
+        if let Some(found) = &mut self.focused
+            && found.holder == holder
+            && found.rank + 1 == around.controls
+        {
+            found.next = Some(top);
+        }
+        if state.is_focused() {
+            self.focused = Some(Found {
+                holder,
+                rank: around.controls,
+                top,
+                height: bounds.height,
+                next: None,
+            });
+        }
+        around.controls += 1;
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        let Some(found) = &self.focused else {
+            return Outcome::None;
+        };
+        let Some(around) = self.holders.get(found.holder) else {
+            return Outcome::None;
+        };
+        let control = Held {
+            top: found.top,
+            height: found.height,
+            next: found.next,
+            first: found.rank == 0,
+        };
+        match reveal_move(self.reach, around.seen, control) {
+            Some(offset) => Outcome::Chain(Box::new(MoveNth {
+                holder: found.holder,
+                offset,
+                met: 0,
+            })),
+            None => Outcome::None,
+        }
+    }
+}
+
+/// The second walk: moves the scrollable met at `holder` in the order of the walk.
+struct MoveNth {
+    holder: usize,
+    offset: f32,
+    met: usize,
+}
+
+impl<T> Operation<T> for MoveNth {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        _translation: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        if self.met == self.holder {
+            state.scroll_to(AbsoluteOffset {
+                x: None,
+                y: Some(self.offset),
+            });
+        }
+        self.met += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,6 +678,238 @@ mod tests {
             (fraction_of(100_000, 200_000) - 1.0).abs() < f32::EPSILON,
             "past the clamp every index collapses to the end, even the middle of the list"
         );
+    }
+
+    /// A scrollable showing 300 of 1 000 pixels from `offset`.
+    fn showing(offset: f32) -> Seen {
+        Seen {
+            offset,
+            view: 300.0,
+            content: 1_000.0,
+        }
+    }
+
+    /// A control with others of the same scrollable before and after it, the next one right
+    /// under it.
+    fn between(top: f32, height: f32) -> Held {
+        Held {
+            top,
+            height,
+            next: Some(top + height),
+            first: false,
+        }
+    }
+
+    /// Whether the move is to `expected`.
+    fn moves_to(seen: Seen, control: Held, expected: f32) -> bool {
+        revealing_offset(seen, control)
+            .is_some_and(|offset| (offset - expected).abs() < f32::EPSILON)
+    }
+
+    #[test]
+    fn a_control_already_whole_in_view_is_not_moved_to() {
+        let inside = between(250.0, 40.0);
+        let filling = between(200.0, 300.0);
+        assert_eq!(revealing_offset(showing(200.0), inside), None);
+        assert_eq!(revealing_offset(showing(200.0), filling), None);
+    }
+
+    #[test]
+    fn a_control_out_of_view_is_shown_by_the_smallest_move() {
+        assert!(moves_to(showing(200.0), between(150.0, 40.0), 150.0));
+        assert!(moves_to(showing(200.0), between(480.0, 40.0), 220.0));
+        // Fractions are rounded so that the control stays whole once the offset is rounded.
+        assert!(moves_to(showing(200.0), between(150.7, 40.0), 150.0));
+        assert!(moves_to(showing(200.0), between(480.2, 40.0), 221.0));
+    }
+
+    #[test]
+    fn a_control_taller_than_the_view_shows_its_top() {
+        assert!(moves_to(showing(0.0), between(400.0, 350.0), 400.0));
+        let taller = between(400.0, 350.0);
+        assert_eq!(revealing_offset(showing(400.0), taller), None);
+    }
+
+    #[test]
+    fn the_first_and_the_last_control_take_the_scrollable_to_its_ends_when_they_fit_there() {
+        let first = Held {
+            first: true,
+            ..between(60.0, 40.0)
+        };
+        let last = Held {
+            next: None,
+            ..between(900.0, 40.0)
+        };
+        // The control is whole in view already, and still taken to the end: what is past it
+        // has nothing to stop on.
+        assert!(moves_to(showing(50.0), first, 0.0));
+        assert!(moves_to(showing(650.0), last, 700.0));
+        // Where the control would not be whole at the end, the smallest move is made instead.
+        let far_first = Held {
+            first: true,
+            ..between(500.0, 40.0)
+        };
+        assert!(moves_to(showing(0.0), far_first, 240.0));
+        let early_last = Held {
+            next: None,
+            ..between(300.0, 40.0)
+        };
+        assert!(moves_to(showing(600.0), early_last, 300.0));
+    }
+
+    /// A control between two others, with the next one starting at `next`.
+    fn followed_by(next: f32, top: f32, height: f32) -> Held {
+        Held {
+            next: Some(next),
+            ..between(top, height)
+        }
+    }
+
+    #[test]
+    fn what_is_written_under_a_control_is_shown_with_it() {
+        let row = followed_by(340.0, 270.0, 20.0);
+        assert!(moves_to(showing(0.0), row, 40.0));
+        assert_eq!(revealing_offset(showing(40.0), row), None);
+        // Coming from below, the control is at the top and what is under it follows.
+        assert!(moves_to(showing(500.0), row, 270.0));
+    }
+
+    #[test]
+    fn a_neighbour_on_the_same_line_adds_nothing_to_what_is_shown() {
+        let chip = followed_by(280.0, 280.0, 20.0);
+        assert_eq!(revealing_offset(showing(0.0), chip), None);
+    }
+
+    #[test]
+    fn more_under_a_control_than_fits_shows_the_control_at_the_top() {
+        let row = followed_by(600.0, 100.0, 20.0);
+        assert!(moves_to(showing(0.0), row, 100.0));
+        assert_eq!(revealing_offset(showing(100.0), row), None);
+    }
+
+    #[test]
+    fn a_lone_control_in_content_taller_than_the_view_is_read_as_the_first() {
+        let lone = |top: f32| Held {
+            first: true,
+            next: None,
+            ..between(top, 40.0)
+        };
+        assert!(moves_to(showing(400.0), lone(60.0), 0.0));
+        // Not whole at the start: what is under it is shown, down to the end of the content.
+        assert!(moves_to(showing(0.0), lone(900.0), 700.0));
+    }
+
+    #[test]
+    fn the_last_control_is_put_at_the_top_when_what_is_under_it_is_taller_than_the_view() {
+        let seen = |offset: f32| Seen {
+            offset,
+            view: 150.0,
+            content: 1_000.0,
+        };
+        let last = Held {
+            next: None,
+            ..between(800.0, 21.0)
+        };
+        assert!(moves_to(seen(0.0), last, 800.0));
+        assert_eq!(revealing_offset(seen(800.0), last), None);
+    }
+
+    #[test]
+    fn a_zoom_leaves_a_first_control_in_view_where_it_is() {
+        let first = Held {
+            first: true,
+            ..between(84.0, 21.0)
+        };
+        assert_eq!(reveal_move(Reach::OneView, showing(60.0), first), None);
+        let by_focus = reveal_move(Reach::Any, showing(60.0), first);
+        assert!(by_focus.is_some_and(|offset| offset.abs() < f32::EPSILON));
+    }
+
+    /// A control stand-in that holds focus or does not.
+    struct Control(bool);
+
+    impl Focusable for Control {
+        fn is_focused(&self) -> bool {
+            self.0
+        }
+
+        fn focus(&mut self) {
+            self.0 = true;
+        }
+
+        fn unfocus(&mut self) {
+            self.0 = false;
+        }
+    }
+
+    /// Reports a scrollable 300 tall holding 1 000 to the walk.
+    fn meet_scrollable(walk: &mut dyn Operation<()>) {
+        let mut state = Fake {
+            offset: 0.0,
+            view: 300.0,
+            content: 1_000.0,
+        };
+        let view = Rectangle::new(Point::ORIGIN, Size::new(500.0, 300.0));
+        let all = Rectangle::new(Point::ORIGIN, Size::new(500.0, 1_000.0));
+        walk.scrollable(None, view, all, Vector::ZERO, &mut state);
+    }
+
+    /// Reports a control at `top` to the walk.
+    fn meet_control(walk: &mut dyn Operation<()>, top: f32, focused: bool) {
+        let bounds = Rectangle::new(Point::new(0.0, top), Size::new(100.0, 20.0));
+        walk.focusable(None, bounds, &mut Control(focused));
+    }
+
+    #[test]
+    fn the_walk_gives_a_control_to_the_nearest_scrollable_around_it() {
+        let mut find = Find::default();
+        meet_scrollable(&mut find);
+        Operation::<()>::traverse(&mut find, &mut |outer| {
+            meet_control(outer, 10.0, false);
+            meet_scrollable(outer);
+            outer.traverse(&mut |inner| meet_control(inner, 50.0, true));
+            meet_control(outer, 90.0, false);
+        });
+        let found = find.focused.expect("a focused control");
+        assert_eq!(found.holder, 1);
+        assert_eq!(found.rank, 0);
+        assert!(
+            found.next.is_none(),
+            "the next one is in another scrollable"
+        );
+    }
+
+    #[test]
+    fn the_walk_gives_a_control_after_a_scrollable_to_none() {
+        let mut find = Find::default();
+        Operation::<()>::traverse(&mut find, &mut |root| {
+            meet_scrollable(root);
+            root.traverse(&mut |inside| meet_control(inside, 10.0, false));
+            meet_control(root, 400.0, true);
+        });
+        assert!(find.focused.is_none());
+    }
+
+    #[test]
+    fn content_that_fits_is_never_moved() {
+        let fits = Seen {
+            offset: 0.0,
+            view: 300.0,
+            content: 200.0,
+        };
+        for control in [
+            between(10.0, 40.0),
+            Held {
+                first: true,
+                ..between(0.0, 40.0)
+            },
+            Held {
+                next: None,
+                ..between(160.0, 40.0)
+            },
+        ] {
+            assert_eq!(revealing_offset(fits, control), None, "{control:?}");
+        }
     }
 
     #[test]
