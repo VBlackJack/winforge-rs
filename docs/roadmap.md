@@ -1955,31 +1955,37 @@ drifted into the cited line rather than on the construct the sentence names, so 
   which is the next item. A hold that begins between the two looks and ends before the start could
   have gone unnoticed and is now a refusal, with no second try.
 
-- **An installer that can no longer be read is said to have not been saved.** The hash taken again
-  just before the start (`DownloadedArtifact::verify_unchanged`) opens and reads the whole file,
-  and fails with the same `EngineError::Io` and `IoAction::Read`. `acquisition_refusal` in
-  `winforge-engine/src/executor.rs` does not look at the action and answers
-  `AcquisitionRefusal::NotSaved`, so both interfaces say that the installer could not be obtained
-  because the downloaded file could not be saved, when it was obtained and saved and something
-  else holds it or removed it since. Nothing is started, so only the words are wrong. Read in the
-  code on 2026-12-21. The class was decided on purpose for a file that has gone, it is written in
-  `docs/decisions.md` and two tests pin it, so changing it is a decision and not a repair. The
-  shape already exists: `StartRefusal::CouldNotStart`, as in the item above, with no change of
-  format.
+- **Closed on 2026-12-21: an installer that can no longer be read was said to have not been
+  saved.** The hash taken again just before the start, and before each retry after exit code 1618
+  (`DownloadedArtifact::verify_unchanged`), failed as `InstallerNotObtained` with
+  `AcquisitionRefusal::NotSaved` when the file could not be opened or read, so both interfaces said
+  that the downloaded file could not be saved, when it had been saved and something else held it or
+  had removed it since. It now reads as `StartRefusal::CouldNotStart`, like the item above, with no
+  change of format. The class had been decided on purpose: see the entry of 2026-12-21 in
+  `docs/decisions.md`, which amends the two that said so.
+
+- **A bootstrap package that can no longer be read is said to have changed.** The deployment of
+  winget hashes each package again right before its step, and `winforge-engine/src/deploy.rs` turns
+  any failure of that check into `DeployCause::FileChanged`, which the command line words "the file
+  changed after it was downloaded". A package that is held by another program, or gone, has not
+  changed. The comment on that cause groups the three cases on purpose; the sentence does not say
+  so. The step does not start and nothing runs after it, so only the words are wrong, and the log
+  line written just before has the true reason. Read in the code on 2026-12-21, not seen happen.
 
 - **One error variant means two opposite things, and one of them tells the reader the program
-  never started.** `EngineError::Spawn` is built at two places in `winforge-engine/src/runner.rs`:
-  where `Command::spawn` fails, which means the program never ran, and where `child.try_wait`
-  fails, which happens only after it did. Both render as a sentence saying the program cannot be
-  started. `run_tool` then turns either one into `ToolMissing` whenever the underlying kind is
+  never started.** `EngineError::Spawn` is built at three places in `winforge-engine/src/runner.rs`:
+  where the program is not found and where `Command::spawn` fails, which mean the program never
+  ran, and where `child.try_wait` fails, which happens only after it did. All three render as a
+  sentence saying the program cannot be started. `run_tool` then turns any of them into
+  `ToolMissing` whenever the underlying kind is
   `NotFound`, without distinguishing them, so a reader could be told a tool is not installed
   because a wait on a running process failed. Measured as reachable in principle rather than
   observed: a failing `try_wait` is rare and this has not been seen. Noted also because
   `run_tool` is called by the winget and chocolatey drivers, by the removal path
-  (`winforge-engine/src/receipts.rs:789`) and by the update check
+  (`winforge-engine/src/receipts.rs:852`) and by the update check
   (`winforge-engine/src/updates.rs:271`), while the artifact driver calls `run_process`
   directly, so a downloaded installer that has vanished between the download and the run
-  now surfaces as `InstallerNotObtained` (`NotSaved`) from the re-hash made just before the
+  now surfaces as `DriverCouldNotStart` (`CouldNotStart`) from the re-hash made just before the
   spawn, and never as a missing tool. This line said the winget and
   chocolatey drivers were the only callers until 2026-12-05, which hid the removal path, the
   one path a whole entry of `docs/decisions.md` is about.
@@ -2022,7 +2028,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `Inventory::failure` (`winforge-core/src/detection.rs:733`) defaults to
   `DetectionFailure::lookup_failed` and the Windows inventory overrides it. All five consumers
   call `I::failure`: `winforge-cli/src/session.rs:254`,
-  `winforge-engine/src/executor.rs:1161`, `winforge-engine/src/planner.rs:313` and `:399`,
+  `winforge-engine/src/executor.rs:1156`, `winforge-engine/src/planner.rs:313` and `:399`,
   `winforge-gui/src/machine.rs:302`. No consumer calls `lookup_failed`. Measured 2026-12-05 by
   grep: the only occurrences outside the trait default are the constructor itself and one
   mapping inside `winforge-detect`. The item above, which records the five sites as covered and
