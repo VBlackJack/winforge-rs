@@ -117,6 +117,8 @@ pub fn read_entry(key: &Key) -> RawEntry {
         install_location: read_text(key, "InstallLocation"),
         system_component: key.get_u64("SystemComponent").ok(),
         windows_installer: key.get_u64("WindowsInstaller").ok(),
+        parent_key_name: read_text(key, "ParentKeyName"),
+        release_type: read_text(key, "ReleaseType"),
     }
 }
 

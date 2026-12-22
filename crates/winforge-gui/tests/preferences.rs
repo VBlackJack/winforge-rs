@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 use i18n_embed::unic_langid::LanguageIdentifier;
 use iced::keyboard::Key;
 use iced::keyboard::key::Named;
-use iced::{Rectangle, Theme};
+use iced::{Rectangle, Size, Theme};
 use iced_test::selector::{self, Candidate};
 use tempfile::TempDir;
 use winforge_core::plan::OperationKind;
@@ -41,15 +41,49 @@ use winforge_gui::launch::update_requested;
 use winforge_gui::preferences::Opening;
 use winforge_gui::system::{Look, relaunch_parameters};
 use winforge_gui::view;
-use winforge_gui::widgets::NAV_WIDTH;
+use winforge_gui::widgets::{NAV_WIDTH, PAGE_PADDING};
 use winforge_gui::{
     configure, language_argument, profile_argument, start_argument, theme_argument,
 };
 
 use support::{
     Drawn, FakeMachine, WINDOW, app_id, app_with, application, catalog_of, config, draw, feed,
-    is_marked, text_containing_any,
+    is_marked, text_containing_any, texts,
 };
+
+/// The smallest window, 760 by 520 logical pixels, seen at the highest zoom.
+const ZOOMED_IN: Size = Size::new(380.0, 260.0);
+
+/// The height of one line of the label of a choice: 16 pixel text at 1.3.
+const LABEL_LINE: f32 = 16.0 * 1.3;
+/// What a choice adds above and below its label, both sides together.
+const CHIP_PADDING: f32 = 2.0 * 8.0;
+/// How far two measures of the same thing may differ before they are called different.
+const LAYOUT_TOLERANCE: f32 = 0.5;
+
+/// Every choice of the page, in English and in French.
+const CHOICES: [(&str, [&str; 5]); 2] = [
+    (
+        "en",
+        [
+            "Dracula (dark)",
+            "Light",
+            "Windows language",
+            "English",
+            "Français",
+        ],
+    ),
+    (
+        "fr",
+        [
+            "Dracula (sombre)",
+            "Clair",
+            "Langue de Windows",
+            "English",
+            "Français",
+        ],
+    ),
+];
 
 const DARK: &str = "Dracula (dark)";
 const LIGHT: &str = "Light";
@@ -237,6 +271,94 @@ fn page_controls(ui: &mut Drawn<'_>) -> Vec<Rectangle> {
         None
     });
     seen.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Where the text `label` is drawn on the page, and the choice around it: the smallest control
+/// that holds the middle of the text.
+fn words_and_chip(ui: &mut Drawn<'_>, label: &str) -> (Rectangle, Rectangle) {
+    let words = texts(ui)
+        .into_iter()
+        .find(|(content, bounds)| content == label && bounds.x >= NAV_WIDTH)
+        .unwrap_or_else(|| panic!("{label:?} is drawn exactly as it was given"))
+        .1;
+    let chip = page_controls(ui)
+        .into_iter()
+        .filter(|bounds| bounds.contains(words.center()))
+        .min_by(|first, second| {
+            (first.width * first.height).total_cmp(&(second.width * second.height))
+        })
+        .unwrap_or_else(|| panic!("{label:?} sits in a button"));
+    (words, chip)
+}
+
+/// The label and the chip of each of `labels`, read in `language` in a window of `size`.
+fn chips(app: &App, language: &str, labels: &[&str], size: Size) -> Vec<(Rectangle, Rectangle)> {
+    use_language(language);
+    let mut ui = draw(app, size);
+    labels
+        .iter()
+        .map(|label| words_and_chip(&mut ui, label))
+        .collect()
+}
+
+// ---- A choice whose label is wider than the page ----------------------------------------
+
+/// The text of a cut label is clamped to its button, so being inside the chip says nothing: what
+/// is held is that the chip and its label are taller than one line.
+#[test]
+fn a_choice_wider_than_the_page_wraps_its_label_and_is_as_tall_as_its_lines() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let app = on_preferences(dir.path());
+    for (language, [dark, _, windows, _, _]) in CHOICES {
+        let labels = [dark, windows];
+        let drawn = chips(&app, language, &labels, ZOOMED_IN);
+        for (label, (words, chip)) in labels.iter().zip(drawn) {
+            assert!(
+                words.height >= 2.0 * LABEL_LINE - LAYOUT_TOLERANCE,
+                "{label:?} takes more than one line: {words:?}"
+            );
+            assert!(
+                (chip.height - words.height - CHIP_PADDING).abs() <= LAYOUT_TOLERANCE,
+                "the chip of {label:?} is as tall as its lines: text {words:?}, chip {chip:?}"
+            );
+            assert!(
+                words.y >= chip.y - LAYOUT_TOLERANCE
+                    && words.y + words.height <= chip.y + chip.height + LAYOUT_TOLERANCE,
+                "{label:?} is inside its chip: text {words:?}, chip {chip:?}"
+            );
+            assert!(
+                chip.x + chip.width <= ZOOMED_IN.width - PAGE_PADDING + LAYOUT_TOLERANCE,
+                "the chip of {label:?} ends inside the page: {chip:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn in_the_ordinary_window_every_choice_is_one_line_tall_and_choosing_moves_none() {
+    let _turn = turn();
+    let dir = TempDir::new().unwrap();
+    let mut app = on_preferences(dir.path());
+    for (language, labels) in CHOICES {
+        let before = chips(&app, language, &labels, WINDOW);
+        for (label, (_, chip)) in labels.iter().zip(&before) {
+            assert!(
+                (chip.height - LABEL_LINE - CHIP_PADDING).abs() <= LAYOUT_TOLERANCE,
+                "{label:?} is one line tall: {chip:?}"
+            );
+        }
+        choose_both(&mut app);
+        assert_eq!(chips(&app, language, &labels, WINDOW), before);
+        feed(
+            &mut app,
+            [
+                Message::ThemeChosen(WindowTheme::Dracula),
+                Message::LanguageChosen(None),
+            ],
+        );
+        assert_eq!(chips(&app, language, &labels, WINDOW), before);
+    }
 }
 
 // ---- What the window opens with ---------------------------------------------------------

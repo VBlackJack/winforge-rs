@@ -58,6 +58,10 @@ use support::{
 /// is arithmetic on `f32`, and a sub-pixel is not a move.
 const LAYOUT_TOLERANCE: f32 = 0.5;
 
+/// The height of a chip whose label is on one line: a line of 16 pixel text at 1.3, and 8 pixels
+/// of padding above and below.
+const ONE_LINE_CHIP: f32 = 16.0 * 1.3 + 2.0 * 8.0;
+
 /// The id of the category whose name cannot fit on two lines of a chip.
 const LONG_CATEGORY: &str = "extraordinarily-long-category-name-needs-more-than-two-lines";
 
@@ -370,6 +374,30 @@ fn choosing_a_profile_moves_and_resizes_no_label() {
             vec![label.to_owned()],
             "only {label:?} is marked once it is chosen"
         );
+    }
+}
+
+/// Every chip of the chooser is exactly one line tall where its label has the room for it, the
+/// chosen one included.
+///
+/// Protects the row from a height that no longer comes out as before now that it is taken from
+/// the label: a chip that fills what it is given, or a mark taller than a line of text, would
+/// make the chips of the ordinary window taller than one line.
+#[test]
+fn every_profile_chip_is_one_line_tall_in_the_ordinary_window() {
+    let dir = TempDir::new().unwrap();
+    save_user(&dir, ORIGINAL);
+    save_user(&dir, TWIN);
+    let mut app = window(&dir);
+    for name in [SHIPPED, ORIGINAL] {
+        choose(&mut app, name);
+        for (label, _, chip) in geometry(&app, &PROFILE_LABELS) {
+            assert!(
+                near(chip.height, ONE_LINE_CHIP),
+                "{label:?} is {} tall when {name:?} is chosen",
+                chip.height
+            );
+        }
     }
 }
 

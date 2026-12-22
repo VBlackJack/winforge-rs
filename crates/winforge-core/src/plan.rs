@@ -336,7 +336,7 @@ impl SkipReason {
 /// Why an application the user asked to update has no operation.
 ///
 /// It mirrors `UpdateOutcome` (in the engine) minus its one success variant, plus
-/// [`UpdateGap::CheckFailed`] for a check that could not run. It duplicates that type rather
+/// [`UpdateGap::CheckFailed`] for a check with no answer. It duplicates that type rather
 /// than reusing it because a [`SkipReason`] able to carry "there IS an update" would be a
 /// worse type: every reader of a skip would have to consider a case that cannot occur. The
 /// conversion is one exhaustive match, so a new `UpdateOutcome` variant forces a decision
@@ -347,7 +347,7 @@ impl SkipReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
 pub enum UpdateGap {
-    /// The update check itself could not run, so nothing is known.
+    /// The update check itself gave no answer, so nothing is known.
     CheckFailed,
     /// winget did not list it. That is NOT proof it is current.
     WingetDidNotList,

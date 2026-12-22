@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::advanced::widget::Id;
-use iced::keyboard::key::{Named, NativeCode, Physical};
+use iced::keyboard::key::{Code, Named, NativeCode, Physical};
 use iced::keyboard::{self, Key, Location, Modifiers};
 use iced::{Event, Size, event, window};
 use iced_test::selector::{self, Target, is_focused};
@@ -93,6 +93,26 @@ fn pressed(named: Named) -> Option<Message> {
         event::Status::Ignored,
         window::Id::unique(),
     )
+}
+
+/// What the shortcut function makes of a press of the key at `code`, which the keyboard reads
+/// as `key` on its own and as `modified_key` once the modifiers apply.
+fn chord(key: Key, modified_key: Key, code: Code, modifiers: Modifiers) -> Option<Message> {
+    let press = Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modified_key,
+        physical_key: Physical::Code(code),
+        location: Location::Standard,
+        modifiers,
+        text: None,
+        repeat: false,
+    });
+    shortcut(press, event::Status::Ignored, window::Id::unique())
+}
+
+/// The key that reads `character`.
+fn reads(character: &str) -> Key {
+    Key::Character(character.into())
 }
 
 /// A catalog of `count` applications that need nothing from one another.
@@ -187,6 +207,90 @@ fn is_in_view(ui: &mut Drawn<'_>, label: &str, window: Size) -> bool {
             && shown.x >= 0.0
             && shown.x + shown.width <= window.width + 0.5
     })
+}
+
+// ---- The zoom is reset from any keyboard, and typing never zooms -------------------------
+
+#[test]
+fn ctrl_and_the_zero_of_a_french_top_row_reset_the_zoom_although_it_reads_a_grave() {
+    let made = chord(
+        reads("\u{e0}"),
+        reads("\u{e0}"),
+        Code::Digit0,
+        Modifiers::COMMAND,
+    );
+    assert!(matches!(made, Some(Message::ZoomReset)), "{made:?}");
+}
+
+#[test]
+fn ctrl_shift_and_the_zero_of_a_french_top_row_reset_the_zoom() {
+    let made = chord(
+        reads("\u{e0}"),
+        reads("0"),
+        Code::Digit0,
+        Modifiers::COMMAND | Modifiers::SHIFT,
+    );
+    assert!(matches!(made, Some(Message::ZoomReset)), "{made:?}");
+}
+
+#[test]
+fn ctrl_and_the_zero_of_the_numeric_pad_reset_the_zoom_although_it_is_named_insert() {
+    let made = chord(
+        Key::Named(Named::Insert),
+        reads("0"),
+        Code::Numpad0,
+        Modifiers::COMMAND,
+    );
+    assert!(matches!(made, Some(Message::ZoomReset)), "{made:?}");
+}
+
+#[test]
+fn ctrl_and_the_pad_zero_without_num_lock_is_ctrl_insert_and_does_nothing() {
+    let made = chord(
+        Key::Named(Named::Insert),
+        Key::Named(Named::Insert),
+        Code::Numpad0,
+        Modifiers::COMMAND,
+    );
+    assert!(made.is_none(), "{made:?}");
+}
+
+#[test]
+fn ctrl_and_the_zero_of_an_american_top_row_still_reset_the_zoom() {
+    let made = chord(reads("0"), reads("0"), Code::Digit0, Modifiers::COMMAND);
+    assert!(matches!(made, Some(Message::ZoomReset)), "{made:?}");
+}
+
+#[test]
+fn a_character_that_is_a_shortcut_wins_over_the_place_of_the_key_that_types_it() {
+    let made = chord(reads("-"), reads("-"), Code::Digit0, Modifiers::COMMAND);
+    assert!(matches!(made, Some(Message::ZoomOut)), "{made:?}");
+}
+
+#[test]
+fn ctrl_with_alt_types_a_character_and_is_no_shortcut() {
+    let typing = Modifiers::COMMAND | Modifiers::ALT;
+    for (key, modified_key, code) in [
+        ("\u{e0}", "@", Code::Digit0),
+        ("0", "0", Code::Digit0),
+        ("-", "-", Code::Minus),
+        ("=", "=", Code::Equal),
+        ("f", "f", Code::KeyF),
+    ] {
+        let made = chord(reads(key), reads(modified_key), code, typing);
+        assert!(made.is_none(), "{key:?}: {made:?}");
+    }
+}
+
+#[test]
+fn the_zero_of_the_top_row_with_no_modifier_is_typing_and_does_nothing() {
+    let made = chord(
+        reads("\u{e0}"),
+        reads("\u{e0}"),
+        Code::Digit0,
+        Modifiers::empty(),
+    );
+    assert!(made.is_none(), "{made:?}");
 }
 
 // ---- The pages that scroll can be read to their end from the keyboard -------------------

@@ -3620,7 +3620,7 @@ fn update_with_a_failed_check_fails_and_says_it_is_not_an_answer() {
     assert_eq!(outcome.exit, Exit::Failure);
     assert!(
         outcome.out.contains(
-            "The update check could not run, so what follows is not an answer about whether \
+            "The update check gave no answer, so what follows is not an answer about whether \
              anything is up to date."
         ),
         "{}",
@@ -3630,7 +3630,7 @@ fn update_with_a_failed_check_fails_and_says_it_is_not_an_answer() {
     assert!(
         outcome
             .out
-            .contains("the update check could not run, so nothing is known about it"),
+            .contains("the update check gave no answer, so nothing is known about it"),
         "{}",
         outcome.out
     );
@@ -8547,6 +8547,12 @@ fn receipts_in_json_names_each_unreadable_file_with_its_path_and_a_typed_cause()
 fn the_unreadable_entry_does_not_depend_on_the_language_of_the_run() {
     let harness = Harness::new();
     write_corrupt_receipt(&harness, "20261203T080000Z");
+    // Not valid text, so that one entry is a failed read and carries its kind.
+    std::fs::write(
+        harness.receipts_dir().join("20261204T080000Z.json"),
+        [0xFF, 0xFE, 0x00],
+    )
+    .unwrap();
 
     let english = harness.run_in("en", &["receipts", "--json"], "");
     let french = harness.run_in("fr", &["receipts", "--json"], "");
@@ -8554,6 +8560,10 @@ fn the_unreadable_entry_does_not_depend_on_the_language_of_the_run() {
     let english: serde_json::Value = serde_json::from_str(&english.out).unwrap();
     let french: serde_json::Value = serde_json::from_str(&french.out).unwrap();
     assert!(english["unreadable"].is_array(), "{english}");
+    assert_eq!(
+        english["unreadable"][1]["cause"]["io_kind"], "invalid_data",
+        "{english}"
+    );
     assert_eq!(english["unreadable"], french["unreadable"]);
 }
 

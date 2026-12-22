@@ -1289,9 +1289,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   a test is as hard as forcing a short walk, so the retry branch stays uncovered, and reasoned
   from an uncovered branch. That claimed a hole that was not there. `retry_listing` takes its
   walk as a closure (`windows.rs:269`), and two tests drive it with a predicted error:
-  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:643`) and
+  `a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned` (`windows.rs:670`) and
   `a_walk_that_always_fails_is_attempted_exactly_the_configured_number_of_times`
-  (`windows.rs:665`). The item directly above this one already recorded the separation into
+  (`windows.rs:692`). The item directly above this one already recorded the separation into
   functions taking an iterator and a producer, which is what made that coverage possible.
 
   Why the recency veto dies. On the containment tiers its reach is exactly the sub-root loss,
@@ -1443,11 +1443,41 @@ drifted into the cited line rather than on the construct the sentence names, so 
   `None`, which `uninstall_method` chooses only when no uninstall string of any kind was found,
   so the clone it returned was always empty. A receipt pairing that method with a non-empty
   string would print it, and this program never writes one.
-- **Two values that hide a record from Installed apps are not read.** The sweep drops a
-  record with `SystemComponent` set to 1, which is 327 of the 684 named records here, but
-  reads neither `ParentKeyName` nor `ReleaseType`, which Windows also uses to hide updates
-  and child entries. Measured 2026-12-03: one record each on this machine, so the effect is
-  real and small. It matters for anything that claims to show what the user can see.
+- **Closed on 2026-12-22: an update could be taken for the application that was installed.** The
+  sweep dropped a record with `SystemComponent` set to 1, which was 327 of the 684 named records
+  here, but read neither `ParentKeyName` nor `ReleaseType`, by which a record says that it is an
+  update of something else. This item asked for them so that a list would match what a person sees;
+  the consequence that mattered is another one. The sweep is read before and after an installation
+  to find the registration that belongs to the application, and a registration that appears alone is
+  taken for it: an update of Windows that landed at that moment could be recorded as the
+  application, with the command that removes it. A record with a `ParentKeyName`, or with a
+  `ReleaseType` of "Security Update", "Update Rollup", "Hotfix" or "Update", is now left out. No
+  documentation of Windows was found for either value, so the rule rests on what the record says of
+  itself and not on what Windows shows. Measured again on 2026-12-22: of the 686 named records here
+  one carries either value, and it is an update. What stays: an unrelated program that registers
+  itself alone at the same moment is still taken for the application.
+- **The applications page does not have the room it needs in the smallest window from 130 % of
+  zoom.** Seen in the real window on 2026-12-22, at 760 by 520: the list of places and the
+  categories keep their widths (210 and 230), so the list of applications gets what is left, and
+  its names are cut. Computed from the constants, in logical pixels, not measured: the width left
+  for a name and for the label of a category.
+
+  | Zoom | Name of an application | Label of a category |
+  |---|---|---|
+  | 100 % | 229 | 152 |
+  | 130 % | 54 | 152 |
+  | 150 % | 0 | 152 |
+  | 180 % | 0 | 91 |
+  | 200 % | 0 | 49 |
+
+  Giving the categories a share of the width instead was designed and refused by a challenge: at
+  130 % it leaves 59 for the label of a category, which breaks the two lines decided for them on
+  2026-12-21, and at 180 % the search, the profiles and the footer already take the whole height, so
+  the list has none whatever its width. What is needed is a layout for a narrow page, covering the
+  list of places, the profiles, the categories and the footer together. A larger window only delays
+  the defect: at the size the window opens with, 1000 by 640, the same formula gives a name 136 at
+  150 %, 25 at 180 % and nothing at 200 %.
+
 - **A chocolatey install of `autoruns` is detected by neither candidate.** The entry
   declares a chocolatey source, and the two file candidates name the manual Sysinternals
   layout and the winget portable directory. Chocolatey's own layout for this package has
@@ -1891,7 +1921,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   scepticism that cut the removal blockers from five clauses to three. Two of the eight cannot
   be produced by a run of this program. The malformed product code at `receipts.rs:763` is
   refused by a guard weaker than the one the detector already applied: `is_braced_guid`
-  (`winforge-detect/src/uninstall.rs:51`) demands an exact length, five groups of exact lengths
+  (`winforge-detect/src/uninstall.rs:57`) demands an exact length, five groups of exact lengths
   and hex only, so a code that fails the engine's looser check cannot have come out of the
   detector, and only a hand-edited receipt reaches it. The missing driver at `receipts.rs:844`
   is unreachable because `DriverSet::system()` always carries winget and chocolatey and the arm
@@ -2072,7 +2102,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   six `SkipReason` variants appear in no language test, that no test under
   `crates/winforge-gui/tests` mentions `skip_reason`, and that `SkipReason` has no exhaustive
   constructor. Measured 2026-12-05: `SkipReason::all` exists (`winforge-core/src/plan.rs:304`);
-  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3573`) walks it and asserts
+  `every_skip_reason_reads_in_french` (`winforge-cli/src/render.rs:3611`) walks it and asserts
   the French differs from the English through `assert_rendered` and carries no phrase from the
   word list; `every_skip_reason_has_a_sentence_in_both_languages`
   (`crates/winforge-gui/tests/skip_reasons.rs:73`) walks it in both languages and asserts the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
@@ -2081,7 +2111,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   only narrows the claim is still a claim, and it needed its own command.
 
 - **The two word lists are built on different principles, and the weaker one guards the larger
-  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3424`, 27 entries)
+  surface.** The command line's `ENGLISH_WORDS` (`winforge-cli/src/render.rs:3462`, 27 entries)
   holds domain phrases, each tied to one clause, matched as substrings; a clause sharing no
   vocabulary with any of them is unguarded, which is how three of the five removal clauses were
   blind. The window's list (`winforge-gui/tests/engine_causes.rs:301`, 33 entries) is matched as
@@ -2117,10 +2147,16 @@ drifted into the cited line rather than on the construct the sentence names, so 
   2026-12-05 while reading the renderer for another reason, and left alone, because how much a
   window should say is a product choice and not a defect to fix in passing.
 
-- **One sentence states a conclusion this program did not reach.** `UpdateCheckError::Run`
-  renders as "winget could not be run, so no update was checked", and three of its four
-  construction sites never start winget: they fail reading the log file, creating a temporary
-  file, or finding a free file name.
+- **Closed on 2026-12-22: one sentence stated a conclusion this program did not reach.**
+  `UpdateCheckError::Run` rendered as "winget could not be run, so no update was checked", and it
+  also covers a temporary file that could not be created, a name that could not be found for it, an
+  answer that could not be read, and a winget that started and was stopped after its three minutes.
+  The window said "winget could not be asked", which is false of the last two. Both interfaces now
+  say that winget gave no answer that could be read, which is true of all of them, and the command
+  line still gives the detail. Two more sentences of the command line, on the plan and on an
+  application left out of it, said that the check could not run, whatever had made it fail: they now
+  say that it gave no answer. A variant per origin was considered and left out: the reader does the
+  same thing in every case, and the detail already tells them apart.
 
   This item named a second sentence until 2026-12-07, and that one was repaired on 2026-12-05.
   It said `EngineError::HostNotAllowed` writes "through a redirect to" into a field documented as
@@ -2269,18 +2305,12 @@ drifted into the cited line rather than on the construct the sentence names, so 
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
 
-- **A saved portable profile can carry an empty description.** `Profile::description`
-  (`crates/winforge-core/src/profile.rs:64`) carries `#[serde(default)]` and no <!-- cite: crates/winforge-core/src/profile.rs = #[serde(default)] -->
-  `skip_serializing_if`, so a String at its default value is written out as
-  `description = ""`. It is reachable by the most ordinary invocation:
-  `crates/winforge-cli/src/save.rs:230` passes `args.description.clone().unwrap_or_default()`, <!-- cite: crates/winforge-cli/src/save.rs = args.description.clone().unwrap_or_default() -->
-  so `winforge save` with no `--description` writes an empty one, while the window always
-  supplies text (`crates/winforge-gui/src/app.rs:2471`). No golden exercises it: the two <!-- cite: crates/winforge-gui/src/app.rs = profile-saved-description -->
-  committed profile fixtures both carry a real description, and all five shipped profiles do
-  too. This is a third class of omission beside the two the catalog-omission item on the
-  pre-freeze list already describes, and it is the only one of the three that no test pins. A
-  later build adding `skip_serializing_if` there would change the bytes of a saved portable
-  profile while every golden still passed. Measured by reading the code on 2026-12-06.
+- **Closed on 2026-12-22: a saved profile could carry an empty description.** `Profile::description`
+  had a default and no `skip_serializing_if`, so a profile saved without `--description`, and every
+  profile an offline archive carries, was written with `description = ""`. The key is now left out
+  when there is nothing to say, a committed fixture without it is read, and a file that has the empty
+  key is still read as before. The first pre-release reads a profile without the key, so no format
+  number moved.
 
 - **A citation that resolves from the repository root is now checked; the other shapes are
   not.** The gap as recorded on 2026-12-06: a citation goes stale whenever a line is inserted
@@ -2747,8 +2777,8 @@ no parsing rule, which is this list's own test for what belongs on it.
   refused naming the field. Already written down above.
 - **Which fields a catalog file omits at their default value is part of the format, and the
   rule is not the obvious one.** Only optional and list fields are left out when they are
-  empty; a boolean is written even when false and a priority is written even at its default of
-  fifty. So a reader cannot take the absence of one of those fields as "this build did not
+  empty and, since 2026-12-22, the description of a profile; a boolean is written even when false
+  and a priority is written even at its default of fifty. So a reader cannot take the absence of one of those fields as "this build did not
   know about it", and a later build that started omitting a default would change the bytes of
   every file without changing any value. Noticed on 2026-12-06 while pinning the goldens, which
   now record the rule as it stands.
@@ -3368,7 +3398,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
   `crates/winforge-cli/src/data.rs:129` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
-  `run_download_options` (`crates/winforge-gui/src/app.rs:2484`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
+  `run_download_options` (`crates/winforge-gui/src/app.rs:2505`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -3642,17 +3672,15 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
   way. What makes this one worth repairing before the others is that its exit code says the answer
   was incomplete while its standard output holds nothing to be incomplete.
 
-- **The `io` cause in the `unreadable` entry drops the discriminator a reader would branch on.
-  Known when it was written, on 2026-12-20.** The engine's cause carries what the operating system
-  classed the failure as, alongside the operating system's own message, and it says in its own doc
-  comment that the class exists so a reader can branch on it. The serialised entry keeps only the
-  message, which is in the language of Windows: a script meeting a receipt it cannot read gets
-  "Access is denied" on one machine and the French of it on another, with no stable field to tell
-  "retry with rights" from "the file is gone". Every other cause in that entry is typed, so this is
-  the one place where the module falls short of its own stated goal. It was left because the class
-  is a foreign type marked as open to new values, so exposing it needs a mapping of its own with a
-  decision about what an unknown class serialises as, which is the same question the entry already
-  answers for the engine's causes and is worth answering once rather than twice.
+- **Closed on 2026-12-22: the `io` cause in the `unreadable` entry dropped the discriminator a
+  reader would branch on.** The entry kept only the message of the operating system, in the language
+  of Windows, so a script could not tell "retry with rights" from "the file is gone". It now holds
+  `io_kind` beside `detail`: `not_found`, `permission_denied`, `in_use`, `invalid_data`, and `other`
+  for every class that has no name here, which answers what an unknown class serialises as. A file
+  held by another program is told by the two codes of Windows for it, 32 and 33, because the standard
+  library gives neither a class of its own. The name is not `class`, which a receipt already uses in
+  the same document for the end of an operation. The field was added and none changed, so no format
+  number moved.
 
 ## Measurements waiting for a test machine
 

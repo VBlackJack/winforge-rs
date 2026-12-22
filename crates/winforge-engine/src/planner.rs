@@ -181,7 +181,7 @@ pub fn plan_kind(plan: &Plan) -> Result<OperationKind> {
 ///    first: a newer version offered by winget for an application detection does not find is
 ///    [`SkipReason::PresenceDisputed`], so that the disagreement is reported and not settled
 ///    in detection's favour; anything else is [`SkipReason::NotInstalled`]. Present: carry on.
-/// 4. `offers` is `None`, the check could not run: [`UpdateGap::CheckFailed`].
+/// 4. `offers` is `None`, the check gave no answer: [`UpdateGap::CheckFailed`].
 /// 5. What winget says for this application, through [`outcome_for`]. A newer version makes
 ///    an operation, anything else [`SkipReason::NoUpdateOffered`] with the matching gap.
 ///

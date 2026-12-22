@@ -22,13 +22,14 @@
 //! their reader travel together.
 //!
 //! The fixtures under `tests/fixtures/` are of three kinds. The `unknown-fields-*.toml` files
-//! and everything under `legacy/` are hand-written. The seven goldens
-//! (`application-*.toml`, `profile-catalog.toml`, `profile-portable.toml`) are snapshots of
-//! the serialiser's output committed as files: their keys follow the `Application` field
-//! declaration order with table fields hoisted, and each `[[sources]]` puts its scalars
-//! before `[sources.resolver]`, which is the serialiser's layout. Measured on 2026-12-06,
-//! compared byte for byte (header region aside, trailing newline ignored) against
-//! `application_to_toml` and `profile_to_toml` of this build for the value each golden
+//! and everything under `legacy/` are hand-written. The eight goldens
+//! (`application-*.toml`, `profile-catalog.toml`, `profile-portable.toml`,
+//! `profile-no-description.toml`) are snapshots of the serialiser's output committed as files:
+//! their keys follow the `Application` field declaration order with table fields hoisted, and
+//! each `[[sources]]` puts its scalars before `[sources.resolver]`, which is the serialiser's
+//! layout. Measured on 2026-12-06 on the seven goldens of that day, compared byte for byte
+//! (header region aside, trailing newline ignored) against `application_to_toml` and
+//! `profile_to_toml` of this build for the value each golden
 //! parses to, four are identical (command, store, feature, portable) and three differ only
 //! in style (registry, file, catalog profile: single-line arrays and escaped basic strings
 //! in the golden, multi-line arrays and literal strings in this build's output), with the
@@ -46,7 +47,7 @@
 //! a file with an unknown `detection.path.hive`.
 //!
 //! The three `.json` files under `legacy/` carry no header because JSON has no comments. The
-//! TOML fixtures carry the standard header, except that the two portable-profile fixtures
+//! TOML fixtures carry the standard header, except that the three portable-profile fixtures
 //! carry it at the end (see the test of the portable profile).
 //!
 //! # The setting file has a reader-side fixture only
@@ -57,7 +58,7 @@
 //! both reached from the legacy importer, and nothing serialises a `Setting` to a file, so a
 //! golden would be compared with a serialisation that no run of the program produces. A
 //! setting file is authored by a person and read by this build. When a writer for it exists,
-//! it gets a golden through that writer, next to the other seven.
+//! it gets a golden through that writer, next to the other eight.
 //!
 //! # The preferences file
 //!
@@ -156,7 +157,7 @@ fn assert_body_matches_golden(golden_name: &str, written: &str) {
 /// The header region of a headed file: everything up to and including the first blank line.
 ///
 /// The expected header is read from a committed golden, never written in this file. The
-/// extraction is guarded because four fixtures carry the licence header at the END of the
+/// extraction is guarded because three fixtures carry the licence header at the END of the
 /// file on purpose, and their first blank line is a body blank line: a region that has a
 /// line not starting with `#`, or that is not closed by a blank line, is refused by name.
 fn header_region(label: &str, text: &str) -> String {
@@ -536,7 +537,7 @@ fn a_committed_profiles_directory_is_found_by_the_filesystem_reader() {
 
 #[test]
 fn a_portable_profile_is_the_same_body_without_the_header() {
-    // The two portable fixtures carry the standard header at the END of the file, because
+    // The portable fixtures carry the standard header at the END of the file, because
     // this test asserts that a portable profile does not START with `#`. The body is
     // compared by value, so the trailing comment changes nothing else.
     let written = profile_to_toml(&portable_profile()).expect("the profile serialises");
@@ -554,6 +555,38 @@ fn a_portable_profile_is_the_same_body_without_the_header() {
     let parsed = parse_profile(&golden, Path::new("profile.toml"))
         .expect("the committed portable profile parses");
     assert_eq!(parsed, portable_profile());
+}
+
+#[test]
+fn a_profile_with_nothing_to_say_is_written_without_a_description_and_reads_back_equal() {
+    let profile = Profile {
+        description: String::new(),
+        ..portable_profile()
+    };
+    let written = profile_to_toml(&profile).expect("the profile serialises");
+    assert!(
+        !written.contains("description"),
+        "an empty description is not written:\n{written}"
+    );
+    assert_body_matches_golden("profile-no-description.toml", &written);
+    let golden = fixture("profile-no-description.toml");
+    assert!(
+        !golden.starts_with('#'),
+        "profile-no-description.toml carries no header"
+    );
+    for text in [&written, &golden] {
+        let parsed = parse_profile(text, Path::new("profile.toml"))
+            .expect("a profile without a description parses");
+        assert_eq!(parsed, profile);
+    }
+}
+
+#[test]
+fn a_profile_that_still_carries_an_empty_description_reads_as_empty() {
+    // What this program wrote before it left the key out.
+    let text = "name = \"my-selection\"\ndescription = \"\"\n";
+    let parsed = parse_profile(text, Path::new("profile.toml")).expect("the old shape parses");
+    assert_eq!(parsed.description, "");
 }
 
 #[test]
@@ -1136,7 +1169,7 @@ fn a_legacy_import_written_out_and_read_back_is_the_same_catalog() {
 //
 // The rule is strict about what the program writes and forgiving about what a person types:
 // a file with no number is format 1 and is accepted, a number above the one this build reads
-// is refused, and the program stamps the number as the first key of what it writes. The seven
+// is refused, and the program stamps the number as the first key of what it writes. The eight
 // goldens above carry no number and must stay that way: they stand for files a person wrote.
 
 /// The text of a committed golden with a `format` line put in front of everything else, which

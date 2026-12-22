@@ -303,7 +303,7 @@ the window, and mean nothing without it. The language of a command is its `--lan
 
 Also measured and not yet addressed: the window offers two themes, Dracula and light, and both
 are measured by the contrast tests, but there is no high-contrast mode, and text does not follow
-the system text size (Ctrl+plus and Ctrl+minus zoom).
+the system text size (Ctrl+plus and Ctrl+minus zoom, Ctrl+0 goes back to 100%).
 
 ## Rendering on a computer with no graphics driver
 

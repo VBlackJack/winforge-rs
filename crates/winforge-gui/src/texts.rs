@@ -1511,8 +1511,8 @@ pub fn elevation_failure(failure: &ElevationFailure) -> String {
 
 /// Why the check for updates could not be made, as a sentence.
 ///
-/// The engine's own `detail` of a call that could not finish is its English for the logs and
-/// is not shown: the sentence says only that the question could not be put.
+/// The engine's own `detail` of a call that gave no answer is its English for the logs and is
+/// not shown: the sentence says only that no answer could be read, true of every origin.
 #[must_use]
 pub fn update_check_failure(error: &UpdateCheckError) -> String {
     match error {

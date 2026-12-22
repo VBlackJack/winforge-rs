@@ -178,9 +178,9 @@ update-prefers-source = updated through { $source }, not checked
 update-not-checked = not checked
 update-failed-winget-missing = winget is not installed or cannot be started, so no update was checked.
 update-failed-source = winget ended with exit code { $exit_code }, so no update was checked.
-update-failed-run = winget could not be run ({ $detail }), so no update was checked.
+update-failed-run = winget gave no answer that could be read ({ $detail }), so no update was checked.
 
-update-gap-check-failed = the update check could not run, so nothing is known about it
+update-gap-check-failed = the update check gave no answer, so nothing is known about it
 update-gap-winget-did-not-list = winget did not list it, which does not prove it is current
 update-gap-installed-version-unreadable = winget lists it (version { $available } offered) but could not read the installed version
 update-gap-several-installs = winget lists it twice, so there are two installs and not one
@@ -266,7 +266,7 @@ update-plan-summary =
         [one] { $offered } update planned
        *[other] { $offered } updates planned
     }, { $skipped } left out.
-update-plan-check-failed = The update check could not run, so what follows is not an answer about whether anything is up to date.
+update-plan-check-failed = The update check gave no answer, so what follows is not an answer about whether anything is up to date.
 
 ## Outcomes, as a clause after the application name
 

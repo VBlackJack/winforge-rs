@@ -2432,6 +2432,12 @@ fn reveal_focused() -> Task<Message> {
 /// long page (the arrows, Page Up, Page Down, Home and End, with no modifier) are taken only
 /// when no widget took them, which is what lets a field keep Home and End and a row that holds
 /// focus keep the arrows.
+///
+/// A shortcut made of a character asks for the command key without Alt: Ctrl+Alt is how some
+/// keyboards type a character, and typing must not zoom or jump to the search. The character
+/// decides first. When it is no shortcut, the zoom is still reset by the key that types a 0 once
+/// its modifiers apply, or that is the 0 of the top row by its place: with Ctrl held, a numeric
+/// pad names its 0 Insert, and a French top row reads an accented a there.
 pub fn shortcut(
     event: iced::Event,
     status: event::Status,
@@ -2440,9 +2446,17 @@ pub fn shortcut(
     use iced::keyboard::Key;
     use iced::keyboard::key::Named;
 
-    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+    let iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modified_key,
+        physical_key,
+        modifiers,
+        ..
+    }) = event
+    else {
         return None;
     };
+    let commands = modifiers.command() && !modifiers.alt();
     match key.as_ref() {
         Key::Named(Named::Tab) => Some(if modifiers.shift() {
             Message::FocusPrevious
@@ -2455,15 +2469,22 @@ pub fn shortcut(
         Key::Named(named) if status == event::Status::Ignored && modifiers.is_empty() => {
             ScrollKey::of(named).map(Message::Scroll)
         }
-        Key::Character(character) if modifiers.command() => match character {
-            "f" | "F" => Some(Message::FocusSearch),
-            "+" | "=" => Some(Message::ZoomIn),
-            "-" => Some(Message::ZoomOut),
-            "0" => Some(Message::ZoomReset),
-            _ => None,
-        },
+        Key::Character("f" | "F") if commands => Some(Message::FocusSearch),
+        Key::Character("+" | "=") if commands => Some(Message::ZoomIn),
+        Key::Character("-") if commands => Some(Message::ZoomOut),
+        Key::Character("0") if commands => Some(Message::ZoomReset),
+        // A named key reaches this too: the 0 of the numeric pad arrives as Insert.
+        _ if commands && is_zero_key(&modified_key, physical_key) => Some(Message::ZoomReset),
         _ => None,
     }
+}
+
+/// Whether a press stands for the 0 although its own character does not say so.
+fn is_zero_key(modified_key: &keyboard::Key, physical_key: keyboard::key::Physical) -> bool {
+    use keyboard::key::{Code, Physical};
+
+    matches!(modified_key.as_ref(), keyboard::Key::Character("0"))
+        || physical_key == Physical::Code(Code::Digit0)
 }
 
 /// The description given to a profile saved from the window without one of its own.

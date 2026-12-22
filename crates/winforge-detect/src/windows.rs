@@ -485,6 +485,36 @@ mod tests {
     }
 
     #[test]
+    fn a_child_that_says_it_is_an_update_is_walked_and_never_returned() {
+        let test = TestKey::new("updates");
+        // Written under the names Windows uses, so that a name misspelt by the reader shows.
+        for (name, value, data) in [
+            ("parent", "ParentKeyName", "OperatingSystem"),
+            ("release", "ReleaseType", "Security Update"),
+            ("blank-parent", "ParentKeyName", ""),
+        ] {
+            let child = CURRENT_USER
+                .create(format!("{}\\{name}", test.path))
+                .unwrap();
+            child.set_string("DisplayName", name).unwrap();
+            child.set_string(value, data).unwrap();
+        }
+        let mut packages = Vec::new();
+        let walked = read_children(
+            &test.key(),
+            (Hive::CurrentUser, &test.path, Bitness::Bits64),
+            (InstallScope::User, RegistryView::Bits64),
+            &mut packages,
+        );
+        assert_eq!(walked, 3);
+        let keys: Vec<&str> = packages
+            .iter()
+            .map(|package| package.key.as_str())
+            .collect();
+        assert_eq!(keys, ["blank-parent"]);
+    }
+
+    #[test]
     fn the_subkey_count_helper_agrees_with_the_children_created() {
         let test = TestKey::new("count");
         assert_eq!(
