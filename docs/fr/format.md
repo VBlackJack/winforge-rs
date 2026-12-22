@@ -147,10 +147,22 @@ déjà, `not_known` sinon, ce qui est aussi le sens d'une clé absente ou d'une 
 ce que deux balayages ont vu, jamais une affirmation sur l'auteur de l'inscription. Depuis le
 2026-12-22, un retrait par code produit ou par commande silencieuse lit les trois : il ne se lance
 que si Windows liste encore, à cette clé et dans cette vue, une inscription qui publie le moyen
-enregistré, et avec `--yes` seulement si `registration` vaut `appeared`. Pour un reçu écrit avant
+enregistré, et avec `--yes` seulement si `registration` vaut `appeared`. La seule exception est au
+paragraphe suivant, et elle demande toujours à quelqu'un. Pour un reçu écrit avant
 ces clés, toute inscription qui publie le moyen enregistré convient, et `--yes` ne retire jamais
 l'application. Un retrait par un gestionnaire de paquets ne lit aucune des trois. Cet ajout n'a pas
 relevé le numéro, parce qu'une version qui ne connaît pas ces clés les ignore sans dommage.
+
+**Un reçu consigne la famille d'un produit Windows Installer.** Les versions successives d'un même
+produit partagent un code de mise à niveau, alors qu'une version majeure prend un nouveau code
+produit. Quand le retrait passe par un code produit, et que Windows listait ce produit comme le seul
+de sa famille après l'installation, `upgrade_code` porte le code partagé. Il est absent quand les
+familles n'ont pas toutes pu être lues. Un retrait ne le lit que si l'inscription enregistrée est
+introuvable. Il propose alors le seul autre produit de cette famille, si Windows le liste et s'il y
+est seul, à quelqu'un qui voit son nom et sa version. `--yes` ne le retire jamais. Sans cette clé
+rien n'est proposé, et c'est le cas de tout reçu écrit avant elle. Le numéro n'a pas été relevé non
+plus : une version qui ne la connaît pas répond que l'inscription est introuvable, et ne retire
+rien.
 
 **Un reçu garde ce que cette version ne connaît pas, et un profil non.** Marquer une application
 comme retirée réécrit son reçu. Un reçu qui porte une clé ou une valeur inconnue de cette version

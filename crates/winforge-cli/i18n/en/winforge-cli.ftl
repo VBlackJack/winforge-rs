@@ -459,6 +459,8 @@ settings-explorer-note = Some of these changes do not appear until Explorer is r
 uninstall-list = Asked to remove:
 uninstall-entry-registered = { $name }, by removing the Windows entry named { $registered }
 uninstall-entry-registered-unsure = { $name }, by removing the Windows entry named { $registered }, though nothing shows that it appeared when WinForge installed the application: check that it is the right one
+uninstall-entry-family = { $name }, by removing the Windows entry named { $registered }: the entry recorded for it was not found, this one is of the same product family, and nothing shows that it replaced the other: check that it is the right one
+uninstall-registered-version = { $registered }, version { $version }
 uninstall-entry-unattended = { $name }, by running the method this run recorded
 uninstall-entry-by-hand = { $name }, which this program will not remove on its own: it shows you the command instead
 uninstall-entry-by-hand-none = { $name }, which this program will not remove on its own, and no command to run was recorded for it
@@ -506,6 +508,8 @@ removal-blocker-program-not-a-full-path = its uninstall command does not start w
 removal-blocker-program-outside-protected-folders = its uninstall program is not named by a path under Program Files, so it is not run with administrator permission
 removal-blocker-identifier-not-plain = the identifier recorded for the package manager is not a valid one
 removal-blocker-record-changed = what was recorded about it changed while the question was on screen
+removal-blocker-only-the-family-matches = its Windows entry was not found, and nothing shows that the other one of the same product family replaced it
+removal-blocker-listing-changed = what Windows lists for it has changed since the question was asked
 
 ## Catalog
 

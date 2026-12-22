@@ -27,10 +27,15 @@ use crate::package_manager::WindowsPackageSource;
 use crate::packages::{PackageLists, PackageSource};
 use crate::registry::{self, Bitness};
 use crate::uninstall::build_package;
+use crate::upgrade_codes::{Family, LoneProducts, give_upgrade_codes};
 use crate::version_resource::ResourceVersion;
-use winsafe::{HKEY, co};
+use winsafe::{HKEY, SysResult, co, guard::RegCloseKeyGuard};
 
 const UNINSTALL_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+
+/// Where Windows Installer lists its product families. The key exists in the 64-bit view only.
+const UPGRADE_CODES_KEY: &str =
+    "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Installer\\UpgradeCodes";
 
 /// The places the uninstall registry is read from. The per-user hive has one view only, so
 /// it is reported as the 64-bit one.
@@ -165,6 +170,7 @@ impl Inventory for WindowsInventory {
             }
         }
         if readable {
+            give_upgrade_codes(&mut packages, &lone_products());
             Ok(packages)
         } else {
             Err(DetectError::NoUninstallRegistry {
@@ -176,6 +182,45 @@ impl Inventory for WindowsInventory {
     fn failure(error: &DetectError) -> DetectionFailure {
         DetectionFailure::from(error)
     }
+}
+
+/// The products that are alone in their family on this computer. When the families cannot all
+/// be listed it is nobody: a product missed could be the second one of a family.
+fn lone_products() -> LoneProducts {
+    match read_families(Hive::LocalMachine, UPGRADE_CODES_KEY, Bitness::Bits64) {
+        Ok(families) => LoneProducts::from_families(&families),
+        Err(error) => {
+            log::warn!("cannot read the product families: {error}; no upgrade code is given");
+            LoneProducts::default()
+        }
+    }
+}
+
+/// Reads the families listed under the key at `path`: one per subkey, its products being the
+/// names of the values of that subkey.
+fn read_families(hive: Hive, path: &str, bitness: Bitness) -> Result<Vec<Family>, co::ERROR> {
+    families_from(collect_subkey_names(hive, path, bitness), |family| {
+        collect_value_names(hive, &format!("{path}\\{family}"), bitness)
+    })
+}
+
+/// Turns the listing of the families into families, `products_of` listing the values of one of
+/// them. Any error, in the listing or for one family, is the whole answer: a partial one could
+/// show a product as alone when it is not.
+fn families_from(
+    listing: SubkeyNames,
+    mut products_of: impl FnMut(&str) -> Result<Vec<String>, co::ERROR>,
+) -> Result<Vec<Family>, co::ERROR> {
+    listing
+        .complete()?
+        .into_iter()
+        .map(|packed_upgrade_code| {
+            Ok(Family {
+                packed_product_codes: products_of(&packed_upgrade_code)?,
+                packed_upgrade_code,
+            })
+        })
+        .collect()
 }
 
 /// Walks the subkeys of `parent`, pushes the packages it can build, and returns the number of
@@ -216,7 +261,8 @@ fn read_children(
 /// How many times the whole listing of a key is attempted before its error is reported.
 const LISTING_ATTEMPTS: u32 = 3;
 
-/// The subkey names of a key, and the error that cut the listing short, if any.
+/// The subkey names of a key (or its value names, listed the same way), and the error that cut
+/// the listing short, if any.
 struct SubkeyNames {
     /// The names collected, all of them when `error` is `None`.
     names: Vec<String>,
@@ -224,30 +270,24 @@ struct SubkeyNames {
     error: Option<co::ERROR>,
 }
 
+impl SubkeyNames {
+    /// All the names, or the error that cut the listing short: for a reader that would draw a
+    /// wrong conclusion from a part of them.
+    fn complete(self) -> Result<Vec<String>, co::ERROR> {
+        match self.error {
+            Some(error) => Err(error),
+            None => Ok(self.names),
+        }
+    }
+}
+
 /// Lists the subkey names of the key at `path`, walking again from scratch (at most
 /// `LISTING_ATTEMPTS` times, without waiting) when a walk ends in an error. The iterator sizes
 /// its name buffer once, from the longest name at the start of the walk, so a subkey created
 /// during the sweep with a longer name fails that walk and a fresh one can succeed. Only names
 /// are collected here: nothing is opened or pushed, so a retry cannot duplicate anything.
-///
-/// The access mask needs `QUERY_VALUE` as well as `ENUMERATE_SUB_KEYS`, because the iterator
-/// sizes its buffer with `RegQueryInfoKey`. `ENUMERATE_SUB_KEYS` alone gives
-/// `ERROR_ACCESS_DENIED` on a machine root.
 fn collect_subkey_names(hive: Hive, path: &str, bitness: Bitness) -> SubkeyNames {
-    let root = match hive {
-        Hive::LocalMachine => HKEY::LOCAL_MACHINE,
-        Hive::CurrentUser => HKEY::CURRENT_USER,
-        Hive::ClassesRoot => HKEY::CLASSES_ROOT,
-    };
-    let view = match bitness {
-        Bitness::Bits64 => co::KEY::WOW64_64KEY,
-        Bitness::Bits32 => co::KEY::WOW64_32KEY,
-    };
-    let key = match root.RegOpenKeyEx(
-        Some(path),
-        co::REG_OPTION::NoValue,
-        co::KEY::QUERY_VALUE | co::KEY::ENUMERATE_SUB_KEYS | view,
-    ) {
+    let key = match open_for_listing(hive, path, bitness) {
         Ok(key) => key,
         Err(error) => {
             return SubkeyNames {
@@ -257,6 +297,35 @@ fn collect_subkey_names(hive: Hive, path: &str, bitness: Bitness) -> SubkeyNames
         }
     };
     retry_listing(LISTING_ATTEMPTS, || walk_subkey_names(&key))
+}
+
+/// The value names of the key at `path`, retried like the subkey names. An error anywhere gives
+/// no names at all.
+fn collect_value_names(hive: Hive, path: &str, bitness: Bitness) -> Result<Vec<String>, co::ERROR> {
+    let key = open_for_listing(hive, path, bitness)?;
+    retry_listing(LISTING_ATTEMPTS, || walk_value_names(&key)).complete()
+}
+
+/// Opens the key at `path` to list what is in it.
+///
+/// The access mask needs `QUERY_VALUE` as well as `ENUMERATE_SUB_KEYS`, because the iterators
+/// size their buffer with `RegQueryInfoKey`. `ENUMERATE_SUB_KEYS` alone gives
+/// `ERROR_ACCESS_DENIED` on a machine root.
+fn open_for_listing(hive: Hive, path: &str, bitness: Bitness) -> SysResult<RegCloseKeyGuard> {
+    let root = match hive {
+        Hive::LocalMachine => HKEY::LOCAL_MACHINE,
+        Hive::CurrentUser => HKEY::CURRENT_USER,
+        Hive::ClassesRoot => HKEY::CLASSES_ROOT,
+    };
+    let view = match bitness {
+        Bitness::Bits64 => co::KEY::WOW64_64KEY,
+        Bitness::Bits32 => co::KEY::WOW64_32KEY,
+    };
+    root.RegOpenKeyEx(
+        Some(path),
+        co::REG_OPTION::NoValue,
+        co::KEY::QUERY_VALUE | co::KEY::ENUMERATE_SUB_KEYS | view,
+    )
 }
 
 /// Calls `walk` again, up to `attempts` times in total and without waiting, for as long as the
@@ -288,6 +357,17 @@ fn walk_subkey_names(key: &HKEY) -> SubkeyNames {
     }
 }
 
+/// One walk over the value names of an open key, stopping at the first error.
+fn walk_value_names(key: &HKEY) -> SubkeyNames {
+    match key.RegEnumValue() {
+        Ok(walk) => consume_names(walk.map(|item| item.map(|(name, _)| name))),
+        Err(error) => SubkeyNames {
+            names: Vec::new(),
+            error: Some(error),
+        },
+    }
+}
+
 /// Collects names from `items` until the first error, which is kept with the names that came
 /// before it.
 fn consume_names(items: impl Iterator<Item = Result<String, co::ERROR>>) -> SubkeyNames {
@@ -309,22 +389,7 @@ fn consume_names(items: impl Iterator<Item = Result<String, co::ERROR>>) -> Subk
 /// Asks Windows how many subkeys the key at `path` has. A diagnostic aid: any failure to
 /// open or query the key is a quiet `None`, never an error for the caller.
 fn subkey_count(hive: Hive, path: &str, bitness: Bitness) -> Option<u32> {
-    let root = match hive {
-        Hive::LocalMachine => HKEY::LOCAL_MACHINE,
-        Hive::CurrentUser => HKEY::CURRENT_USER,
-        Hive::ClassesRoot => HKEY::CLASSES_ROOT,
-    };
-    let view = match bitness {
-        Bitness::Bits64 => co::KEY::WOW64_64KEY,
-        Bitness::Bits32 => co::KEY::WOW64_32KEY,
-    };
-    let key = root
-        .RegOpenKeyEx(
-            Some(path),
-            co::REG_OPTION::NoValue,
-            co::KEY::QUERY_VALUE | co::KEY::ENUMERATE_SUB_KEYS | view,
-        )
-        .ok()?;
+    let key = open_for_listing(hive, path, bitness).ok()?;
     let mut count = 0_u32;
     key.RegQueryInfoKey(
         None,
@@ -670,6 +735,20 @@ mod tests {
     }
 
     #[test]
+    fn a_listing_is_complete_only_without_an_error() {
+        let cut_short = SubkeyNames {
+            names: named(&["a"]),
+            error: Some(co::ERROR::MORE_DATA),
+        };
+        assert_eq!(cut_short.complete(), Err(co::ERROR::MORE_DATA));
+        let whole = SubkeyNames {
+            names: named(&["a", "b"]),
+            error: None,
+        };
+        assert_eq!(whole.complete(), Ok(named(&["a", "b"])));
+    }
+
+    #[test]
     fn a_walk_that_fails_once_is_retried_and_the_second_attempt_is_returned() {
         let mut calls = 0_u32;
         let listing = retry_listing(LISTING_ATTEMPTS, || {
@@ -704,6 +783,74 @@ mod tests {
         assert_eq!(calls, LISTING_ATTEMPTS);
         assert_eq!(listing.error, Some(co::ERROR::MORE_DATA));
         assert_eq!(listing.names, named(&["partial"]));
+    }
+
+    #[test]
+    fn the_families_of_a_key_are_read_back_whole() {
+        let test = TestKey::new("families");
+        for (family, products) in [("first", &["one", "two"][..]), ("second", &["three"][..])] {
+            let key = CURRENT_USER
+                .create(format!("{}\\{family}", test.path))
+                .unwrap();
+            for product in products {
+                key.set_string(product, "").unwrap();
+            }
+        }
+        let mut families = read_families(Hive::CurrentUser, &test.path, Bitness::Bits64).unwrap();
+        families.sort_by(|left, right| left.packed_upgrade_code.cmp(&right.packed_upgrade_code));
+        for family in &mut families {
+            family.packed_product_codes.sort();
+        }
+        assert_eq!(
+            families,
+            [
+                Family {
+                    packed_upgrade_code: "first".to_owned(),
+                    packed_product_codes: named(&["one", "two"]),
+                },
+                Family {
+                    packed_upgrade_code: "second".to_owned(),
+                    packed_product_codes: named(&["three"]),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_families_of_a_missing_key_are_an_error() {
+        let test = TestKey::new("familiesgone");
+        let path = test.path.clone();
+        drop(test);
+        assert_eq!(
+            read_families(Hive::CurrentUser, &path, Bitness::Bits64),
+            Err(co::ERROR::FILE_NOT_FOUND)
+        );
+    }
+
+    #[test]
+    fn one_family_that_cannot_be_listed_fails_the_whole_answer() {
+        let listing = SubkeyNames {
+            names: named(&["first", "second", "third"]),
+            error: None,
+        };
+        let families = families_from(listing, |family| {
+            if family == "second" {
+                Err(co::ERROR::ACCESS_DENIED)
+            } else {
+                Ok(named(&["one"]))
+            }
+        });
+        assert_eq!(families, Err(co::ERROR::ACCESS_DENIED));
+    }
+
+    #[test]
+    fn a_family_listing_cut_short_is_an_error_even_with_names() {
+        let listing = SubkeyNames {
+            names: named(&["first"]),
+            error: Some(co::ERROR::MORE_DATA),
+        };
+        let families = families_from(listing, |_| Ok(named(&["one"])));
+        assert_eq!(families, Err(co::ERROR::MORE_DATA));
     }
 
     #[test]
@@ -822,6 +969,25 @@ mod tests {
         assert_eq!(
             inventory.evaluate(&rule("other.exe")).unwrap(),
             DetectionOutcome::Absent
+        );
+    }
+
+    #[test]
+    fn the_sweep_gives_every_package_of_this_computer_the_code_of_its_family() {
+        let packages = WindowsInventory::new().installed_packages().unwrap();
+        let lone = lone_products();
+        for package in &packages {
+            let expected = package
+                .msi_product_code
+                .as_deref()
+                .and_then(|code| lone.upgrade_code_of(code));
+            assert_eq!(package.upgrade_code.as_deref(), expected, "{}", package.key);
+        }
+        assert!(
+            packages
+                .iter()
+                .any(|package| package.upgrade_code.is_some()),
+            "no package of this computer has an upgrade code, so this test proves nothing"
         );
     }
 

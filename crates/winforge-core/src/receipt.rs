@@ -229,6 +229,12 @@ pub struct UninstallRecord {
     /// written by this build.
     #[serde(default)]
     pub registration: RegistrationSeen,
+    /// The upgrade code of the product, when it was the only one of its family at the
+    /// installation. Recorded only next to a product code. Lets a removal find the product
+    /// that may have replaced this one; absent from older receipts, which then get no such
+    /// offer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_code: Option<String>,
 }
 
 /// What the two registry sweeps, one before the installation and one after it, saw of the
@@ -291,6 +297,7 @@ mod tests {
                 registry_key: None,
                 registry_view: None,
                 registration: RegistrationSeen::NotKnown,
+                upgrade_code: None,
             }),
             log: None,
             artifact_sha256: None,
@@ -469,6 +476,44 @@ mod tests {
             error.to_string().contains("kind"),
             "the refusal must name the missing field: {error}"
         );
+    }
+
+    const UPGRADE_CODE: &str = "{0A1B2C3D-4E5F-6789-ABCD-EF0123456789}";
+
+    fn record(upgrade_code: Option<&str>) -> UninstallRecord {
+        UninstallRecord {
+            method: UninstallMethod::None,
+            registered_as: None,
+            uninstall_string: None,
+            scope: None,
+            install_location: None,
+            registry_key: None,
+            registry_view: None,
+            registration: RegistrationSeen::NotKnown,
+            upgrade_code: upgrade_code.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_record_written_without_an_upgrade_code_reads_as_having_none() {
+        let mut value = serde_json::to_value(record(Some(UPGRADE_CODE))).unwrap();
+        value.as_object_mut().unwrap().remove("upgrade_code");
+        let read = serde_json::from_value::<UninstallRecord>(value).unwrap();
+        assert_eq!(read.upgrade_code, None);
+    }
+
+    #[test]
+    fn a_record_without_an_upgrade_code_writes_no_such_key() {
+        let value = serde_json::to_value(record(None)).unwrap();
+        assert!(!value.as_object().unwrap().contains_key("upgrade_code"));
+    }
+
+    #[test]
+    fn an_upgrade_code_survives_a_write_and_a_read() {
+        let written = record(Some(UPGRADE_CODE));
+        let text = serde_json::to_string(&written).unwrap();
+        let read = serde_json::from_str::<UninstallRecord>(&text).unwrap();
+        assert_eq!(read.upgrade_code.as_deref(), Some(UPGRADE_CODE));
     }
 
     #[test]

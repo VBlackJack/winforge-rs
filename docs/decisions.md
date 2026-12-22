@@ -841,8 +841,8 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 88 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 88 -->
-interface carry "install" in their name, 74 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 74 --> <!-- figure: fluent-install-keys-gui = 14 -->
+**The update command gets its own words.** 90 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 90 -->
+interface carry "install" in their name, 76 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 76 --> <!-- figure: fluent-install-keys-gui = 14 -->
 2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
 was never measured and was low even when written, and then said 68, which was worse because it
 looked measured. The seventy-seventh key arrived on 2026-12-06 with the serde fallback
@@ -853,7 +853,8 @@ the count from 77 to 80 and from 63 to 66. The eighty-first arrived on 2026-12-1
 repair that makes removal say what it could not read: `uninstall-receipt-unreadable` carries the
 verb in its name, so the count moved from 80 to 81 and from 66 to 67. Seven more arrived on
 2026-12-22 with the refusals of a removal, all `uninstall-*`, which moved the count from 81 to 88
-and from 67 to 74. 55 and 13 cannot
+and from 67 to 74, and two the same day with the offer of another product of the family, which moved
+it to 90 and 76. 55 and 13 cannot
 be produced by one rule: dropping the ids that only ever say
 "installer" gives 59 in the command line but 11 in the window, and dropping every id containing
 "uninstall" gives 13 in the window but 44 in the command line. Two incompatible narrowings were
@@ -7039,3 +7040,70 @@ roadmap. The same product code installed for the account and for the computer wa
 every process is elevated, an application registered for one account is removed from Windows
 Settings. A command that opens a window is shown as the receipt holds it, as before. No real removal
 was run to check any of this.
+
+---
+
+## 2026-12-22 - After an update, the other product of the family is offered, never assumed
+
+The entry above left a gap: a Windows Installer package takes a new product code with a major version,
+so after such an update the receipt names a registration that is gone, and the removal is refused. This
+entry closes it for those packages, and amends the first point under "Rejected" of the entry above in
+that one case.
+
+**1. The installation records the code of the family.** Windows Installer keeps, under
+`Installer\UpgradeCodes`, the products installed for each upgrade code: that is how a major update
+finds the version it replaces. The sweep gives a product its code only when it is the only product of
+its family and belongs to no other, counted in that list and not among the entries it shows, because
+a hidden product counts too. An error while reading the list gives nobody a code. The code is recorded
+next to a product code and nowhere else, since nothing else would read it.
+
+**2. A removal uses it only when the recorded registration is not found.** It then looks for the one
+live product with that code, among the registrations it may act on. A registration that is still there
+and publishes something else is refused as before. The name is never compared.
+
+**3. The family is not a proof that one replaced the other.** The recorded product may have been
+removed by hand, and another of the family installed by somebody else. So the list names the entry with
+its version, says that the recorded one was not found and that nothing shows the replacement, and asks.
+`--yes` never removes it, even when the installation saw the recorded registration appear: that
+evidence is about the registration that is gone.
+
+**4. What was shown is what runs.** The answer shown before the question is kept and compared with the
+one found just before the removal. If Windows lists something else by then, in either direction,
+nothing runs. This holds for every removal that was asked about, down to the name: an entry renamed
+since the question is no longer removed either, although it publishes the same command. The other rules of the entry above hold: an elevated process accepts registrations of the
+computer only, and one that lacks administrator permission is told to run again with it. No command is
+printed then, because nobody has yet checked the name of that entry.
+
+**5. No number moves.** `upgrade_code` is one more optional key in the uninstall record. A build that
+does not know it answers that the registration was not found and removes nothing. A receipt written
+before it gets no offer, exactly as before.
+
+**Measured on the development machine on 2026-12-22**, by reading the registry: of the 83 Windows
+Installer packages the sweep keeps, 72 are alone in their family, 10 share one (the Visual C++ 2005 and
+2008 runtimes and one agent installed twice) and 1 is in no family. No product is in two. Google Chrome
+and the Epic Games Launcher, the two Windows Installer packages the catalog can install from the
+vendor's own file and which are installed there, are each alone in theirs.
+
+**Rejected.** An update that records which registration replaced which, as the roadmap planned. An
+update makes no sweep of the registry today, and its record would be followed by a later removal on its
+own: install, remove by hand, install again and update, and the first receipt would lead `--yes` to an
+application somebody else installed afterwards, with no damaged file involved. It would also have missed
+every application that updates itself. Removing through winget what winget updated: it matches by name,
+and would step over the rule on weak evidence. Accepting `--yes` when this program made the update: it
+brings the record above back. Bundles: Windows keeps no list of the members of their families, so the
+count of point 1 cannot be made; they stay on the roadmap. Asking Windows Installer itself for the
+related products: the call needs `unsafe`.
+
+**What the challenge changed.** The first design was the record of the update rejected above. The second
+used the code of the family but counted the live entries: with two products of one family, one of them
+removed by hand, the other would have been offered under the same name. It also called the offer "another
+version", which is false for the x64 and x86 Visual C++ 2008 runtimes, which share a family at one
+version, and it had no sentence for a registry that changes after the question. The review of the code
+then found that this change can also come after the answer, while an earlier application of the same
+command is being removed: the sentence says "since the question was asked".
+
+**Limits.** A product of the family installed by somebody else after the recorded one was removed by hand
+is offered, and only the person can tell. Two applications asked for in one command can lead to the same
+entry: the first removal takes it, and the second is told it was not found. The place where Windows keeps
+the families is known by observation and not promised by Microsoft: if it moves, nothing is offered. No
+real update and no real removal was run to check any of this.

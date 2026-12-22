@@ -30,7 +30,8 @@
         "install_location": "C:\\Program Files\\Alpha",
         "registry_key": "Alpha_is1",
         "registry_view": "bits64",
-        "registration": "appeared"
+        "registration": "appeared",
+        "upgrade_code": "{0A1B2C3D-4E5F-6789-ABCD-EF0123456789}"
       },
       "log": "logs/20261203T100000Z/alpha.log",
       "artifact_sha256": "abababababababababababababababababababababababababababababababab",

@@ -415,6 +415,10 @@ pub fn removal_blocker_text(loader: &FluentLanguageLoader, blocker: &RemovalBloc
         }
         RemovalBlocker::IdentifierNotPlain => fl!(loader, "removal-blocker-identifier-not-plain"),
         RemovalBlocker::RecordChanged => fl!(loader, "removal-blocker-record-changed"),
+        RemovalBlocker::OnlyTheFamilyMatches => {
+            fl!(loader, "removal-blocker-only-the-family-matches")
+        }
+        RemovalBlocker::ListingChanged => fl!(loader, "removal-blocker-listing-changed"),
     }
 }
 
@@ -3568,7 +3572,7 @@ mod tests {
     /// otherwise the sweep could not see English left in that case. Entries are never removed
     /// even when a later, shorter phrase implies them. A bare `[variant]` selector name such as
     /// `one` or `other` must never be an entry: see `definition_value`.
-    const ENGLISH_WORDS: [&str; 31] = [
+    const ENGLISH_WORDS: [&str; 32] = [
         "not listed",
         "newer",
         "several",
@@ -3600,6 +3604,7 @@ mod tests {
         "registered for",
         "on screen",
         "nothing shows",
+        "since the question",
     ];
 
     /// Twin of `crates/winforge-gui/tests/ftl_text/mod.rs`: fix a parsing bug in both.
@@ -3768,7 +3773,7 @@ mod tests {
         // Exact text, because the English-word sweep cannot see a missing French key for
         // clauses that share no phrase with it, and a dropped argument would render the
         // literal placeholder.
-        let expected: [(RemovalBlocker, &str); 15] = [
+        let expected: [(RemovalBlocker, &str); 17] = [
             (
                 RemovalBlocker::NotInstalledByThisRun,
                 "elle n'a pas été installée par cette exécution",
@@ -3836,6 +3841,15 @@ mod tests {
             (
                 RemovalBlocker::RecordChanged,
                 "ce qui est enregistré à son sujet a changé pendant que la question était affichée",
+            ),
+            (
+                RemovalBlocker::OnlyTheFamilyMatches,
+                "son entrée Windows est introuvable, et rien ne montre que l'autre entrée de la \
+                 même famille de produits l'a remplacée",
+            ),
+            (
+                RemovalBlocker::ListingChanged,
+                "ce que Windows liste pour elle a changé depuis que la question a été posée",
             ),
         ];
         for (blocker, text) in &expected {

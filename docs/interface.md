@@ -348,5 +348,8 @@ weak CPU, a half-installed vendor driver). Result recorded when measured.
 - No claim that something was installed before detection has confirmed it.
 - No removal. It is done on the command line, by `winforge uninstall`, which lists what it is about to
   remove and asks. When it does not go through a package manager, it names the Windows entry and
-  checks that Windows still publishes the recorded way of removing it. An application registered for one account only is removed from a terminal opened without
+  checks that Windows still publishes the recorded way of removing it. When that entry is gone and
+  Windows Installer has one other product of the same family, which is what a major update leaves, it
+  names that one with its version, and says that nothing shows it replaced the first.
+  An application registered for one account only is removed from a terminal opened without
   administrator permission, and one registered for the computer from a terminal opened with it.

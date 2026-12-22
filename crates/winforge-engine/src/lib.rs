@@ -28,7 +28,8 @@
 //!    a receipt.
 //! 4. [`receipts::remove_entry`] takes an application off again, but only by a method
 //!    that can run without a window and that [`removal::assess_removal`] still allows
-//!    against what Windows lists now.
+//!    against what Windows lists now. [`receipts::remove_approved`] does the same once a
+//!    person was shown the answer, which is what another product of the same family needs.
 //!
 //! There is no async runtime. This crate runs no PowerShell, with one narrow exception:
 //! [`deploy`] runs it to deploy an MSIX package while bootstrapping winget, authorised in
@@ -94,7 +95,7 @@ pub use planner::{PlanOptions, build_plan, plan_kind};
 pub use preferences::{SavePreferenceCause, SavePreferenceError, save_preference};
 pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
-    mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
+    mark_removed, mark_resume_taken_up, remove_approved, remove_entry, resume_plan, scan_resumes,
 };
 pub use removal::{RemovalAssessment, RemovalRun, assess_removal};
 pub use run_lock::{RUN_LOCK_FILE, RunLock, RunLockError, acquire_run_lock};

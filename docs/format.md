@@ -136,10 +136,21 @@ after it did, `already_there` when it was listed before, `not_known` otherwise, 
 an absent key or an unknown value means. It is what two sweeps saw, never a claim about who made the
 registration. Since 2026-12-22 a removal by product code or by quiet command reads all three: it
 runs only when Windows still lists a registration at that key and in that view which publishes the
-recorded method, and with `--yes` only when `registration` is `appeared`. For a receipt written
+recorded method, and with `--yes` only when `registration` is `appeared`. The one exception is in the
+next paragraph, and it always asks somebody. For a receipt written
 before these keys existed, any registration that publishes the recorded method will do, and `--yes`
 never removes the application. A removal by a package manager reads none of the three. They came
 without raising the number, because a build that does not know them ignores them without harm.
+
+**A receipt records the family of a Windows Installer product.** The successive versions of one
+product share an upgrade code, while a major version takes a new product code. When the removal goes
+by a product code, and Windows listed that product as the only one of its family after the
+installation, `upgrade_code` holds the shared code. It is absent when the families could not all be
+read. A removal reads it only when the recorded registration is not found. It then offers the one
+other product of that family, if Windows lists it and it is alone in the family, to somebody who is
+shown its name and its version. `--yes` never removes it. Without the key nothing is offered, which
+is what every receipt written before it gets. It came without raising the number either: a build
+that does not know it answers that the registration was not found, and removes nothing.
 
 **A receipt keeps what this build does not know, and a profile does not.** Marking an application
 removed rewrites its receipt. A receipt that holds a key or a value this build does not know is

@@ -41,6 +41,7 @@ mod registry;
 pub mod uninstall;
 #[cfg(not(windows))]
 mod unsupported;
+pub mod upgrade_codes;
 mod version_resource;
 #[cfg(windows)]
 mod windows;

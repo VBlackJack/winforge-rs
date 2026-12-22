@@ -573,6 +573,11 @@ pub struct InstalledPackage {
     /// The Windows Installer product code, when it is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub msi_product_code: Option<String>,
+    /// The Windows Installer upgrade code, braces included, which the successive versions of
+    /// one product share. Given only to a product that is alone in its family: with two of
+    /// them, the code would not say which one is meant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_code: Option<String>,
     /// The folder the registration publishes as `InstallLocation`, when it publishes one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install_location: Option<String>,
@@ -714,6 +719,16 @@ pub enum RemovalBlocker {
     /// The receipt no longer says what the person was shown when they agreed.
     #[error("what was recorded about it changed while the question was on screen")]
     RecordChanged,
+    /// The recorded registration is gone and another product of its family is listed, which
+    /// is offered to a person and never assumed to be the same application.
+    #[error(
+        "its Windows entry was not found, and nothing shows that the other one of the same product family replaced it"
+    )]
+    OnlyTheFamilyMatches,
+    /// What Windows lists for the removal is no longer what the person was shown. The change
+    /// may have happened while the question was on screen, or after the answer.
+    #[error("what Windows lists for it has changed since the question was asked")]
+    ListingChanged,
 }
 
 impl RemovalBlocker {
@@ -723,7 +738,7 @@ impl RemovalBlocker {
     /// [`Self::ManagerNotSupported`] holds a `String`, which a constant array cannot build.
     /// The manager name here is a sample: the exhaustiveness is over the variants.
     #[must_use]
-    pub fn all() -> [Self; 15] {
+    pub fn all() -> [Self; 17] {
         [
             Self::NotInstalledByThisRun,
             Self::MethodNotRecorded,
@@ -742,6 +757,8 @@ impl RemovalBlocker {
             Self::ProgramOutsideProtectedFolders,
             Self::IdentifierNotPlain,
             Self::RecordChanged,
+            Self::OnlyTheFamilyMatches,
+            Self::ListingChanged,
         ]
     }
 }
@@ -910,6 +927,7 @@ mod tests {
             uninstall_string: plain.map(str::to_owned),
             quiet_uninstall_string: quiet.map(str::to_owned),
             msi_product_code: product_code.map(str::to_owned),
+            upgrade_code: None,
             install_location: None,
             scope: InstallScope::Machine,
             view: RegistryView::Bits64,
@@ -1416,7 +1434,9 @@ mod tests {
                 | RemovalBlocker::ProgramNotAFullPath
                 | RemovalBlocker::ProgramOutsideProtectedFolders
                 | RemovalBlocker::IdentifierNotPlain
-                | RemovalBlocker::RecordChanged => {}
+                | RemovalBlocker::RecordChanged
+                | RemovalBlocker::OnlyTheFamilyMatches
+                | RemovalBlocker::ListingChanged => {}
             }
         }
     }

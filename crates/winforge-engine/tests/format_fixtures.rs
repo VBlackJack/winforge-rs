@@ -193,6 +193,7 @@ fn rich_receipt() -> Receipt {
         registry_key: Some("Alpha_is1".to_owned()),
         registry_view: Some(RegistryView::Bits64),
         registration: RegistrationSeen::Appeared,
+        upgrade_code: Some("{0A1B2C3D-4E5F-6789-ABCD-EF0123456789}".to_owned()),
     });
     installed.log = Some(format!("logs/{PLAN}/alpha.log"));
     installed.artifact_sha256 = Some("ab".repeat(32));

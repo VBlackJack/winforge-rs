@@ -385,6 +385,9 @@ quand il sera mesuré.
 - Aucune affirmation qu'une chose a été installée avant que la détection l'ait confirmé.
 - Pas de retrait. Il se fait en ligne de commande, par `winforge uninstall`, qui liste ce qu'il va
   retirer et demande. Quand il ne passe pas par un gestionnaire de paquets, il nomme l'entrée Windows
-  et vérifie que Windows publie encore le moyen de retrait enregistré. Une application inscrite pour un seul compte se retire depuis un terminal ouvert sans
+  et vérifie que Windows publie encore le moyen de retrait enregistré. Quand cette entrée a disparu et
+  que Windows Installer a un seul autre produit de la même famille, ce que laisse une mise à jour
+  majeure, il nomme celui-là avec sa version, et dit que rien ne montre qu'il a remplacé le premier.
+  Une application inscrite pour un seul compte se retire depuis un terminal ouvert sans
   l'autorisation administrateur, et une application inscrite pour l'ordinateur depuis un terminal
   ouvert avec elle.

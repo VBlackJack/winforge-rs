@@ -31,10 +31,12 @@ use winforge_core::ids::AppId;
 use winforge_core::plan::OperationOutcome;
 use winforge_core::plan::PlanId;
 use winforge_core::receipt::ReceiptEntry;
+use winforge_core::version::Version;
 use winforge_engine::drivers::DEFAULT_INSTALL_TIMEOUT;
 use winforge_engine::receipts::{is_plain_plan_id, mark_removed, read_receipt, receipt_path};
 use winforge_engine::{
-    RemovalAssessment, RemovalOutcome, RemovalRun, StopSignal, assess_removal, remove_entry,
+    RemovalAssessment, RemovalOutcome, RemovalRun, StopSignal, assess_removal, remove_approved,
+    remove_entry,
 };
 
 use crate::cli::UninstallArgs;
@@ -271,6 +273,26 @@ impl<I: Inventory> Session<'_, I> {
                     name = entry.app_name.clone(),
                     registered = registered
                 ),
+                ListedRemoval::FamilyMember {
+                    registered,
+                    version,
+                } => {
+                    let registered = match version {
+                        Some(version) => fl!(
+                            self.loader,
+                            "uninstall-registered-version",
+                            registered = registered,
+                            version = version.to_string()
+                        ),
+                        None => registered,
+                    };
+                    fl!(
+                        self.loader,
+                        "uninstall-entry-family",
+                        name = entry.app_name.clone(),
+                        registered = registered
+                    )
+                }
                 ListedRemoval::Refused(blocker) => fl!(
                     self.loader,
                     "uninstall-entry-refused",
@@ -365,7 +387,7 @@ impl<I: Inventory> Session<'_, I> {
         let _ = self.say_unreadable_receipts(&stored, &mut said);
         // Only an answer to the question approves anything, so only then is the list held to.
         let shown = (!args.yes).then_some(listed);
-        let (entries, settled) = entries_under_lock(&stored, &ids, entries, shown);
+        let (entries, standings) = entries_under_lock(&stored, &ids, entries, shown);
 
         // Armed only now: a press while the question was on screen ended the program, which is
         // what whoever pressed meant.
@@ -373,7 +395,7 @@ impl<I: Inventory> Session<'_, I> {
             .services
             .stop
             .arm(fl!(self.loader, "uninstall-stop-requested"));
-        let reports = self.remove_entries(&entries, settled, !args.yes, stop.as_ref())?;
+        let reports = self.remove_entries(&entries, standings, stop.as_ref())?;
         let left = entries.get(reports.len()..).unwrap_or_default();
         if !left.is_empty() {
             let line = self.not_attempted_line(left);
@@ -412,17 +434,16 @@ impl<I: Inventory> Session<'_, I> {
     /// ones never attempted. With a single entry that first read is the only one that can
     /// decide, which is why it is not skipped.
     ///
-    /// `settled` holds, entry by entry, the outcome of those whose answer is already known:
-    /// for them nothing is run.
+    /// `standings` holds, entry by entry, what is already known about it, which decides what
+    /// the engine is asked to do.
     fn remove_entries(
         &mut self,
         entries: &[(PlanId, ReceiptEntry)],
-        settled: Vec<Option<RemovalOutcome>>,
-        confirmed: bool,
+        standings: Vec<Standing>,
         stop: &dyn StopSignal,
     ) -> Result<Vec<RemovalReport>, CliError> {
         let mut reports = Vec::with_capacity(entries.len());
-        for (index, ((plan_id, entry), settled)) in entries.iter().zip(settled).enumerate() {
+        for (index, ((plan_id, entry), standing)) in entries.iter().zip(standings).enumerate() {
             if stop.stop_requested() {
                 break;
             }
@@ -438,19 +459,30 @@ impl<I: Inventory> Session<'_, I> {
                 name = entry.app_name.clone()
             );
             let _ = self.term.say(&text);
-            let outcome = settled.unwrap_or_else(|| {
-                let run = RemovalRun {
-                    elevated: self.services.elevated,
-                    confirmed,
-                };
-                remove_entry(
+            let outcome = match standing {
+                Standing::Settled(outcome) => outcome,
+                Standing::Approved(shown) => remove_approved(
+                    entry,
+                    &shown,
+                    &self.services.inventory,
+                    &self.services.drivers,
+                    DEFAULT_INSTALL_TIMEOUT,
+                    RemovalRun {
+                        elevated: self.services.elevated,
+                        confirmed: true,
+                    },
+                ),
+                Standing::NotAsked => remove_entry(
                     entry,
                     &self.services.inventory,
                     &self.services.drivers,
                     DEFAULT_INSTALL_TIMEOUT,
-                    run,
-                )
-            });
+                    RemovalRun {
+                        elevated: self.services.elevated,
+                        confirmed: false,
+                    },
+                ),
+            };
             if matches!(outcome, RemovalOutcome::Removed { .. }) {
                 // Recorded on the receipt so that a second `uninstall` does not try again.
                 // The removal happened, so failing to write it down is a warning.
@@ -577,44 +609,59 @@ impl<I: Inventory> Session<'_, I> {
     }
 }
 
-/// The entries the run acts on, read again under the lock, and for each the outcome when it
-/// is already settled and nothing may be run.
+/// What is known about an entry when its turn comes.
+enum Standing {
+    /// The answer is already known, and nothing may be run.
+    Settled(RemovalOutcome),
+    /// The question was answered yes to this, which is all that was approved.
+    Approved(RemovalAssessment),
+    /// No question was put.
+    NotAsked,
+}
+
+/// The entries the run acts on, read again under the lock, and for each what is known about
+/// it.
 ///
 /// `shown` is what the list said before the question, and `None` when no question was put:
-/// without one nothing was approved, so what the lock reads is simply used. With one, the
-/// first of these that holds decides an entry:
+/// without one nothing was approved, so what the lock reads is simply used. The first of
+/// these that holds decides an entry:
 ///
-/// - recorded as removed meanwhile: not settled here, the engine answers that it is removed;
-/// - no longer the entry that was listed: handed back as changed;
-/// - listed as handed back: the same answer, so that nothing said to stay is removed because
-///   the registry changed while the question was on screen;
-/// - otherwise the engine decides.
+/// - no question was put: not asked;
+/// - no longer the entry that was listed, and not recorded as removed: settled, handed back
+///   as changed;
+/// - listed as handed back, and not recorded as removed: settled with that same answer, so
+///   that nothing said to stay is removed because the registry changed while the question was
+///   on screen;
+/// - otherwise approved as it was shown: the engine runs nothing if its answer has changed
+///   since, and answers that an entry recorded as removed meanwhile is already removed,
+///   before it compares anything.
 fn entries_under_lock(
     stored: &[StoredReceipt],
     ids: &[AppId],
     listed: Vec<(PlanId, ReceiptEntry)>,
     shown: Option<Vec<RemovalAssessment>>,
-) -> (Vec<(PlanId, ReceiptEntry)>, Vec<Option<RemovalOutcome>>) {
-    let asked = shown.is_some();
+) -> (Vec<(PlanId, ReceiptEntry)>, Vec<Standing>) {
     let mut shown = shown.into_iter().flatten();
     ids.iter()
         .zip(listed)
         .map(|(id, before)| {
             let now = removal_source(stored, id).unwrap_or_else(|| before.clone());
-            let assessment = shown.next();
-            let settled = if !asked || now.1.removed_at.is_some() {
-                None
-            } else if now != before {
-                Some(RemovalOutcome::ShowToUser {
-                    command: None,
-                    blocker: RemovalBlocker::RecordChanged,
-                })
-            } else if let Some(RemovalAssessment::HandedBack { command, blocker }) = assessment {
-                Some(RemovalOutcome::ShowToUser { command, blocker })
-            } else {
-                None
+            let standing = match shown.next() {
+                None => Standing::NotAsked,
+                Some(_) if now.1.removed_at.is_none() && now != before => {
+                    Standing::Settled(RemovalOutcome::ShowToUser {
+                        command: None,
+                        blocker: RemovalBlocker::RecordChanged,
+                    })
+                }
+                Some(RemovalAssessment::HandedBack { command, blocker })
+                    if now.1.removed_at.is_none() =>
+                {
+                    Standing::Settled(RemovalOutcome::ShowToUser { command, blocker })
+                }
+                Some(assessment) => Standing::Approved(assessment),
             };
-            (now, settled)
+            (now, standing)
         })
         .unzip()
 }
@@ -637,12 +684,16 @@ fn by_hand_advice(
             "uninstall-by-hand-none",
             name = entry.app_name.clone()
         ),
-        RemovalBlocker::WeakEvidence => fl!(loader, "uninstall-by-hand-confirm", id = id),
+        RemovalBlocker::WeakEvidence | RemovalBlocker::OnlyTheFamilyMatches => {
+            fl!(loader, "uninstall-by-hand-confirm", id = id)
+        }
         RemovalBlocker::NeedsElevation => fl!(loader, "uninstall-by-hand-elevated", id = id),
         RemovalBlocker::RegisteredForOneAccount => {
             fl!(loader, "uninstall-by-hand-unelevated", id = id)
         }
-        RemovalBlocker::RecordChanged => fl!(loader, "uninstall-by-hand-again", id = id),
+        RemovalBlocker::RecordChanged | RemovalBlocker::ListingChanged => {
+            fl!(loader, "uninstall-by-hand-again", id = id)
+        }
         RemovalBlocker::RegistryNotRead
         | RemovalBlocker::RegistrationNotFound
         | RemovalBlocker::RegistrationChanged
@@ -658,6 +709,13 @@ enum ListedRemoval {
     Registered(String),
     /// The same, when nothing shows that the entry appeared during the installation.
     RegisteredUnsure(String),
+    /// The recorded entry is gone, and another product of its family would be removed.
+    FamilyMember {
+        /// The name Windows lists for that product now.
+        registered: String,
+        /// The version it publishes now, if any.
+        version: Option<Version>,
+    },
     /// An unattended method runs, with no Windows entry of ours to name.
     Unattended,
     /// The method is never run unattended: the recorded command is shown, nothing is removed.
@@ -696,7 +754,15 @@ fn listed_removal(assessment: RemovalAssessment) -> ListedRemoval {
             | RemovalBlocker::ProgramNotAFullPath
             | RemovalBlocker::ProgramOutsideProtectedFolders
             | RemovalBlocker::IdentifierNotPlain
-            | RemovalBlocker::RecordChanged => ListedRemoval::Refused(blocker),
+            | RemovalBlocker::RecordChanged
+            | RemovalBlocker::OnlyTheFamilyMatches
+            | RemovalBlocker::ListingChanged => ListedRemoval::Refused(blocker),
+        },
+        RemovalAssessment::AllowedFamilyMember {
+            listed_as, version, ..
+        } => ListedRemoval::FamilyMember {
+            registered: listed_as,
+            version,
         },
         RemovalAssessment::Allowed {
             listed_as: Some(name),

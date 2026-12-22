@@ -40,7 +40,10 @@ These are deliberate limits, written down so nobody has to discover them.
   publish a quiet uninstall command. For the rest, the command is shown to you to run,
   not run behind your back. Before it runs one, it checks that Windows still lists the
   application with that same command. When that is no longer true, which happens after some
-  updates, it says so and leaves the application alone. With `--yes`, it also leaves aside an
+  updates, it says so and leaves the application alone. The one exception is an application
+  installed through Windows Installer whose entry is gone: when one other product of the same
+  family is there, it names it and asks, from a terminal with administrator permission if it is
+  installed for the whole computer. With `--yes`, it also leaves aside an
   application when nothing shows that its Windows entry appeared during the installation,
   unless a package manager removes it: run the command without `--yes`, check the name it
   shows, and answer.

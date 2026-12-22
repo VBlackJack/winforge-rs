@@ -23,7 +23,7 @@ use winforge_core::Version;
 use winforge_core::detection::{InstallScope, InstalledPackage, RegistryView};
 
 const BRACED_GUID_LEN: usize = 38;
-const GUID_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
+pub(crate) const GUID_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
 /// The `ReleaseType` values by which a record says it is an update of something else.
 const UPDATE_RELEASE_TYPES: [&str; 4] = ["Security Update", "Update Rollup", "Hotfix", "Update"];
 
@@ -116,6 +116,8 @@ pub fn build_package(
         uninstall_string: entry.uninstall_string,
         quiet_uninstall_string: entry.quiet_uninstall_string,
         msi_product_code,
+        // Read from the product families, which one uninstall key says nothing about.
+        upgrade_code: None,
         install_location: entry.install_location,
         scope,
         view,
