@@ -711,8 +711,9 @@ pub struct App {
     /// run starts by itself when the plan built here has it. Taken by the first plan built.
     start_when_ready: Option<String>,
     /// Whether this process is the elevated copy the window started by relaunching itself with
-    /// a profile and an approved digest. Only such a copy leaves out the operations that do not
-    /// need elevation: a window the person started elevated runs everything.
+    /// a profile and an approved digest, whether or not that profile could be used. Only such
+    /// a copy leaves out the operations that do not need elevation: a window the person started
+    /// elevated runs everything.
     elevated_copy: bool,
     /// The names of the operations the last run did not attempt because they do not need
     /// elevation and this copy is elevated.
@@ -761,7 +762,6 @@ impl App {
             config.profile_argument.as_deref(),
             &config.catalog,
         );
-        let profile_given = config.profile_argument.is_some();
         let update_run = update_honoured(
             config.update,
             config.profile_argument.as_deref(),
@@ -772,6 +772,9 @@ impl App {
             config.profile_argument.as_deref(),
             config.approved_digest.as_deref(),
         );
+        // Decided by how this process was started, not by what it was handed: a copy whose
+        // profile cannot be used is a relay copy all the same.
+        let elevated_copy = relay_copy && config.machine.is_elevated();
         let approved_digest = config.approved_digest;
         let mut app = Self {
             machine: config.machine,
@@ -796,7 +799,7 @@ impl App {
             resume: None,
             resuming: None,
             start_when_ready: None,
-            elevated_copy: false,
+            elevated_copy,
             left_for_unelevated: Vec::new(),
             plan: PlanState::None,
             plan_kind: OperationKind::Install,
@@ -819,7 +822,7 @@ impl App {
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Rejected(banner) => {
-                app.notice = Some(banner.into());
+                app.notice = Some(banner.in_window(relay_copy).into());
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Portable(choice) => {
@@ -837,14 +840,11 @@ impl App {
                 // Set once the plan is asked for, which clears any earlier approval. Without
                 // elevation the digest is ignored, so a relaunch that did not elevate cannot
                 // ask for the prompt again in a loop.
-                if profile_given && app.machine.is_elevated() {
-                    app.elevated_copy = approved_digest.is_some();
+                if app.elevated_copy {
                     app.start_when_ready = approved_digest;
-                    if app.elevated_copy {
-                        // The handoff profile is a temporary file, not a folder the person
-                        // was given: it has an origin of its own.
-                        app.profiles[0].origin = ProfileOrigin::Handoff;
-                    }
+                    // The handoff profile is a temporary file, not a folder the person was
+                    // given: it has an origin of its own.
+                    app.profiles[0].origin = ProfileOrigin::Handoff;
                 }
                 // The copy started by the elevation handoff touches no saved state: the
                 // window that asked for the elevation already looked at them.
@@ -939,10 +939,20 @@ impl App {
         (Arc::new(carried), names)
     }
 
-    /// Whether this process is the elevated copy started by the window's own relaunch.
+    /// Whether this process is the elevated copy started by the window's own relaunch, with a
+    /// usable profile or not.
     #[must_use]
     pub const fn is_elevated_copy(&self) -> bool {
         self.elevated_copy
+    }
+
+    /// Whether the window that asked for elevation handed this copy a selection it could use:
+    /// only the elevated copy holds such a profile.
+    #[must_use]
+    pub fn selection_was_handed_over(&self) -> bool {
+        self.profiles
+            .iter()
+            .any(|profile| profile.origin == ProfileOrigin::Handoff)
     }
 
     /// Whether the plan being built is the one approved in the window that asked for
@@ -1059,12 +1069,13 @@ impl App {
         })
     }
 
-    /// Whether the saved profiles may be edited from this window. The elevated copy started by
-    /// the relaunch may run as another account, whose documents folder is not the one the
-    /// person's saved profiles are in, so it edits and saves nothing.
+    /// Whether the saved profiles may be edited from this window. A relay copy may run as
+    /// another account, whose documents folder is not the one the person's saved profiles are
+    /// in, so it edits and saves nothing. There is no elevation term, on purpose: the elevation
+    /// check answers false when it cannot tell, and a doubt must lead to not writing.
     #[must_use]
     pub const fn can_edit_profiles(&self) -> bool {
-        !self.elevated_copy
+        !self.choices.relay_copy
     }
 
     /// The control the window last asked the toolkit to focus by name.
@@ -2383,7 +2394,7 @@ impl App {
     }
 
     fn save_profile(&mut self) {
-        // The elevated copy may run as another account, whose documents folder is not the
+        // A relay copy may run as another account, whose documents folder is not the
         // person's: it saves nothing, and the button is not shown.
         if !self.can_edit_profiles() {
             return;

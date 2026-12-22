@@ -262,6 +262,8 @@ after-start-over-update = Check for updates again
 # Messages above a page.
 banner-profile-unreadable = The profile { $path } could not be used: { $detail } Choose applications below instead.
 banner-profile-empty = The profile { $path } ticks neither an application nor a setting. Choose applications below instead.
+banner-handoff-unreadable = WinForge started again with the plan you approved, but this window could not use the selection it was handed ({ $path }): { $detail } Nothing was installed or updated. Close this window and start WinForge again.
+banner-handoff-empty = WinForge started again with the plan you approved, but this window could not use the selection it was handed ({ $path }): it ticks neither an application nor a setting. Nothing was installed or updated. Close this window and start WinForge again.
 banner-profile-saved = Saved as { $path }. Put that file next to winforge-gui.exe and hand the folder on.
 banner-show-folder = Show the folder
 banner-resume-interrupted =

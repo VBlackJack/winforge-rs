@@ -154,7 +154,7 @@ pub(crate) struct Choices {
     pub(crate) language_not_saved: Option<RefusedLanguage>,
     /// Whether this window is a relay copy, which neither reads nor writes the preferences:
     /// see [`crate::launch::is_relay_copy`]. Unlike `App::elevated_copy`, it asks nothing
-    /// about elevation and nothing about the profile.
+    /// about elevation.
     pub(crate) relay_copy: bool,
 }
 

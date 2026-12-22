@@ -55,8 +55,9 @@ a pale tint with a violet edge is the choice in force among several, and red des
   no button is the violet one: it exists because the delete cannot be undone. A shipped
   profile is never changed: it offers only "Save as", with `<name>-2` suggested, and says why.
   A profile beside the
-  executable offers only "Save as". The elevated copy offers no edit at all, nor the save on
-  Result, because it may run as another account whose Documents are not the person's.
+  executable offers only "Save as". A copy that WinForge starts to carry out an approved plan
+  offers no edit at all, nor the save on Result, whether or not it obtained the administrator
+  permission, because it may run as another account whose Documents are not the person's.
 - "Update profile" writes the ticks into the file and nothing else. The profiles it inherits
   stay, an installation order it declares for an application stays, and a tick that differs from
   what its parents give is written as a line of its own. A tick that agrees with them is not
@@ -211,6 +212,10 @@ approved, before anything is left out. A window the person started elevated them
 given those arguments and runs everything, as before. There is no gesture yet to run what was
 left out: start WinForge again normally, tick it again and install it, or for an update press
 "Check for updates" again.
+
+A copy stays a copy when the selection it was handed cannot be used. It then opens on
+Applications, and says why, that nothing was installed or updated, and to start WinForge again. If
+it is used all the same, it leaves the same operations out and edits no profile.
 
 When the window is not elevated and the plan needs it, pressing the button hands the
 selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the

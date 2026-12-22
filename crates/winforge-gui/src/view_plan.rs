@@ -156,9 +156,13 @@ fn ready<'a>(app: &'a App, plan: &'a Plan, back: Element<'a, Message>) -> Elemen
     }
     // An update plan answers for the whole catalog: what is ticked on the applications page is
     // not in it, and the plan is kept when the plan place is opened again. Said once, so that a
-    // plan that is not the one of the ticks is never taken for it. The copy started with
-    // elevation is handed the approved updates as its selection, which is no tick at all.
-    if kind == OperationKind::Update && !app.selection().is_empty() && !app.is_elevated_copy() {
+    // plan that is not the one of the ticks is never taken for it. A copy that was handed a
+    // usable selection, the approved updates, has them ticked without the person having done it,
+    // and says nothing here.
+    if kind == OperationKind::Update
+        && !app.selection().is_empty()
+        && !app.selection_was_handed_over()
+    {
         body = body.push(note(fl!("plan-update-ticks-note")));
     }
     let left_out = app.left_for_unelevated();

@@ -293,6 +293,8 @@ after-start-over-update = Chercher de nouveau les mises à jour
 # Messages au-dessus d'une page.
 banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail } Choisissez plutôt des applications ci-dessous.
 banner-profile-empty = Le profil { $path } ne coche ni application ni réglage. Choisissez plutôt des applications ci-dessous.
+banner-handoff-unreadable = WinForge s'est relancé avec le plan que vous avez approuvé, mais cette fenêtre n'a pas pu utiliser la sélection qui lui a été transmise ({ $path }) : { $detail } Rien n'a été installé ni mis à jour. Fermez cette fenêtre et relancez WinForge.
+banner-handoff-empty = WinForge s'est relancé avec le plan que vous avez approuvé, mais cette fenêtre n'a pas pu utiliser la sélection qui lui a été transmise ({ $path }) : elle ne coche ni application ni réglage. Rien n'a été installé ni mis à jour. Fermez cette fenêtre et relancez WinForge.
 banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté de winforge-gui.exe et transmettez le dossier.
 banner-resume-interrupted =
     { $count ->

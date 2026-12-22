@@ -209,6 +209,20 @@ fn with_open_failure(sentence: String, failure: Option<&ShellFailure>) -> String
     }
 }
 
+/// The sentences for a relay copy that could not use the selection it was handed: what did
+/// not happen to the approved plan, and what to do about it.
+fn handoff_refused(path: &Path, problem: &ProfileProblem) -> String {
+    let file = path.display().to_string();
+    match problem {
+        ProfileProblem::Unreadable(cause) | ProfileProblem::Unresolvable(cause) => fl!(
+            "banner-handoff-unreadable",
+            path = file,
+            detail = texts::core_cause(cause)
+        ),
+        ProfileProblem::Empty => fl!("banner-handoff-empty", path = file),
+    }
+}
+
 /// A message above the page, with the failure of the last attempt to open something from it.
 ///
 /// `kind` is the kind of plan on the page below, which the sentences that say what did not
@@ -229,6 +243,7 @@ fn banner_view(notice: &Notice, kind: OperationKind) -> Element<'_, Message> {
             };
             (sentence, None)
         }
+        Banner::HandoffRefused { path, problem } => (handoff_refused(path, problem), None),
         Banner::ResumeAvailable {
             count,
             damaged,

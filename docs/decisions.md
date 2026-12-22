@@ -4789,7 +4789,8 @@ profile on Applications, ticks or unticks, and keeps the result:
   the folder only when it is then empty. Nothing removes a folder with what it holds.
 - **The elevated copy edits nothing.** It may run as another account whose Documents are not the
   person's, so it shows no edit control and no save on Result. The handoff to it is unchanged: a
-  temporary file under the temporary folder.
+  temporary file under the temporary folder. (Amended on 2026-12-21: no copy given the two
+  arguments of the relaunch edits a profile, elevated or not; see the entry of that date.)
 - **Per-user applications.** A ticked application that installs only for the running account says
   so under its row on Applications, in the words of the plan; `profiles save` prints the same
   line for each of them.
@@ -6636,3 +6637,44 @@ does not scroll. Drawn at each zoom, its label is whole up to 1.8 in a window of
 and up to 1.4 in the smallest one, is cut at 1.9 and at 1.5, and is gone at 2.0 and from 1.6. Making
 the list scroll changes all six places and what the keyboard does in them, so it was left out of
 this change.
+
+---
+
+## 2026-12-21 - An elevated copy stays one when the selection it was handed cannot be used
+
+**What was wrong.** The copy that the window starts with administrator permission is handed a
+temporary profile and the digest of the approved plan. It was treated as such a copy only once that
+profile had been read. When the file could not be used (the temporary folder was cleaned, a path or
+an identifier that cannot be read), the window opened on Applications as an ordinary window:
+elevated, possibly under another account, and free to save, rename and delete the profiles in that
+account's Documents, and to run elevated what is meant to run without. Read in the code on
+2026-12-21, not seen happen.
+
+**Decided.**
+
+1. What the process is, is decided once, when the window is built: it was given the two arguments
+   only the relaunch writes, and it is elevated. The profile being usable decides what goes with
+   it: the page the window opens on, whether the approved plan starts by itself, the label of the
+   approved selection, and the note of an update plan about ticks that are not in it. In a copy
+   that was handed nothing usable the ticks are the person's own, so that note shows.
+2. Profiles are edited in no window that was given those two arguments, elevated or not. This
+   amends "The elevated copy edits nothing" (2026-12-09), which rested on the elevation. The
+   question "is this process elevated" answers no when it cannot tell: the safe answer before
+   running something, and the wrong one before writing a file. The preferences settled it the same
+   way earlier the same day.
+3. That window has a message of its own. The ordinary one names a file the person never chose and
+   sends them to choose below. This one says that the approved selection could not be used and why,
+   that nothing was installed or updated, and to close the window and start WinForge again.
+4. A saved profile that cannot be used keeps its reason under the chooser in every window. Only the
+   button that deletes it goes where profiles are not edited. The reason went with the button
+   until now, in a copy whose selection was usable too, against what `docs/interface.md` says.
+
+**Rejected.** Closing the copy: the window that asked for the permission has already gone, and the
+person would be left with nothing to read. Opening it on a page with nothing but the message: a
+seventh page for a case nobody has seen happen, when the limits above already make the ordinary
+pages safe there.
+
+**Limits.** A copy that did not obtain the elevation can no longer edit profiles, which it could.
+A plan made only of applications installed for one account holds nothing this window may run: its
+button is disabled, and the sentence above it speaks of a run that will not take place. That was
+already so for a copy whose selection was usable, and is on the roadmap.

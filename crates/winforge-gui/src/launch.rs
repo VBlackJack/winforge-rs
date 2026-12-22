@@ -128,6 +128,14 @@ pub enum Banner {
         /// Why.
         problem: ProfileProblem,
     },
+    /// The selection handed to a relay copy could not be used, so the plan the person
+    /// approved was not carried out.
+    HandoffRefused {
+        /// The temporary file the selection was handed over in.
+        path: PathBuf,
+        /// Why.
+        problem: ProfileProblem,
+    },
     /// A run that a restart interrupted is waiting to be picked up.
     ResumeAvailable {
         /// The plan that was interrupted.
@@ -201,6 +209,20 @@ pub enum Banner {
         /// installs the tool and then these applications.
         ids: String,
     },
+}
+
+impl Banner {
+    /// This banner as a window says it: in a relay copy, see [`is_relay_copy`], a profile
+    /// that could not be used is the handoff of an approved plan that failed, not a file the
+    /// person chose.
+    pub(crate) fn in_window(self, relay_copy: bool) -> Self {
+        match self {
+            Self::ProfileRejected { path, problem } if relay_copy => {
+                Self::HandoffRefused { path, problem }
+            }
+            other => other,
+        }
+    }
 }
 
 /// Why this program could not start itself again with administrator permission.

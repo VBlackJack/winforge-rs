@@ -58,9 +58,10 @@ pâle bordée de violet est le choix en vigueur parmi plusieurs, et le rouge dé
   violet : elle existe parce que la suppression ne se défait pas. Un profil fourni n'est
   jamais modifié : il ne propose que "Enregistrer sous", avec `<nom>-2` suggéré, et dit
   pourquoi. Un profil posé à côté de l'exécutable ne propose que
-  "Enregistrer sous". La copie élevée ne propose aucune modification, ni l'enregistrement sur
-  Résultat, parce qu'elle peut tourner sous un autre compte dont les Documents ne sont pas ceux
-  de la personne.
+  "Enregistrer sous". Une copie que WinForge démarre pour exécuter un plan approuvé ne propose
+  aucune modification, ni l'enregistrement sur Résultat, qu'elle ait obtenu ou non
+  l'autorisation administrateur, parce qu'elle peut tourner sous un autre compte dont les
+  Documents ne sont pas ceux de la personne.
 - "Mettre à jour le profil" écrit les cases dans le fichier et rien d'autre. Les profils dont
   il hérite restent, un ordre d'installation qu'il déclare pour une application reste, et une
   case qui diffère de ce que donnent ses parents est écrite sur une ligne à elle. Une case qui
@@ -235,6 +236,11 @@ l'élévation n'a pas reçu ces arguments et exécute tout, comme avant. Il n'y 
 geste pour exécuter ce qui a été laissé de côté : relancer WinForge normalement, la cocher de
 nouveau et l'installer, ou pour une mise à jour appuyer de nouveau sur "Chercher les mises à
 jour".
+
+Une copie reste une copie quand la sélection qu'elle a reçue est inutilisable. Elle s'ouvre alors
+sur les applications et dit pourquoi, que rien n'a été installé ni mis à jour, et qu'il faut
+relancer WinForge. Si on s'en sert quand même, elle laisse de côté les mêmes opérations et ne
+modifie aucun profil.
 
 Quand la fenêtre n'est pas élevée et que le plan en a besoin, appuyer sur le bouton remet la
 sélection à une copie élevée du programme, qui s'ouvre, reconstruit le plan et **lance
