@@ -3821,6 +3821,9 @@ spawn. It does not close it.
 Amended on 2026-12-09: the 1618 retry loop and the winget bootstrap packages are now re-hashed
 too; see the entry of that date.
 
+Amended on 2026-12-21: a saved installer that has gone or can no longer be read now fails as
+`DriverCouldNotStart`, not as `NotSaved`; see the entry of that date.
+
 ---
 
 ## 2026-12-08 - Store package detection is answered by the package API
@@ -3986,6 +3989,9 @@ VM first.
 
 **Where this comes from.** The audit of 2026-12-08, finding A-04, parts b and d. It completes
 the "Deferred to Julien" list of the entry of 2026-12-08 on the executor, apart from the race.
+
+Amended on 2026-12-21: a saved installer that has gone or can no longer be read now fails as
+`DriverCouldNotStart`, not as `NotSaved`; see the entry of that date.
 
 ---
 
@@ -6732,3 +6738,44 @@ written that no test could run them; it is true of the simulator, and not of the
 not moved: the search field, the chooser of profiles and the buttons of a page can still be out of
 the window when it is too small for them. Only the nearest scrollable moves, and no page puts one
 inside another today. The real window was not watched.
+
+---
+
+## 2026-12-21 - An installer that can no longer be read is a program that could not start
+
+This entry amends two others: 2026-12-08 ("The executor refuses an install it cannot detect, and
+re-hashes an installer before it runs it") and 2026-12-09 ("An installer is hashed again before
+every 1618 retry, and each bootstrap package before its step"). Both said that a saved installer
+that has gone fails as `InstallerNotObtained` with `NotSaved`. What they decided about when the file
+is hashed, and that nothing is spawned, is unchanged.
+
+**Decided.** A saved installer that cannot be opened or read when it is hashed again, before the
+first start or before a retry, fails as `DriverCouldNotStart` with `CouldNotStart` and the class of
+failure Windows gave. The run log names the file. A file whose bytes changed keeps
+`InstallerNotObtained` with `DigestMismatch`.
+
+**Why.** Both interfaces said "The installer could not be obtained. The downloaded file could not
+be saved". It had been obtained and saved, and whoever reads that looks at the disk space or the
+download folder, when a scanner holds the file or something removed it. `NotSaved` is documented in
+the code as a file that "could not be written or put in place". The driver looks at the same file a
+moment later, to tell a package from a program, and since the same day it answers `CouldNotStart`
+when it cannot read it: one event had two names, depending on which look met it first.
+
+**Why changed bytes keep their class.** The same objection could be made, since that installer had
+been obtained too. The sentence that goes with it is about the digest, it is true and it is precise,
+and it is the one that says something may have been put in the place of the installer.
+
+**Rejected.** A new value of `AcquisitionRefusal` for a file that can no longer be read: older
+readers of a receipt would say that they read a reason they do not know, it takes a text in two
+interfaces and two languages, and the sentence around it would still say "could not be obtained".
+A wider wording of `NotSaved` ("could not be saved or read back"): one sentence for two causes, and
+the receipt would go on holding the wrong one.
+
+**Limits.** The sentence says that the program could not be started and what Windows answered, and
+does not say that the installer is the file concerned: the run log does. On a retry, the program had
+started once. When the first look refuses, the receipt holds no digest for that installer, as
+before: the digest is recorded once the look has passed. A receipt written by an earlier build keeps
+the old value, so there `not_saved` has two meanings. What tells the two origins apart is the action
+the error carries: a download that fails on a file reports a create, a save or a write, never a
+read. A test holds the mapping; that no download reports a read is a convention, written on the
+function.

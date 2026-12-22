@@ -228,8 +228,8 @@ pub struct Executor<'a, I: Inventory> {
 enum Ran {
     /// The last attempt ran and this is what it answered.
     Report(Result<DriverReport>),
-    /// The installer changed on disk before a retry, which therefore did not run.
-    Changed(EngineError),
+    /// The saved installer did not pass the check before a retry, which therefore did not run.
+    RecheckFailed(EngineError),
 }
 
 /// What one operation left behind.
@@ -632,14 +632,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
 
         let artifact = match Self::take_artifact(operation, downloads, log_path, observer) {
             Ok(artifact) => artifact,
-            Err(error) => {
-                return Settled::failed(
-                    error.to_string(),
-                    FailureCause::InstallerNotObtained {
-                        refusal: acquisition_refusal(&error),
-                    },
-                );
-            }
+            Err(error) => return Settled::failed(error.to_string(), installer_failure(&error)),
         };
         *digest = artifact
             .as_ref()
@@ -664,6 +657,11 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let report = match ran {
             Ran::Report(Ok(report)) => report,
             Ran::Report(Err(error)) => {
+                // The log says where the installer came from: end it on what went wrong.
+                // Without an artifact there may be no log, and a note would create one.
+                if artifact.is_some() {
+                    append_note(log_path, &error.to_string());
+                }
                 return Settled::failed(
                     error.to_string(),
                     FailureCause::DriverCouldNotStart {
@@ -671,22 +669,18 @@ impl<'a, I: Inventory> Executor<'a, I> {
                     },
                 );
             }
-            Ran::Changed(error) => return Self::installer_changed(&error, log_path),
+            Ran::RecheckFailed(error) => return Self::recheck_failed(&error, log_path),
         };
 
         let after = self.confirm(operation, application, &report, None, observer);
         self.settle(operation, application, &report, &after, &before_packages)
     }
 
-    /// The failure for an installer that changed on disk between two attempts.
-    fn installer_changed(error: &EngineError, log_path: &Path) -> Settled {
+    /// The failure for a saved installer that did not pass the check between two attempts: its
+    /// bytes changed, or it can no longer be read.
+    fn recheck_failed(error: &EngineError, log_path: &Path) -> Settled {
         append_note(log_path, &error.to_string());
-        Settled::failed(
-            error.to_string(),
-            FailureCause::InstallerNotObtained {
-                refusal: acquisition_refusal(error),
-            },
-        )
+        Settled::failed(error.to_string(), installer_failure(error))
     }
 
     /// The refusal for an operation that needs an elevated process when this one is not.
@@ -707,10 +701,11 @@ impl<'a, I: Inventory> Executor<'a, I> {
     /// bounded number of retries is not used up.
     ///
     /// `recheck` runs after the wait and right before each retry, never before the first
-    /// attempt: an installer that changed on disk since it was saved is not run again.
+    /// attempt: an installer that changed on disk since it was saved, or can no longer be
+    /// read, is not run again.
     ///
     /// The [`ProgressEvent::Retrying`] event is emitted before the wait and the recheck, so a
-    /// file that changed can announce a retry that then does not happen.
+    /// file that changed or can no longer be read can announce a retry that then does not happen.
     fn run_with_retries(
         &self,
         operation: &Operation,
@@ -733,7 +728,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
                     });
                     std::thread::sleep(self.options.already_running_delay);
                     if let Err(error) = recheck() {
-                        break Ran::Changed(error);
+                        break Ran::RecheckFailed(error);
                     }
                 }
                 other => break Ran::Report(other),
@@ -777,7 +772,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
         let report = match ran {
             Ran::Report(Ok(report)) => report,
             // An update checks nothing, so this arm only keeps the match total.
-            Ran::Changed(error) => return Self::installer_changed(&error, log_path),
+            Ran::RecheckFailed(error) => return Self::recheck_failed(&error, log_path),
             Ran::Report(Err(error)) => {
                 return Settled::failed(
                     error.to_string(),
@@ -1186,6 +1181,28 @@ fn update_post_run(before: Option<&Version>, after: &DetectionOutcome) -> PostRu
     )
 }
 
+/// Why an operation fails when its installer cannot be handed to the driver.
+///
+/// It rests on a convention: a download fails while creating, saving or writing its file and
+/// never reports [`IoAction::Read`]. Only the later look at a saved file reads it, so that
+/// error means the file was saved and the program could not be started. Everything else is an
+/// installer that was not obtained, changed bytes included.
+fn installer_failure(error: &EngineError) -> FailureCause {
+    if let EngineError::Io {
+        action: IoAction::Read,
+        ..
+    } = error
+    {
+        FailureCause::DriverCouldNotStart {
+            refusal: start_refusal(error),
+        }
+    } else {
+        FailureCause::InstallerNotObtained {
+            refusal: acquisition_refusal(error),
+        }
+    }
+}
+
 /// The verdict of a failed download, in the vocabulary of the core.
 ///
 /// Exhaustive on purpose: a new engine error has to be placed here. The variants that a
@@ -1230,12 +1247,23 @@ fn acquisition_refusal(error: &EngineError) -> AcquisitionRefusal {
 /// Exhaustive on purpose, like [`acquisition_refusal`]. One known imprecision: the runner
 /// reports a failed wait on a program that did start as the same error as a failed start, so
 /// that case reads as [`StartRefusal::CouldNotStart`].
+///
+/// The action of an [`EngineError::Io`] tells what failed. [`IoAction::Read`] is an installer
+/// that could not be read before it was run, by the driver or by the check of the saved file,
+/// so the program could not be started. Every other action reads as
+/// [`StartRefusal::LogUnavailable`]: preparing the log in the runner only reports
+/// [`IoAction::Create`], [`IoAction::Open`] and [`IoAction::Share`].
 fn start_refusal(error: &EngineError) -> StartRefusal {
     match error {
         EngineError::ToolMissing { .. } => StartRefusal::CouldNotStart {
             failure: IoFailureKind::NotFound,
         },
-        EngineError::Spawn { source, .. } => StartRefusal::CouldNotStart {
+        EngineError::Spawn { source, .. }
+        | EngineError::Io {
+            action: IoAction::Read,
+            source,
+            ..
+        } => StartRefusal::CouldNotStart {
             failure: IoFailureKind::from(source),
         },
         EngineError::Timeout { seconds, .. } => StartRefusal::TimedOut { seconds: *seconds },
@@ -1360,11 +1388,11 @@ fn append_note(path: &Path, line: &str) {
 mod tests {
     use std::path::PathBuf;
 
-    use winforge_core::plan::{AcquisitionRefusal, IoFailureKind, StartRefusal};
-    use winforge_core::source::SourceKind;
+    use winforge_core::plan::{AcquisitionRefusal, FailureCause, IoFailureKind, StartRefusal};
+    use winforge_core::source::{Sha256Digest, SourceKind};
 
-    use super::{acquisition_refusal, start_refusal};
-    use crate::error::{EngineError, IoAction, RequiredTool, UrlRefusal};
+    use super::{acquisition_refusal, installer_failure, start_refusal};
+    use crate::error::{ArtifactChange, EngineError, IoAction, RequiredTool, UrlRefusal};
     use crate::verify::{ContentKind, InstallerRefusal};
 
     fn url() -> String {
@@ -1512,6 +1540,36 @@ mod tests {
                 },
             ),
             (
+                EngineError::io(
+                    IoAction::Open,
+                    PathBuf::from("log"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                StartRefusal::LogUnavailable {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
+                EngineError::io(
+                    IoAction::Create,
+                    PathBuf::from("logs"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                StartRefusal::LogUnavailable {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
+                EngineError::io(
+                    IoAction::Read,
+                    PathBuf::from("setup.exe"),
+                    std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                ),
+                StartRefusal::CouldNotStart {
+                    failure: IoFailureKind::PermissionDenied,
+                },
+            ),
+            (
                 EngineError::MissingArtifact(app()),
                 StartRefusal::NoInstallerFile,
             ),
@@ -1547,6 +1605,60 @@ mod tests {
             status: 500,
         };
         assert_eq!(start_refusal(&error), StartRefusal::Unknown);
+    }
+
+    #[test]
+    fn only_an_unreadable_saved_installer_is_a_program_that_could_not_start() {
+        let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let io = |action| EngineError::io(action, PathBuf::from("setup.exe"), denied());
+        let not_obtained = |refusal| FailureCause::InstallerNotObtained { refusal };
+        let not_saved = || {
+            not_obtained(AcquisitionRefusal::NotSaved {
+                failure: IoFailureKind::PermissionDenied,
+            })
+        };
+        let cases = [
+            (
+                io(IoAction::Read),
+                FailureCause::DriverCouldNotStart {
+                    refusal: StartRefusal::CouldNotStart {
+                        failure: IoFailureKind::PermissionDenied,
+                    },
+                },
+            ),
+            (io(IoAction::Write), not_saved()),
+            (io(IoAction::Save), not_saved()),
+            (io(IoAction::Create), not_saved()),
+            (
+                EngineError::ArtifactChanged(Box::new(ArtifactChange {
+                    path: PathBuf::from("setup.exe"),
+                    recorded: Sha256Digest::from_bytes([0; 32]),
+                    actual: Sha256Digest::from_bytes([1; 32]),
+                })),
+                not_obtained(AcquisitionRefusal::DigestMismatch),
+            ),
+            (
+                EngineError::MissingArtifact(app()),
+                not_obtained(AcquisitionRefusal::NotDownloaded),
+            ),
+            (
+                EngineError::Network {
+                    url: url(),
+                    message: "dns".to_owned(),
+                },
+                not_obtained(AcquisitionRefusal::Unreachable),
+            ),
+            (
+                EngineError::HttpStatus {
+                    url: url(),
+                    status: 404,
+                },
+                not_obtained(AcquisitionRefusal::ServerRefused),
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(installer_failure(&error), expected, "{error}");
+        }
     }
 
     fn app() -> winforge_core::ids::AppId {

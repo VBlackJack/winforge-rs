@@ -21,7 +21,7 @@
 //! the product being replaced tried five switches in turn, and an installer that does not
 //! know a switch opens its window up to five times.
 
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 
 use winforge_core::install::{InstallSpec, UnattendedObstacle, classify_exit_code};
@@ -29,7 +29,7 @@ use winforge_core::plan::WhatRan;
 use winforge_core::source::SourceKind;
 
 use super::{DriverReport, InstallDriver, InstallRequest, UninstallRequest};
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, IoAction, Result};
 use crate::runner::{ProcessSpec, run_process};
 
 const MSIEXEC: &str = "msiexec.exe";
@@ -66,7 +66,8 @@ impl ArtifactDriver {
     /// # Errors
     ///
     /// Returns [`EngineError::CannotRunUnattended`] when the installer cannot be run
-    /// without a window.
+    /// without a window, and [`EngineError::Io`] with [`IoAction::Read`] when an artifact
+    /// without the `.msi` extension cannot be opened or read to tell what it is.
     pub fn command_for(
         request: &InstallRequest<'_>,
         artifact: &Path,
@@ -80,7 +81,7 @@ impl ArtifactDriver {
                     .unwrap_or(UnattendedObstacle::NeedsWindow),
             });
         }
-        if is_windows_installer_package(artifact) {
+        if is_windows_installer_package(artifact)? {
             let mut arguments = vec!["/i".to_owned(), artifact.display().to_string()];
             if spec.arguments.is_empty() {
                 arguments.extend(["/qn".to_owned(), "/norestart".to_owned()]);
@@ -106,18 +107,32 @@ fn names_all_users(argument: &str) -> bool {
 
 /// Whether `path` is a Windows Installer package: by its extension, or by the OLE
 /// signature a download without an extension still has.
-fn is_windows_installer_package(path: &Path) -> bool {
+///
+/// The extension answers without touching the disk. A file too short to hold the signature
+/// is not a package.
+///
+/// # Errors
+///
+/// Returns [`EngineError::Io`] with [`IoAction::Read`] when the file cannot be opened or
+/// read: an unknown file must not be taken for a program and run.
+fn is_windows_installer_package(path: &Path) -> Result<bool> {
     let by_extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case(MSI_EXTENSION));
     if by_extension {
-        return true;
+        return Ok(true);
     }
+    // `Read` for the open too: `Open` is what preparing the log reports, and the action is
+    // what tells the two apart downstream.
+    let unreadable = |source| EngineError::io(IoAction::Read, path, source);
+    let mut file = std::fs::File::open(path).map_err(unreadable)?;
     let mut head = [0_u8; OLE_SIGNATURE.len()];
-    std::fs::File::open(path)
-        .and_then(|mut file| file.read_exact(&mut head))
-        .is_ok_and(|()| head == OLE_SIGNATURE)
+    match file.read_exact(&mut head) {
+        Ok(()) => Ok(head == OLE_SIGNATURE),
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(false),
+        Err(source) => Err(unreadable(source)),
+    }
 }
 
 impl InstallDriver for ArtifactDriver {
@@ -154,7 +169,7 @@ impl InstallDriver for ArtifactDriver {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::Duration;
 
     use winforge_core::app::Application;
@@ -164,9 +179,35 @@ mod tests {
     use winforge_core::plan::{Operation, OperationReason};
     use winforge_core::source::SourceKind;
 
-    use super::ArtifactDriver;
+    use super::{ArtifactDriver, OLE_SIGNATURE};
     use crate::drivers::InstallRequest;
-    use crate::error::EngineError;
+    use crate::error::{EngineError, IoAction};
+
+    /// The start of a program: long enough to be compared, and not the OLE signature.
+    const EXECUTABLE_HEAD: &[u8] = b"MZ\x90\0\x03\0\0\0\x04\0\0\0";
+
+    /// A temporary folder holding one file, and the path of that file.
+    fn file_in_temp(name: &str, content: &[u8]) -> (tempfile::TempDir, PathBuf) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(name);
+        std::fs::write(&path, content).unwrap();
+        (folder, path)
+    }
+
+    /// Checks that `error` says `expected` could not be read, and returns the cause.
+    fn read_failure<'a>(error: &'a EngineError, expected: &Path) -> &'a std::io::Error {
+        let EngineError::Io {
+            action,
+            path,
+            source,
+        } = error
+        else {
+            panic!("expected an I/O error, got {error:?}");
+        };
+        assert_eq!(*action, IoAction::Read);
+        assert_eq!(path, expected);
+        source
+    }
 
     fn application(family: InstallerFamily, arguments: &[&str]) -> Application {
         Application {
@@ -322,21 +363,15 @@ mod tests {
 
     #[test]
     fn an_executable_never_gets_allusers() {
-        let (_, arguments) = command(
-            &application(InstallerFamily::Nsis, &["/S"]),
-            "C:\\work\\setup.exe",
-        )
-        .unwrap();
+        let (_folder, setup) = file_in_temp("setup.exe", EXECUTABLE_HEAD);
+        let setup = setup.to_str().unwrap();
+        let (_, arguments) = command(&application(InstallerFamily::Nsis, &["/S"]), setup).unwrap();
         assert!(
             !arguments
                 .iter()
                 .any(|argument| super::names_all_users(argument))
         );
-        let (_, defaults) = command(
-            &application(InstallerFamily::InnoSetup, &[]),
-            "C:\\work\\setup.exe",
-        )
-        .unwrap();
+        let (_, defaults) = command(&application(InstallerFamily::InnoSetup, &[]), setup).unwrap();
         assert!(
             !defaults
                 .iter()
@@ -346,12 +381,11 @@ mod tests {
 
     #[test]
     fn an_executable_takes_the_arguments_of_its_family() {
-        let (program, arguments) = command(
-            &application(InstallerFamily::InnoSetup, &[]),
-            "C:\\work\\setup.exe",
-        )
-        .unwrap();
-        assert_eq!(program, "C:\\work\\setup.exe");
+        let (_folder, setup) = file_in_temp("setup.exe", EXECUTABLE_HEAD);
+        let setup = setup.to_str().unwrap();
+        let (program, arguments) =
+            command(&application(InstallerFamily::InnoSetup, &[]), setup).unwrap();
+        assert_eq!(program, setup);
         assert_eq!(
             arguments,
             ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
@@ -360,9 +394,10 @@ mod tests {
 
     #[test]
     fn catalog_arguments_replace_the_family_ones() {
+        let (_folder, setup) = file_in_temp("setup.exe", EXECUTABLE_HEAD);
         let (_, arguments) = command(
             &application(InstallerFamily::Nsis, &["/S", "/D=C:\\Tool"]),
-            "setup.exe",
+            setup.to_str().unwrap(),
         )
         .unwrap();
         assert_eq!(arguments, ["/S", "/D=C:\\Tool"]);
@@ -377,5 +412,117 @@ mod tests {
         .unwrap_err();
         assert!(matches!(error, EngineError::CannotRunUnattended { .. }));
         assert!(error.to_string().contains("InstallShield"));
+    }
+
+    #[test]
+    fn a_missing_installer_is_refused_and_not_taken_for_a_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let setup = folder.path().join("setup.exe");
+        let error = command(
+            &application(InstallerFamily::InnoSetup, &[]),
+            setup.to_str().unwrap(),
+        )
+        .unwrap_err();
+        let source = read_failure(&error, &setup);
+        assert_eq!(source.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_installer_held_without_sharing_is_refused_at_the_open() {
+        use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        /// `ERROR_SHARING_VIOLATION`, which only an open reports.
+        const SHARING_VIOLATION: i32 = 32;
+
+        let folder = tempfile::tempdir().unwrap();
+        let setup = folder.path().join("setup.exe");
+        // Created by the holder itself: a scanner may still hold a file that was written,
+        // closed and opened again.
+        let mut holder = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(&setup)
+            .unwrap();
+        holder.write_all(EXECUTABLE_HEAD).unwrap();
+        let error = command(
+            &application(InstallerFamily::InnoSetup, &[]),
+            setup.to_str().unwrap(),
+        )
+        .unwrap_err();
+        let source = read_failure(&error, &setup);
+        assert_eq!(source.raw_os_error(), Some(SHARING_VIOLATION));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_installer_that_opens_but_cannot_be_read_is_refused() {
+        /// `ERROR_LOCK_VIOLATION`, which a read reports and an open does not.
+        const LOCK_VIOLATION: i32 = 33;
+
+        let (_folder, setup) = file_in_temp("setup.exe", EXECUTABLE_HEAD);
+        let holder = std::fs::File::open(&setup).unwrap();
+        holder.lock().unwrap();
+        let error = command(
+            &application(InstallerFamily::InnoSetup, &[]),
+            setup.to_str().unwrap(),
+        )
+        .unwrap_err();
+        let source = read_failure(&error, &setup);
+        assert_eq!(source.raw_os_error(), Some(LOCK_VIOLATION));
+    }
+
+    #[test]
+    fn a_file_shorter_than_the_signature_is_run_as_a_program() {
+        for content in [&[][..], &OLE_SIGNATURE[..3]] {
+            let (_folder, setup) = file_in_temp("setup.exe", content);
+            let setup = setup.to_str().unwrap();
+            let (program, arguments) =
+                command(&application(InstallerFamily::Nsis, &["/S"]), setup).unwrap();
+            assert_eq!(program, setup);
+            assert_eq!(arguments, ["/S"]);
+        }
+    }
+
+    #[test]
+    fn a_package_without_the_msi_extension_is_known_by_its_signature() {
+        let mut content = OLE_SIGNATURE.to_vec();
+        content.extend_from_slice(&[0; 8]);
+        let (_folder, download) = file_in_temp("download", &content);
+        let download = download.to_str().unwrap();
+        let (program, arguments) =
+            command(&application(InstallerFamily::Msi, &[]), download).unwrap();
+        assert_eq!(program, "msiexec.exe");
+        assert_eq!(
+            arguments,
+            ["/i", download, "/qn", "/norestart", "ALLUSERS=1"]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_unreadable_installer_fails_the_installation_before_anything_is_prepared() {
+        use crate::drivers::InstallDriver;
+
+        let (folder, setup) = file_in_temp("setup.exe", EXECUTABLE_HEAD);
+        let holder = std::fs::File::open(&setup).unwrap();
+        holder.lock().unwrap();
+        let log_folder = folder.path().join("logs");
+        let log_path = log_folder.join("tool.log");
+        let application = application(InstallerFamily::Nsis, &["/S"]);
+        let operation = operation();
+        let request = InstallRequest {
+            operation: &operation,
+            application: &application,
+            artifact: Some(&setup),
+            log_path: Some(&log_path),
+            timeout: Duration::from_secs(1),
+        };
+        let error = ArtifactDriver::new().install(&request).unwrap_err();
+        read_failure(&error, &setup);
+        assert!(!log_path.exists());
+        assert!(!log_folder.exists());
     }
 }

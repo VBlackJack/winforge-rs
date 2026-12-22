@@ -500,7 +500,8 @@ pub enum AcquisitionRefusal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StartRefusal {
-    /// The system could not start the program: it is missing, or access was refused.
+    /// The system could not start the program: it is missing, or access was refused. Also
+    /// when its installer could not be read just before.
     CouldNotStart {
         /// What the system said.
         failure: IoFailureKind,
