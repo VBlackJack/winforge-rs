@@ -33,6 +33,7 @@ pub mod launch;
 pub mod machine;
 pub mod model;
 pub mod preferences;
+pub mod room;
 pub mod scroll;
 pub mod system;
 pub mod texts;
@@ -74,9 +75,9 @@ const LOG_FRONT: &str = "winforge-gui";
 /// 48 px taskbar, centred, the smallest still common on old PCs. Measured on such a virtual
 /// machine, the previous 1100x760 window opened wider than the screen and its right side was
 /// cut off; measured 2026-12-09 on that screen, the centred 1000x640 window is fully on screen above the taskbar.
-const WINDOW_SIZE: Size = Size::new(1000.0, 640.0);
+pub const WINDOW_SIZE: Size = Size::new(1000.0, 640.0);
 /// The smallest the window can be made.
-const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
+pub const MIN_WINDOW_SIZE: Size = Size::new(760.0, 520.0);
 
 /// The profile named by `--profile <file>` on the command line, if there is one.
 ///

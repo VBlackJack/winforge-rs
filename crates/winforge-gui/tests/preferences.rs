@@ -39,9 +39,9 @@ use winforge_gui::app::{App, Message, PREFERENCES_THEME, PROGRESS_CONTROL, Paths
 use winforge_gui::i18n::{current_language, select_from, use_language};
 use winforge_gui::launch::update_requested;
 use winforge_gui::preferences::Opening;
+use winforge_gui::room::Room;
 use winforge_gui::system::{Look, relaunch_parameters};
 use winforge_gui::view;
-use winforge_gui::widgets::{NAV_WIDTH, PAGE_PADDING};
 use winforge_gui::{
     configure, language_argument, profile_argument, start_argument, theme_argument,
 };
@@ -51,8 +51,8 @@ use support::{
     is_marked, text_containing_any, texts,
 };
 
-/// The smallest window, 760 by 520 logical pixels, seen at the highest zoom.
-const ZOOMED_IN: Size = Size::new(380.0, 260.0);
+/// A window narrow enough for the label of a choice not to fit on one line.
+const NARROW: Size = Size::new(320.0, 260.0);
 
 /// The height of one line of the label of a choice: 16 pixel text at 1.3.
 const LABEL_LINE: f32 = 16.0 * 1.3;
@@ -260,9 +260,10 @@ fn marks(app: &App, label: &str) -> bool {
 fn page_controls(ui: &mut Drawn<'_>) -> Vec<Rectangle> {
     let seen: Arc<Mutex<Vec<Rectangle>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&seen);
+    let places = ui.places_width();
     let _ = ui.find(move |candidate: Candidate<'_>| -> Option<()> {
         if let Candidate::Focusable { bounds, .. } = candidate
-            && bounds.x >= NAV_WIDTH
+            && bounds.x >= places
         {
             sink.lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -276,9 +277,10 @@ fn page_controls(ui: &mut Drawn<'_>) -> Vec<Rectangle> {
 /// Where the text `label` is drawn on the page, and the choice around it: the smallest control
 /// that holds the middle of the text.
 fn words_and_chip(ui: &mut Drawn<'_>, label: &str) -> (Rectangle, Rectangle) {
+    let places = ui.places_width();
     let words = texts(ui)
         .into_iter()
-        .find(|(content, bounds)| content == label && bounds.x >= NAV_WIDTH)
+        .find(|(content, bounds)| content == label && bounds.x >= places)
         .unwrap_or_else(|| panic!("{label:?} is drawn exactly as it was given"))
         .1;
     let chip = page_controls(ui)
@@ -312,7 +314,7 @@ fn a_choice_wider_than_the_page_wraps_its_label_and_is_as_tall_as_its_lines() {
     let app = on_preferences(dir.path());
     for (language, [dark, _, windows, _, _]) in CHOICES {
         let labels = [dark, windows];
-        let drawn = chips(&app, language, &labels, ZOOMED_IN);
+        let drawn = chips(&app, language, &labels, NARROW);
         for (label, (words, chip)) in labels.iter().zip(drawn) {
             assert!(
                 words.height >= 2.0 * LABEL_LINE - LAYOUT_TOLERANCE,
@@ -328,7 +330,8 @@ fn a_choice_wider_than_the_page_wraps_its_label_and_is_as_tall_as_its_lines() {
                 "{label:?} is inside its chip: text {words:?}, chip {chip:?}"
             );
             assert!(
-                chip.x + chip.width <= ZOOMED_IN.width - PAGE_PADDING + LAYOUT_TOLERANCE,
+                chip.x + chip.width
+                    <= NARROW.width - Room::of(NARROW).page_padding() + LAYOUT_TOLERANCE,
                 "the chip of {label:?} ends inside the page: {chip:?}"
             );
         }

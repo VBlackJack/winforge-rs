@@ -29,35 +29,25 @@
 
 mod support;
 
-use std::sync::{Arc, MutexGuard};
+use std::sync::Arc;
 
-use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable};
-use iced::advanced::widget::{Id, Operation};
-use iced::keyboard::key::{Named, NativeCode, Physical};
-use iced::keyboard::{self, Key, Location, Modifiers};
-use iced::mouse::{self, ScrollDelta};
-use iced::{Event, Font, Point, Rectangle, Settings, Size, Task, Vector, event, window};
-use iced_test::core::clipboard;
-use iced_test::core::renderer::Headless;
-use iced_test::futures::futures::StreamExt;
-use iced_test::futures::futures::executor::block_on;
-use iced_test::runtime::user_interface::{Cache, UserInterface};
-use iced_test::runtime::{Action, task};
+use iced::advanced::widget::Id;
+use iced::keyboard::Modifiers;
+use iced::keyboard::key::Named;
+use iced::{Event, Point, Rectangle, Size, mouse};
 use tempfile::TempDir;
 use winforge_core::catalog::Catalog;
 use winforge_core::ids::ProfileName;
 use winforge_engine::profile_store::{ProfileStore, flat_profile};
 use winforge_gui::app::{
     APPLICATIONS_LIST, App, EditMode, Message, NAVIGATION_LIST, PLAN_LIST, PREFERENCES_PAGE,
-    PREFERENCES_THEME, PROGRESS_LOG, PROGRESS_ROWS, Place, PlanState, SEARCH_FIELD, Work, shortcut,
+    PREFERENCES_THEME, PROGRESS_LOG, PROGRESS_ROWS, Place, PlanState, SEARCH_FIELD, Work,
 };
-use winforge_gui::i18n::use_language;
 use winforge_gui::widgets::{NAV_WIDTH, PAGE_PADDING};
 use winforge_gui::worker::RunEvent;
 
-use support::{
-    FakeMachine, app_id, app_with, application, catalog_of, config, feed, rendering_turn,
-};
+use support::screen::{Look, SLACK, Screen, TOO_MANY_PRESSES, key_press, on_applications};
+use support::{FakeMachine, app_id, app_with, application, catalog_of, config, feed};
 
 /// The smallest window, 760 by 520 logical pixels, seen at the highest zoom.
 const ZOOMED_IN: Size = Size::new(380.0, 260.0);
@@ -68,396 +58,13 @@ const ORDINARY: Size = Size::new(1000.0, 640.0);
 /// A window in which three applications and the list of places all fit.
 const ROOMY: Size = Size::new(1100.0, 900.0);
 
-/// More presses of Tab than any window of these tests has controls.
-const TOO_MANY_PRESSES: usize = 100;
-
-/// How far off a measure may be, in logical pixels.
-const SLACK: f32 = 0.5;
+/// Too narrow for the ordinary form, and tall enough for the whole list of places.
+const NARROW_AND_TALL: Size = Size::new(690.0, 900.0);
 
 const DIM_NOTE: &str =
     "A dimmed entry has nothing to show yet, or cannot be opened while a run is in progress.";
 
-// ---- What the tests see of the window ---------------------------------------------------
-
-/// The part of the window a widget can be seen in, and how far scrolling has moved it.
-#[derive(Debug, Clone, Copy)]
-struct Frame {
-    view: Rectangle,
-    shift: Vector,
-}
-
-/// Whether `inner` lies whole inside `outer`.
-fn holds(outer: Rectangle, inner: Rectangle) -> bool {
-    inner.x >= outer.x - SLACK
-        && inner.y >= outer.y - SLACK
-        && inner.x + inner.width <= outer.x + outer.width + SLACK
-        && inner.y + inner.height <= outer.y + outer.height + SLACK
-}
-
-#[derive(Debug, Clone)]
-struct Focused {
-    id: Option<Id>,
-    /// Where it is on screen, whether or not it can be seen there.
-    on_screen: Rectangle,
-    /// Whether all of it can be seen.
-    whole: bool,
-    /// The name of the scrollable around it, when it is in one that has a name.
-    held_by: Option<Id>,
-}
-
-#[derive(Debug, Clone)]
-struct Scrolled {
-    id: Option<Id>,
-    on_screen: Rectangle,
-    offset: f32,
-}
-
-#[derive(Debug, Clone)]
-struct Written {
-    words: String,
-    on_screen: Rectangle,
-    whole: bool,
-}
-
-/// An operation that changes nothing and notes what it walks past.
-struct Look {
-    window: Frame,
-    around: Vec<(Frame, Option<Id>)>,
-    opened: Option<(Frame, Option<Id>)>,
-    focused: Option<Focused>,
-    controls: Vec<Rectangle>,
-    scrolls: Vec<Scrolled>,
-    texts: Vec<Written>,
-}
-
-impl Look {
-    fn new(size: Size) -> Self {
-        Self {
-            window: Frame {
-                view: Rectangle::with_size(size),
-                shift: Vector::ZERO,
-            },
-            around: Vec::new(),
-            opened: None,
-            focused: None,
-            controls: Vec::new(),
-            scrolls: Vec::new(),
-            texts: Vec::new(),
-        }
-    }
-
-    fn frame(&self) -> Frame {
-        self.around.last().map_or(self.window, |(frame, _)| *frame)
-    }
-
-    fn focus(&self) -> &Focused {
-        self.focused.as_ref().expect("a control holds focus")
-    }
-
-    /// Whether the control holding focus shows the words `label`.
-    fn focus_reads(&self, label: &str) -> bool {
-        self.focused.as_ref().is_some_and(|focused| {
-            self.texts.iter().any(|text| {
-                text.words == label && focused.on_screen.contains(text.on_screen.center())
-            })
-        })
-    }
-
-    /// Whether `words` are written whole in view in the list of places.
-    fn places_show(&self, words: &str) -> bool {
-        self.texts
-            .iter()
-            .any(|text| text.words == words && text.on_screen.x < NAV_WIDTH && text.whole)
-    }
-
-    fn scrollable(&self, name: &'static str) -> &Scrolled {
-        self.scrolls
-            .iter()
-            .find(|scrolled| scrolled.id == Some(Id::from(name)))
-            .unwrap_or_else(|| panic!("a scrollable called {name:?} is drawn"))
-    }
-
-    fn offset(&self, name: &'static str) -> f32 {
-        self.scrollable(name).offset
-    }
-
-    fn offsets(&self) -> Vec<f32> {
-        self.scrolls
-            .iter()
-            .map(|scrolled| scrolled.offset)
-            .collect()
-    }
-
-    /// Whether `words` are written whole in view somewhere in the window.
-    fn shows(&self, words: &str) -> bool {
-        self.texts
-            .iter()
-            .any(|text| text.words == words && text.whole)
-    }
-
-    fn assert_focus_in_view(&self) {
-        let focused = self.focus();
-        assert!(
-            focused.whole,
-            "the focused control is whole in view: {focused:?}, scrollables {:?}",
-            self.scrolls
-        );
-    }
-}
-
-impl Operation<()> for Look {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<()>)) {
-        let opened = self.opened.take();
-        let entered = opened.is_some();
-        self.around.extend(opened);
-        operate(self);
-        if entered {
-            self.around.pop();
-        }
-    }
-
-    fn scrollable(
-        &mut self,
-        id: Option<&Id>,
-        bounds: Rectangle,
-        _content_bounds: Rectangle,
-        translation: Vector,
-        _state: &mut dyn Scrollable,
-    ) {
-        let outer = self.frame();
-        let on_screen = bounds + outer.shift;
-        self.scrolls.push(Scrolled {
-            id: id.cloned(),
-            on_screen,
-            offset: translation.y,
-        });
-        let inner = Frame {
-            view: outer.view.intersection(&on_screen).unwrap_or_default(),
-            shift: outer.shift - translation,
-        };
-        self.opened = Some((inner, id.cloned()));
-    }
-
-    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
-        let frame = self.frame();
-        let on_screen = bounds + frame.shift;
-        self.controls.push(on_screen);
-        if state.is_focused() {
-            self.focused = Some(Focused {
-                id: id.cloned(),
-                on_screen,
-                whole: holds(frame.view, on_screen),
-                held_by: self.around.last().and_then(|(_, name)| name.clone()),
-            });
-        }
-    }
-
-    fn text(&mut self, _id: Option<&Id>, bounds: Rectangle, words: &str) {
-        let frame = self.frame();
-        let on_screen = bounds + frame.shift;
-        self.texts.push(Written {
-            words: words.to_owned(),
-            on_screen,
-            whole: holds(frame.view, on_screen),
-        });
-    }
-}
-
-// ---- The window, driven as the toolkit drives it ----------------------------------------
-
-fn key_press(named: Named, modifiers: Modifiers) -> Event {
-    Event::Keyboard(keyboard::Event::KeyPressed {
-        key: Key::Named(named),
-        modified_key: Key::Named(named),
-        physical_key: Physical::Unidentified(NativeCode::Unidentified),
-        location: Location::Standard,
-        modifiers,
-        text: None,
-        repeat: false,
-    })
-}
-
-/// The interface of a window of one size, with the state its widgets keep.
-struct Screen {
-    // Declared before the turn, so that the renderer is dropped before it is given back.
-    renderer: iced::Renderer,
-    cache: Cache,
-    size: Size,
-    _turn: MutexGuard<'static, ()>,
-}
-
-impl Screen {
-    fn new(size: Size) -> Self {
-        let turn = rendering_turn();
-        let settings = Settings::default();
-        let backend = std::env::var("ICED_TEST_BACKEND").ok();
-        let renderer = block_on(<iced::Renderer as Headless>::new(
-            Font::with_name("Fira Sans"),
-            settings.default_text_size,
-            backend.as_deref(),
-        ))
-        .expect("a headless renderer");
-        Self {
-            renderer,
-            cache: Cache::default(),
-            size,
-            _turn: turn,
-        }
-    }
-
-    /// Builds the window of `app` and runs `operation` on it, with what it chains.
-    fn operate(&mut self, app: &App, operation: &mut dyn Operation<()>) {
-        use_language("en");
-        let mut ui = UserInterface::build(
-            app.view(),
-            self.size,
-            std::mem::take(&mut self.cache),
-            &mut self.renderer,
-        );
-        ui.operate(&self.renderer, operation);
-        let mut outcome = operation.finish();
-        while let Outcome::Chain(mut next) = outcome {
-            ui.operate(&self.renderer, next.as_mut());
-            outcome = next.finish();
-        }
-        self.cache = ui.into_cache();
-    }
-
-    /// Runs the widget operations of `task`, in the order it gives them.
-    fn perform(&mut self, app: &App, task: Task<Message>) {
-        let Some(mut stream) = task::into_stream(task) else {
-            return;
-        };
-        while let Some(action) = block_on(stream.next()) {
-            let Action::Widget(mut operation) = action else {
-                panic!("the window asked for more than a widget operation");
-            };
-            self.operate(app, operation.as_mut());
-        }
-    }
-
-    fn look(&mut self, app: &App) -> Look {
-        let mut look = Look::new(self.size);
-        self.operate(app, &mut look);
-        look
-    }
-
-    /// Gives `events` to the widgets with the pointer at `cursor`, then hands what they publish
-    /// to the window, as the toolkit does.
-    fn events(&mut self, app: &mut App, cursor: mouse::Cursor, events: &[Event]) -> Look {
-        use_language("en");
-        let mut messages = Vec::new();
-        let mut ui = UserInterface::build(
-            app.view(),
-            self.size,
-            std::mem::take(&mut self.cache),
-            &mut self.renderer,
-        );
-        let _ = ui.update(
-            events,
-            cursor,
-            &mut self.renderer,
-            &mut clipboard::Null,
-            &mut messages,
-        );
-        self.cache = ui.into_cache();
-        for message in messages {
-            let task = app.update(message);
-            self.perform(app, task);
-        }
-        self.look(app)
-    }
-
-    /// Turns the wheel over `at`, moving the view down by `down` pixels, or up when negative.
-    fn wheel(&mut self, app: &mut App, at: Point, down: f32) -> Look {
-        let turn = Event::Mouse(mouse::Event::WheelScrolled {
-            delta: ScrollDelta::Pixels { x: 0.0, y: -down },
-        });
-        self.events(app, mouse::Cursor::Available(at), &[turn])
-    }
-
-    fn send(&mut self, app: &mut App, message: Message) -> Look {
-        let task = app.update(message);
-        self.perform(app, task);
-        self.look(app)
-    }
-
-    /// A key press, turned into a message by the window's own shortcut function.
-    fn press(&mut self, app: &mut App, named: Named, modifiers: Modifiers) -> Look {
-        let press = key_press(named, modifiers);
-        let message = shortcut(press, event::Status::Ignored, window::Id::unique())
-            .expect("a key of the window");
-        self.send(app, message)
-    }
-
-    /// Escape as the toolkit delivers it: to the widgets first, where a text field that holds
-    /// focus drops it and takes the event, and then to the window, which hears it all the same.
-    fn escape(&mut self, app: &mut App) -> Look {
-        let press = key_press(Named::Escape, Modifiers::empty());
-        let look = self.events(
-            app,
-            mouse::Cursor::Unavailable,
-            std::slice::from_ref(&press),
-        );
-        assert!(look.focused.is_none(), "the field dropped its focus");
-        let message = shortcut(press, event::Status::Captured, window::Id::unique())
-            .expect("a key of the window");
-        self.send(app, message)
-    }
-
-    fn tab(&mut self, app: &mut App) -> Look {
-        self.press(app, Named::Tab, Modifiers::empty())
-    }
-
-    fn shift_tab(&mut self, app: &mut App) -> Look {
-        self.press(app, Named::Tab, Modifiers::SHIFT)
-    }
-
-    /// Presses Tab, or Shift+Tab, until `until` says the window is the one looked for.
-    fn walk(
-        &mut self,
-        app: &mut App,
-        modifiers: Modifiers,
-        mut until: impl FnMut(&Look) -> bool,
-    ) -> Look {
-        for _ in 0..TOO_MANY_PRESSES {
-            let look = self.press(app, Named::Tab, modifiers);
-            if until(&look) {
-                return look;
-            }
-        }
-        panic!("{TOO_MANY_PRESSES} presses of Tab did not get there");
-    }
-}
-
 // ---- The windows ------------------------------------------------------------------------
-
-/// A catalog of `count` applications that need nothing from one another.
-fn many_applications(count: usize) -> Catalog {
-    catalog_of(
-        (0..count)
-            .map(|index| {
-                application(
-                    &format!("app{index:03}"),
-                    &format!("App {index:03}"),
-                    "utility",
-                    50,
-                )
-            })
-            .collect(),
-    )
-}
-
-/// A window on the applications, of which there are `count`, none ticked.
-fn on_applications(count: usize, dir: &TempDir, work: Work) -> App {
-    app_with(config(
-        Arc::new(FakeMachine::new()),
-        many_applications(count),
-        dir.path(),
-        None,
-        work,
-    ))
-}
 
 /// A window on the plan of installing `count` applications.
 fn on_a_plan_of(count: usize, dir: &TempDir, work: Work) -> App {
@@ -520,27 +127,42 @@ fn shift_tab_back_to_the_first_place_shows_the_heading_of_the_list_again() {
 
 #[test]
 fn the_entries_of_the_list_of_places_keep_their_bounds_whether_or_not_it_scrolls() {
-    for size in [ROOMY, ZOOMED_IN] {
+    // The window, the width of the list, its padding left and right, and whether it scrolls.
+    for (size, width, left, right, scrolls) in [
+        (ROOMY, NAV_WIDTH, PAGE_PADDING, PAGE_PADDING, false),
+        (ZOOMED_IN, 166.0, 8.0, 12.0, true),
+        (NARROW_AND_TALL, 166.0, 8.0, 12.0, false),
+    ] {
         let mut screen = Screen::new(size);
         let dir = TempDir::new().unwrap();
         let app = on_applications(3, &dir, Work::Inline);
 
         let look = screen.look(&app);
-        assert!((look.scrollable(NAVIGATION_LIST).on_screen.width - NAV_WIDTH).abs() < SLACK);
+        assert!((look.scrollable(NAVIGATION_LIST).on_screen.width - width).abs() < SLACK);
         let entries: Vec<&Rectangle> = look
             .controls
             .iter()
-            .filter(|control| control.x < NAV_WIDTH)
+            .filter(|control| control.x < width)
             .collect();
         assert_eq!(
             entries.len(),
             3,
             "the places that can be opened: {entries:?}"
         );
+        assert_eq!(
+            entries
+                .iter()
+                .any(|entry| entry.y + entry.height > size.height),
+            scrolls,
+            "{size:?}: {entries:?}"
+        );
         for entry in entries {
-            assert!((entry.x - PAGE_PADDING).abs() < SLACK, "{entry:?}");
-            let width = NAV_WIDTH - 2.0 * PAGE_PADDING;
-            assert!((entry.width - width).abs() < SLACK, "{entry:?}");
+            assert!((entry.x - left).abs() < SLACK, "{size:?}: {entry:?}");
+            let expected = width - left - right;
+            assert!(
+                (entry.width - expected).abs() < SLACK,
+                "{size:?}: {entry:?}"
+            );
         }
     }
 }
@@ -735,7 +357,7 @@ fn what_is_written_under_the_focused_tick_box_is_in_view_going_down_and_going_up
     }
 }
 
-/// The catalog of [`many_applications`] with every third description far longer.
+/// The catalog of `screen::many_applications` with every third description far longer.
 fn uneven_applications(count: usize) -> Catalog {
     catalog_of(
         (0..count)
@@ -831,14 +453,9 @@ fn a_click_on_a_tick_box_that_is_partly_in_view_scrolls_nothing() {
 
 // ---- A zoom step ------------------------------------------------------------------------
 
-/// Carries out a zoom step on a window whose real size is that of [`ORDINARY`], and returns
-/// the window as laid out at the new scale, before and after what the step asked for.
+/// A zoom step on a window whose real size is that of [`ORDINARY`].
 fn zoom(screen: &mut Screen, app: &mut App, step: Message) -> (Look, Look) {
-    let task = app.update(step);
-    screen.size = Size::new(ORDINARY.width / app.scale(), ORDINARY.height / app.scale());
-    let before = screen.look(app);
-    screen.perform(app, task);
-    (before, screen.look(app))
+    support::screen::zoom(screen, app, ORDINARY, step)
 }
 
 #[test]

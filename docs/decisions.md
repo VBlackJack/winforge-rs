@@ -7107,3 +7107,93 @@ is offered, and only the person can tell. Two applications asked for in one comm
 entry: the first removal takes it, and the second is told it was not found. The place where Windows keeps
 the families is known by observation and not promised by Microsoft: if it moves, nothing is offered. No
 real update and no real removal was run to check any of this.
+
+---
+
+## 2026-12-22 - The page of the applications has a second form, for when it is short of room
+
+**What was wrong.** Seen in the real window at 760 by 520: from 130 % of zoom the names of the
+applications were cut, and at 150 % there were none. The roadmap had counted the widths. Measured on
+the drawn page, the height failed first: with nothing chosen the list was 103 pixels tall at 130 %,
+12 at 140 % and had none from 150 %, because the search, the profiles and the footer are above and
+under it at every zoom. Giving back width alone would have repaired nothing.
+
+**Decided.**
+
+1. The page has two forms, chosen from the size it is drawn in: the present one from 700 by 480
+   logical pixels up, and a tight one under either. A zoom counts like a smaller window. The first
+   number is the sum of what stands side by side and of the longest word of a shipped name; the
+   second leaves two rows under a chosen profile. The smallest window turns tight at 110 %, the one
+   that opens at 140 %. Above, no text moved by more than 0.0002 pixel.
+2. In the tight form there is one scrollable. The profiles, the categories and any message above the
+   page are the head of the list and scroll with it. The search stays above and the count with
+   "Review the plan" under, always in view.
+3. The categories are behind one button that names the one in force. It opens them under it; choosing
+   one closes them and leaves the focus on the button, over the first row of the category.
+4. The list of places goes from 210 to 166 pixels and the margins shrink, on every page.
+5. Typing in the search shows the list from its first result, in both forms.
+6. What the window answers to a change of a profile, and the sentence that it will close by itself,
+   are brought into view, since the head of the list may be scrolled away. A name that is refused is
+   said above its field, not under the form: the field takes the focus back, and what is just above
+   it is in view with it, as far as the height allows. Correcting the name takes the refusal away,
+   which moves the field up, so the field is brought back into view.
+7. The search, the list and the footer are at the same place in the tree of widgets in both forms.
+   The toolkit keeps the focus, the text of a field and the scrolling of a list by that place, so
+   they survive the change, the scrolling as a number of pixels. What is not at the same place in
+   both loses the focus: after a zoom that leaves none on this page, it goes to the form that is
+   open, or to the search.
+
+**What is left for a name, and the height of the list**, in logical pixels, measured on the drawn page
+in French with nothing chosen. `tests/narrow_page.rs` holds these for every step of the zoom, with and
+without a profile chosen.
+
+| Zoom | 760 by 520, before | 760 by 520, now | 1000 by 640, before | 1000 by 640, now |
+|---|---|---|---|---|
+| 100 % | 229 x 286 | 229 x 286 | 469 x 406 | 469 x 406 |
+| 110 % | 160 x 197 | 472 x 358 | 378 x 348 | 378 x 348 |
+| 130 % | 54 x 103 | 366 x 285 | 238 x 258 | 238 x 258 |
+| 140 % | 12 x 12 | 324 x 257 | 183 x 181 | 495 x 343 |
+| 150 % | 0 x 0 | 288 x 232 | 136 x 151 | 448 x 312 |
+| 180 % | 0 x 0 | 203 x 146 | 25 x 0 | 337 x 241 |
+| 200 % | 0 x 0 | 161 x 117 | 0 x 0 | 281 x 205 |
+
+Up to 150 % every row of the shipped catalog is whole in the view. At 200 % in the smallest window 200
+of 208 are, in French; the others, with a long description, are shown from their top.
+
+**Rejected.** Three nested scrollables, one for the page, one for the categories and one for the list,
+which was the first design: a list that does not overflow still takes the finger that drags it, so the
+page could not be moved by touch, and the categories trapped the wheel. Giving the categories a share
+of the width, refused before for the two lines their labels need. A drop-down list: the keyboard does
+not reach it in this toolkit. Folding the profiles as well: a profile changed by hand, or ticks with no
+profile, would need sentences and states of their own, and filling the ticks would no longer be one
+press. A larger smallest window, which only delays the defect.
+
+**The order of Tab.** The same in both forms but for two things, both in the tight one: one button
+stands for the categories, and the buttons of a message come after the search, because the message is
+in the list.
+
+**Limits.** The form follows the size alone, so a message, a chosen profile and an open form
+together can still leave little of the list just above the limit. At 200 % in the smallest window,
+333 pixels of profiles and of the category button come before the first row in English and 375 in
+French, 458 and 518 with a shipped profile chosen, and the view shows 117. Going from one form to
+the other by resizing the window, and not by a zoom, can lose the focus from a control that is not
+in both.
+
+The place in the list is kept to the pixel and not to the row: the rows change height, and the first
+form has no head in its list. Measured after a search with many results at 140 % in the opening
+window: going back to 130 % starts the list 140 pixels down, which hides the first result and cuts
+the second, and scrolling up shows them. Starting the list again after each zoom was refused, since
+it would take their place away from whoever is reading down the results.
+
+A refusal taller than the view is cut at its top. A forbidden character gives one at 200 % in the
+smallest window: 104 pixels of text in English and 146 in French, in a view of 117 that also holds
+the field. The other pages only gained width. Touch was tested through the toolkit and not on a
+screen.
+
+**What was looked at.** The first form was compared with the version before, in 88 states: eleven
+states of the window, four sizes, both languages. The 23 672 texts have the same words in the same
+order, and none moved by more than 0.0002 pixel, because the same gaps are added in another order. Of
+the 88 pictures drawn by the software renderer of the toolkit, 73 are the same to the pixel and 13
+differ by 34 pixels at most. In the last two, the form of a copy at 760 by 520 in each language, the
+description of the first row is drawn half a pixel lower: 290.99997 became 291. The tight form was
+looked at in 30 such pictures. The real window was not watched.

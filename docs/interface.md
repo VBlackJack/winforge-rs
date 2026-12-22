@@ -42,6 +42,14 @@ that saves or renames a profile takes it while it is open.
 - Categories down the side, from the catalog, never a fixed list in code. Each is a chip as wide
   as the column and two lines tall, whatever its name, so choosing one moves nothing. The current
   one carries the check mark in front of its name.
+- When the page is short of room, under 700 pixels wide or 480 tall once the zoom is counted (from
+  110 % in the smallest window, from 140 % in the one that opens), it takes another form. The
+  profiles, the categories and any message above the page move into the list and scroll with it;
+  the search stays above and the count with "Review the plan" below, always in view. The categories
+  are behind one button that names the one in force, "Category: All (209)": it opens them under it,
+  and choosing one closes them. The list of places is narrower, on every page. Nothing changes in
+  a page that has the room.
+- Typing in the search shows the list from its first result.
 - One row per application: name, one-line description, the version installed when it is
   there, a tick box. An application already on the computer is shown as such rather than
   hidden, because hiding it makes the list change under somebody who reinstalls.
@@ -300,6 +308,12 @@ What was done about it, and what it is worth:
   categories, the preferences and the places on the left, which scroll like the rest. A zoom does
   the same when the control is not far from view. Resizing the window does not, and what is outside
   a list is not moved.
+- When Applications changes form with a zoom, the focus stays on the search, on an application, on
+  a place and on "Review the plan". The profiles, the categories and the buttons of a message are
+  not at the same place in both forms and lose it: it then goes to the search, or to the field or
+  the Cancel of the form that is open. The same goes for a zoom made while nothing had the focus.
+  Tab walks the same controls in the same order in both forms, but for two things: one button
+  stands for the categories, and the buttons of a message come after the search, not before it.
 - That makes the window usable without a mouse. It does not make it usable without sight.
 
 **Decided 2026-12-03: this ships, and it is stated plainly.** The accessible path is the

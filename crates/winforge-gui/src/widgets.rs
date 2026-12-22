@@ -19,8 +19,8 @@
 use iced::font::Weight;
 use iced::theme::palette::{Pair, mix};
 use iced::widget::text::{LineHeight, Wrapping};
-use iced::widget::{button, container, row, space, text};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme};
+use iced::widget::{button, column, container, row, space, text};
+use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme};
 
 use crate::app::Message;
 use crate::focus::{CONTROL_RADIUS, Surface, focusable};
@@ -711,9 +711,35 @@ pub fn boxed<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Messag
 /// replaces them: whoever cannot tell the colours apart reads the same thing.
 #[must_use]
 pub fn toned<'a>(tone: Tone, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    padded_box(tone, SPACING, content.into())
+}
+
+/// [`boxed`] with `padding` inside it, for a window that has no room to spare.
+#[must_use]
+pub fn boxed_within<'a>(
+    padding: f32,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    padded_box(Tone::Neutral, padding, content.into())
+}
+
+fn padded_box(tone: Tone, padding: f32, content: Element<'_, Message>) -> Element<'_, Message> {
     container(content)
-        .padding(SPACING)
+        .padding(padding)
         .width(Length::Fill)
         .style(tone.style())
         .into()
+}
+
+/// A place in a column for what is not always there, with `below` under it when it is.
+///
+/// The toolkit keeps focus and scroll offsets by position in the tree, so what comes and goes
+/// must not move what follows it: the place stays, empty, when there is nothing in it.
+pub(crate) fn slot(content: Option<Element<'_, Message>>, below: f32) -> Element<'_, Message> {
+    match content {
+        Some(content) => container(content)
+            .padding(Padding::ZERO.bottom(below))
+            .into(),
+        None => column![].into(),
+    }
 }

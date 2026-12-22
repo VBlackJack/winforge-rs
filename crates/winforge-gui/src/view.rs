@@ -18,7 +18,7 @@
 
 use std::path::Path;
 
-use iced::widget::{column, container, row, rule, scrollable, text};
+use iced::widget::{column, container, responsive, row, rule, scrollable, text};
 use iced::{Element, Length, Theme};
 use winforge_core::plan::{OperationKind, PlanId};
 use winforge_core::source::SourceKind;
@@ -29,10 +29,10 @@ use crate::i18n::fl;
 use crate::launch::{Banner, ElevationFailure, ForgetFailure};
 use crate::machine::ShellFailure;
 use crate::model::ProfileProblem;
+use crate::room::Room;
 use crate::texts;
 use crate::widgets::{
-    Emphasis, Fit, NAV_WIDTH, PAGE_PADDING, SPACING, Tone, action, boxed, choice, heading, note,
-    toned,
+    Emphasis, Fit, SPACING, Tone, action, boxed, choice, heading, note, slot, toned,
 };
 use crate::{
     view_afterwards, view_applications, view_plan, view_preferences, view_progress, view_updates,
@@ -95,36 +95,47 @@ impl App {
         }
     }
 
-    /// The window's content.
+    /// The window's content, in the form the size it is laid out in calls for.
     #[must_use]
     pub fn view(&self) -> Element<'_, Message> {
+        responsive(move |size| self.window(Room::of(size))).into()
+    }
+
+    /// The list of places and the place on show, in the form of `room`.
+    fn window(&self, room: Room) -> Element<'_, Message> {
+        // The progress page says it beside the stopping control, once. Every other page would
+        // say nothing, so the window that is about to close by itself says so above them.
+        let closing = (self.is_closing() && self.place != Place::Progress)
+            .then(|| self.run())
+            .flatten()
+            .map(|run| closing_banner(run.kind()));
+        let banner = self.notice.as_ref().map(|notice| {
+            let resume = self.emphasis_of(PrimaryButton::ResumeOpen);
+            banner_view(notice, self.shown_kind(), resume)
+        });
+        let mut above = [closing, banner];
         let page = match self.place {
-            Place::Applications => view_applications::page(self),
+            Place::Applications => {
+                // A tight window has no height to give them: they scroll with the list.
+                let mut in_the_list = [None, None];
+                if room == Room::Tight {
+                    std::mem::swap(&mut in_the_list, &mut above);
+                }
+                view_applications::page(self, room, in_the_list)
+            }
             Place::Updates => view_updates::page(self),
             Place::Plan => view_plan::page(self),
             Place::Progress => view_progress::page(self),
             Place::Afterwards => view_afterwards::page(self),
             Place::Preferences => view_preferences::page(self),
         };
-        let mut content = column![].spacing(SPACING).width(Length::Fill);
-        // The progress page says it beside the stopping control, once. Every other page would
-        // say nothing, so the window that is about to close by itself says so above them.
-        if self.is_closing()
-            && self.place != Place::Progress
-            && let Some(run) = self.run()
-        {
-            content = content.push(closing_banner(run.kind()));
-        }
-        if let Some(notice) = &self.notice {
-            let resume = self.emphasis_of(PrimaryButton::ResumeOpen);
-            content = content.push(banner_view(notice, self.shown_kind(), resume));
-        }
-        content = content.push(page);
+        let [closing, banner] = above.map(|element| slot(element, room.gap()));
+        let content = column![closing, banner, page].width(Length::Fill);
         row![
-            navigation(self),
+            navigation(self, room),
             rule::vertical(1),
             container(content)
-                .padding(PAGE_PADDING)
+                .padding(room.page_padding())
                 .width(Length::Fill)
                 .height(Length::Fill)
         ]
@@ -145,7 +156,7 @@ const NAVIGATION_PLACES: [Place; 6] = [
 /// The list of the places, in the order the work goes, the preferences last. It scrolls, for
 /// the zooms at which it is taller than the window, and is a scrollable at every size: the
 /// toolkit keeps focus by position in the tree. The padding is inside it, where the bar floats.
-fn navigation(app: &App) -> Element<'_, Message> {
+fn navigation(app: &App, room: Room) -> Element<'_, Message> {
     let entry = |place: Place, label: String| {
         choice(
             label,
@@ -171,11 +182,15 @@ fn navigation(app: &App) -> Element<'_, Message> {
     if NAVIGATION_PLACES.iter().any(|place| !app.can_open(*place)) {
         places = places.push(note(fl!("nav-disabled-note")));
     }
-    scrollable(container(places).padding(PAGE_PADDING).width(Length::Fill))
-        .id(NAVIGATION_LIST)
-        .width(NAV_WIDTH)
-        .height(Length::Fill)
-        .into()
+    scrollable(
+        container(places)
+            .padding(room.places_padding())
+            .width(Length::Fill),
+    )
+    .id(NAVIGATION_LIST)
+    .width(room.places_width())
+    .height(Length::Fill)
+    .into()
 }
 
 /// The sentence that says the window closes by itself once the step in progress ends, and how

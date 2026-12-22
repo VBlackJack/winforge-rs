@@ -24,7 +24,8 @@
 //!
 //! The toolkit brings nothing into view when focus moves either, so a key can put focus on a
 //! control that is scrolled away. [`reveal_focused`] is the operation that follows a move of
-//! focus, and [`reveal_focused_nearby`] the one that follows a zoom.
+//! focus, and [`reveal_focused_nearby`] the one that follows a zoom, or [`reveal_or_focus`]
+//! where a zoom can take the focused control away. [`start_at`] shows a named part of a list.
 
 use iced::advanced::widget::operation::scrollable::{AbsoluteOffset, RelativeOffset};
 use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable};
@@ -369,6 +370,137 @@ pub fn reveal_focused_nearby<T: Send + 'static>() -> impl Operation<T> {
     }
 }
 
+/// [`reveal_focused_nearby`] for a change that may have taken the focused control away: when
+/// no control of the window holds focus any more, `target` is given it and brought into view
+/// as [`reveal_focused`] does.
+#[must_use]
+pub fn reveal_or_focus<T: Send + 'static>(target: &'static str) -> impl Operation<T> {
+    Find {
+        reach: Reach::OneView,
+        fallback: Some(target),
+        ..Find::default()
+    }
+}
+
+/// Focuses the control called `target` alone, then brings it into view.
+struct FocusNamed {
+    target: &'static str,
+}
+
+impl<T: Send + 'static> Operation<T> for FocusNamed {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if id == Some(&Id::from(self.target)) {
+            state.focus();
+        } else {
+            state.unfocus();
+        }
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        Outcome::Chain(Box::new(Find::default()))
+    }
+}
+
+/// The operation that scrolls the scrollable called `list` so that the container called `part`
+/// inside it starts at the top of its view. When either is not drawn, or `part` is not inside
+/// `list`, nothing moves.
+///
+/// It walks the window twice, as [`reveal_focused`] does: a scrollable hands out its state
+/// before what it holds is visited.
+#[must_use]
+pub fn start_at<T: Send + 'static>(list: &'static str, part: &'static str) -> impl Operation<T> {
+    Locate {
+        list,
+        part,
+        opened: None,
+        origin: None,
+        top: None,
+    }
+}
+
+/// The first walk of [`start_at`].
+struct Locate {
+    list: &'static str,
+    part: &'static str,
+    /// Where the content of the list starts, once the list was just met, for the traversal
+    /// that goes into it.
+    opened: Option<f32>,
+    /// The same, while what is visited is inside the list.
+    origin: Option<f32>,
+    /// Where the part starts, from the start of that content.
+    top: Option<f32>,
+}
+
+impl<T: Send + 'static> Operation<T> for Locate {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        let outer = self.origin;
+        self.origin = self.opened.take().or(outer);
+        operate(self);
+        self.origin = outer;
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if let Some(origin) = self.origin
+            && id == Some(&Id::from(self.part))
+        {
+            self.top = Some(bounds.y - origin);
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _bounds: Rectangle,
+        content_bounds: Rectangle,
+        _translation: Vector,
+        _state: &mut dyn Scrollable,
+    ) {
+        self.opened = (id == Some(&Id::from(self.list))).then_some(content_bounds.y);
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        match self.top {
+            Some(offset) => Outcome::Chain(Box::new(StartAt {
+                list: self.list,
+                offset,
+            })),
+            None => Outcome::None,
+        }
+    }
+}
+
+/// The second walk of [`start_at`].
+struct StartAt {
+    list: &'static str,
+    offset: f32,
+}
+
+impl<T> Operation<T> for StartAt {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        _translation: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        if id == Some(&Id::from(self.list)) {
+            state.scroll_to(AbsoluteOffset {
+                x: None,
+                y: Some(self.offset),
+            });
+        }
+    }
+}
+
 /// What the first walk records about one scrollable.
 struct Holder {
     /// What it shows.
@@ -404,6 +536,10 @@ struct Find {
     /// A scrollable just met, whose content the next traversal visits.
     opened: Option<usize>,
     focused: Option<Found>,
+    /// Whether any control holds focus, in a scrollable or not.
+    holding: bool,
+    /// The control to focus when none does.
+    fallback: Option<&'static str>,
     reach: Reach,
 }
 
@@ -442,6 +578,7 @@ impl<T: Send + 'static> Operation<T> for Find {
     }
 
     fn focusable(&mut self, _id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        self.holding |= state.is_focused();
         let Some(&holder) = self.around.last() else {
             return;
         };
@@ -468,6 +605,11 @@ impl<T: Send + 'static> Operation<T> for Find {
     }
 
     fn finish(&self) -> Outcome<T> {
+        if !self.holding
+            && let Some(target) = self.fallback
+        {
+            return Outcome::Chain(Box::new(FocusNamed { target }));
+        }
         let Some(found) = &self.focused else {
             return Outcome::None;
         };
@@ -936,5 +1078,97 @@ mod tests {
         assert!((at("rows", "rows", 0.5) - 4_850.0).abs() < 0.01);
         assert!((at("rows", "rows", 7.0) - 9_700.0).abs() < 0.01);
         assert!(at("rows", "log", 0.5).abs() < f32::EPSILON);
+    }
+
+    /// Where the content of the list of [`start_in`] starts on screen.
+    const CONTENT_TOP: f32 = 100.0;
+
+    /// Walks a list holding a part at `inside`, then a part at `outside` it, as far as each
+    /// is given, and returns where [`start_at`] leaves a list that was at 400.
+    fn start_in(list: &'static str, inside: Option<f32>, outside: Option<f32>) -> f32 {
+        let mut state = Fake {
+            offset: 400.0,
+            view: 300.0,
+            content: 1_000.0,
+        };
+        let view = Rectangle::new(Point::new(0.0, CONTENT_TOP), Size::new(500.0, 300.0));
+        let all = Rectangle::new(Point::new(0.0, CONTENT_TOP), Size::new(500.0, 1_000.0));
+        let part = |top: f32| Rectangle::new(Point::new(0.0, top), Size::new(500.0, 50.0));
+        let id = Id::from(list);
+        let mut locate = start_at::<()>("list", "part");
+        locate.scrollable(Some(&id), view, all, Vector::ZERO, &mut state);
+        locate.traverse(&mut |content| {
+            if let Some(top) = inside {
+                content.container(Some(&Id::from("part")), part(top));
+            }
+        });
+        if let Some(top) = outside {
+            locate.container(Some(&Id::from("part")), part(top));
+        }
+        if let Outcome::Chain(mut next) = locate.finish() {
+            next.scrollable(Some(&id), view, all, Vector::ZERO, &mut state);
+        }
+        state.offset
+    }
+
+    #[test]
+    fn a_part_of_a_list_is_put_at_the_top_of_its_view() {
+        assert!((start_in("list", Some(CONTENT_TOP + 250.0), None) - 250.0).abs() < f32::EPSILON);
+        assert!(start_in("list", Some(CONTENT_TOP), None).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn nothing_moves_without_the_list_and_the_part_inside_it() {
+        let top = Some(CONTENT_TOP + 250.0);
+        for offset in [
+            start_in("list", None, None),
+            start_in("list", None, top),
+            start_in("other", top, None),
+        ] {
+            assert!((offset - 400.0).abs() < f32::EPSILON, "moved to {offset}");
+        }
+    }
+
+    #[test]
+    fn with_no_focus_the_named_control_is_given_it_and_then_looked_for() {
+        let bounds = Rectangle::new(Point::ORIGIN, Size::new(100.0, 20.0));
+        let mut find = reveal_or_focus::<()>("search");
+        find.focusable(Some(&Id::from("search")), bounds, &mut Control(false));
+        let Outcome::Chain(mut focus) = find.finish() else {
+            panic!("nothing holds focus, so something is to be done");
+        };
+        let mut search = Control(false);
+        focus.focusable(Some(&Id::from("search")), bounds, &mut search);
+        assert!(search.0);
+        let mut other = Control(true);
+        focus.focusable(None, bounds, &mut other);
+        assert!(!other.0);
+        assert!(matches!(focus.finish(), Outcome::Chain(_)));
+    }
+
+    #[test]
+    fn a_control_that_holds_focus_keeps_it_in_a_scrollable_or_not() {
+        let mut outside = Find {
+            fallback: Some("search"),
+            ..Find::default()
+        };
+        meet_control(&mut outside, 10.0, true);
+        assert!(matches!(Operation::<()>::finish(&outside), Outcome::None));
+
+        let mut inside = reveal_or_focus::<()>("search");
+        let mut state = Fake {
+            offset: 0.0,
+            view: 300.0,
+            content: 1_000.0,
+        };
+        let view = Rectangle::new(Point::ORIGIN, Size::new(500.0, 300.0));
+        let all = Rectangle::new(Point::ORIGIN, Size::new(500.0, 1_000.0));
+        inside.scrollable(None, view, all, Vector::ZERO, &mut state);
+        inside.traverse(&mut |content| meet_control(content, 290.0, true));
+        let Outcome::Chain(mut reveal) = inside.finish() else {
+            panic!("the control is under the view");
+        };
+        reveal.scrollable(None, view, all, Vector::ZERO, &mut state);
+        assert!(state.offset > 0.0);
     }
 }

@@ -94,7 +94,8 @@ impl App {
                     run.cancel.store(true, Ordering::SeqCst);
                     run.cancel_requested = true;
                 }
-                Task::none()
+                // The window now says it will close by itself.
+                self.show_head()
             }
         }
     }

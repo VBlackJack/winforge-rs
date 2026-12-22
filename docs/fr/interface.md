@@ -43,6 +43,15 @@ ouvert.
 - Les catégories sur le côté, prises dans le catalogue, jamais une liste figée dans le code.
   Chacune est une pastille aussi large que la colonne et haute de deux lignes, quel que soit son
   nom, si bien que choisir ne déplace rien. La catégorie courante porte la coche devant son nom.
+- Quand la page manque de place, sous 700 pixels de large ou 480 de haut une fois le zoom compté
+  (dès 110 % dans la plus petite fenêtre, dès 140 % dans celle qui s'ouvre), elle prend une autre
+  forme. Les profils, les catégories et le message éventuel au-dessus de la page passent dans la
+  liste et défilent avec elle ; la recherche reste au-dessus, et le compte avec "Voir le plan"
+  en dessous, toujours visibles. Les catégories sont derrière un seul bouton qui nomme celle en
+  vigueur, "Catégorie : Toutes (209)" : il les ouvre sous lui, et en choisir une les referme. La
+  liste des endroits est plus étroite, sur toutes les pages. Rien ne change dans une page qui a la
+  place.
+- Taper dans la recherche montre la liste depuis son premier résultat.
 - Une ligne par application : le nom, une description d'une ligne, la version installée
   quand elle est là, une case à cocher. Une application déjà présente sur l'ordinateur est
   montrée comme telle plutôt que masquée, parce que la masquer fait changer la liste sous
@@ -330,6 +339,13 @@ Ce qui a été fait à ce sujet, et ce que cela vaut :
   applications, les catégories, les préférences et les endroits à gauche, qui défilent comme le
   reste. Un zoom fait de même quand le contrôle n'est pas loin de l'écran. Redimensionner la
   fenêtre, non, et ce qui est hors d'une liste n'est pas déplacé.
+- Quand Applications change de forme avec un zoom, le focus reste sur la recherche, sur une
+  application, sur un endroit et sur "Voir le plan". Les profils, les catégories et les boutons
+  d'un message ne sont pas à la même place dans les deux formes et le perdent : il va alors à la
+  recherche, ou au champ ou à l'Annuler du formulaire ouvert. Il en va de même pour un zoom fait
+  alors que rien n'avait le focus. Tab parcourt les mêmes contrôles dans le même ordre dans les
+  deux formes, à deux choses près : un seul bouton tient lieu des catégories, et les boutons d'un
+  message viennent après la recherche, et non avant.
 - Cela rend la fenêtre utilisable sans souris. Cela ne la rend pas utilisable sans la vue.
 
 **Décidé le 2026-12-03 : ceci est livré, et c'est dit clairement.** Le chemin accessible est

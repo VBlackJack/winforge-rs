@@ -1461,27 +1461,21 @@ drifted into the cited line rather than on the construct the sentence names, so 
   itself and not on what Windows shows. Measured again on 2026-12-22: of the 686 named records here
   one carries either value, and it is an update. What stays: an unrelated program that registers
   itself alone at the same moment is still taken for the application.
-- **The applications page does not have the room it needs in the smallest window from 130 % of
-  zoom.** Seen in the real window on 2026-12-22, at 760 by 520: the list of places and the
-  categories keep their widths (210 and 230), so the list of applications gets what is left, and
-  its names are cut. Computed from the constants, in logical pixels, not measured: the width left
-  for a name and for the label of a category.
-
-  | Zoom | Name of an application | Label of a category |
-  |---|---|---|
-  | 100 % | 229 | 152 |
-  | 130 % | 54 | 152 |
-  | 150 % | 0 | 152 |
-  | 180 % | 0 | 91 |
-  | 200 % | 0 | 49 |
-
-  Giving the categories a share of the width instead was designed and refused by a challenge: at
-  130 % it leaves 59 for the label of a category, which breaks the two lines decided for them on
-  2026-12-21, and at 180 % the search, the profiles and the footer already take the whole height, so
-  the list has none whatever its width. What is needed is a layout for a narrow page, covering the
-  list of places, the profiles, the categories and the footer together. A larger window only delays
-  the defect: at the size the window opens with, 1000 by 640, the same formula gives a name 136 at
-  150 %, 25 at 180 % and nothing at 200 %.
+- **Closed on 2026-12-22: the applications page did not have the room it needs in the smallest
+  window from 130 % of zoom.** Seen in the real window at 760 by 520: the list of places and the
+  categories kept their widths, the list of applications got what was left, and its names were cut.
+  This item counted widths only. Measured on the drawn page, the height failed first: at 140 % the
+  list was 12 pixels tall, and from 150 % it had none. Under 700 by 480 logical pixels the page now
+  takes another form, in which everything but the search and the footer scrolls together. At 200 %
+  in that window a name has 161 pixels and the list 117, where 200 of the 208 applications measured
+  in French are whole. The reasoning, the measurements and the limits are in `docs/decisions.md`,
+  entry of 2026-12-22 on the narrow page.
+- **At the largest zooms the narrow page opens on the profiles, and no application shows before
+  scrolling.** In the smallest window at 200 %, 333 pixels of profiles and of the category
+  button come before the first row in English and 375 in French, and the list shows 117 at a
+  time. Typing in the search goes straight to the results. Folding the profiles too was refused
+  on 2026-12-22, because a profile changed by hand, or ticks made with no profile, would need
+  sentences and states of their own. Worth another look only if somebody works at that zoom.
 
 - **A chocolatey install of `autoruns` is detected by neither candidate.** The entry
   declares a chocolatey source, and the two file candidates name the manual Sysinternals
@@ -3099,7 +3093,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:2432` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
+  `crates/winforge-gui/src/app.rs:2523` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -3358,9 +3352,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
   after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
-  two directory names the command line declares. `crates/winforge-gui/src/app.rs:195` and `:197` <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
-  each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:206` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
-  `:218` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:208` and `:210` <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
+  each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:219` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
+  `:231` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
   line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
   tests: the two interfaces are free to drift apart, which would leave one writing receipts where
   the other cannot find them. One shared constant is the repair, and it changes no serialised
@@ -3457,7 +3451,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
   `crates/winforge-cli/src/data.rs:129` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
-  `run_download_options` (`crates/winforge-gui/src/app.rs:2567`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
+  `run_download_options` (`crates/winforge-gui/src/app.rs:2664`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -3595,7 +3589,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:57`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:928`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1998`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:2091`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the
