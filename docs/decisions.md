@@ -7309,6 +7309,8 @@ of 2026-12-20 on the version number leaves it to him.
    flaw named as a known limit, was compared and refused. The notes ask not to use the removal of
    v0.1.0-pre.1 from a terminal opened as administrator, and say what may be left when installing and
    updating.
+6. **`main` goes back to `0.1.0-dev` once the tag exists**, as the entry of 2026-12-20 on the version
+   number asks.
 
 **Local paths in the programs.** Both hold the paths of the libraries they were built from, under
 the user folder of the account that builds, for the messages of a panic. They hold no path of this

@@ -3839,6 +3839,9 @@ Two are still open: the one on exit code 1641 and the one on the family `squirre
   before, and the design's order is exactly backwards.
 
 On hold since 2026-12-10: none of these has been run in full. They wait for new virtual machines.
+`v0.1.0-pre.2` was published on 2026-12-23 without them. Its release notes name four more parts that
+were never tried for real: removing an application installed with the vendor's own installer,
+`winforge settings apply`, a run started from the window, and the compact form of the Applications page.
 Each one starts from a clean snapshot that has winget and is signed in, is run from an
 administrator prompt unless it says otherwise, and has its result recorded in
 `docs/decisions.md`. "Windows 11" means that Windows Server does not answer the question.
