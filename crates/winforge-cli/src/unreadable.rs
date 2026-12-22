@@ -24,8 +24,10 @@
 //! The cause is typed and never a sentence. A sentence would be in the run's language, and a
 //! machine reader must not depend on it. The convention is the one of the detection failures
 //! (`DetectionFailure` in `winforge-core`): a `kind` discriminant, and where the cause is a
-//! foreign error, a `detail` field holding that error's own message untranslated.
+//! foreign error, a `detail` field holding that error's own message untranslated. That message
+//! cannot be branched on, so a failed read also carries its kind, `io_kind`.
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde::Serialize;
@@ -33,6 +35,11 @@ use winforge_engine::{EngineCause, EngineError};
 
 /// The key the entry sits under, beside `format` and the payload's own key.
 pub(crate) const KEY: &str = "unreadable";
+
+/// `ERROR_SHARING_VIOLATION`: another program holds the file and does not share it.
+const SHARING_VIOLATION: i32 = 32;
+/// `ERROR_LOCK_VIOLATION`: another program holds a lock on the bytes being read.
+const LOCK_VIOLATION: i32 = 33;
 
 /// One file that could not be read, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -66,8 +73,11 @@ impl UnreadableFile {
 pub(crate) enum UnreadableCause {
     /// The file could not be opened or read.
     Io {
-        /// The operating system's own message.
+        /// The operating system's own message. For a file that is not valid text it is the
+        /// standard library's own English.
         detail: String,
+        /// What kind of failure it was, for a reader that cannot branch on a message.
+        io_kind: IoKind,
     },
     /// The file is not the JSON this build expects.
     Json {
@@ -101,11 +111,52 @@ pub(crate) enum UnreadableCause {
     },
 }
 
+/// The kinds of failed read a reader may act on differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum IoKind {
+    /// The file is not there.
+    NotFound,
+    /// The system refused access.
+    PermissionDenied,
+    /// Another program holds the file.
+    InUse,
+    /// The file is not valid text.
+    InvalidData,
+    /// Any other failure.
+    Other,
+}
+
+impl IoKind {
+    /// The kind of the failure inside `error`, or `Other` when `error` is not a failed read.
+    fn of(error: &EngineError) -> Self {
+        let EngineError::Io { source, .. } = error else {
+            return Self::Other;
+        };
+        // The two codes of Windows come first: the standard library gives neither a stable
+        // kind of its own.
+        let code = source.raw_os_error();
+        let held = code == Some(SHARING_VIOLATION) || code == Some(LOCK_VIOLATION);
+        if cfg!(windows) && held {
+            return Self::InUse;
+        }
+        match source.kind() {
+            ErrorKind::NotFound => Self::NotFound,
+            ErrorKind::PermissionDenied => Self::PermissionDenied,
+            ErrorKind::InvalidData => Self::InvalidData,
+            _ => Self::Other,
+        }
+    }
+}
+
 impl UnreadableCause {
     /// The cause of `error`, as data.
     fn of(error: &EngineError) -> Self {
         match error.cause() {
-            EngineCause::Io { detail, .. } => Self::Io { detail },
+            EngineCause::Io { detail, .. } => Self::Io {
+                detail,
+                io_kind: IoKind::of(error),
+            },
             EngineCause::Json {
                 line,
                 column,
@@ -154,7 +205,8 @@ impl UnreadableCause {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use winforge_engine::EngineError;
+    use winforge_engine::receipts::read_receipt;
+    use winforge_engine::{EngineError, IoAction};
 
     use super::UnreadableFile;
 
@@ -193,6 +245,77 @@ mod tests {
                 .as_str()
                 .is_some_and(|text| text.contains("access refused"))
         );
+    }
+
+    /// The `io_kind` given to a receipt the engine really failed to read, read the way the
+    /// listing reads it.
+    fn io_kind_of_a_refused_read(path: &Path) -> serde_json::Value {
+        let error = read_receipt(path).unwrap_err();
+        let value = serde_json::to_value(UnreadableFile::new(path, &error)).unwrap();
+        assert_eq!(value["cause"]["kind"], "io", "{error}");
+        value["cause"]["io_kind"].clone()
+    }
+
+    /// The `io_kind` given to a failed read whose system error is of `kind`.
+    fn io_kind_of_a_built_error(kind: std::io::ErrorKind) -> serde_json::Value {
+        let error = EngineError::Io {
+            action: IoAction::Read,
+            path: PathBuf::from("a.json"),
+            source: std::io::Error::from(kind),
+        };
+        let value = serde_json::to_value(UnreadableFile::new(Path::new("a.json"), &error)).unwrap();
+        value["cause"]["io_kind"].clone()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_receipt_another_handle_holds_without_sharing_is_in_use() {
+        use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        // Created by the holder itself: a scanner may still hold a file that was written,
+        // closed and opened again.
+        let mut holder = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        holder.write_all(b"{}").unwrap();
+        assert_eq!(io_kind_of_a_refused_read(&path), "in_use");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_receipt_that_opens_but_is_locked_by_another_handle_is_in_use() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        std::fs::write(&path, "{}").unwrap();
+        let holder = std::fs::File::open(&path).unwrap();
+        holder.lock().unwrap();
+        assert_eq!(io_kind_of_a_refused_read(&path), "in_use");
+    }
+
+    #[test]
+    fn a_receipt_that_is_not_text_is_invalid_data() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        std::fs::write(&path, [0xFF, 0xFE, 0x00]).unwrap();
+        assert_eq!(io_kind_of_a_refused_read(&path), "invalid_data");
+    }
+
+    #[test]
+    fn a_missing_file_a_refused_one_and_any_other_failure_are_told_apart() {
+        use std::io::ErrorKind;
+
+        assert_eq!(io_kind_of_a_built_error(ErrorKind::NotFound), "not_found");
+        assert_eq!(
+            io_kind_of_a_built_error(ErrorKind::PermissionDenied),
+            "permission_denied"
+        );
+        assert_eq!(io_kind_of_a_built_error(ErrorKind::TimedOut), "other");
     }
 
     #[test]

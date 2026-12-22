@@ -180,9 +180,9 @@ update-prefers-source = mise à jour par { $source }, non vérifiée
 update-not-checked = non vérifiée
 update-failed-winget-missing = winget n'est pas installé ou ne peut pas démarrer, aucune mise à jour n'a donc été vérifiée.
 update-failed-source = winget s'est terminé avec le code de sortie { $exit_code }, aucune mise à jour n'a donc été vérifiée.
-update-failed-run = winget n'a pas pu être exécuté ({ $detail }), aucune mise à jour n'a donc été vérifiée.
+update-failed-run = winget n'a donné aucune réponse lisible ({ $detail }), aucune mise à jour n'a donc été vérifiée.
 
-update-gap-check-failed = la vérification des mises à jour n'a pas pu s'exécuter, on ne sait donc rien à son sujet
+update-gap-check-failed = la vérification des mises à jour n'a donné aucune réponse, on ne sait donc rien à son sujet
 update-gap-winget-did-not-list = winget ne la liste pas, ce qui ne prouve pas qu'elle soit à jour
 update-gap-installed-version-unreadable = winget la liste (version { $available } proposée) mais n'a pas pu lire la version installée
 update-gap-several-installs = winget la liste deux fois, il y a donc deux installations et non une
@@ -278,7 +278,7 @@ update-plan-summary =
         [1] une laissée de côté
        *[other] { $skipped } laissées de côté
     }.
-update-plan-check-failed = La vérification des mises à jour n'a pas pu s'exécuter, ce qui suit n'est donc pas une réponse à la question de savoir si quelque chose est à jour.
+update-plan-check-failed = La vérification des mises à jour n'a donné aucune réponse, ce qui suit n'est donc pas une réponse à la question de savoir si quelque chose est à jour.
 
 ## Résultats, sous forme de proposition après le nom de l'application
 

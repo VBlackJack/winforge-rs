@@ -2043,7 +2043,7 @@ three.
 
 What this entry then recorded as still open was also false, and the roadmap now says so.
 Measured 2026-12-05: `every_skip_reason_reads_in_french`
-(`winforge-cli/src/render.rs:3573`) and `every_skip_reason_has_a_sentence_in_both_languages`
+(`winforge-cli/src/render.rs:3611`) and `every_skip_reason_has_a_sentence_in_both_languages`
 (`crates/winforge-gui/tests/skip_reasons.rs:73`) each walk `SkipReason::all` and assert the <!-- cite: crates/winforge-gui/tests/skip_reasons.rs = fn every_skip_reason_has_a_sentence_in_both_languages -->
 French text differs from the English and carries no phrase from the word list. Both
 interfaces assert exactly what this paragraph said nothing asserted. A correction that only
@@ -6565,7 +6565,9 @@ current choice, so focusing it recolours the edge rather than changing its shape
 2.26 to one between focused and not focused in Dracula. "None (untick all)" is marked whenever
 nothing is ticked, including at start-up, which follows the ticks rather than a choice. The mark is
 drawn at the size of the text, larger than the check inside a tick box. A label wider than its
-button is clipped at the button's outer edge, across its padding.
+button is clipped at the button's outer edge, across its padding. (Changed on 2026-12-22: in a row
+that wraps, which holds the profiles, the themes and the languages, a label wider than the row now
+wraps too, and its button is as tall as its lines. It stays true of the two columns.)
 
 ## 2026-12-21 - The window remembers its theme and its language
 

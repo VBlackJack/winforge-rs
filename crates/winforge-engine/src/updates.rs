@@ -219,7 +219,7 @@ pub enum UpdateCheckError {
         /// The exit code.
         exit_code: i32,
     },
-    /// The call could not be made or finished: a timeout, a file that cannot be created.
+    /// No answer could be read: a timeout, a temporary file not made, an unreadable output.
     #[error("{detail}")]
     Run {
         /// What went wrong, in English.

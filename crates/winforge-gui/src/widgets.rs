@@ -504,23 +504,24 @@ pub enum Fit {
         /// How many lines the label has room for.
         lines: u8,
     },
-    /// In a row that wraps: as wide as its label, up to the width of the row, one line tall,
-    /// and cut where the row ends. Widths are ragged in such a row, which is normal for chips,
-    /// but a line of the row is never taller than another.
+    /// In a row that wraps: as wide as its label, up to the width of the row. A label wider
+    /// than that wraps onto as many lines as it needs, breaking a word only when the word
+    /// alone does not fit, and the chip is as tall as its lines. Widths are ragged in such a
+    /// row, which is normal for chips; a chip is taller than one line only where its label
+    /// could not fit on one.
     Row,
 }
 
 impl Fit {
-    fn lines(self) -> u8 {
+    /// The height a choice of this fit asks for: in a column it does not depend on the label,
+    /// in a row it is that of the lines the label takes.
+    fn height(self) -> Length {
         match self {
-            Self::Column { lines } => lines.max(1),
-            Self::Row => 1,
+            Self::Column { lines } => Length::Fixed(
+                f32::from(lines.max(1)) * BODY_TEXT * LINE_SCALE + 2.0 * BUTTON_PADDING_Y,
+            ),
+            Self::Row => Length::Shrink,
         }
-    }
-
-    /// The height of a choice of this fit, which does not depend on its label.
-    fn height(self) -> f32 {
-        f32::from(self.lines()) * BODY_TEXT * LINE_SCALE + 2.0 * BUTTON_PADDING_Y
     }
 }
 
@@ -539,10 +540,12 @@ pub fn choice<'a>(
     id: Option<&'static str>,
     fit: Fit,
 ) -> Element<'a, Message> {
-    let (width, wrapping) = match fit {
-        Fit::Column { lines } if lines > 1 => (Length::Fill, Wrapping::WordOrGlyph),
-        Fit::Column { .. } => (Length::Fill, Wrapping::None),
-        Fit::Row => (Length::Shrink, Wrapping::None),
+    // What is inside a chip of a fixed height fills it, so that a short label is centred in
+    // it; inside a chip as tall as its label, it takes the height of the label.
+    let (width, wrapping, content_height) = match fit {
+        Fit::Column { lines } if lines > 1 => (Length::Fill, Wrapping::WordOrGlyph, Length::Fill),
+        Fit::Column { .. } => (Length::Fill, Wrapping::None, Length::Fill),
+        Fit::Row => (Length::Shrink, Wrapping::WordOrGlyph, Length::Shrink),
     };
     let mark: Element<'a, Message> = if current {
         text(CURRENT_MARK.to_string())
@@ -563,7 +566,7 @@ pub fn choice<'a>(
         .spacing(MARK_GAP)
         .align_y(Alignment::Center)
         .width(width)
-        .height(Length::Fill);
+        .height(content_height);
     let emphasis = if current {
         Emphasis::Current
     } else {

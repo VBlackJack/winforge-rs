@@ -334,7 +334,8 @@ la langue de la fenêtre, et ne veulent rien dire sans elle. La langue d'une com
 
 Également mesuré et pas encore traité : la fenêtre propose deux thèmes, Dracula et clair, tous
 deux mesurés par les tests de contraste, mais il n'y a pas de mode à contraste élevé, et le texte
-ne suit pas la taille de texte du système (Ctrl+plus et Ctrl+moins zooment).
+ne suit pas la taille de texte du système (Ctrl+plus et Ctrl+moins zooment, Ctrl+0 revient à
+100 %).
 
 ## Affichage sur un ordinateur sans pilote graphique
 

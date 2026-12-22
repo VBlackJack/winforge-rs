@@ -24,6 +24,8 @@ use winforge_core::detection::{InstallScope, InstalledPackage, RegistryView};
 
 const BRACED_GUID_LEN: usize = 38;
 const GUID_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
+/// The `ReleaseType` values by which a record says it is an update of something else.
+const UPDATE_RELEASE_TYPES: [&str; 4] = ["Security Update", "Update Rollup", "Hotfix", "Update"];
 
 /// The values of one uninstall key that matter, as read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -44,6 +46,10 @@ pub struct RawEntry {
     pub system_component: Option<u64>,
     /// `WindowsInstaller`.
     pub windows_installer: Option<u64>,
+    /// `ParentKeyName`.
+    pub parent_key_name: Option<String>,
+    /// `ReleaseType`.
+    pub release_type: Option<String>,
 }
 
 /// Whether `name` is a GUID in braces, the shape of a Windows Installer product code.
@@ -66,8 +72,25 @@ pub fn is_braced_guid(name: &str) -> bool {
             .all(|(group, len)| group.len() == len && group.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// Builds the package an uninstall key describes, or `None` when it is not one a person
-/// installed: no display name, or a system component.
+/// Whether the record says it is an update of something else: it names a parent, or its
+/// release type is one of `UPDATE_RELEASE_TYPES`.
+fn is_update(entry: &RawEntry) -> bool {
+    let has_parent = entry
+        .parent_key_name
+        .as_deref()
+        .is_some_and(|parent| !parent.trim().is_empty());
+    let has_update_type = entry.release_type.as_deref().is_some_and(|release_type| {
+        UPDATE_RELEASE_TYPES
+            .iter()
+            .any(|known| release_type.trim().eq_ignore_ascii_case(known))
+    });
+    has_parent || has_update_type
+}
+
+/// Builds the package an uninstall key describes, or `None` when it is not an application: no
+/// display name, a system component, or a record that says it is an update of something else.
+/// The last is refused because a registration that appears during an installation is taken for
+/// the application, with the command that removes it.
 #[must_use]
 pub fn build_package(
     key: &str,
@@ -76,6 +99,10 @@ pub fn build_package(
     view: RegistryView,
 ) -> Option<InstalledPackage> {
     if entry.system_component == Some(1) {
+        return None;
+    }
+    if is_update(&entry) {
+        log::debug!("the uninstall entry {key} says it is an update of something else: dropped");
         return None;
     }
     let display_name = entry.display_name.filter(|name| !name.trim().is_empty())?;
@@ -136,6 +163,40 @@ mod tests {
             ..entry("Hidden")
         };
         assert!(build("Key", raw).is_none());
+    }
+
+    #[test]
+    fn an_entry_that_names_a_parent_is_an_update_and_is_skipped() {
+        let raw = RawEntry {
+            parent_key_name: Some("OperatingSystem".to_owned()),
+            ..entry("Patch")
+        };
+        assert!(build("Key", raw).is_none());
+    }
+
+    #[test]
+    fn every_release_type_of_an_update_is_skipped_whatever_its_case() {
+        for release_type in ["SECURITY update", "update ROLLUP", "hotFix", " uPDATE "] {
+            let raw = RawEntry {
+                release_type: Some(release_type.to_owned()),
+                ..entry("Patch")
+            };
+            assert!(build("Key", raw).is_none(), "{release_type:?}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_release_type_and_a_blank_parent_are_kept() {
+        let unknown = RawEntry {
+            release_type: Some("Product".to_owned()),
+            ..entry("App")
+        };
+        assert!(build("Key", unknown).is_some());
+        let blank = RawEntry {
+            parent_key_name: Some("   ".to_owned()),
+            ..entry("App")
+        };
+        assert!(build("Key", blank).is_some());
     }
 
     #[test]

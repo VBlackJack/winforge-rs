@@ -768,7 +768,7 @@ pub enum UpdateCheckState {
 ///
 /// It shares the `plan-skipped-*` vocabulary with [`plan_report`] and nothing else: the
 /// `install-*` and `plan-operations-*` messages say "to install", which would be false
-/// here. `check` says what became of the question to winget: when it could not run, the
+/// here. `check` says what became of the question to winget: when it gave no answer, the
 /// report says first that what follows is not an answer about whether anything is up to
 /// date; when it was never asked, a sentence says so. Neither claims that nothing
 /// newer is offered.
@@ -3387,6 +3387,34 @@ mod tests {
                 &update_check_error_text(&fr, error),
                 &name,
             );
+        }
+    }
+
+    #[test]
+    fn a_check_that_gave_no_answer_never_says_that_winget_could_not_be_run_or_asked() {
+        // The same error covers a timeout after winget started and an output that could not
+        // be read, so a sentence about starting it would be false for those.
+        let (en, fr) = loaders();
+        let error = UpdateCheckError::Run {
+            detail: "a detail".to_owned(),
+        };
+        for (loader, said, claims) in [
+            (
+                &en,
+                "no answer that could be read",
+                ["could not be run", "be started", "be asked"],
+            ),
+            (
+                &fr,
+                "aucune réponse lisible",
+                ["pu être exécuté", "pu être démarré", "pu être interrogé"],
+            ),
+        ] {
+            let text = update_check_error_text(loader, &error);
+            assert!(text.contains(said) && text.contains("a detail"), "{text}");
+            for claim in claims {
+                assert!(!text.contains(claim), "{claim:?} in {text:?}");
+            }
         }
     }
 

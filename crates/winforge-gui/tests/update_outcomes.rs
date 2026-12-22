@@ -16,17 +16,19 @@
 
 //! What the window says about the outcome of an update, in both languages.
 //!
-//! Two test functions: the language is process-wide, so the one that switches it takes a turn
-//! on a private mutex, and nothing else in this file's process can change it between the two
-//! passes. The other asserts run counters and renders nothing, so it needs no turn.
+//! The language is process-wide, so each test that switches it takes a turn on a private mutex,
+//! and nothing else in this file's process can change it under it. The test of the run counters
+//! renders nothing, so it needs no turn. The sentence for a check that gave no answer is pinned
+//! here too.
 
 use std::sync::Mutex;
 
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
 use winforge_core::plan::OperationOutcome;
 use winforge_core::version::Version;
+use winforge_engine::UpdateCheckError;
 use winforge_gui::i18n::use_language;
-use winforge_gui::texts::{outcome_detail, outcome_word};
+use winforge_gui::texts::{outcome_detail, outcome_word, update_check_failure};
 
 /// The language is process-wide state: tests that switch it take turns.
 static LANGUAGE: Mutex<()> = Mutex::new(());
@@ -257,6 +259,36 @@ fn every_update_outcome_has_a_word_and_a_sentence_naming_its_versions_in_both_la
             "{outcome:?} has an untranslated sentence"
         );
     }
+}
+
+#[test]
+fn a_check_that_gave_no_answer_never_says_that_winget_could_not_be_run_or_asked() {
+    let _turn = turn();
+    // The same error covers a timeout after winget started and an output that could not be
+    // read, so a sentence about starting or asking it would be false for those.
+    let error = UpdateCheckError::Run {
+        detail: "a detail".to_owned(),
+    };
+    for (language, said, claims) in [
+        (
+            "en",
+            "no answer that could be read",
+            ["could not be run", "be started", "be asked"],
+        ),
+        (
+            "fr",
+            "aucune réponse lisible",
+            ["pu être exécuté", "pu être démarré", "pu être interrogé"],
+        ),
+    ] {
+        use_language(language);
+        let text = update_check_failure(&error);
+        assert!(text.contains(said), "{text}");
+        for claim in claims {
+            assert!(!text.contains(claim), "{claim:?} in {text:?}");
+        }
+    }
+    use_language("en");
 }
 
 #[test]

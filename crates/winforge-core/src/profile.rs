@@ -61,7 +61,7 @@ pub struct Profile {
     /// The name this profile is referred to by.
     pub name: ProfileName,
     /// One line on who it is for, shown in the interface.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// Profiles whose entries this one also includes. At equal distance the one written last
     /// wins.
