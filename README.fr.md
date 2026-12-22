@@ -49,7 +49,10 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
   un terminal avec l'autorisation administrateur s'il est installé pour tout l'ordinateur. Avec
   `--yes`, il laisse aussi de côté une application quand rien ne montre que son
   entrée Windows est apparue pendant l'installation, sauf si un gestionnaire de paquets la
-  retire : relancez la commande sans `--yes`, vérifiez le nom affiché, et répondez.
+  retire : relancez la commande sans `--yes`, vérifiez le nom affiché, et répondez. Avec
+  l'autorisation administrateur, winget n'est chargé de retirer que ce qui est installé pour
+  tout l'ordinateur. Une application installée pour votre seul compte, comme beaucoup de celles
+  du Store, se retire depuis un terminal sans cette autorisation.
 - **Il ne restaure ni une version antérieure ni un réglage Windows.** La désinstallation
   retire ce qui a été installé. C'est tout ce qu'elle affirme.
 - **Installer n'est pas avoir installé.** C'est la détection qui décide si une application

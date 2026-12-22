@@ -114,16 +114,37 @@ impl WingetDriver {
     }
 
     /// The arguments of `winget uninstall` for one package.
+    ///
+    /// An elevated run asks for the machine scope. Without it an elevated winget also matches a
+    /// registration of `HKEY_CURRENT_USER`, which any process of the account can write, and runs
+    /// its command elevated. The option is passed whatever the receipt says, because the receipt
+    /// can be written by the same process.
     #[must_use]
-    pub fn uninstall_arguments(&self, identifier: &str) -> Vec<String> {
-        to_strings(&[
+    pub fn uninstall_arguments(&self, identifier: &str, elevated: bool) -> Vec<String> {
+        let mut arguments = to_strings(&[
             "uninstall",
             "--id",
             identifier,
             "--exact",
             "--silent",
             "--disable-interactivity",
-        ])
+        ]);
+        if elevated {
+            arguments.extend(to_strings(&["--scope", "machine"]));
+        }
+        arguments
+    }
+
+    /// The whole command of a removal. Whether it names a scope follows the elevation of
+    /// the request.
+    fn uninstall_spec(self, request: &UninstallRequest<'_>) -> ProcessSpec {
+        let mut spec = ProcessSpec::new(
+            PROGRAM,
+            self.uninstall_arguments(request.identifier, request.elevated),
+            request.timeout,
+        );
+        spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
+        spec
     }
 }
 
@@ -183,12 +204,7 @@ impl InstallDriver for WingetDriver {
     }
 
     fn uninstall(&self, request: &UninstallRequest<'_>) -> Result<DriverReport> {
-        let mut spec = ProcessSpec::new(
-            PROGRAM,
-            self.uninstall_arguments(request.identifier),
-            request.timeout,
-        );
-        spec.log_path = request.log_path.map(std::path::Path::to_path_buf);
+        let spec = self.uninstall_spec(request);
         let result = run_tool(RequiredTool::Winget, &spec)?;
         Ok(report(result.exit_code))
     }
@@ -206,9 +222,72 @@ fn upgrade_report(exit_code: i32) -> DriverReport {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use winforge_core::source::SourceKind;
 
-    use super::WingetDriver;
+    use super::{UninstallRequest, WingetDriver};
+
+    #[test]
+    fn an_elevated_removal_asks_for_the_machine_scope() {
+        let arguments =
+            WingetDriver::new(SourceKind::Winget).uninstall_arguments("Mozilla.Firefox", true);
+        assert_eq!(
+            arguments,
+            [
+                "uninstall",
+                "--id",
+                "Mozilla.Firefox",
+                "--exact",
+                "--silent",
+                "--disable-interactivity",
+                "--scope",
+                "machine",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unelevated_removal_names_no_scope() {
+        let arguments =
+            WingetDriver::new(SourceKind::Winget).uninstall_arguments("Mozilla.Firefox", false);
+        assert_eq!(
+            arguments,
+            [
+                "uninstall",
+                "--id",
+                "Mozilla.Firefox",
+                "--exact",
+                "--silent",
+                "--disable-interactivity",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_command_of_a_removal_follows_the_elevation_of_the_request() {
+        let driver = WingetDriver::new(SourceKind::Winget);
+        let request = |elevated| UninstallRequest {
+            identifier: "Mozilla.Firefox",
+            elevated,
+            log_path: None,
+            timeout: Duration::from_secs(1),
+        };
+
+        let elevated = driver.uninstall_spec(&request(true)).args;
+        assert_eq!(
+            elevated,
+            driver.uninstall_arguments("Mozilla.Firefox", true)
+        );
+        assert!(elevated.ends_with(&["--scope".to_owned(), "machine".to_owned()]));
+
+        let unelevated = driver.uninstall_spec(&request(false)).args;
+        assert_eq!(
+            unelevated,
+            driver.uninstall_arguments("Mozilla.Firefox", false)
+        );
+        assert!(!unelevated.contains(&"--scope".to_owned()));
+    }
 
     #[test]
     fn a_machine_package_is_installed_silently_and_exactly() {

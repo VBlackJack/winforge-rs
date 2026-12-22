@@ -58,7 +58,7 @@ pub enum RemovalStatus {
     Removed,
     /// The removal ran and failed, or could not start.
     Failed,
-    /// Nothing was run: the person has to do it.
+    /// Nothing was removed: the person has to do it.
     ByHand,
     /// Nothing was run: the receipt records it as removed already.
     AlreadyRemoved,
@@ -688,7 +688,7 @@ fn by_hand_advice(
             fl!(loader, "uninstall-by-hand-confirm", id = id)
         }
         RemovalBlocker::NeedsElevation => fl!(loader, "uninstall-by-hand-elevated", id = id),
-        RemovalBlocker::RegisteredForOneAccount => {
+        RemovalBlocker::RegisteredForOneAccount | RemovalBlocker::NotRemovedForTheComputer => {
             fl!(loader, "uninstall-by-hand-unelevated", id = id)
         }
         RemovalBlocker::RecordChanged | RemovalBlocker::ListingChanged => {
@@ -699,7 +699,8 @@ fn by_hand_advice(
         | RemovalBlocker::RegistrationChanged
         | RemovalBlocker::ProgramNotAFullPath
         | RemovalBlocker::ProgramOutsideProtectedFolders
-        | RemovalBlocker::IdentifierNotPlain => fl!(loader, "uninstall-by-hand-settings"),
+        | RemovalBlocker::IdentifierNotPlain
+        | RemovalBlocker::NotFoundByWinget => fl!(loader, "uninstall-by-hand-settings"),
     }
 }
 
@@ -756,7 +757,9 @@ fn listed_removal(assessment: RemovalAssessment) -> ListedRemoval {
             | RemovalBlocker::IdentifierNotPlain
             | RemovalBlocker::RecordChanged
             | RemovalBlocker::OnlyTheFamilyMatches
-            | RemovalBlocker::ListingChanged => ListedRemoval::Refused(blocker),
+            | RemovalBlocker::ListingChanged
+            | RemovalBlocker::NotRemovedForTheComputer
+            | RemovalBlocker::NotFoundByWinget => ListedRemoval::Refused(blocker),
         },
         RemovalAssessment::AllowedFamilyMember {
             listed_as, version, ..

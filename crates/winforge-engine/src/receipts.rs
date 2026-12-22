@@ -35,9 +35,14 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{InstalledPackage, Inventory, RemovalBlocker, UninstallMethod};
+use winforge_core::detection::{
+    InstallScope, InstalledPackage, Inventory, RemovalBlocker, UninstallMethod,
+};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
-use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
+use winforge_core::install::{
+    ExitClass, InstallSpec, WINGET_ACCESS_DENIED, WINGET_NO_INSTALLED_PACKAGE,
+    WINGET_SYSTEM_NOT_SUPPORTED, classify_exit_code,
+};
 use winforge_core::plan::{
     MIN_RESUME_FORMAT, OperationKind, Plan, PlanId, RESUME_FORMAT, ResumeState,
 };
@@ -801,11 +806,11 @@ pub enum RemovalOutcome {
         /// What went wrong, in English.
         message: String,
     },
-    /// Nothing was run: the way to remove it needs a person.
+    /// Nothing was removed: the way to remove it needs a person.
     ShowToUser {
         /// The command to show, when the registry published one.
         command: Option<String>,
-        /// Why it was not run.
+        /// Why it was not removed.
         blocker: RemovalBlocker,
     },
 }
@@ -818,7 +823,8 @@ pub enum RemovalOutcome {
 /// run as published, and a package manager is asked to remove what it installed. A refusal
 /// comes back as [`RemovalOutcome::ShowToUser`], and an entry the receipt already records as
 /// removed as [`RemovalOutcome::AlreadyRemoved`]; nothing is run for either. Nothing is run
-/// for [`RemovalAssessment::AllowedFamilyMember`] either: see [`remove_approved`].
+/// for [`RemovalAssessment::AllowedFamilyMember`] either: see [`remove_approved`]. Some
+/// failures of winget are also handed back, after it ran and removed nothing.
 ///
 /// `run` is a parameter and not read here, so that every refusal can be reached from a test.
 #[must_use]
@@ -836,7 +842,7 @@ pub fn remove_entry<I: Inventory>(
         RemovalAssessment::HandedBack { command, blocker } => {
             RemovalOutcome::ShowToUser { command, blocker }
         }
-        RemovalAssessment::Allowed { .. } => run_recorded(entry, drivers, timeout),
+        RemovalAssessment::Allowed { .. } => run_recorded(entry, drivers, timeout, run),
         // Nobody told this function what a person was shown.
         RemovalAssessment::AllowedFamilyMember { .. } => RemovalOutcome::ShowToUser {
             command: None,
@@ -846,7 +852,12 @@ pub fn remove_entry<I: Inventory>(
 }
 
 /// Runs the recorded method of an entry that the assessment allowed.
-fn run_recorded(entry: &ReceiptEntry, drivers: &DriverSet, timeout: Duration) -> RemovalOutcome {
+fn run_recorded(
+    entry: &ReceiptEntry,
+    drivers: &DriverSet,
+    timeout: Duration,
+    run: RemovalRun,
+) -> RemovalOutcome {
     let Some(record) = &entry.uninstall else {
         return RemovalOutcome::ShowToUser {
             command: None,
@@ -861,7 +872,7 @@ fn run_recorded(entry: &ReceiptEntry, drivers: &DriverSet, timeout: Duration) ->
         UninstallMethod::PackageManager {
             manager,
             identifier,
-        } => remove_with_manager(manager, identifier, drivers, timeout),
+        } => remove_with_manager(manager, identifier, record.scope, drivers, timeout, run),
         // The assessment never allows these two. Handing them back keeps the match total.
         UninstallMethod::Manual { command } => RemovalOutcome::ShowToUser {
             command: Some(command.clone()),
@@ -948,8 +959,10 @@ fn classify_removal(exit_code: i32) -> RemovalOutcome {
 fn remove_with_manager(
     manager: &str,
     identifier: &str,
+    scope: Option<InstallScope>,
     drivers: &DriverSet,
     timeout: Duration,
+    run: RemovalRun,
 ) -> RemovalOutcome {
     let Some(kind) = manager_source(manager) else {
         return RemovalOutcome::ShowToUser {
@@ -967,6 +980,7 @@ fn remove_with_manager(
     };
     let request = UninstallRequest {
         identifier,
+        elevated: run.elevated,
         log_path: None,
         timeout,
     };
@@ -982,18 +996,53 @@ fn remove_with_manager(
             },
             // The update classes are merged here on purpose: `winget uninstall` is classified by
             // `classify_winget_exit_code`, which never gives them, and a removal that did not
-            // succeed is a failure whatever the class. The message is this program's own English
-            // and not winget's: `exit_sentence` is built from the name of the program that ran
-            // and its exit code, and the run sent stdout and stderr to a null sink.
-            _ => RemovalOutcome::Failed {
-                exit_code: Some(report.exit_code),
-                message: report.exit_sentence(),
+            // succeed is a failure whatever the class, unless winget's code says that a person
+            // can finish it. The message is this program's own English and not winget's:
+            // `exit_sentence` is built from the name of the program that ran and its exit code,
+            // and the run sent stdout and stderr to a null sink.
+            _ => match winget_blocker(kind, report.exit_code, scope, run.elevated) {
+                Some(blocker) => {
+                    // The sentence a person reads does not carry the exit code.
+                    log::warn!("{}", report.exit_sentence());
+                    RemovalOutcome::ShowToUser {
+                        command: None,
+                        blocker,
+                    }
+                }
+                None => RemovalOutcome::Failed {
+                    exit_code: Some(report.exit_code),
+                    message: report.exit_sentence(),
+                },
             },
         },
         Err(error) => RemovalOutcome::Failed {
             exit_code: None,
             message: error.to_string(),
         },
+    }
+}
+
+/// The blocker a failed removal is handed back with, or nothing when it stays a failure.
+/// Only the exit codes of winget are read.
+fn winget_blocker(
+    kind: SourceKind,
+    exit_code: i32,
+    scope: Option<InstallScope>,
+    elevated: bool,
+) -> Option<RemovalBlocker> {
+    if kind != SourceKind::Winget {
+        return None;
+    }
+    // An elevated run asked for the machine scope only, which may not be where it is.
+    let may_be_for_the_account = elevated && scope != Some(InstallScope::Machine);
+    match exit_code {
+        WINGET_NO_INSTALLED_PACKAGE | WINGET_SYSTEM_NOT_SUPPORTED | WINGET_ACCESS_DENIED
+            if may_be_for_the_account =>
+        {
+            Some(RemovalBlocker::NotRemovedForTheComputer)
+        }
+        WINGET_NO_INSTALLED_PACKAGE => Some(RemovalBlocker::NotFoundByWinget),
+        _ => None,
     }
 }
 
@@ -1030,7 +1079,7 @@ pub fn remove_approved<I: Inventory>(
         RemovalAssessment::HandedBack { command, blocker } => {
             RemovalOutcome::ShowToUser { command, blocker }
         }
-        RemovalAssessment::Allowed { .. } => run_recorded(entry, drivers, timeout),
+        RemovalAssessment::Allowed { .. } => run_recorded(entry, drivers, timeout, run),
         RemovalAssessment::AllowedFamilyMember { product_code, .. } => {
             remove_with_msiexec(&product_code, timeout)
         }

@@ -365,6 +365,13 @@ pub const WINGET_NO_APPLICABLE_UPGRADE: i32 = -1_978_335_189;
 /// ordinary answer for a Store-sourced identifier on the community source (measured on
 /// 2026-12-04).
 pub const WINGET_NO_INSTALLED_PACKAGE: i32 = -1_978_335_212;
+/// winget: not supported on this system (0x8A150113). winget 1.11.510 returned it when asked to
+/// remove an MSIX package for the whole computer (measured on 2026-12-22), and 1.30.320 still
+/// does before Windows build 26100 (read in its source).
+pub const WINGET_SYSTEM_NOT_SUPPORTED: i32 = -1_978_334_957;
+/// winget: access denied (0x80070005). winget 1.30.320 returned it when asked to remove an MSIX
+/// package for the whole computer (measured on 2026-12-22).
+pub const WINGET_ACCESS_DENIED: i32 = -2_147_024_891;
 /// winget: no installer applies to this computer.
 pub const WINGET_NO_APPLICABLE_INSTALLER: i32 = -1_978_335_215;
 /// winget: the installer asked for a restart.
