@@ -287,13 +287,14 @@ impl<'a, I: Inventory> Session<'a, I> {
     /// Writes `value` as JSON inside the envelope of its `shape`, with a third entry that names
     /// the files the command could not read, when there are any.
     ///
-    /// Only a command whose answer is about the receipts folder calls this: `receipts`,
-    /// `resume --list` and `resume --dry-run`. Their exit code already says that part of the
-    /// source was damaged (`Exit::for_answer`), and this is the same fact inside the document.
-    /// The commands that carry out a run (`install`, `update`, a resume that runs) end with the
-    /// code of that run, not of the folder, and keep to [`Session::json`]: the shape is not what
-    /// tells them apart, since `Plan` is printed by `install --dry-run` and by
-    /// `resume --dry-run` alike.
+    /// Only a command whose answer is about the receipts folder calls this: `receipts`, and
+    /// `resume` whenever it carries out no run (`--list`, `--dry-run`, nothing pending, a saved
+    /// update run, nothing left, a state taken up by another run). Their exit code already says
+    /// that part of the source was damaged (`Exit::for_answer`, or a failure for the saved
+    /// update run), and this is the same fact inside the document. The commands that carry out a
+    /// run (`install`, `update`, a resume that runs) end with the code of that run, not of the
+    /// folder, and keep to [`Session::json`]: the shape is not what tells them apart, since
+    /// `Plan` is printed by `install --dry-run` and by `resume --dry-run` alike.
     ///
     /// The entry is absent when nothing was damaged, and never an empty list: a document that
     /// always carried it would be a different contract.
@@ -359,6 +360,11 @@ pub(crate) enum JsonShape {
     /// underscore, on purpose: `record` was refused because the roadmap still promises a
     /// startup-list record.
     SettingsRun,
+    /// The manifest of the archive `pack` wrote.
+    ///
+    /// Two format numbers here too: the envelope's own, and the manifest's, which is the one of
+    /// the file in the archive.
+    Manifest,
 }
 
 impl JsonShape {
@@ -379,6 +385,7 @@ impl JsonShape {
             Self::Profile => "profile",
             Self::Settings => "settings",
             Self::SettingsRun => "settings_run",
+            Self::Manifest => "manifest",
         }
     }
 
@@ -397,7 +404,8 @@ impl JsonShape {
             | Self::States
             | Self::Profile
             | Self::Settings
-            | Self::SettingsRun => 1,
+            | Self::SettingsRun
+            | Self::Manifest => 1,
             // Raised to 2 when its payload went from a list to an object while keeping its
             // key: a reader that checks the number must not read the old shape as the new one.
             Self::Removals => 2,

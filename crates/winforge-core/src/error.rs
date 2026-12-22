@@ -16,8 +16,10 @@
 
 //! The error types this crate returns.
 
+use std::fmt;
 use std::path::PathBuf;
 
+use crate::catalog::toml_io::OLDEST_FILE_FORMAT;
 use crate::ids::{AppId, IdentifierKind, IdentifierRefusal, PRIORITY_MAX, PRIORITY_MIN};
 
 /// Result of a fallible core operation.
@@ -65,6 +67,43 @@ pub enum CoreError {
         source: Box<dyn std::error::Error + Send + Sync>,
     },
 
+    /// A profile names one thing twice in one of its lists. Refused rather than settled by a
+    /// rule, so that the person who wrote the file says which of the two lines they meant.
+    #[error("{path} names the {list} {name} twice")]
+    NamedTwice {
+        /// The profile file.
+        path: PathBuf,
+        /// The list that holds the name twice.
+        list: ProfileList,
+        /// The name written twice.
+        name: String,
+    },
+
+    /// An application file asks for a minimum version of a dependency, which nothing here
+    /// checks. Refused so that the request is never silently ignored.
+    #[error("{path} asks for a minimum version of {app_id}, which this build cannot check")]
+    MinVersionNotSupported {
+        /// The application file.
+        path: PathBuf,
+        /// The dependency whose version was asked for.
+        app_id: AppId,
+    },
+
+    /// An application, profile or setting file declares a format number this build does not
+    /// read.
+    #[error(
+        "{path} is in format {found}, and this build reads format {oldest} to {newest}",
+        oldest = OLDEST_FILE_FORMAT
+    )]
+    Format {
+        /// The file that declares the number.
+        path: PathBuf,
+        /// The number it declares.
+        found: u32,
+        /// The newest number this build reads for this kind of file.
+        newest: u32,
+    },
+
     /// Two files declare the same application identifier.
     #[error("application {0} is declared twice")]
     DuplicateApplication(AppId),
@@ -101,6 +140,27 @@ pub enum CoreError {
         "this build carries no catalog: the embedded catalog holds no files under the {0} directory"
     )]
     EmbeddedCatalogEmpty(String),
+}
+
+/// The list of a profile in which a name was written twice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileList {
+    /// The `applications` entries.
+    Application,
+    /// The `settings` entries.
+    Setting,
+    /// The parents named by `inherits`.
+    Parent,
+}
+
+impl fmt::Display for ProfileList {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Application => "application",
+            Self::Setting => "setting",
+            Self::Parent => "parent profile",
+        })
+    }
 }
 
 /// A profile name carried by an error, kept as text so an unparsed name can still be
@@ -151,6 +211,31 @@ pub enum CoreCause {
         path: PathBuf,
         /// The parser's own message.
         detail: String,
+    },
+    /// A profile names one thing twice in one of its lists.
+    NamedTwice {
+        /// The profile file.
+        path: PathBuf,
+        /// The list that holds the name twice.
+        list: ProfileList,
+        /// The name written twice.
+        name: String,
+    },
+    /// An application file asks for a minimum version, which nothing checks.
+    MinVersionNotSupported {
+        /// The application file.
+        path: PathBuf,
+        /// The dependency whose version was asked for.
+        app_id: AppId,
+    },
+    /// A catalog or profile file declares a format number this build does not read.
+    Format {
+        /// The file that declares the number.
+        path: PathBuf,
+        /// The number it declares.
+        found: u32,
+        /// The newest number this build reads for this kind of file.
+        newest: u32,
     },
     /// Two files declare the same application identifier.
     DuplicateApplication {
@@ -225,6 +310,24 @@ impl CoreError {
                 path: path.clone(),
                 detail: source.to_string(),
             },
+            Self::NamedTwice { path, list, name } => CoreCause::NamedTwice {
+                path: path.clone(),
+                list: *list,
+                name: name.clone(),
+            },
+            Self::MinVersionNotSupported { path, app_id } => CoreCause::MinVersionNotSupported {
+                path: path.clone(),
+                app_id: app_id.clone(),
+            },
+            Self::Format {
+                path,
+                found,
+                newest,
+            } => CoreCause::Format {
+                path: path.clone(),
+                found: *found,
+                newest: *newest,
+            },
             Self::DuplicateApplication(app_id) => CoreCause::DuplicateApplication {
                 app_id: app_id.clone(),
             },
@@ -259,7 +362,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
-    use super::{CoreCause, CoreError};
+    use super::{CoreCause, CoreError, ProfileList};
     use crate::ids::{AppId, IdentifierKind, IdentifierRefusal};
 
     fn app(text: &str) -> AppId {
@@ -272,7 +375,7 @@ mod tests {
     /// arm but no entry is silently never exercised. The count is a hand-written literal, so
     /// keeping the guard whole takes two steps and the compiler holds only the first.
     fn every_error() -> Vec<CoreError> {
-        const VARIANTS: usize = 11;
+        const VARIANTS: usize = 14;
         fn index(error: &CoreError) -> usize {
             match error {
                 CoreError::InvalidIdentifier { .. } => 0,
@@ -286,6 +389,9 @@ mod tests {
                 CoreError::DependencyCycle(_) => 8,
                 CoreError::MissingEmbeddedFile(_) => 9,
                 CoreError::EmbeddedCatalogEmpty(_) => 10,
+                CoreError::NamedTwice { .. } => 11,
+                CoreError::MinVersionNotSupported { .. } => 12,
+                CoreError::Format { .. } => 13,
             }
         }
         let errors = vec![
@@ -310,6 +416,20 @@ mod tests {
             CoreError::DependencyCycle("a, b, c".to_owned()),
             CoreError::MissingEmbeddedFile("hosts.toml".to_owned()),
             CoreError::EmbeddedCatalogEmpty("profiles".to_owned()),
+            CoreError::NamedTwice {
+                path: PathBuf::from("c.toml"),
+                list: ProfileList::Parent,
+                name: "base".to_owned(),
+            },
+            CoreError::MinVersionNotSupported {
+                path: PathBuf::from("d.toml"),
+                app_id: app("git"),
+            },
+            CoreError::Format {
+                path: PathBuf::from("e.toml"),
+                found: 3,
+                newest: 2,
+            },
         ];
         let covered: BTreeSet<usize> = errors.iter().map(index).collect();
         assert_eq!(covered.len(), VARIANTS);
@@ -356,6 +476,20 @@ mod tests {
             },
             CoreCause::EmbeddedCatalogEmpty {
                 directory: "profiles".to_owned(),
+            },
+            CoreCause::NamedTwice {
+                path: PathBuf::from("c.toml"),
+                list: ProfileList::Parent,
+                name: "base".to_owned(),
+            },
+            CoreCause::MinVersionNotSupported {
+                path: PathBuf::from("d.toml"),
+                app_id: app("git"),
+            },
+            CoreCause::Format {
+                path: PathBuf::from("e.toml"),
+                found: 3,
+                newest: 2,
             },
         ];
         let causes: Vec<CoreCause> = every_error().iter().map(CoreError::cause).collect();

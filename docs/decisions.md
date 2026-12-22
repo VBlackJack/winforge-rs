@@ -2016,7 +2016,7 @@ Written on 2026-12-05, correcting this repository and one commit message of the 
 Three documents here said that a French Fluent key absent from a translation falls back to
 English in silence, so that the per-family sweeps were the only thing standing between a
 forgotten key and a French reader meeting an English sentence. That is false. Both interfaces
-assert it over the whole file: `winforge-cli/tests/cli.rs:4775` and `winforge-gui/tests/i18n.rs:40`
+assert it over the whole file: `winforge-cli/tests/cli.rs:4787` and `winforge-gui/tests/i18n.rs:40`
 each call `find_gaps` and refuse a non-empty `untranslated()` list. Deleting the six French
 `plan-skipped-` keys fails the suite, and the failure names all six.
 
@@ -6828,3 +6828,76 @@ the violet button is tested, and the place of the ring is tested as arithmetic. 
 form, the footer and the page of the plan ask the function is read in the code: the other pages draw
 their own button violet, since the answer there is always the button of the page. Nobody has looked
 at the ring in the real window yet.
+
+---
+
+## 2026-12-22 - What version 1.0 freezes in the files
+
+The list "Before the first release freezes the on-disk format" of `docs/roadmap.md` had twelve open
+items and one closed in part. This entry settles them. `docs/format.md` states the promises; the
+reasons and the answers that were refused are here. No format number moves.
+
+**A value a reader does not know.** Seventeen closed lists reach a file with no fallback. They stay
+strict, and a later build that adds a value to one of them writes the higher number in the files
+that hold the value, and in those only. Refused: a fallback everywhere, because an unknown kind of
+operation, removal method, scope or source would have to be given a meaning (a success? removable?
+elevated?), and each guess drives an action. Refused too: raising the number for every file a later
+build writes. `uninstall` skips a receipt it cannot read, says so, and takes the newest one it can
+read: if every later receipt were refused, a computer that goes back to an older build, or a
+portable copy beside a newer installation, would remove with the method of a stale receipt. With the
+number raised per file, that only happens for the receipts that hold the new value. `docs/format.md`
+had weighed a number that depends on the contents once, for the profile, and dropped it because no
+test could reach the branch; a build that adds a value can write that test the same day.
+
+**`ExitClass` leaves that list**, and gains a fallback, `unknown`. It explains a failure and drives
+nothing, while a class added for one application would have made the whole receipt unreadable, with
+the entries that remove the others.
+
+**The registration of an installed application.** An uninstall record now holds the registry key,
+the view, and whether the registration appeared during the installation, was already there, or
+neither is known. Nothing reads them yet. They are recorded now because a receipt written without
+them can never gain them, and because refusing to remove on weak evidence, or checking the live
+registration before an elevated removal, cannot be done later without the key: the name that was
+stored often holds a version and changes with an update. Refused: a yes or no called "newly
+registered". Its "no" would have covered both an application that belongs to somebody else and one
+of ours written over in place, and its absence would have covered both an older receipt and a first
+sweep that missed a registry root, which is the one case worth telling apart.
+
+**A receipt rewritten when an application is removed keeps what this build does not know.** It is
+the only operation that rewrites a receipt. The keys come out in alphabetical order in that case,
+because keeping their order would turn on a feature of the JSON crate for the whole program.
+
+**A saved profile loses it, and that is accepted.** Keeping it would take a second writer that
+matches entries by identifier and would no longer put `format` first, for keys that by definition an
+older build may ignore.
+
+**A profile that names the same application, setting or parent twice is refused.** The reader kept
+the last line in silence. A refusal can be relaxed later, "the last one wins" could not have been
+withdrawn. In a folder of added catalog files, one such profile stops every command that loads the
+catalog, but never `uninstall` nor `receipts`. A saved one is listed with its reason, in the window
+and by `winforge profiles`, and the others work. The importer of the previous product keeps the last occurrence of a repeated
+parent, since the parent written last is the one that wins.
+
+**`min_version` on a dependency is refused.** It was read and never checked, so a file could ask for
+a version and get any. Refused: a warning, which would have frozen "ignored" as the meaning of the
+key. The importer drops the key and says so in its report; `catalog import-legacy --json` does not
+say it.
+
+**A legacy name with an accented letter is refused by the importer**, naming it, for an application,
+a category, a profile and a parent. It used to lose the letter or split the word, and the result
+became the identifier for good.
+
+**`--json` prints one document whenever a command ends well.** Six paths printed nothing. `pack`
+prints its manifest under a key of the common envelope: it was the only command outside it, and this
+is the last release where that costs nobody anything. `profiles rename` and `profiles delete` still
+print none.
+
+**Accepted as they are:** the forms of the strings (identifiers, dates, digests), every field of the
+archive manifest being required, and the defaults of the fields a catalog file omits, which are
+promised by their meaning and not by which keys are written.
+
+**Limits.** The rule on numbers binds builds that do not exist yet: a test fails when a closed list
+changes, and nothing can check that the build which changes it raises the number in the right files.
+`v0.1.0-pre.1` still drops unknown keys when it removes an application. "Appeared" is what two sweeps
+saw: another installer can register itself between them, and a sweep that misses one key says
+nothing.

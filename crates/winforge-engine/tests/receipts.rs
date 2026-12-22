@@ -20,10 +20,14 @@ mod support;
 
 use std::time::Duration;
 
-use winforge_core::detection::{InstallScope, RemovalBlocker, UninstallMethod};
+use winforge_core::detection::{
+    InstallScope, InstalledPackage, RegistryView, RemovalBlocker, UninstallMethod,
+};
 use winforge_core::install::ExitClass;
 use winforge_core::plan::{OperationOutcome, PlanId};
-use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::receipt::{
+    RECEIPT_FORMAT, Receipt, ReceiptEntry, RegistrationSeen, UninstallRecord,
+};
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
 use winforge_engine::drivers::DriverSet;
@@ -58,6 +62,9 @@ fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -
             uninstall_string: Some("unins000.exe".to_owned()),
             scope: None,
             install_location: None,
+            registry_key: None,
+            registry_view: None,
+            registration: RegistrationSeen::NotKnown,
         }),
         log: Some(format!("logs/20261202T210000Z/{id}.log")),
         artifact_sha256: None,
@@ -649,4 +656,269 @@ fn capture_uninstall_claims_ownership_for_an_install_and_never_for_an_update() {
     for source in [SourceKind::Winget, SourceKind::Direct] {
         assert!(capture(OperationKind::Update, source).is_none());
     }
+}
+
+/// What a direct or winget install of `widget` records from these two sweeps.
+fn captured(
+    source: SourceKind,
+    before: &[InstalledPackage],
+    after: &[InstalledPackage],
+) -> UninstallRecord {
+    winforge_engine::receipts::capture_uninstall(
+        winforge_core::plan::OperationKind::Install,
+        &support::application("widget", 50),
+        None,
+        source,
+        "Example.widget",
+        before,
+        after,
+    )
+    .expect("an install is recorded")
+}
+
+fn in_view(key: &str, name: &str, view: RegistryView) -> InstalledPackage {
+    let mut package = support::registered(key, name, None);
+    package.view = view;
+    package
+}
+
+#[test]
+fn a_registration_the_sweep_before_did_not_list_is_recorded_as_appeared() {
+    let other = support::registered("a", "Something Else", None);
+    let before = vec![other.clone()];
+    let after = vec![other, support::registered("b", "widget", None)];
+
+    for source in [SourceKind::Direct, SourceKind::Winget] {
+        let record = captured(source, &before, &after);
+        assert_eq!(
+            record.registration,
+            RegistrationSeen::Appeared,
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
+fn a_registration_listed_before_the_installation_is_recorded_as_already_there() {
+    let sweep = vec![
+        support::registered("a", "Something Else", None),
+        support::registered("b", "widget", None),
+    ];
+
+    for source in [SourceKind::Direct, SourceKind::Winget] {
+        let record = captured(source, &sweep, &sweep);
+        assert_eq!(
+            record.registration,
+            RegistrationSeen::AlreadyThere,
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
+fn a_sweep_before_that_missed_a_root_is_never_read_as_an_appearance() {
+    let other = support::registered("a", "Something Else", None);
+    let before = vec![other.clone()];
+    // Named exactly, and then named otherwise, which only the lone-registration branch of the
+    // matcher accepts.
+    for name in ["widget", "ACME Suite Pro"] {
+        let after = vec![other.clone(), in_view("b", name, RegistryView::Bits32)];
+        for source in [SourceKind::Direct, SourceKind::Winget] {
+            let record = captured(source, &before, &after);
+            assert_eq!(record.registry_key.as_deref(), Some("b"), "{name}");
+            assert_eq!(record.registration, RegistrationSeen::NotKnown, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_removal_method_matched_to_no_registration_records_no_key_no_view_and_not_known() {
+    let record = captured(SourceKind::Winget, &[], &[]);
+
+    assert_eq!(record.registry_key, None);
+    assert_eq!(record.registry_view, None);
+    assert_eq!(record.registration, RegistrationSeen::NotKnown);
+    // Written even so: a new receipt always holds the key.
+    let json = serde_json::to_value(&record).unwrap();
+    assert_eq!(json["registration"], "not_known");
+    let object = json.as_object().unwrap();
+    assert!(!object.contains_key("registry_key"));
+    assert!(!object.contains_key("registry_view"));
+}
+
+#[test]
+fn the_key_and_view_are_those_of_the_matched_registration_and_not_of_a_namesake() {
+    // The same key name in both views, as a product installed in both bitnesses leaves it.
+    let namesake = support::registered("widget_is1", "widget", None);
+    let neighbour = in_view("c", "Something Else", RegistryView::Bits32);
+    let before = vec![namesake.clone(), neighbour.clone()];
+    let after = vec![
+        namesake,
+        neighbour,
+        in_view("widget_is1", "widget", RegistryView::Bits32),
+    ];
+
+    for source in [SourceKind::Direct, SourceKind::Winget] {
+        let record = captured(source, &before, &after);
+        assert_eq!(
+            record.registry_key.as_deref(),
+            Some("widget_is1"),
+            "{source:?}"
+        );
+        assert_eq!(
+            record.registry_view,
+            Some(RegistryView::Bits32),
+            "{source:?}"
+        );
+        assert_eq!(
+            record.registration,
+            RegistrationSeen::Appeared,
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
+fn a_record_without_the_registry_keys_reads_as_not_known() {
+    let other = support::registered("a", "Something Else", None);
+    let after = vec![other.clone(), support::registered("b", "widget", None)];
+    let record = captured(SourceKind::Direct, &[other], &after);
+    let mut json = serde_json::to_value(&record).unwrap();
+    let object = json.as_object_mut().unwrap();
+    for key in ["registry_key", "registry_view", "registration"] {
+        assert!(object.remove(key).is_some(), "{key}");
+    }
+
+    let read: UninstallRecord = serde_json::from_value(json).unwrap();
+
+    assert_eq!(read.registry_key, None);
+    assert_eq!(read.registry_view, None);
+    assert_eq!(read.registration, RegistrationSeen::NotKnown);
+}
+
+#[test]
+fn a_sighting_this_build_does_not_know_reads_as_not_known() {
+    let mut json = serde_json::to_value(captured(SourceKind::Winget, &[], &[])).unwrap();
+    json["registration"] = serde_json::Value::from("a_future_sighting");
+
+    let read: UninstallRecord = serde_json::from_value(json).unwrap();
+
+    assert_eq!(read.registration, RegistrationSeen::NotKnown);
+}
+
+const REMOVED_AT: &str = "2026-12-03T11:00:00Z";
+
+/// A receipt of this build whose second entry has a record that carries all it can.
+fn recorded_receipt() -> Receipt {
+    let mut tool = entry("tool", installed(), Some(UninstallMethod::None));
+    let record = tool.uninstall.as_mut().unwrap();
+    record.registry_key = Some("tool_is1".to_owned());
+    record.registry_view = Some(RegistryView::Bits64);
+    record.registration = RegistrationSeen::Appeared;
+    receipt_of(vec![entry("other", installed(), None), tool])
+}
+
+fn mark(directory: &std::path::Path, plan_id: &PlanId, id: &str) {
+    assert!(mark_removed(directory, plan_id, &app_id(id), ts(REMOVED_AT)).unwrap());
+}
+
+fn read_tree(path: &std::path::Path) -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The bytes this build writes for `receipt`.
+fn written_bytes(receipt: &Receipt) -> Vec<u8> {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::read(write_receipt(folder.path(), receipt).unwrap()).unwrap()
+}
+
+#[test]
+fn a_removal_on_a_later_builds_receipt_changes_removed_at_and_nothing_else() {
+    // The fixture holds an unknown key at the top, one in its first entry, and unknown values
+    // of enums that have a fallback, one of them in the entry that is marked.
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/receipt-from-a-later-build.json");
+    let folder = tempfile::tempdir().unwrap();
+    let plan_id = PlanId::from_text("20261203T100000Z");
+    let path = receipt_path(folder.path(), &plan_id).unwrap();
+    std::fs::copy(&fixture, &path).unwrap();
+
+    mark(folder.path(), &plan_id, "cause");
+
+    let mut expected = read_tree(&fixture);
+    assert_eq!(expected["entries"][4]["app_id"], "cause");
+    expected["entries"][4]["removed_at"] = serde_json::Value::from(REMOVED_AT);
+    assert_eq!(read_tree(&path), expected);
+}
+
+#[test]
+fn a_removal_on_a_receipt_of_this_build_keeps_its_exact_form() {
+    let mut receipt = recorded_receipt();
+    let folder = tempfile::tempdir().unwrap();
+    let path = write_receipt(folder.path(), &receipt).unwrap();
+
+    mark(folder.path(), &receipt.plan_id, "tool");
+
+    receipt.entries[1].removed_at = Some(ts(REMOVED_AT));
+    assert_eq!(std::fs::read(path).unwrap(), written_bytes(&receipt));
+}
+
+#[test]
+fn a_removal_on_a_receipt_without_the_sighting_key_still_writes_the_usual_form() {
+    // What the published pre-release wrote: a record with none of the three keys.
+    let tool = entry("tool", installed(), Some(UninstallMethod::None));
+    let mut receipt = receipt_of(vec![tool]);
+    let mut older = serde_json::to_value(&receipt).unwrap();
+    let record = older["entries"][0]["uninstall"].as_object_mut().unwrap();
+    assert!(record.remove("registration").is_some());
+    let folder = tempfile::tempdir().unwrap();
+    let path = receipt_path(folder.path(), &receipt.plan_id).unwrap();
+    std::fs::write(&path, older.to_string()).unwrap();
+
+    mark(folder.path(), &receipt.plan_id, "tool");
+
+    receipt.entries[0].removed_at = Some(ts(REMOVED_AT));
+    assert_eq!(std::fs::read(path).unwrap(), written_bytes(&receipt));
+}
+
+#[test]
+fn a_removal_is_written_down_even_when_an_unknown_value_is_too_deep_for_a_tree() {
+    // Deeper than the 128 levels the parser builds. The typed reader skips it all the same.
+    let depth = 200;
+    let mut receipt = receipt_of(vec![entry("tool", installed(), None)]);
+    let plain = serde_json::to_string(&receipt).unwrap();
+    let text = format!(
+        "{{\"written_by_later\":{}{},{}",
+        "[".repeat(depth),
+        "]".repeat(depth),
+        plain.strip_prefix('{').unwrap()
+    );
+    assert!(serde_json::from_str::<serde_json::Value>(&text).is_err());
+    let folder = tempfile::tempdir().unwrap();
+    let path = receipt_path(folder.path(), &receipt.plan_id).unwrap();
+    std::fs::write(&path, text).unwrap();
+
+    mark(folder.path(), &receipt.plan_id, "tool");
+
+    receipt.entries[0].removed_at = Some(ts(REMOVED_AT));
+    assert_eq!(std::fs::read(path).unwrap(), written_bytes(&receipt));
+}
+
+#[test]
+fn a_removal_marks_the_first_of_two_entries_naming_the_same_application() {
+    let receipt = receipt_of(vec![
+        entry("other", installed(), None),
+        entry("tool", installed(), None),
+        entry("tool", installed(), None),
+    ]);
+    let mut later = serde_json::to_value(&receipt).unwrap();
+    later["written_by"] = serde_json::Value::from("a later build");
+    let folder = tempfile::tempdir().unwrap();
+    let path = receipt_path(folder.path(), &receipt.plan_id).unwrap();
+    std::fs::write(&path, later.to_string()).unwrap();
+
+    mark(folder.path(), &receipt.plan_id, "tool");
+
+    later["entries"][1]["removed_at"] = serde_json::Value::from(REMOVED_AT);
+    assert_eq!(read_tree(&path), later);
 }

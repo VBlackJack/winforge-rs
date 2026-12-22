@@ -27,8 +27,8 @@
 //! inherits a shared profile again can be the branch that wins: that profile's opinion is
 //! the whole of that branch's opinion, and it is the branch declared last, see
 //! `a_later_branch_reaching_the_same_profile_again_undoes_an_override_at_equal_distance`.
-//! A profile can also name the same application twice, nothing refuses that when the file is
-//! read, and the last line of the file wins, with its priority.
+//! A file that names the same application, setting or parent twice is refused when it is read,
+//! see `catalog::toml_io::parse_profile`. In a value built in code the last entry wins.
 //!
 //! A profile is also the portable artifact the product is sold on. Put `winforge.exe` and
 //! a `profile.toml` in the same folder, hand the folder to somebody, and a double click

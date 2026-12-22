@@ -1104,3 +1104,69 @@ fn install_from_with_an_explicit_profile_names_that_file_in_the_settings_line() 
         outcome.out
     );
 }
+
+// ---------------------------------------------------------------------------------------
+// The --json documents
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn install_from_in_json_with_nothing_to_install_prints_the_empty_plan() {
+    let mut computer = Computer::new();
+    computer.present = true;
+    let folder = computer.folder("archive");
+    let bytes = installer_bytes();
+    write_archive(&folder, &entry_for(&bytes), &bytes);
+
+    let outcome = computer.run(&["--json", "install", "--from", &as_text(&folder), "--yes"]);
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let document: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(document["format"], 1, "{}", outcome.out);
+    assert_eq!(
+        document["plan"]["operations"],
+        serde_json::json!([]),
+        "{}",
+        outcome.out
+    );
+    assert!(computer.installs().is_empty());
+}
+
+#[test]
+fn pack_in_json_prints_the_manifest_under_its_key_and_leaves_the_file_as_it_was() {
+    let computer = Computer::new();
+    // A profile that ticks settings and no application: the one archive that fetches nothing.
+    let profile = computer.folder("settings-only.toml");
+    fs::write(
+        &profile,
+        "format = 2\nname = \"settings-only\"\n\n[[settings]]\nsetting_id = \"show-file-extensions\"\n",
+    )
+    .unwrap();
+    let folder = computer.folder("archive");
+
+    let outcome = computer.run(&[
+        "--json",
+        "pack",
+        &as_text(&folder),
+        "--profile",
+        &as_text(&profile),
+    ]);
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let document: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(document.as_object().unwrap().len(), 2, "{}", outcome.out);
+    assert_eq!(document["format"], 1, "{}", outcome.out);
+    let written =
+        fs::read_to_string(folder.join(ARTIFACTS_DIRECTORY).join("manifest.json")).unwrap();
+    let manifest: Manifest = serde_json::from_str(&written).unwrap();
+    assert_eq!(
+        written,
+        format!("{}\n", serde_json::to_string_pretty(&manifest).unwrap()),
+        "the file is the bare manifest"
+    );
+    assert_eq!(
+        document["manifest"],
+        serde_json::from_str::<serde_json::Value>(&written).unwrap(),
+        "{}",
+        outcome.out
+    );
+}

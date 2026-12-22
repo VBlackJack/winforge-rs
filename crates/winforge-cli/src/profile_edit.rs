@@ -71,6 +71,44 @@ fn taken_by<'a>(
     }
 }
 
+/// The one unreadable stored profile whose folder bears `name`. A file that cannot be read
+/// declares no name, so its folder is all that is left to designate it by. Several of them
+/// designate none.
+fn unreadable_in_folder(store: &ProfileStore, name: &ProfileName) -> Option<StoredProfile> {
+    let mut folders: Vec<StoredProfile> = store
+        .list()
+        .into_iter()
+        .filter(|stored| {
+            matches!(stored.state, StoredState::Unreadable(_))
+                && stored
+                    .folder
+                    .file_name()
+                    .is_some_and(|folder| listing_name(&folder.to_string_lossy()) == *name)
+        })
+        .collect();
+    (folders.len() == 1).then(|| folders.remove(0))
+}
+
+/// Why the saved profile a name designates cannot be used, when the store has no profile
+/// declaring the name but an unreadable one in the folder of that name: without this, a file
+/// that worked until it was refused would be said not to exist. Nothing when the file reads.
+pub(crate) fn unreadable_profile(store: &ProfileStore, name: &ProfileName) -> Option<CliError> {
+    let path = unreadable_in_folder(store, name)?.file;
+    read_profile(&path)
+        .err()
+        .map(|source| CliError::Profile { path, source })
+}
+
+/// The stored profile a name designates for anything but a deletion, which needs it read.
+fn find_to_use(store: &ProfileStore, name: &ProfileName) -> Result<StoredProfile, CliError> {
+    match store.find(name) {
+        Ok(stored) => Ok(stored),
+        Err(StoreError::NotFound(missing)) => Err(unreadable_profile(store, name)
+            .unwrap_or(CliError::Store(StoreError::NotFound(missing)))),
+        Err(other) => Err(CliError::Store(other)),
+    }
+}
+
 /// The stored profile a name designates for deletion: the one that declares it, or, when
 /// none does, the unreadable one whose folder bears that name, since a file that cannot be
 /// read declares nothing and could never be deleted otherwise.
@@ -78,22 +116,7 @@ fn find_for_delete(store: &ProfileStore, name: &ProfileName) -> Result<StoredPro
     match store.find(name) {
         Ok(stored) => Ok(stored),
         Err(StoreError::NotFound(missing)) => {
-            let mut folders: Vec<StoredProfile> = store
-                .list()
-                .into_iter()
-                .filter(|stored| {
-                    matches!(stored.state, StoredState::Unreadable(_))
-                        && stored
-                            .folder
-                            .file_name()
-                            .is_some_and(|folder| listing_name(&folder.to_string_lossy()) == *name)
-                })
-                .collect();
-            if folders.len() == 1 {
-                Ok(folders.remove(0))
-            } else {
-                Err(CliError::Store(StoreError::NotFound(missing)))
-            }
+            unreadable_in_folder(store, name).ok_or(CliError::Store(StoreError::NotFound(missing)))
         }
         Err(other) => Err(CliError::Store(other)),
     }
@@ -238,7 +261,7 @@ impl<I: Inventory> Session<'_, I> {
         let store = self.store();
         // An update with no --from starts from what the saved profile already ticks.
         let existing = if args.update {
-            Some(store.find(&name)?)
+            Some(find_to_use(&store, &name)?)
         } else {
             None
         };
@@ -322,7 +345,7 @@ impl<I: Inventory> Session<'_, I> {
         let old = profile_name(old)?;
         let new = profile_name(new)?;
         let store = self.store();
-        let stored = store.find(&old)?;
+        let stored = find_to_use(&store, &old)?;
         let shipped = shipped_catalog().ok();
         let taken = taken_by(shipped.as_ref(), &loaded.catalog);
         let path = store

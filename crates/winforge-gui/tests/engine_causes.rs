@@ -21,13 +21,17 @@ mod ftl_text;
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use ftl_text::message_text;
-use winforge_core::error::CoreCause;
+use winforge_core::app::APPLICATION_FORMAT;
+use winforge_core::catalog::toml_io::{parse_application, parse_profile, parse_setting};
+use winforge_core::error::{CoreCause, CoreError, ProfileList};
 use winforge_core::ids::{AppId, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::UnattendedObstacle;
+use winforge_core::profile::PROFILE_FORMAT;
+use winforge_core::setting::SETTING_FORMAT;
 use winforge_core::source::{Sha256Digest, SourceKind};
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
@@ -230,7 +234,7 @@ fn every_engine_cause() -> Vec<EngineCause> {
 
 /// One cause per variant, checked the same way.
 fn every_core_cause() -> Vec<CoreCause> {
-    const VARIANTS: usize = 11;
+    const VARIANTS: usize = 14;
     fn index(cause: &CoreCause) -> usize {
         match cause {
             CoreCause::InvalidIdentifier { .. } => 0,
@@ -244,6 +248,9 @@ fn every_core_cause() -> Vec<CoreCause> {
             CoreCause::DependencyOrderImpossible { .. } => 8,
             CoreCause::MissingEmbeddedFile { .. } => 9,
             CoreCause::EmbeddedCatalogEmpty { .. } => 10,
+            CoreCause::NamedTwice { .. } => 11,
+            CoreCause::MinVersionNotSupported { .. } => 12,
+            CoreCause::Format { .. } => 13,
         }
     }
     let causes = vec![
@@ -282,6 +289,20 @@ fn every_core_cause() -> Vec<CoreCause> {
         },
         CoreCause::EmbeddedCatalogEmpty {
             directory: "apps".to_owned(),
+        },
+        CoreCause::NamedTwice {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            list: ProfileList::Application,
+            name: "app-one".to_owned(),
+        },
+        CoreCause::MinVersionNotSupported {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            app_id: app("app-one"),
+        },
+        CoreCause::Format {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            found: 3,
+            newest: 2,
         },
     ];
     let covered: BTreeSet<usize> = causes.iter().map(index).collect();
@@ -1007,12 +1028,145 @@ fn core_branches() -> Vec<CoreCause> {
     causes.push(CoreCause::DependencyOrderImpossible {
         unorderable: vec!["a".to_owned(), "b".to_owned()],
     });
+    for list in [
+        ProfileList::Application,
+        ProfileList::Setting,
+        ProfileList::Parent,
+    ] {
+        causes.push(CoreCause::NamedTwice {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            list,
+            name: "app-one".to_owned(),
+        });
+    }
+    for (found, newest) in [(2, 1), (3, 2)] {
+        causes.push(CoreCause::Format {
+            path: PathBuf::from(r"C:\data\stub.toml"),
+            found,
+            newest,
+        });
+    }
     assert_eq!(causes.len(), CORE_BRANCHES, "a branch was added or removed");
     causes
 }
 
-/// 3 kinds by 4 reasons, 3 read kinds, the parse failure and 2 unorderable sets.
-const CORE_BRANCHES: usize = 12 + 3 + 1 + 2;
+/// 3 kinds by 4 reasons, 3 read kinds, the parse failure, 2 unorderable sets, 3 profile lists
+/// and the format refusal with one format and with a range.
+const CORE_BRANCHES: usize = 12 + 3 + 1 + 2 + 3 + 2;
+
+/// The refusals are produced by the readers, so that a reader that stopped typing one, or that
+/// named the wrong number or file, changes a sentence below.
+#[test]
+fn a_format_number_this_version_does_not_read_is_refused_in_both_languages() {
+    let _turn = turn();
+    let file = Path::new("x.toml");
+    let number = |found: u32| format!("format = {found}\n");
+    let application = |found| parse_application(&number(found), file).unwrap_err();
+    let setting = |found| parse_setting(&number(found), file).unwrap_err();
+    let profile = |found| parse_profile(&number(found), file).unwrap_err();
+    let one = |found: u32| {
+        (
+            format!(
+                "The file x.toml is in format {found}, and this version reads format 1 \
+                 only."
+            ),
+            format!(
+                "Le fichier x.toml est au format {found}, et cette version ne lit que le \
+                 format 1."
+            ),
+        )
+    };
+    let range = |found: u32| {
+        (
+            format!(
+                "The file x.toml is in format {found}, and this version reads formats 1 \
+                 to 2."
+            ),
+            format!(
+                "Le fichier x.toml est au format {found}, et cette version lit les formats \
+                 1 à 2."
+            ),
+        )
+    };
+    let mut cases = Vec::new();
+    for found in [0, APPLICATION_FORMAT + 1] {
+        cases.push((application(found), one(found)));
+    }
+    for found in [0, SETTING_FORMAT + 1] {
+        cases.push((setting(found), one(found)));
+    }
+    for found in [0, PROFILE_FORMAT + 1] {
+        cases.push((profile(found), range(found)));
+    }
+    for (language, english) in [("en", true), ("fr", false)] {
+        use_language(language);
+        for (error, (en, fr)) in &cases {
+            let expected = if english { en } else { fr };
+            assert_eq!(&core_cause(&error.cause()), expected);
+        }
+    }
+    use_language("en");
+}
+
+/// Each refusal names the file, what is wrong in it and what to remove.
+#[test]
+fn a_repeated_name_and_a_minimum_version_are_refused_in_both_languages() {
+    let _turn = turn();
+    let file = Path::new("x.toml");
+    let twice = |text: &str| parse_profile(text, file).unwrap_err();
+    let entry = "[[applications]]\napp_id = \"vlc\"\n";
+    let applications = twice(&format!("name = \"x\"\n{entry}{entry}"));
+    let entry = "[[settings]]\nsetting_id = \"dark\"\n";
+    let settings = twice(&format!("name = \"x\"\n{entry}{entry}"));
+    let parents = twice("name = \"x\"\ninherits = [\"base\", \"base\"]\n");
+    let version = CoreError::MinVersionNotSupported {
+        path: file.to_path_buf(),
+        app_id: app("git"),
+    };
+    let cases = [
+        (
+            applications,
+            (
+                "The profile x.toml names the application vlc twice. Keep one of the two \
+                 lines.",
+                "Le profil x.toml nomme deux fois l'application vlc. Ne gardez qu'une des \
+                 deux lignes.",
+            ),
+        ),
+        (
+            settings,
+            (
+                "The profile x.toml names the setting dark twice. Keep one of the two lines.",
+                "Le profil x.toml nomme deux fois le réglage dark. Ne gardez qu'une des deux \
+                 lignes.",
+            ),
+        ),
+        (
+            parents,
+            (
+                "The profile x.toml names the parent profile base twice. Keep one of the two.",
+                "Le profil x.toml nomme deux fois le profil parent base. N'en gardez qu'un.",
+            ),
+        ),
+        (
+            version,
+            (
+                "The file x.toml asks for a minimum version of git, which this version \
+                 cannot check. Remove its min_version line.",
+                "Le fichier x.toml demande une version minimale de git, que cette version ne \
+                 sait pas vérifier. Retirez sa ligne min_version.",
+            ),
+        ),
+    ];
+    for (language, english) in [("en", true), ("fr", false)] {
+        use_language(language);
+        for (error, (en, fr)) in &cases {
+            let expected = if english { en } else { fr };
+            assert_eq!(core_cause(&error.cause()), *expected);
+        }
+    }
+    use_language("en");
+}
 
 #[test]
 fn every_branch_of_the_nested_enums_is_a_sentence_in_both_languages() {
@@ -1315,6 +1469,7 @@ fn every_exit_class() -> Vec<winforge_core::install::ExitClass> {
             ExitClass::NoApplicableUpgrade => 6,
             ExitClass::NoInstalledPackage => 7,
             ExitClass::Failed => 8,
+            ExitClass::Unknown => 9,
         }
     }
     let classes = vec![
@@ -1327,9 +1482,10 @@ fn every_exit_class() -> Vec<winforge_core::install::ExitClass> {
         ExitClass::NoApplicableUpgrade,
         ExitClass::NoInstalledPackage,
         ExitClass::Failed,
+        ExitClass::Unknown,
     ];
     let covered: BTreeSet<usize> = classes.iter().copied().map(index).collect();
-    assert_eq!(covered.len(), 9);
+    assert_eq!(covered.len(), 10);
     classes
 }
 

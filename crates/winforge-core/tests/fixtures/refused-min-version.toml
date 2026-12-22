@@ -1,0 +1,30 @@
+# Copyright 2026 Julien Bombled
+# Licensed under the Apache License, Version 2.0. See LICENSE.
+
+id = "example-command"
+name = "Name of example-command"
+category = "utility"
+description = "Description of example-command."
+priority = 50
+default_required = false
+verified = false
+
+[[sources]]
+kind = "winget"
+id = "Example.example-command"
+
+[detection]
+kind = "command"
+program = "example"
+arguments = ["--version"]
+
+[install]
+family = "unknown"
+requires_elevation = true
+per_user = false
+
+[[dependencies]]
+app_id = "git"
+kind = "required"
+min_version = "2.43.0"
+reason = "source control"

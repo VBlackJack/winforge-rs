@@ -27,7 +27,10 @@
         "registered_as": "Alpha",
         "uninstall_string": "unins000.exe",
         "scope": "machine",
-        "install_location": "C:\\Program Files\\Alpha"
+        "install_location": "C:\\Program Files\\Alpha",
+        "registry_key": "Alpha_is1",
+        "registry_view": "bits64",
+        "registration": "appeared"
       },
       "log": "logs/20261203T100000Z/alpha.log",
       "artifact_sha256": "abababababababababababababababababababababababababababababababab",

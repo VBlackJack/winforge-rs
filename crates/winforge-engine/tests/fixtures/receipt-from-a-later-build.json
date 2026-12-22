@@ -58,7 +58,8 @@
       "duration_ms": 10,
       "kind": "install",
       "digest_verified": false,
-      "outcome": { "kind": "failed", "class": "failed", "detail": "d", "cause": { "kind": "a_future_cause", "detail": "x" } }
+      "outcome": { "kind": "failed", "class": "a_future_class", "detail": "d", "cause": { "kind": "a_future_cause", "detail": "x" } },
+      "uninstall": { "method": { "kind": "none" }, "registration": "a_future_sighting" }
     },
     {
       "app_id": "io-failure",

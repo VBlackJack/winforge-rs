@@ -69,7 +69,6 @@ extra_success_exit_codes = [-1073740791, 5]
 [[dependencies]]
 app_id = "git"
 kind = "required"
-min_version = "2.43.0"
 reason = "source control"
 
 [[dependencies]]

@@ -31,6 +31,8 @@
 //! as the way to finish it, leaves the state where it is and ends as a step left by hand.
 
 use i18n_embed_fl::fl;
+use serde::Serialize;
+use winforge_core::catalog::Catalog;
 use winforge_core::detection::Inventory;
 use winforge_core::plan::{OperationKind, ResumeState};
 use winforge_engine::{PlanOptions, mark_resume_taken_up, resume_plan, scan_resumes};
@@ -74,23 +76,13 @@ impl<I: Inventory> Session<'_, I> {
         let Some(state) = scan.newest_pending().cloned() else {
             let text = self.nothing_to_pick_up(scan.unreadable.len());
             self.term.say(&text)?;
+            self.document_if_json(JsonShape::States, &scan.pending, &unreadable)?;
             return Ok(answer);
         };
 
         let loaded = self.load_catalog()?;
         if state.kind == OperationKind::Update {
-            let text = resume_update_refused(&self.loader, &state, &loaded.catalog);
-            self.term.say(&text)?;
-            // The same stopped update run ends as unfinished when `update` stops it. But the
-            // newest state is picked among the readable ones only (`newest_pending`), so a
-            // damaged file may have held a newer install state: the refusal is then an
-            // incomplete answer, and the published masking rule ("a failure is never masked:
-            // when several apply, 1 wins over 7") makes the exit a failure, not unfinished.
-            return Ok(if scan.unreadable.is_empty() {
-                Exit::Unfinished
-            } else {
-                Exit::Failure
-            });
+            return self.refuse_update_run(&state, &loaded.catalog, &scan.pending, &unreadable);
         }
         let plan = resume_plan(
             &loaded.catalog,
@@ -100,27 +92,12 @@ impl<I: Inventory> Session<'_, I> {
             &PlanOptions::default(),
         )?;
 
-        let intro = resume_intro(&self.loader, &state, &loaded.catalog);
-        self.term.say(&intro)?;
-        if scan.pending.len() > 1 {
-            let text = fl!(
-                self.loader,
-                "resume-others-waiting",
-                count = (scan.pending.len() - 1)
-            );
-            self.term.say(&text)?;
-        }
-        if !scan.unreadable.is_empty() {
-            // A damaged state never reaches `pending`, so the count above is short by that
-            // many: the standard output must say so, whatever the number waiting.
-            let text = fl!(
-                self.loader,
-                "resume-some-unreadable",
-                damaged = scan.unreadable.len()
-            );
-            self.term.say(&text)?;
-        }
-        self.term.say("")?;
+        self.say_resume_intro(
+            &state,
+            &loaded.catalog,
+            scan.pending.len(),
+            unreadable.len(),
+        )?;
 
         if args.dry_run {
             if self.options.json {
@@ -145,6 +122,9 @@ impl<I: Inventory> Session<'_, I> {
             let text = fl!(self.loader, "resume-nothing-left");
             self.term.say(&text)?;
             self.mark_taken_up(&state)?;
+            // Printed after the mark, so that a reader who closed the pipe does not get the
+            // same state offered again.
+            self.document_if_json(JsonShape::Plan, &plan, &unreadable)?;
             return Ok(answer);
         }
 
@@ -166,6 +146,14 @@ impl<I: Inventory> Session<'_, I> {
                 // before the question, and is not said a second time.
                 let text = fl!(self.loader, "resume-taken-up");
                 self.term.say(&text)?;
+                // From the scan the exit code comes from, never a second one, so that the
+                // two cannot contradict each other. The state known to be gone is left out.
+                let waiting: Vec<&ResumeState> = scan
+                    .pending
+                    .iter()
+                    .filter(|other| other.plan_id != state.plan_id)
+                    .collect();
+                self.document_if_json(JsonShape::States, &waiting, &unreadable)?;
                 return Ok(answer);
             }
             other => other?,
@@ -177,6 +165,66 @@ impl<I: Inventory> Session<'_, I> {
         // between the end of this one and the mark.
         self.run_lock = None;
         Ok(started.exit())
+    }
+
+    /// The document of a path that carries out no run, under `--json`. The sentence the
+    /// path says is already on the error stream by then.
+    fn document_if_json<T: Serialize>(
+        &mut self,
+        shape: JsonShape,
+        value: &T,
+        unreadable: &[UnreadableFile],
+    ) -> Result<(), CliError> {
+        if self.options.json {
+            self.json_with_unreadable(shape, value, unreadable)?;
+        }
+        Ok(())
+    }
+
+    /// Says what is left of a saved update run and how to finish it. The state stays.
+    fn refuse_update_run(
+        &mut self,
+        state: &ResumeState,
+        catalog: &Catalog,
+        pending: &[ResumeState],
+        unreadable: &[UnreadableFile],
+    ) -> Result<Exit, CliError> {
+        let text = resume_update_refused(&self.loader, state, catalog);
+        self.term.say(&text)?;
+        self.document_if_json(JsonShape::States, &pending, unreadable)?;
+        // The same stopped update run ends as unfinished when `update` stops it. But the
+        // newest state is picked among the readable ones only (`newest_pending`), so a
+        // damaged file may have held a newer install state: the refusal is then an
+        // incomplete answer, and the published masking rule ("a failure is never masked:
+        // when several apply, 1 wins over 7") makes the exit a failure, not unfinished.
+        Ok(if unreadable.is_empty() {
+            Exit::Unfinished
+        } else {
+            Exit::Failure
+        })
+    }
+
+    /// Says which run is picked up, and how many states wait beside it or could not be read.
+    fn say_resume_intro(
+        &mut self,
+        state: &ResumeState,
+        catalog: &Catalog,
+        waiting: usize,
+        damaged: usize,
+    ) -> Result<(), CliError> {
+        let intro = resume_intro(&self.loader, state, catalog);
+        self.term.say(&intro)?;
+        if waiting > 1 {
+            let text = fl!(self.loader, "resume-others-waiting", count = (waiting - 1));
+            self.term.say(&text)?;
+        }
+        if damaged > 0 {
+            // A damaged state never reaches `pending`, so the count above is short by that
+            // many: the standard output must say so, whatever the number waiting.
+            let text = fl!(self.loader, "resume-some-unreadable", damaged = damaged);
+            self.term.say(&text)?;
+        }
+        self.term.say("")
     }
 
     /// The sentence for a run with no state to pick up. The plain one is only true when no

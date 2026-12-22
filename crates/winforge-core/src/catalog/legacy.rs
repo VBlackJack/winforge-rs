@@ -48,7 +48,6 @@ use crate::ids::{AppId, Category, Priority, ProfileName};
 use crate::install::{InstallSpec, InstallerFamily};
 use crate::profile::{PROFILE_FORMAT, Profile, ProfileEntry};
 use crate::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
-use crate::version::Version;
 
 /// The legacy key of the application the product owner dropped.
 const DROPPED_KEY: &str = "ProcessHacker";
@@ -1129,8 +1128,22 @@ fn category_for(name: &str) -> String {
         .map_or(generated, |(_, to)| (*to).to_owned())
 }
 
+/// Refuses a legacy name that holds a character outside ASCII: [`kebab_case`] would drop the
+/// letter or turn it into a separator, and the identifier, which is also a file name, would no
+/// longer say the name that was written.
+fn ascii<'a>(what: &str, name: &'a str) -> Result<&'a str, ImportError> {
+    if name.is_ascii() {
+        Ok(name)
+    } else {
+        Err(shape(
+            format!("legacy {what} {name}"),
+            "holds a character outside ASCII",
+        ))
+    }
+}
+
 fn app_id(key: &str) -> Result<AppId, ImportError> {
-    Ok(AppId::new(identifier_for(key))?)
+    Ok(AppId::new(identifier_for(ascii("key", key)?))?)
 }
 
 impl Converter<'_> {
@@ -1192,7 +1205,10 @@ impl Converter<'_> {
             format: Some(APPLICATION_FORMAT),
             id: id.clone(),
             name: required(key, object, "Name")?.to_owned(),
-            category: Category::new(category_for(required(key, object, "Category")?))?,
+            category: Category::new(category_for(ascii(
+                "category",
+                required(key, object, "Category")?,
+            )?))?,
             description: required(key, object, "Description")?.to_owned(),
             homepage: text(object, "Homepage").map(str::to_owned),
             sources,
@@ -1207,7 +1223,7 @@ impl Converter<'_> {
                 .into_iter()
                 .map(|tag| tag.to_lowercase())
                 .collect(),
-            dependencies: Self::convert_dependencies(key, object)?,
+            dependencies: self.convert_dependencies(key, object)?,
             environment_restrictions: self.convert_environments(&id, key, object),
             known_issues: text_list(object, "KnownIssues"),
             maintainer_notes,
@@ -1464,6 +1480,7 @@ impl Converter<'_> {
     }
 
     fn convert_dependencies(
+        &mut self,
         key: &str,
         object: &Map<String, Value>,
     ) -> Result<Vec<Dependency>, ImportError> {
@@ -1489,10 +1506,18 @@ impl Converter<'_> {
                     ));
                 }
             };
+            if item.get("MinVersion").is_some_and(|value| !value.is_null()) {
+                self.report.unmapped(
+                    "entry.Dependencies.MinVersion",
+                    "a minimum version of a dependency, which this version cannot check; it was \
+                     dropped",
+                    key,
+                );
+            }
             out.push(Dependency {
                 app_id: app_id(required(key, item, "AppId")?)?,
                 kind,
-                min_version: text(item, "MinVersion").map(Version::parse),
+                min_version: None,
                 reason: text(item, "Reason").unwrap_or_default().to_owned(),
             });
         }
@@ -1758,7 +1783,7 @@ fn convert_profile(value: &Value, report: &mut ImportReport) -> Result<Profile, 
         .as_object()
         .ok_or_else(|| shape("profile", "is not an object"))?;
     let legacy_name = required("profile", object, "Name")?;
-    let name = ProfileName::new(kebab_case(legacy_name))?;
+    let name = ProfileName::new(kebab_case(ascii("profile name", legacy_name)?))?;
     for field in ["Version", "SystemConfig"] {
         if object.contains_key(field) {
             let detail = if field == "Version" {
@@ -1794,10 +1819,14 @@ fn convert_profile(value: &Value, report: &mut ImportReport) -> Result<Profile, 
             });
         }
     }
-    let inherits = text_list(object, "Inherits")
-        .iter()
-        .map(|parent| ProfileName::new(kebab_case(parent)))
-        .collect::<Result<Vec<_>, _>>()?;
+    // A parent written again moves to where it was written last, because the parent written
+    // last wins.
+    let mut inherits = Vec::new();
+    for parent in text_list(object, "Inherits") {
+        let parent = ProfileName::new(kebab_case(ascii("parent profile", &parent)?))?;
+        inherits.retain(|kept| *kept != parent);
+        inherits.push(parent);
+    }
     Ok(Profile {
         format: Some(PROFILE_FORMAT),
         name,
@@ -2046,8 +2075,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        ID_OVERRIDES, Imported, category_for, classify_url, identifier_for, import_values,
-        kebab_case, looks_version_pinned, run_import, split_arguments,
+        ID_OVERRIDES, ImportError, Imported, category_for, classify_url, identifier_for,
+        import_values, kebab_case, looks_version_pinned, run_import, split_arguments,
     };
     use crate::app::{DependencyKind, Environment, EnvironmentRestriction};
     use crate::detection::{DetectionRule, HiveScope, PathRoot};
@@ -2554,9 +2583,10 @@ mod tests {
         assert_eq!(imported.report.environment_corrections.len(), 1);
         assert_eq!(app.dependencies[0].app_id.as_str(), "git");
         assert_eq!(app.dependencies[0].kind, DependencyKind::Recommended);
+        assert_eq!(app.dependencies[0].min_version, None);
         assert_eq!(
-            app.dependencies[0].min_version.as_ref().unwrap().as_str(),
-            "2.0"
+            imported.report.unmapped["entry.Dependencies.MinVersion"].subjects,
+            ["Sample"]
         );
         assert_eq!(app.known_issues, ["Crashes."]);
         assert!(app.maintainer_notes[0].contains("A note."));
@@ -2660,6 +2690,78 @@ mod tests {
         let app = find(&imported, "player");
         assert_eq!(app.name, "Caf\u{e9} Player");
         assert_eq!(app.description, "A media player named after a caf\u{e9}.");
+    }
+
+    #[test]
+    fn a_repeated_parent_and_a_minimum_version_give_files_that_read_back() {
+        let mut value = entry(
+            &file_detection("%ProgramFiles%\\a.exe"),
+            &winget_only("A.B"),
+        );
+        value.as_object_mut().unwrap().insert(
+            "Dependencies".into(),
+            json!([{"AppId": "Sample", "Type": "optional", "MinVersion": "2.0"}]),
+        );
+        let base = json!({"Name": "Base", "Applications": []});
+        let extra = json!({"Name": "Extra", "Applications": []});
+        let child = json!({"Name": "Child", "Inherits": ["Base", "Extra", "Base"],
+            "Applications": ["Sample"]});
+        let imported = import(&json!({"Sample": value}), &json!({}), &[base, extra, child]);
+        let parents: Vec<&str> = imported
+            .profiles
+            .iter()
+            .find(|profile| profile.name.as_str() == "child")
+            .unwrap()
+            .inherits
+            .iter()
+            .map(ProfileName::as_str)
+            .collect();
+        assert_eq!(parents, ["extra", "base"]);
+
+        let root = tempfile::tempdir().unwrap();
+        imported.write_to(root.path()).unwrap();
+        let read = crate::catalog::toml_io::read_directory(root.path()).unwrap();
+        assert_eq!(read.profiles, imported.profiles);
+        assert_eq!(read.applications, imported.applications);
+    }
+
+    #[test]
+    fn a_name_outside_ascii_that_becomes_an_identifier_is_refused_naming_it() {
+        let sample = || {
+            entry(
+                &file_detection("%ProgramFiles%\\a.exe"),
+                &winget_only("A.B"),
+            )
+        };
+        let mut category = sample();
+        category["Category"] = json!("Utilit\u{e9}");
+        let cases = [
+            (
+                json!({"Caf\u{e9}Player": sample()}),
+                None,
+                "Caf\u{e9}Player",
+            ),
+            (json!({"Sample": category}), None, "Utilit\u{e9}"),
+            (
+                json!({"Sample": sample()}),
+                Some(json!({"Name": "\u{c9}cole"})),
+                "\u{c9}cole",
+            ),
+            (
+                json!({"Sample": sample()}),
+                Some(json!({"Name": "Child", "Inherits": ["Bas\u{e9}"]})),
+                "Bas\u{e9}",
+            ),
+        ];
+        for (applications, profile, original) in cases {
+            let database = json!({"Applications": applications});
+            let profiles: Vec<Value> = profile.into_iter().collect();
+            let error = import_values(&database, &json!({}), &profiles).unwrap_err();
+            assert!(
+                matches!(&error, ImportError::Shape { what, .. } if what.ends_with(original)),
+                "{original}: {error:?}"
+            );
+        }
     }
 
     #[test]

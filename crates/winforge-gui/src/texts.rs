@@ -28,8 +28,9 @@
 use std::path::Path;
 
 use winforge_core::app::Application;
+use winforge_core::catalog::toml_io::OLDEST_FILE_FORMAT;
 use winforge_core::detection::{DetectionBlocker, DetectionFailure, DetectionObstacle};
-use winforge_core::error::CoreCause;
+use winforge_core::error::{CoreCause, ProfileList};
 use winforge_core::ids::{AppId, Category, IdentifierKind, IdentifierRefusal};
 use winforge_core::install::{ExitClass, UnattendedObstacle};
 use winforge_core::plan::{
@@ -619,7 +620,10 @@ fn failure_class(class: ExitClass) -> String {
         ExitClass::AnotherVersionPresent => fl!("failure-class-another-version"),
         ExitClass::NoApplicableUpgrade => fl!("failure-class-no-applicable-upgrade"),
         ExitClass::NoInstalledPackage => fl!("failure-class-no-installed-package"),
-        ExitClass::Reported | ExitClass::RebootRequired | ExitClass::Failed => {
+        ExitClass::Reported
+        | ExitClass::RebootRequired
+        | ExitClass::Failed
+        | ExitClass::Unknown => {
             fl!("failure-class-error")
         }
     }
@@ -1331,6 +1335,17 @@ fn core_cause_text(cause: &CoreCause) -> String {
             path = path.display().to_string(),
             detail = detail.as_str()
         ),
+        CoreCause::NamedTwice { path, list, name } => named_twice_cause(path, *list, name),
+        CoreCause::MinVersionNotSupported { path, app_id } => fl!(
+            "cause-core-min-version",
+            path = path.display().to_string(),
+            app_id = app_id.to_string()
+        ),
+        CoreCause::Format {
+            path,
+            found,
+            newest,
+        } => file_format_cause(path, *found, *newest),
         CoreCause::DuplicateApplication { app_id } => {
             fl!(
                 "cause-core-duplicate-application",
@@ -1362,6 +1377,42 @@ fn core_cause_text(cause: &CoreCause) -> String {
                 directory = directory.as_str()
             )
         }
+    }
+}
+
+/// A name a profile holds twice in one of its lists, with what to do about it.
+fn named_twice_cause(path: &Path, list: ProfileList, name: &str) -> String {
+    let path = path.display().to_string();
+    match list {
+        ProfileList::Application => fl!(
+            "cause-core-named-twice-application",
+            path = path,
+            name = name
+        ),
+        ProfileList::Setting => fl!("cause-core-named-twice-setting", path = path, name = name),
+        ProfileList::Parent => fl!("cause-core-named-twice-parent", path = path, name = name),
+    }
+}
+
+/// A catalog or profile file whose format number this build does not read. A kind of file that
+/// has a single format is not told about a range.
+fn file_format_cause(path: &Path, found: u32, newest: u32) -> String {
+    let path = path.display().to_string();
+    if newest == OLDEST_FILE_FORMAT {
+        fl!(
+            "cause-core-format-one",
+            path = path,
+            found = found,
+            expected = newest
+        )
+    } else {
+        fl!(
+            "cause-core-format-range",
+            path = path,
+            found = found,
+            min = (OLDEST_FILE_FORMAT),
+            expected = newest
+        )
     }
 }
 
