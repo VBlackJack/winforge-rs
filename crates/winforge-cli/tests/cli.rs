@@ -57,7 +57,9 @@ use winforge_core::plan::{
     ResumeState, SkipReason, UpdateGap, WhatRan,
 };
 use winforge_core::profile::PROFILE_FORMAT;
-use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::receipt::{
+    RECEIPT_FORMAT, Receipt, ReceiptEntry, RegistrationSeen, UninstallRecord,
+};
 use winforge_core::setting::{KeyPath, RegistryValue, SettingHive, ValueName};
 use winforge_core::setting_record::PreviousValue;
 use winforge_core::source::{Sha256Digest, SourceKind};
@@ -861,6 +863,9 @@ fn manual_receipt() -> Receipt {
                 uninstall_string: Some(MANUAL_COMMAND.to_owned()),
                 scope: None,
                 install_location: None,
+                registry_key: None,
+                registry_view: None,
+                registration: RegistrationSeen::NotKnown,
             }),
             log: None,
             artifact_sha256: None,
@@ -874,11 +879,12 @@ fn manual_receipt() -> Receipt {
 // The --json envelope
 // ---------------------------------------------------------------------------------------
 
-/// Twelve of the fourteen payload shapes, each through a command the harness reaches without a
-/// fixture of its own. The `import` shape of `catalog import` has no test here, and the `run`
-/// shape is covered by the install and update tests that read it.
+/// Twelve of the fifteen payload shapes, each through a command the harness reaches without a
+/// fixture of its own. The `import` shape of `catalog import` has no test here, the `run`
+/// shape is covered by the install and update tests that read it, and the `manifest` shape of
+/// `pack` by the archive tests.
 #[test]
-fn twelve_of_the_fourteen_json_shapes_declare_their_format_first_and_name_their_payload() {
+fn twelve_of_the_fifteen_json_shapes_declare_their_format_first_and_name_their_payload() {
     let harness = Harness::new();
     write_receipt(&harness.receipts_dir(), &manual_receipt()).unwrap();
     write_resume(
@@ -1720,6 +1726,9 @@ fn registered_receipt() -> Receipt {
         uninstall_string: None,
         scope: None,
         install_location: None,
+        registry_key: None,
+        registry_view: None,
+        registration: RegistrationSeen::NotKnown,
     });
     receipt
 }
@@ -3174,6 +3183,9 @@ fn winget_receipt_of(applications: &[(&str, &str)]) -> Receipt {
             uninstall_string: None,
             scope: None,
             install_location: None,
+            registry_key: None,
+            registry_view: None,
+            registration: RegistrationSeen::NotKnown,
         });
     }
     receipt
@@ -6509,6 +6521,74 @@ fn profiles_delete_reaches_an_unreadable_profile_by_the_name_it_is_listed_under(
     assert!(!directory.join("profile.toml").exists());
 }
 
+/// A saved profile that names an application twice is refused when it is read, so it declares
+/// no name and only its folder designates it. Returns its file and its text.
+fn write_repeated(harness: &Harness, folder: &str) -> (PathBuf, String) {
+    let file = write_saved(harness, folder, folder, &["vlc", "vlc"]);
+    let text = fs::read_to_string(&file).unwrap();
+    (file, text)
+}
+
+/// The whole sentence a refusal of that file is worded with.
+fn repeated_refusal(file: &Path) -> String {
+    format!(
+        "This profile could not be used: The profile {} names the application vlc twice. \
+         Keep one of the two lines.",
+        file.display()
+    )
+}
+
+#[test]
+fn install_by_the_name_of_a_refused_saved_profile_says_why_instead_of_not_knowing_it() {
+    let harness = Harness::new();
+    let (file, text) = write_repeated(&harness, "mine");
+    let refused = harness.run(&["install", "--profile", "mine", "--dry-run"], "");
+    assert_eq!(refused.exit, Exit::Failure);
+    assert!(
+        refused.err.contains(&repeated_refusal(&file)),
+        "{}",
+        refused.err
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
+fn profiles_save_update_of_a_refused_saved_profile_says_why_and_leaves_the_file() {
+    let harness = Harness::new();
+    let (file, text) = write_repeated(&harness, "mine");
+    let refused = harness.run(&["profiles", "save", "mine", "7-zip", "--update"], "");
+    assert_eq!(refused.exit, Exit::Failure);
+    assert!(
+        refused.err.contains(&repeated_refusal(&file)),
+        "{}",
+        refused.err
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
+fn profiles_rename_of_a_refused_saved_profile_says_why_and_leaves_the_file() {
+    let harness = Harness::new();
+    let (file, text) = write_repeated(&harness, "mine");
+    let refused = harness.run(&["profiles", "rename", "mine", "yours"], "");
+    assert_eq!(refused.exit, Exit::Failure);
+    assert!(
+        refused.err.contains(&repeated_refusal(&file)),
+        "{}",
+        refused.err
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    assert!(!saved_folder(&harness).join("yours").exists());
+}
+
+#[test]
+fn a_catalog_profile_wins_over_a_refused_saved_folder_of_the_same_name() {
+    let harness = Harness::new();
+    write_repeated(&harness, "office");
+    let dry = harness.run(&["plan", "--profile", "office"], "");
+    assert_eq!(dry.exit, Exit::Success, "{}", dry.err);
+}
+
 #[test]
 fn a_saved_profile_name_is_accepted_by_plan_and_install() {
     let harness = Harness::new();
@@ -8748,4 +8828,245 @@ fn a_resume_that_runs_in_json_carries_no_unreadable_entry() {
     );
     envelope_payload(&outcome.out, "run");
     assert!(!outcome.out.contains("unreadable"), "{}", outcome.out);
+}
+
+// ---------------------------------------------------------------------------------------
+// Under --json, a command that ends well prints one document
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn resume_in_json_with_nothing_pending_prints_an_empty_list_of_states() {
+    let harness = Harness::new();
+    for arguments in [
+        &["--json", "resume"][..],
+        &["--json", "resume", "--dry-run"],
+    ] {
+        let outcome = harness.run(arguments, "");
+
+        assert_eq!(
+            outcome.exit,
+            Exit::Success,
+            "{arguments:?}: {}",
+            outcome.err
+        );
+        let states = envelope_payload(&outcome.out, "states");
+        assert_eq!(states, serde_json::json!([]), "{arguments:?}");
+        assert!(
+            outcome.err.contains("Nothing to pick up"),
+            "{}",
+            outcome.err
+        );
+    }
+}
+
+#[test]
+fn resume_in_json_with_only_a_damaged_state_names_it_beside_the_empty_list_and_fails() {
+    let harness = Harness::new();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["--json", "resume"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let states = envelope_with_entries(&outcome.out, "states", &["unreadable"]);
+    assert_eq!(states, serde_json::json!([]), "{}", outcome.out);
+    let document: serde_json::Value = serde_json::from_str(&outcome.out).unwrap();
+    assert_eq!(
+        document["unreadable"][0]["path"],
+        receipts_path_text(&harness, "20261203T080000Z.resume.json")
+    );
+}
+
+#[test]
+fn resume_in_json_of_a_saved_update_run_lists_the_pending_runs() {
+    let harness = Harness::new();
+    let mut state = resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]);
+    state.kind = OperationKind::Update;
+    write_resume(&harness.receipts_dir(), &state).unwrap();
+
+    let outcome = harness.run(&["--json", "resume"], "");
+
+    assert_eq!(outcome.exit, Exit::Unfinished, "{}", outcome.err);
+    let states = envelope_payload(&outcome.out, "states");
+    assert_eq!(states.as_array().map(Vec::len), Some(1), "{}", outcome.out);
+    assert_eq!(states[0]["plan_id"], "20261203T100000Z", "{}", outcome.out);
+
+    write_damaged_resume(&harness, "20261203T080000Z");
+    let beside = harness.run(&["--json", "resume"], "");
+
+    assert_eq!(beside.exit, Exit::Failure, "{}", beside.err);
+    let states = envelope_with_entries(&beside.out, "states", &["unreadable"]);
+    assert_eq!(states.as_array().map(Vec::len), Some(1), "{}", beside.out);
+}
+
+#[test]
+fn resume_in_json_with_nothing_left_prints_the_empty_plan_and_takes_the_state_up() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+
+    let first = harness.run(&["--json", "resume"], "");
+
+    assert_eq!(first.exit, Exit::Success, "{}", first.err);
+    let plan = envelope_payload(&first.out, "plan");
+    assert_eq!(plan["operations"], serde_json::json!([]), "{}", first.out);
+
+    let second = harness.run(&["--json", "resume"], "");
+
+    assert_eq!(second.exit, Exit::Success, "{}", second.err);
+    let states = envelope_payload(&second.out, "states");
+    assert_eq!(states, serde_json::json!([]), "{}", second.out);
+}
+
+#[test]
+fn resume_in_json_with_nothing_left_and_a_damaged_state_names_it_beside_the_empty_plan() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+
+    let outcome = harness.run(&["--json", "resume"], "");
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let plan = envelope_with_entries(&outcome.out, "plan", &["unreadable"]);
+    assert_eq!(plan["operations"], serde_json::json!([]), "{}", outcome.out);
+}
+
+/// An output whose reader has gone away.
+struct ClosedPipe;
+
+impl std::io::Write for ClosedPipe {
+    fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_state_with_nothing_left_is_taken_up_even_when_the_document_cannot_be_written() {
+    let harness = Harness::new();
+    write_resume(
+        &harness.receipts_dir(),
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    let args: Vec<OsString> = ["winforge", "--language", "en", "--json", "resume"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    let services = Services {
+        inventory: FakeInventory {
+            present: BTreeSet::from(["7-Zip"]),
+            ..FakeInventory::default()
+        },
+        drivers: DriverSet::new(),
+        updates: Box::new(NoUpdateSource),
+        tools: Box::new(FakeTools::default()),
+        bootstrap: Box::new(FakeBootstrap::new(
+            harness.root.path().join("bootstrap-work"),
+        )),
+        registry: Box::new(FakeRegistry::default()),
+        elevated: true,
+        executable_dir: None,
+        locations: harness.locations(),
+        stop: Box::new(FakeStop::never()),
+        interactive: false,
+    };
+    let mut err = Vec::new();
+    let mut input = Cursor::new(Vec::new());
+
+    let exit = winforge_cli::run(&args, services, &mut ClosedPipe, &mut err, &mut input);
+
+    assert_eq!(exit, Exit::Failure);
+    assert!(
+        harness
+            .receipts_dir()
+            .join("20261203T100000Z.resume.json.done")
+            .exists(),
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+}
+
+#[test]
+fn resume_in_json_of_a_state_taken_up_meanwhile_lists_the_others_from_the_first_scan() {
+    let harness = Harness::new();
+    let directory = harness.receipts_dir();
+    write_resume(
+        &directory,
+        &resume_state("20261203T090000Z", "2026-12-03T09:05:00Z", &["vlc"]),
+    )
+    .unwrap();
+    write_resume(
+        &directory,
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    let damaged = directory.join("20261203T080000Z.resume.json");
+    let mut input = ActsWhenAsked::new("y\n", {
+        let directory = directory.clone();
+        move || {
+            mark_resume_taken_up(&directory, &PlanId::from_text("20261203T100000Z")).unwrap();
+            // Damaged only now: a second scan would report it and the exit code would not.
+            std::fs::write(damaged, "nope").unwrap();
+        }
+    });
+
+    let outcome = harness.run_reading("en", &["--json", "resume"], false, &mut input);
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let states = envelope_payload(&outcome.out, "states");
+    assert_eq!(states.as_array().map(Vec::len), Some(1), "{}", outcome.out);
+    assert_eq!(states[0]["plan_id"], "20261203T090000Z", "{}", outcome.out);
+}
+
+#[test]
+fn resume_in_json_of_a_state_taken_up_meanwhile_names_the_damaged_one_beside_the_list() {
+    let harness = Harness::new();
+    let directory = harness.receipts_dir();
+    write_resume(
+        &directory,
+        &resume_state("20261203T100000Z", "2026-12-03T10:05:00Z", &["7-zip"]),
+    )
+    .unwrap();
+    write_damaged_resume(&harness, "20261203T080000Z");
+    let mut input = ActsWhenAsked::new("y\n", {
+        let directory = directory.clone();
+        move || {
+            mark_resume_taken_up(&directory, &PlanId::from_text("20261203T100000Z")).unwrap();
+        }
+    });
+
+    let outcome = harness.run_reading("en", &["--json", "resume"], false, &mut input);
+
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.err);
+    let states = envelope_with_entries(&outcome.out, "states", &["unreadable"]);
+    assert_eq!(states, serde_json::json!([]), "{}", outcome.out);
+}
+
+#[test]
+fn install_in_json_with_nothing_to_install_prints_the_empty_plan() {
+    let mut harness = Harness::new();
+    harness.present.insert("7-Zip");
+
+    let outcome = harness.run(&["--json", "install", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let plan = envelope_payload(&outcome.out, "plan");
+    assert_eq!(plan["operations"], serde_json::json!([]), "{}", outcome.out);
+    assert!(
+        outcome.err.contains("There is nothing to install."),
+        "{}",
+        outcome.err
+    );
 }

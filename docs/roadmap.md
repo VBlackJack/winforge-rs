@@ -178,9 +178,10 @@ the same mutation turns two tests red.
 And one of the three TOML shapes carries no header at all: a portable profile is written without
 one, and a test pins that absence.
 
-"What its reader does with an unknown variant" is only recorded for a type that has a fallback.
-For the ones with none, the answer today is a refusal, and a fixture that recorded it
-would freeze the defect the fallback item exists to repair. The nineteen of that measurement were eleven
+"What its reader does with an unknown variant" was only recorded for a type that has a fallback.
+Since 2026-12-22 a refusal is the decided answer for the others, and
+`crates/winforge-core/tests/frozen_variants.rs` pins it for every one that reaches a file. What
+follows is how they were counted before that. The nineteen of that measurement were eleven
 externally tagged unit-only enums, six internally tagged ones and two adjacently tagged ones
 (`UpdateGap` and `UpdateOutcome`, which carry both `tag` and `content`). Measured on
 2026-12-06, after the fallbacks of that day landed, by enumerating every enum outside test
@@ -218,8 +219,7 @@ eleven plus `Problem`, and with the three new fallbacks the same filter gives ei
 which by construction cannot see an externally tagged enum. A figure of twenty-two, written
 earlier the same day, was wrong in the other direction: it mixed two filters, one counting the
 types that reach a file and one counting the types that exist, which is the same failure the
-item on externally tagged enums already describes twice. They are pinned after the repair, not
-before, and the freeze is not declared while any of them is unanswered.
+item on externally tagged enums already describes twice.
 
 "A higher format number" applies to the files that declare one. Four did since 2026-12-07, and
 the archive manifest is a fifth, which has declared one since it was written on 2026-12-08 and
@@ -511,7 +511,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   it is wrong. The 28 rows sit on 18 entries: 18 name Windows Sandbox, and 5 entries name a <!-- figure: environment-restrictions = 28 --> <!-- figure: environment-restriction-entries = 18 --> <!-- figure: sandbox-restricted-entries = 18 --> <!-- figure: hypervisor-restricted-entries = 5 -->
   hypervisor, so inside Sandbox 18 applications that should be kept out would be offered and
   inside a guest 5 would. Measured 2026-12-05; this line said 24 and 17 before.
-  The assumption is one constant: `crates/winforge-cli/src/install.rs:72` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
+  The assumption is one constant: `crates/winforge-cli/src/install.rs:73` is <!-- cite: crates/winforge-cli/src/install.rs = ASSUMED_ENVIRONMENT: Environment -->
   `pub(crate) const ASSUMED_ENVIRONMENT: Environment = Environment::PhysicalMachine`, read
   at `install.rs:383`, `resume.rs:80` and `update.rs:77`, by the two readers of the offline
   archive at `archive.rs:123` and `archive.rs:220` of the command line, and the window answers the same
@@ -702,7 +702,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   compare two of this program's own readings to decide whether the version moved. Corrected on
   2026-12-07: this item still described that moment as being in the future. `windows-terminal-preview` is the entry in the
   shipped catalog that would meet it first.
-- **A dependency's `min_version` is read and never enforced.** The catalog can declare the
+- **Closed on 2026-12-22: a dependency's `min_version` was read and never enforced.** A file that
+  carries it is refused, and the importer drops it with a line in its report. Enforcing it stays a
+  feature nobody asked for. What follows is the item as it stood. The catalog can declare the
   lowest version of a dependency that satisfies it, the legacy importer fills it from
   `MinVersion`, and no code in the workspace ever looks at it afterwards. No shipped entry
   declares one today, and since 2026-12-06 a test sweeps the shipped catalog and fails the build
@@ -1228,7 +1230,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:614`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
+  (`crates/winforge-engine/src/receipts.rs:708`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -1371,8 +1373,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   sink for it to be seen in either. The mitigation recorded elsewhere, that the user is now shown
   which registration will be acted on, holds for an interactive run only. What this argues for is
   recording how strong the evidence for a recorded method was and refusing to run it unattended
-  on weak evidence. That is a field on `UninstallRecord`, so it is a receipt-format decision and
-  belongs in the pre-freeze list.
+  on weak evidence. The recording is done since 2026-12-22: an uninstall record holds the registry
+  key, its view, and whether the registration appeared during the installation. The refusal is what is left,
+  and it changes no format.
 
 - **`DetectionRule::is_supported()` listed its supported kinds instead of matching them all.**
   It was a `matches!` naming `Registry` and `File`, so a rule kind added later would have
@@ -2089,7 +2092,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   An earlier version of this entry said a missing French key falls back to English in silence and
   the gate still passes. Measured on 2026-12-05, that is false. Both interfaces refuse a key
   left untranslated, over the whole file rather than variant by variant:
-  `winforge-cli/tests/cli.rs:4775` and `winforge-gui/tests/i18n.rs:40` each read
+  `winforge-cli/tests/cli.rs:4787` and `winforge-gui/tests/i18n.rs:40` each read
   `find_gaps(...).untranslated()` and assert the list is empty. Deleting the six French
   `plan-skipped-` keys named below failed the suite with all six reported by name. The i18n
   crate's own `a_key_missing_from_a_translation_is_allowed` says only that such a key is not a
@@ -2465,8 +2468,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   a reason to know about catalogs, or the other three stop resolving, which makes a profile that
   only inherits look broken to a person who can see that it is not.
 
-- **The format refusal says "format", singular, for a shape that now reads two numbers. Found on
-  2026-12-16 by the same review.** The TOML refusal reads "the file is in X format N, and this
+- **Closed on 2026-12-22: the format refusal said "format", singular, for a shape that reads two
+  numbers. Found on 2026-12-16 by the same review.** The refusal is a cause of its own, with one
+  sentence for a file that has one number and one for a range, in both languages. What follows is the
+  item as it stood. The TOML refusal reads "the file is in X format N, and this
   build reads format M". With the profile's number at 2 and its reader accepting 1 and 2, the
   sentence is imprecise where it used to be exact for every shape that borrows it. One message
   pair in two languages, shared by four shapes, so correcting it for the profile means saying
@@ -2524,8 +2529,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   none, so it takes a
   hand-written or saved profile inheriting two parents, one of which inherits two.
 
-- **A profile may name the same application twice, and the last line silently wins. Found on
-  2026-12-17 while stating the resolution rule.** `parse_profile` is a bare deserialization behind
+- **Closed on 2026-12-22: a profile could name the same application twice, and the last line silently
+  won. Found on 2026-12-17 while stating the resolution rule.** A profile that names an application,
+  a setting or a parent twice is refused, naming it. What follows is the item as it stood. `parse_profile` is a bare deserialization behind
   a format check, and `CoreError::DuplicateApplication` concerns two catalog files rather than two
   lines of one profile, so nothing refuses a file whose `applications` array names an identifier
   twice. Both lines are recorded at the same distance, equal distance writes, so the last one wins
@@ -2653,24 +2659,23 @@ The thirty-first and the thirty-second were added on 2026-12-15, both open, and 
 settings work created: the setting a catalog declares, and the record a settings run writes. They
 were added when the command line was given a way to write one, not when the writer landed, which
 is one day late and is why the table in `docs/format.md` now has a guard of its own.
-The list holds 32 items today <!-- figure: freeze-items = 32 -->: 19 closed <!-- figure: freeze-items-closed = 19 -->,
-1 closed in part <!-- figure: freeze-items-partly-closed = 1 -->, which is the resume state (it is
-version checked now, and the verb it carries still has no fallback variant), and 12 open <!-- figure: freeze-items-open = 12 -->.
+The list holds 32 items today <!-- figure: freeze-items = 32 -->: 32 closed <!-- figure: freeze-items-closed = 32 -->,
+0 closed in part <!-- figure: freeze-items-partly-closed = 0 --> and 0 open <!-- figure: freeze-items-open = 0 -->.
+The last thirteen were settled together on 2026-12-22, some by a repair and the others by writing
+down as a property what the program already did. The reasons are in `docs/decisions.md`, entry of 2026-12-22 on what version 1.0 freezes.
 The digits are deliberate where this document would otherwise spell a small number out: a figure
 written in words cannot be checked against its own marker by anything mechanical, and these four
-are the numbers that drifted. Two of the 18 close one part of their item and say so in their own
+are the numbers that drifted. Two of the 32 close one part of their item and say so in their own
 header, one for the misspellings and one for the JSON reader, so "closed" here means the header
-says closed and nothing more. One item counted open says in its own body that both of its halves
-were settled on 2026-12-06: it is the census of byte shapes and durable files, and its counts are
-what is now stale. Three files the program writes were in neither its enumeration nor the table in
+says closed and nothing more. The census of byte shapes and durable files stayed open on its
+counts after both of its halves were settled on 2026-12-06. Three files the program writes were in neither its enumeration nor the table in
 `docs/format.md`: `receipts/run.lock`, the temporary a profile store writes when it overwrites a
 profile, and the temporary of a settings record. The counts were corrected on 2026-12-21, and so
 was this sentence, which said before that `run.lock` was missing from the table in
 `docs/format.md`. That was true and misleading at once: the table carries only the shapes that
 carry a format number, so `run.lock` cannot be in it, and the page names it in the prose above the
 table that says what the table leaves out. A sentence in a document about counts going wrong
-should not let a reader infer a silence that is not there. It stays open on its numbers, not on
-its work, and what it would take to close it is written in the item.
+should not let a reader infer a silence that is not there.
 
 Those four numbers are measured from this section, by
 `crates/winforge-cli/tests/documented_figures.rs`, which counts the items by the words their
@@ -2717,8 +2722,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   write no number, and nothing catches that. The alternative was to write the number always,
   which would have forced a key into seven goldens that are hand-built values, and which the
   decision of 2026-12-07 ruled out for exactly the reason those goldens exist.
-- **`InstallScope` reaches a receipt with no fallback variant, and whether to give it one is
-  not decided.** It arrived in the frozen shape on 2026-12-07, as the scope on
+- **Closed on 2026-12-22: `InstallScope` reaches a receipt with no fallback variant, and keeps
+  none.** A third scope would be written under a higher receipt number, in the receipts that hold
+  it only. The reasons are in `docs/decisions.md`, entry of 2026-12-22 on what version 1.0 freezes. What follows is the item as it stood. It arrived in the frozen shape on 2026-12-07, as the scope on
   `UninstallRecord`. The two options, with what each costs, measured the same day:
   **give it a fallback now**, which the measurement above says compiles on an externally
   tagged unit-only enum, at the cost of a variant that means nothing on a machine, plus the
@@ -2775,14 +2781,21 @@ no parsing rule, which is this list's own test for what belongs on it.
 - **Closed on 2026-12-07: `Receipt::format` had a serde default, so a file that never declared a
   format read as the current one.** The default is removed, and a receipt with no `format` is
   refused naming the field. Already written down above.
-- **Which fields a catalog file omits at their default value is part of the format, and the
-  rule is not the obvious one.** Only optional and list fields are left out when they are
+- **Closed on 2026-12-22: which fields a catalog file omits at their default value.** What is
+  promised is the meaning of an absent key, its documented default, which never changes under one
+  number, and a test reads a minimal file for it. Which keys the writer leaves out is not promised.
+  What follows is the item as it stood. Only optional and list fields are left out when they are
   empty and, since 2026-12-22, the description of a profile; a boolean is written even when false
   and a priority is written even at its default of fifty. So a reader cannot take the absence of one of those fields as "this build did not
   know about it", and a later build that started omitting a default would change the bytes of
   every file without changing any value. Noticed on 2026-12-06 while pinning the goldens, which
   now record the rule as it stands.
-- **Four internally tagged enums reach a file with no fallback variant.** Two through a file
+- **Closed on 2026-12-22: four internally tagged enums reach a file with no fallback variant, and
+  keep none.** Each drives an action, so an unknown value is refused, and a build that adds one
+  raises the number of the files that hold it. `crates/winforge-core/tests/frozen_variants.rs` pins
+  every such list with the numbers it depends on. Two more reach a receipt by type than this item
+  counted: `UpdateGap`, through a skipped outcome, and `RegistryView`, since the same day, through
+  the uninstall record. The reasons are in `docs/decisions.md`, entry of 2026-12-22 on what version 1.0 freezes. What follows is the item as it stood. Two through a file
   that records a run: `OperationOutcome` and `UninstallMethod` in a receipt entry. Two more
   through a catalog file, which this program reads and also writes: `EnvironmentRestriction`
   and `SourceSpec`. An older build reading a file that holds a variant added later passes
@@ -2816,8 +2829,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   that census read the enum declarations and never the payload types the commands print.
   Corrected on 2026-12-06 by reading the `--json` payloads. The two counts in the first draft
   of this bullet did not add up either, which is how the catalog four were found.
-- **Partly closed on 2026-12-07: the resume state is version checked now, but its verb enum
-  still has no fallback.** What was true until that day, and is kept as the record: `read_resume`
+- **Closed on 2026-12-22, and in part on 2026-12-07: the resume state is version checked, and its
+  verb keeps no fallback.** A verb this build does not know is refused, and a build that adds one
+  raises the number of the states that hold it. What follows is the item as it stood. What was true until that day, and is kept as the record: `read_resume`
   was a bare call to a shared `read_json` helper, which no longer exists,
   `ResumeState` declared no format field, and `ResumeReason` was internally tagged with no
   fallback variant. This is the file most likely of all of them to be read by a different
@@ -2831,7 +2845,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   `a_resume_state_with_an_unknown_verb_still_refuses_to_parse` in
   `crates/winforge-engine/src/receipts.rs`. The missing format field was closed on
   2026-12-07, in the closed item near the top of this list, not below this one.
-- **Eleven externally tagged enums reach a file, and each is frozen twice over.** An externally
+- **Closed on 2026-12-22: eleven externally tagged enums reach a file, and each is frozen twice
+  over.** The ones that drive an action keep no fallback, under the rule of the item above on the
+  internally tagged ones. `ExitClass` gained one, `unknown`, because it explains a failure and
+  drives nothing. What follows is the item as it stood. An externally
   tagged unit-only enum is written as a bare string, so it carries two constraints at once. A
   variant added later is an unknown string that an older build refuses, which a `#[serde(other)]`
   fallback does fix and, since 2026-12-06, two of the ten have it: `InstallerFamily` and
@@ -2950,7 +2967,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   folder `C:\Users\<user>\AppData\Roaming\WinForge` does not exist on the development
   machine, and the repository has no remote, no tag and no release, so no overlay catalog
   carrying an old spelling exists anywhere to be refused.
-- **Several string forms are the format and nothing says so.** The timestamp and date fields
+- **Closed on 2026-12-22: several string forms are the format, and `docs/format.md` says so.** They
+  are accepted as they are, and widening one raises the number of the files that hold it. What
+  follows is the item as it stood. The timestamp and date fields
   are `jiff` types, so that crate's output becomes the file format. `PlanId` is a
   `YYYYMMDDTHHMMSSmmmZ` string (since 2026-12-09, three digits of milliseconds and no dot, 19
   characters; it was `%Y%m%dT%H%M%SZ`, to the second, before) that is also the name of the receipt file, of the resume file and
@@ -2967,7 +2986,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   `artifact_sha256` names its algorithm in its own field name, so a different digest later
   means a second field beside it for good. Each of these is cheap to accept on purpose and
   impossible to revisit after the freeze. Found on 2026-12-06.
-- **Nothing pinned the serialised shape of anything, and now most of it is pinned.** Every
+- **Closed on 2026-12-22: nothing pinned the serialised shape of anything, and now every numbered
+  file has its fixtures.** The work was done on 2026-12-06 and with each file added since; what the
+  item still held open were the carve-outs of the exit condition, answered the same day. Every
   round-trip test built a value in Rust and compared it against Rust, so renaming a field,
   changing a `rename_all` or changing a tag key changed both sides at once and every test still
   passed. Settled in large part on 2026-12-06: committed files now pin the receipt and the resume
@@ -3091,8 +3112,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   after the freeze; that gap is still there, through `cause-detection-other`, and is written
   down with the others.
 
-- **Five byte shapes reach a disk, six durable files carry one, eight durable files are written,
-  and four temporary names, a ninth through a twelfth, are written on one save or another.** The
+- **Closed on 2026-12-22: five byte shapes reach a disk, six durable files carry one, eight durable
+  files are written, and four temporary names, a ninth through a twelfth, are written on one save or
+  another.** Both halves were settled on 2026-12-06 and the counts corrected on 2026-12-21. The
   scope is the receipts folder and the catalog and profile folders. The counts in this header were
   corrected on 2026-12-21, and what they were before is in the paragraph at the end of this item,
   with how they came to be wrong. The five shapes: a receipt and a resume
@@ -3101,11 +3123,11 @@ no parsing rule, which is this list's own test for what belongs on it.
   header, both through the same `write_entry`, and both reachable in production only from the
   legacy importer; and a portable `profile.toml` is the same `Profile` type written *without*
   the header, from three call sites (`crates/winforge-cli/src/save.rs:234`, <!-- cite: crates/winforge-cli/src/save.rs = profile_to_toml(&profile).map_err(CliError::ProfileSerialize) -->
-  `crates/winforge-engine/src/profile_store.rs:308`, which the window reaches through the profile store, <!-- cite: crates/winforge-engine/src/profile_store.rs = profile_to_toml(profile).map_err(|error| StoreError::Serialize { -->
+  `crates/winforge-engine/src/profile_store.rs:314`, which the window reaches through the profile store, <!-- cite: crates/winforge-engine/src/profile_store.rs = profile_to_toml(profile).map_err(|error| StoreError::Serialize { -->
   and `archive.rs:88` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
-  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:395`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
+  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:400`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
   file instead of writing a new one, on purpose, so that the list stays readable for anybody who
   wants to see what was left. Its bytes are therefore the superseded resume state, shape two of
   the five, and a reader that went by contents could not tell the two apart. A plan that freezes
@@ -3116,16 +3138,16 @@ no parsing rule, which is this list's own test for what belongs on it.
   `crates/winforge-engine/src/executor.rs:482`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
-  part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:32` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->
+  part of the format: `crates/winforge-engine/tests/fixtures/receipt-golden.json:35` holds <!-- cite: crates/winforge-engine/tests/fixtures/receipt-golden.json = "log": "logs/20261203T100000Z/alpha.log" -->
   `"log": "logs/20261203T100000Z/alpha.log"`, a frozen receipt field. The earlier sentence that
   it has no serialised shape to freeze was wrong about the path. Both halves are pinned now.
   The receipt field is, byte for byte, and the writer that fills it is compared against that
   field: `the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout`
-  (`crates/winforge-engine/tests/format_fixtures.rs:811`) reads the golden, finds the one entry <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout -->
+  (`crates/winforge-engine/tests/format_fixtures.rs:842`) reads the golden, finds the one entry <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = fn the_golden_receipt_file_is_the_source_of_truth_for_the_log_path_layout -->
   that carries a log, and asserts that `log_relative_path` still produces that string, so
   changing the layout in the writer turns it red. Two hard-coded copies of the layout survive in
-  tests, at `crates/winforge-engine/tests/format_fixtures.rs:191` and <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = installed.log = Some(format!("logs/{PLAN}/alpha.log")); -->
-  `crates/winforge-engine/tests/receipts.rs:62`; both build a value rather than check one, so <!-- cite: crates/winforge-engine/tests/receipts.rs = log: Some(format!("logs/20261202T210000Z/{id}.log")) -->
+  tests, at `crates/winforge-engine/tests/format_fixtures.rs:197` and <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = installed.log = Some(format!("logs/{PLAN}/alpha.log")); -->
+  `crates/winforge-engine/tests/receipts.rs:69`; both build a value rather than check one, so <!-- cite: crates/winforge-engine/tests/receipts.rs = log: Some(format!("logs/20261202T210000Z/{id}.log")) -->
   they would move with a rename and are not what holds the layout. Closed on 2026-12-06 in
   commit 2ba3b30. The sentence here before that said nothing called `log_relative_path` and
   asserted its output, and that it was the same shape of risk as the resume suffix two items
@@ -3159,9 +3181,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   empty. A zero byte file counts on this list for the same reason the taken-up marker counts: this
   list has been counting names that exist on disk, not calls that write bytes, since the marker was
   added to it. Its name is already held by tests rather than by this document, at
-  `crates/winforge-cli/tests/cli.rs:2766`, which asserts the receipts folder holds nothing but it. <!-- cite: crates/winforge-cli/tests/cli.rs = "run.lock" -->
+  `crates/winforge-cli/tests/cli.rs:2775`, which asserts the receipts folder holds nothing but it. <!-- cite: crates/winforge-cli/tests/cli.rs = "run.lock" -->
   The eleventh name is the temporary a profile store writes when it **overwrites** a profile,
-  built at `crates/winforge-engine/src/profile_store.rs:478` as <!-- cite: crates/winforge-engine/src/profile_store.rs = let temp = stored.folder.join(format!( -->
+  built at `crates/winforge-engine/src/profile_store.rs:484` as <!-- cite: crates/winforge-engine/src/profile_store.rs = let temp = stored.folder.join(format!( -->
   `profile.toml.<pid>-<millis>.tmp`. That is a pattern and not a name, so it cannot be pinned the
   way `run.lock` and `.resume.json.tmp` can, and the exit condition of this item is met for it the
   way it is met for the upgrade log this list puts out of scope: by saying what the pattern is
@@ -3247,14 +3269,14 @@ no parsing rule, which is this list's own test for what belongs on it.
   red.
   `crates/winforge-engine/tests/resume.rs:123`, the test that writes a file literally named <!-- cite: crates/winforge-engine/tests/resume.rs = fn a_damaged_resume_state_is_reported_and_does_not_hide_the_good_one -->
   `20261203T080000Z.resume.json` and asserts the scan reports it as unreadable, which guards the
-  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:742` asserts `resume_path`'s <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = assert!(resume_name.ends_with(".resume.json") -->
+  engine's constant; `crates/winforge-engine/tests/format_fixtures.rs:773` asserts `resume_path`'s <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = assert!(resume_name.ends_with(".resume.json") -->
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by `crates/winforge-cli/tests/cli.rs:1403`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = .join("20261203T100000Z.resume.json.done") -->
+  and by the assertion whose message is at `crates/winforge-cli/tests/cli.rs:1411`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = "a dry run takes nothing up" -->
   `crates/winforge-cli/src/data.rs:239` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
-  listed as one, which guards the command line constant. `crates/winforge-engine/tests/format_fixtures.rs:799` <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not end in .json: {marker}" -->
-  and `crates/winforge-engine/tests/format_fixtures.rs:803` are <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not look like a waiting resume state: {marker}" -->
+  listed as one, which guards the command line constant. `crates/winforge-engine/tests/format_fixtures.rs:830` <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not end in .json: {marker}" -->
+  and `crates/winforge-engine/tests/format_fixtures.rs:834` are <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not look like a waiting resume state: {marker}" -->
   not among those guards: the first asserts the marker has no `json` extension and the second
   that it does not end in `.resume.json`. Both were written as a bare file name and a line until
   2026-12-21, which the citation guard ignores by design, so they had drifted by 37 lines unseen;
@@ -3356,15 +3378,15 @@ no parsing rule, which is this list's own test for what belongs on it.
   about it is not ours.** Measured on 2026-12-06
   through the real public entry points, with temporary tests deleted afterwards. Three places
   strip it explicitly, and no two are written the same way: the importer of the previous
-  product's tree strips it from a string (`crates/winforge-core/src/catalog/legacy.rs:1024`); the <!-- cite: crates/winforge-core/src/catalog/legacy.rs = strip_prefix('\u{feff}') -->
+  product's tree strips it from a string (`crates/winforge-core/src/catalog/legacy.rs:1023`); the <!-- cite: crates/winforge-core/src/catalog/legacy.rs = strip_prefix('\u{feff}') -->
   reader of winget's output strips it from bytes, alongside both UTF-16 marks
   (`crates/winforge-engine/src/updates.rs:357`); and the sniffer that decides whether a download <!-- cite: crates/winforge-engine/src/updates.rs = pub fn decode_output -->
   is an HTML error page strips it from bytes before looking
   (`crates/winforge-engine/src/verify.rs:82`, inside `looks_like_html`). <!-- cite: crates/winforge-engine/src/verify.rs = head.strip_prefix(UTF8_BOM) -->
   Four readers tolerate a leading mark without a line of our code deciding so: the four TOML
   readers, `crates/winforge-core/src/catalog/hosts.rs:94`, <!-- cite: crates/winforge-core/src/catalog/hosts.rs = let file: HostsFile = toml::from_str(text) -->
-  `crates/winforge-core/src/catalog/toml_io.rs:217` (the application), `:239` (the setting) and <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = toml::from_str(text).map_err(|source| parse_error(path, source))?; -->
-  `:263` (the profile, which the catalog profile reader also delegates to). The settings reader
+  `crates/winforge-core/src/catalog/toml_io.rs:224` (the application), `:256` (the setting) and <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = toml::from_str(text).map_err(|source| parse_error(path, source))?; -->
+  `:281` (the profile, which the catalog profile reader also delegates to). The settings reader
   joined them on 2026-12-15 and shifted the other two down; the line numbers above were 201 and
   225 until that day, and the citation guard is what caught them, after the insertion had quietly
   left the profile citation pointing at the settings reader.
@@ -3424,8 +3446,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   committed fixture that already carries a character the guard refuses takes the second route
   (`crates/winforge-engine/tests/fixtures/winget-upgrade.txt` carries a one-character ellipsis on
   its seventh line).
-- **The tree the previous product left behind is a frozen input, and nothing pins it at all.**
-  The importer reads it weakly, as untyped JSON, from three shapes under three directories.
+- **Closed on 2026-12-22: the tree the previous product left behind is a frozen input, and a name
+  outside ASCII in it is refused.** The importer names the key it refuses, for an application, a
+  category, a profile and a parent, where it used to lose the letter or split the word. The reasons are in `docs/decisions.md`, entry of 2026-12-22 on what version 1.0 freezes. What
+  follows is the item as it stood. The importer reads it weakly, as untyped JSON, from three shapes under three directories.
   That format will never change again, which is exactly why it can be pinned once and for
   good; and it is the only format in the product whose encoding has already bitten, with a
   file that is valid UTF-8 carrying a byte no Windows code page accepts.
@@ -3436,10 +3460,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   twenty-one tests of its own, and the fixture landed in the same change as the claim. What stays
   open is narrower than the encoding, and was measured on 2026-12-06.
   The reader itself is determined and not in question:
-  `crates/winforge-core/src/catalog/legacy.rs:1016` does `fs::read` then `String::from_utf8`, so <!-- cite: crates/winforge-core/src/catalog/legacy.rs = let bytes = fs::read(path) -->
+  `crates/winforge-core/src/catalog/legacy.rs:1015` does `fs::read` then `String::from_utf8`, so <!-- cite: crates/winforge-core/src/catalog/legacy.rs = let bytes = fs::read(path) -->
   a legacy file written in a Windows code page is
-  refused as `ImportError::NotUtf8`, and a leading byte order mark is stripped at `:1021`.
-  What is open is the identifier. `kebab_case` (`legacy.rs:759`) keeps a character only when
+  refused as `ImportError::NotUtf8`, and a leading byte order mark is stripped at `:1023`.
+  What is open is the identifier. `kebab_case` (`legacy.rs:758`) keeps a character only when
   `c.is_ascii_alphanumeric()`; every other character becomes a dash, runs of dashes are then
   collapsed and the ends trimmed. So an accented letter in a legacy key becomes a dash, and what
   happens next depends on where it sits. At an edge or beside a space the dash is trimmed or
@@ -3486,8 +3510,11 @@ no parsing rule, which is this list's own test for what belongs on it.
   about expressing a minimum rather than an equality: that one is about what the number says,
   this one is about when it is looked at, and a minimum checked after the body has already
   failed to parse would be just as useless. Found on 2026-12-06 while classifying this list.
-- **A receipt from a later build is rewritten poorer when one application is removed.**
-  `mark_removed` (`crates/winforge-engine/src/receipts.rs:417`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
+- **Closed on 2026-12-22: a receipt from a later build was rewritten poorer when one application was
+  removed.** It keeps what this build does not know, and only the date of the removal changes. A
+  saved profile still loses it when it is updated or renamed, which is accepted and written in
+  `docs/format.md`. The reasons are in `docs/decisions.md`, entry of 2026-12-22 on what version 1.0 freezes. What follows is the item as it stood.
+  `mark_removed` (`crates/winforge-engine/src/receipts.rs:434`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
   `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
   `write_receipt` (`:143`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
@@ -3497,8 +3524,8 @@ no parsing rule, which is this list's own test for what belongs on it.
   file back without the parts this build did not understand: the later build's history is
   destroyed by a successful, ordinary operation. `#[serde(other)]` must sit on a unit variant,
   so for an internally tagged enum the payload the fallback swallowed is discarded entirely.
-  No test covers this write-back: `mark_removed` appears in tests only at
-  `crates/winforge-engine/tests/receipts.rs:508` and `:524`, and neither uses the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
+  No test covered this write-back: `mark_removed` appeared in tests only at
+  `crates/winforge-engine/tests/receipts.rs:515` and `:531`, and neither used the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
   fixture. It is on this list and not among the gaps because it changes what the fallback
   repairs of the two fallback items above actually mean, and every fallback added widens it.
   The choice is between refusing to write back a receipt that holds something unknown, and
@@ -3513,11 +3540,11 @@ no parsing rule, which is this list's own test for what belongs on it.
   not carry over to the TOML half. What stays true from the 2026-12-06 measurement is the catalog
   itself: the hazard is latent there, because the workspace has no TOML read-modify-write of a
   catalog file:
-  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:459`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
-  caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:744`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
+  `write_application` (`crates/winforge-core/src/catalog/toml_io.rs:499`) has exactly one <!-- cite: crates/winforge-core/src/catalog/toml_io.rs = pub fn write_application -->
+  caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:743`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
 - **Closed on 2026-12-07: an unreadable resume state was reported as nothing to resume.**
-  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:286`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
+  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:291`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
   read into `ResumeScan.unreadable` instead of failing the scan, so that a damaged file is not
   mistaken for nothing to pick up. The free function `latest_resume` threw that list away, and
   it was what the window and `winforge install` used, so a resume state whose shape moved, or
@@ -3528,8 +3555,8 @@ no parsing rule, which is this list's own test for what belongs on it.
   convention rather than an invariant: `pending` stays public, so a future caller could still
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
-  `winforge resume` (`crates/winforge-cli/src/resume.rs:51`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
-  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:918`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
+  `winforge resume` (`crates/winforge-cli/src/resume.rs:53`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
+  `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:928`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:1977`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
@@ -3583,8 +3610,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   every failure the window reports is said beside what is already there, which is a wider
   question than the one this entry answered.
 
-- **Opened on 2026-12-08: the offline archive writes a fifth file whose shape is not frozen
-  yet, and a published build already writes it.** `artifacts/manifest.json` of an archive
+- **Closed on 2026-12-22, opened on 2026-12-08: the offline archive writes a fifth file, and a
+  published build already writes it.** Its fixtures exist, every field is required and promised,
+  `catalog_pinned` and `winforge_version` among them, and it holds no closed list. What follows is
+  the item as it stood. `artifacts/manifest.json` of an archive
   written by `winforge pack` is serialised JSON that another computer reads. This item was
   written as though nothing had written one yet. That was already false when it was written:
   `v0.1.0-pre.1`, published the next day, carries `archive.rs` with `MANIFEST_FORMAT` at 1 and
@@ -3610,8 +3639,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   is the portable profile's, already pinned. The reasoning is in `docs/decisions.md`, entry of
   2026-12-08.
 
-- **Opened on 2026-12-15: a setting the catalog declares is a sixth shape this program both
-  reads and writes.** `<catalog root>/settings/<id>.toml` carries `SETTING_FORMAT`, at 1 and
+- **Closed on 2026-12-22, opened on 2026-12-15: a setting the catalog declares is a sixth shape
+  this program reads.** Its fixtures exist, and `RegistryValue` and `SettingHive` keep no fallback,
+  under the rule of the item above on the internally tagged enums. No production code writes such a
+  file. What follows is the item as it stood. `<catalog root>/settings/<id>.toml` carries `SETTING_FORMAT`, at 1 and
   optional like the application and profile files beside it, through the same `check_format`.
   Three such files ship. What is missing for the freeze is what is missing for the other catalog
   files, and one thing of its own. The shared part: fixtures outside the code that pin what the
@@ -3623,8 +3654,11 @@ no parsing rule, which is this list's own test for what belongs on it.
   whole payload. `SettingHive` has one variant today and is closed on purpose; a second one is a
   format decision, not an addition.
 
-- **Opened on 2026-12-15: the settings record is a seventh shape, and the only file this program
-  writes before the thing it records has happened.** `settings-records/<plan id>.json` carries
+- **Closed on 2026-12-22, opened on 2026-12-15: the settings record is a seventh shape, and the only
+  file this program writes before the thing it records has happened.** Its fixtures exist,
+  the record between its two writes among them, and its closed lists keep no fallback. That nothing
+  removes a record is not a question for the freeze: it is a gap like any other. What follows is the
+  item as it stood. `settings-records/<plan id>.json` carries
   `SETTINGS_RECORD_FORMAT`, read as `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, both
   1. Its line reaches the disk carrying the previous value and `OutcomeNotRecorded`, and is
   rewritten once the registry write has reported, which is the one property the file exists for
@@ -3642,7 +3676,8 @@ no parsing rule, which is this list's own test for what belongs on it.
 Open items that the challenge of the 18 entries of 2026-12-09 produced, none of them decided.
 
 - Before an elevated `QuietCommand` removal, require that the live machine-scope uninstall
-  registration still publishes the same command. It closes the residual of the entry on the
+  registration still publishes the same command. The key and the view to look at are in the receipt
+  since 2026-12-22. It closes the residual of the entry on the
   elevated executable's inputs, and matters only if `winforge` is run elevated from a protected
   folder.
 - The French command-line help prints "Options:" without a space before the colon. It comes from
@@ -3658,8 +3693,10 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
 - The same bounded detection poll on the winget path for the family `squirrel`, only if a
   `ReportedButNotDetected` is ever seen for `discord` there.
 
-- **`resume --json` with nothing readable to pick up prints no document at all. Found on
-  2026-12-20 while putting the damage into the three documents that do print one.** That path says
+- **Closed on 2026-12-22: `resume --json` with nothing readable to pick up printed no document at
+  all. Found on 2026-12-20 while putting the damage into the three documents that do print one.** A
+  command that ends well now prints one document, `profiles rename` and `profiles delete` apart. What
+  follows is the item as it stood. That path says
   its sentence on the error stream and returns before any envelope is written, so a machine reader
   of a folder holding only damaged states gets exit 1 and an empty standard output. It predates
   this work and was left out of the lot on purpose: the three surfaces repaired that day all print

@@ -371,11 +371,13 @@ pub enum UpdateGap {
 /// Which program a driver ran.
 ///
 /// It is written into a receipt (inside [`FailureCause::ProgramFailed`]) by its name, so a
-/// version that learns a fifth program writes a string an older reader has never seen. The
-/// format number cannot be raised to say so, which is why this has a fallback variant:
-/// without it the older reader would reject the whole receipt as corrupt. The price is that
-/// no variant of this type can ever carry a payload, and that the string `"unknown"` is
-/// reserved.
+/// version that learns a fifth program writes a string an older reader has never seen. A later
+/// build writes a higher format number only in a file that holds a value the older number does
+/// not define, and a rewrite never lowers the number. A list that drives an action pays that
+/// number. This one only informs, so it has a fallback variant instead, which costs the reader
+/// nothing but the word: without it the older reader would have to refuse the whole receipt.
+/// The price is that no variant of this type can ever carry a payload, and that the string
+/// `"unknown"` is reserved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WhatRan {
@@ -1537,8 +1539,8 @@ mod tests {
 
     #[test]
     fn a_program_this_version_does_not_know_does_not_make_the_receipt_unreadable() {
-        // The reason WhatRan has a fallback: the receipt format cannot be raised, so a newer
-        // version writes this string into a file an older reader accepts.
+        // The reason WhatRan has a fallback: it only informs, so a newer version does not raise
+        // the receipt format for it, and writes this string into a file an older reader accepts.
         let written = r#"{
             "kind": "program_failed",
             "what_ran": "a_fifth_program",

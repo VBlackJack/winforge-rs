@@ -337,9 +337,9 @@ mod tests {
 
     // Same shape as `no_entry_detects_by_a_windows_feature_today` in
     // `crates/winforge-cli/tests/documented_figures.rs`: it refuses a shipped declaration the
-    // program cannot honour. Here the field is parsed and never read, so this closes the silent
-    // half of the gap and not the enforcement itself. Only the shipped catalog is swept: the
-    // test fixtures pin `min_version` bytes on purpose and must stay out of this population.
+    // program cannot honour. The reader now refuses `min_version`, so `shipped_catalog` fails
+    // before the loop could; the sweep stays so that a reader which accepted the key again,
+    // without enforcing it, would not let a shipped entry declare it.
     #[test]
     fn no_shipped_dependency_declares_a_min_version_because_nothing_enforces_it_today() {
         let catalog = shipped_catalog().unwrap();
@@ -349,7 +349,7 @@ mod tests {
                 dependency_count += 1;
                 assert!(
                     dependency.min_version.is_none(),
-                    "application {} declares min_version {:?} on its dependency {}: the field                      is never enforced, so declaring it would be silently ignored",
+                    "application {} declares min_version {:?} on its dependency {}: the field                      is never enforced, so the reader must keep refusing it",
                     application.id,
                     dependency.min_version,
                     dependency.app_id

@@ -293,6 +293,15 @@ pub enum ExitClass {
     NoInstalledPackage,
     /// Anything else.
     Failed,
+    /// A class this version does not know, which only occurs when reading a file written by a
+    /// later version. No classifier of this build gives it, and the string `"unknown"` is
+    /// reserved by it.
+    ///
+    /// This enum may have a fallback when the enums that drive an action are strict, because a
+    /// class read from a file explains a failure and never drives an action. Wherever a class is
+    /// matched it stands beside [`ExitClass::Failed`]: never a success, never a started restart.
+    #[serde(other)]
+    Unknown,
 }
 
 impl ExitClass {
@@ -313,7 +322,8 @@ impl ExitClass {
             | Self::AnotherVersionPresent
             | Self::NoApplicableUpgrade
             | Self::NoInstalledPackage
-            | Self::Failed => true,
+            | Self::Failed
+            | Self::Unknown => true,
         }
     }
 

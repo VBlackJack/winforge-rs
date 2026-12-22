@@ -25,6 +25,7 @@
 //! Whether a profile names applications the catalog knows is not decided here; callers
 //! validate a [`StoredState::Usable`] profile against their own catalog.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -70,8 +71,12 @@ pub fn default_location(documents: Option<&Path>, data_local: &Path) -> PathBuf 
 }
 
 /// A profile with `ids` all ticked, no parent and no order override.
+///
+/// An application listed again in `ids` is written once: a file that names it twice is refused
+/// when it is read, and this program must not write a file it refuses.
 #[must_use]
 pub fn flat_profile(name: ProfileName, description: String, ids: &[AppId]) -> Profile {
+    let mut seen = BTreeSet::new();
     Profile {
         format: Some(PROFILE_FORMAT),
         name,
@@ -79,6 +84,7 @@ pub fn flat_profile(name: ProfileName, description: String, ids: &[AppId]) -> Pr
         inherits: Vec::new(),
         applications: ids
             .iter()
+            .filter(|id| seen.insert(*id))
             .map(|id| ProfileEntry {
                 app_id: id.clone(),
                 selected: true,
@@ -648,6 +654,20 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let store = ProfileStore::new(dir.path().join("profiles"));
         (dir, store)
+    }
+
+    #[test]
+    fn a_flat_profile_of_a_repeated_application_names_it_once_and_reads_back() {
+        let built = flat_profile(name("office"), String::new(), &ids(&["vlc", "7zip", "vlc"]));
+        let written: Vec<&str> = built
+            .applications
+            .iter()
+            .map(|entry| entry.app_id.as_str())
+            .collect();
+        assert_eq!(written, ["vlc", "7zip"]);
+        let (_dir, store) = store();
+        store.create(&built, &free).expect("create");
+        assert_eq!(store.list()[0].state, StoredState::Usable(built));
     }
 
     fn stored_named(store: &ProfileStore, text: &str) -> StoredProfile {

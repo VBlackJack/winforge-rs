@@ -46,6 +46,9 @@
 //! unknown `detection.kind` collapses the whole table, `path` included, so it cannot share
 //! a file with an unknown `detection.path.hive`.
 //!
+//! `refused-min-version.toml` is hand-written too: a file this version refuses because a
+//! dependency carries `min_version`, which keeps the key pinned now that no golden writes it.
+//!
 //! The three `.json` files under `legacy/` carry no header because JSON has no comments. The
 //! TOML fixtures carry the standard header, except that the three portable-profile fixtures
 //! carry it at the end (see the test of the portable profile).
@@ -109,7 +112,7 @@ use winforge_core::detection::{
     DetectionObstacle, DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath,
     RegistryView,
 };
-use winforge_core::error::CoreError;
+use winforge_core::error::{CoreCause, CoreError};
 use winforge_core::ids::{AppId, Category, Priority, ProfileName};
 use winforge_core::install::{InstallSpec, InstallerFamily, UnattendedObstacle};
 use winforge_core::preferences::{
@@ -120,7 +123,6 @@ use winforge_core::setting::{
     KeyPath, RegistryValue, SETTING_FORMAT, Setting, SettingHive, SettingId, ValueName,
 };
 use winforge_core::source::{DirectSource, Sha256Digest, SourceKind, SourceSpec, UrlResolver};
-use winforge_core::version::Version;
 
 fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -300,7 +302,7 @@ fn registry_application() -> Application {
             Dependency {
                 app_id: app_id("git"),
                 kind: DependencyKind::Required,
-                min_version: Some(Version::parse("2.43.0")),
+                min_version: None,
                 reason: "source control".to_owned(),
             },
             Dependency {
@@ -1000,7 +1002,12 @@ fn a_legacy_application_with_every_mapped_field_converts_as_documented() {
     let dependency = &editor.dependencies[0];
     assert_eq!(dependency.app_id.as_str(), "example-runtime");
     assert_eq!(dependency.kind, DependencyKind::Required);
-    assert_eq!(dependency.min_version, Some(Version::parse("1.2.0")));
+    // This version cannot check a minimum version, so the import drops it and says so.
+    assert_eq!(dependency.min_version, None);
+    assert_eq!(
+        imported.report.unmapped["entry.Dependencies.MinVersion"].subjects,
+        ["ExampleEditor"]
+    );
     assert_eq!(dependency.reason, "needs the runtime");
 
     // `!Sandbox` is read as an exclusion and `VMware` is matched without case.
@@ -1179,6 +1186,19 @@ fn with_format_line(golden: &str, number: u32) -> String {
     format!("format = {number}\n{}", fixture(golden))
 }
 
+/// The typed refusal of a format number: the file, the number it declares and the newest one
+/// read.
+fn format_refusal(error: &CoreError) -> (&Path, u32, u32) {
+    match error {
+        CoreError::Format {
+            path,
+            found,
+            newest,
+        } => (path, *found, *newest),
+        other => panic!("expected a format refusal, got {other:?}"),
+    }
+}
+
 fn refusal_text(error: &CoreError) -> String {
     match error {
         CoreError::Parse { source, .. } => source.to_string(),
@@ -1204,11 +1224,9 @@ fn an_application_file_from_a_higher_format_is_refused_naming_both_numbers() {
     let text = with_format_line("application-command.toml", later);
     let path = PathBuf::from("apps").join("example-command.toml");
     let error = parse_application(&text, &path).expect_err("a higher format must be refused");
-    let sentence = refusal_text(&error);
-    assert!(sentence.contains(&later.to_string()), "{sentence}");
-    assert!(
-        sentence.contains(&APPLICATION_FORMAT.to_string()),
-        "{sentence}"
+    assert_eq!(
+        format_refusal(&error),
+        (path.as_path(), later, APPLICATION_FORMAT)
     );
 }
 
@@ -1224,7 +1242,11 @@ fn an_application_file_declaring_the_current_format_is_accepted() {
 fn an_application_file_declaring_format_zero_is_refused() {
     let text = with_format_line("application-command.toml", 0);
     let path = PathBuf::from("apps").join("example-command.toml");
-    assert!(parse_application(&text, &path).is_err());
+    let error = parse_application(&text, &path).expect_err("format 0 must be refused");
+    assert_eq!(
+        format_refusal(&error),
+        (path.as_path(), 0, APPLICATION_FORMAT)
+    );
 }
 
 #[test]
@@ -1245,9 +1267,10 @@ fn a_profile_file_from_a_higher_format_is_refused_naming_both_numbers() {
     let text = with_format_line("profile-portable.toml", later);
     let error = parse_profile(&text, Path::new("profile.toml"))
         .expect_err("a higher format must be refused");
-    let sentence = refusal_text(&error);
-    assert!(sentence.contains(&later.to_string()), "{sentence}");
-    assert!(sentence.contains(&PROFILE_FORMAT.to_string()), "{sentence}");
+    assert_eq!(
+        format_refusal(&error),
+        (Path::new("profile.toml"), later, PROFILE_FORMAT)
+    );
     // The catalog reader goes through the same check.
     let catalog_text = with_format_line("profile-catalog.toml", later);
     assert!(parse_catalog_profile(&catalog_text, Path::new("profiles/office.toml")).is_err());
@@ -1256,7 +1279,12 @@ fn a_profile_file_from_a_higher_format_is_refused_naming_both_numbers() {
 #[test]
 fn a_profile_file_declaring_format_zero_is_refused() {
     let text = with_format_line("profile-portable.toml", 0);
-    assert!(parse_profile(&text, Path::new("profile.toml")).is_err());
+    let error =
+        parse_profile(&text, Path::new("profile.toml")).expect_err("format 0 must be refused");
+    assert_eq!(
+        format_refusal(&error),
+        (Path::new("profile.toml"), 0, PROFILE_FORMAT)
+    );
 }
 
 #[test]
@@ -1346,14 +1374,10 @@ sources = \"a shape this build has never seen\"
     );
     let path = PathBuf::from("apps").join("example-command.toml");
     let error = parse_application(&text, &path).expect_err("a later format must be refused");
-    let sentence = refusal_text(&error);
-    assert!(sentence.contains("format"), "{sentence}");
-    assert!(sentence.contains(&later.to_string()), "{sentence}");
-    assert!(
-        sentence.contains(&APPLICATION_FORMAT.to_string()),
-        "{sentence}"
+    assert_eq!(
+        format_refusal(&error),
+        (path.as_path(), later, APPLICATION_FORMAT)
     );
-    assert!(sentence.contains("application"), "{sentence}");
 }
 
 #[test]
@@ -1367,10 +1391,10 @@ applications = \"a shape this build has never seen\"
     );
     let error = parse_profile(&text, Path::new("profile.toml"))
         .expect_err("a later format must be refused");
-    let sentence = refusal_text(&error);
-    assert!(sentence.contains("profile"), "{sentence}");
-    assert!(sentence.contains(&later.to_string()), "{sentence}");
-    assert!(sentence.contains(&PROFILE_FORMAT.to_string()), "{sentence}");
+    assert_eq!(
+        format_refusal(&error),
+        (Path::new("profile.toml"), later, PROFILE_FORMAT)
+    );
 }
 
 #[test]
@@ -1387,6 +1411,29 @@ applications = \"not a list\"
 ";
     let sentence = refusal_text(&parse_profile(profile, Path::new("profile.toml")).unwrap_err());
     assert!(!sentence.contains("this build reads format"), "{sentence}");
+}
+
+// ---------------------------------------------------------------------------------------
+// A key this version refuses: the minimum version of a dependency
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn an_application_file_that_asks_for_a_minimum_version_is_refused_naming_the_dependency() {
+    let text = fixture("refused-min-version.toml");
+    let path = PathBuf::from("apps").join("example-command.toml");
+    let error = parse_application(&text, &path).expect_err("a minimum version is refused");
+    assert_eq!(
+        error.cause(),
+        CoreCause::MinVersionNotSupported {
+            path: path.clone(),
+            app_id: app_id("git"),
+        }
+    );
+    // The one line is the only thing wrong with the file.
+    let line = "min_version = \"2.43.0\"";
+    assert!(text.contains(line), "{text}");
+    let without = text.replace(line, "");
+    parse_application(&without, &path).expect("without the line the file is read");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1441,10 +1488,16 @@ fn a_committed_setting_file_from_a_higher_format_is_refused_naming_both_numbers(
     // file as newer instead of calling it corrupt.
     let text = fixture("setting-future-format.toml");
     let error = parse_setting(&text, &setting_path()).expect_err("a higher format is refused");
-    let sentence = refusal_text(&error);
-    assert!(sentence.contains("setting"), "{sentence}");
-    assert!(sentence.contains("99"), "{sentence}");
-    assert!(sentence.contains(&SETTING_FORMAT.to_string()), "{sentence}");
+    assert_eq!(
+        format_refusal(&error),
+        (setting_path().as_path(), 99, SETTING_FORMAT)
+    );
+    let zero = text.replace("format = 99", "format = 0");
+    let error = parse_setting(&zero, &setting_path()).expect_err("format 0 is refused");
+    assert_eq!(
+        format_refusal(&error),
+        (setting_path().as_path(), 0, SETTING_FORMAT)
+    );
 }
 
 #[test]

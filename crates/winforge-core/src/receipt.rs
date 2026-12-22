@@ -30,7 +30,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::detection::{InstallScope, UninstallMethod};
+use crate::detection::{InstallScope, RegistryView, UninstallMethod};
 use crate::ids::AppId;
 use crate::plan::{OperationKind, OperationOutcome, PlanId};
 use crate::source::SourceKind;
@@ -217,11 +217,47 @@ pub struct UninstallRecord {
     /// when it publishes one. Many registrations leave it empty, and then it is absent here too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install_location: Option<String>,
+    /// The name of the uninstall key the registration was read from, which stays when the
+    /// name shown to the user changes with an update. Absent when no registration was matched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry_key: Option<String>,
+    /// Which view of the registry holds that key: the same key name can exist in both.
+    /// Absent when no registration was matched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry_view: Option<RegistryView>,
+    /// Whether the sweep made before the installation had seen the registration. Always
+    /// written by this build.
+    #[serde(default)]
+    pub registration: RegistrationSeen,
+}
+
+/// What the two registry sweeps, one before the installation and one after it, saw of the
+/// registration a record was built from.
+///
+/// It is what was seen, never a claim about who made the registration: another installer can
+/// register itself during the wait of a retry, and a sweep can miss one key without saying
+/// so.
+///
+/// Nothing reads it yet. It is recorded now because a receipt written without it can never
+/// gain it, and a later version may ask for more before it removes on weak evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RegistrationSeen {
+    /// The sweep made before the installation did not list it and the sweep after it did.
+    Appeared,
+    /// It was listed before.
+    AlreadyThere,
+    /// No registration was matched, or the sweep before missed a whole registry root or found
+    /// it empty, or an older build wrote the file. A value this version does not know reads as
+    /// this too.
+    #[default]
+    #[serde(other)]
+    NotKnown,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+    use super::{RECEIPT_FORMAT, Receipt, ReceiptEntry, RegistrationSeen, UninstallRecord};
     use crate::detection::UninstallMethod;
     use crate::ids::AppId;
     use crate::plan::{OperationKind, OperationOutcome, PlanId};
@@ -252,6 +288,9 @@ mod tests {
                 uninstall_string: None,
                 scope: None,
                 install_location: None,
+                registry_key: None,
+                registry_view: None,
+                registration: RegistrationSeen::NotKnown,
             }),
             log: None,
             artifact_sha256: None,

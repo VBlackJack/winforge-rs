@@ -30,8 +30,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::{
@@ -43,7 +43,7 @@ use winforge_core::plan::{
     MIN_RESUME_FORMAT, OperationKind, Plan, PlanId, RESUME_FORMAT, ResumeState,
 };
 use winforge_core::receipt::{
-    MIN_RECEIPT_FORMAT, RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord,
+    MIN_RECEIPT_FORMAT, RECEIPT_FORMAT, Receipt, ReceiptEntry, RegistrationSeen, UninstallRecord,
 };
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
@@ -167,11 +167,16 @@ pub fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<PathBuf> {
 /// format this build does not read.
 pub fn read_receipt(path: &Path) -> Result<Receipt> {
     let text = read_text(path)?;
+    parse_receipt(path, &text)
+}
+
+/// Parses the text of a receipt, as [`read_text`] gives it, judging its format number first.
+fn parse_receipt(path: &Path, text: &str) -> Result<Receipt> {
     // The number is read on its own and checked before the body is parsed, so that a file
     // from a later build whose body this build's types cannot read is still refused as a
     // format refusal naming both numbers, not as a parse error. A file with no `format`
     // field fails here, and the error names the field.
-    let probe: FormatProbe = parse_json(path, &text)?;
+    let probe: FormatProbe = parse_json(path, text)?;
     if !(MIN_RECEIPT_FORMAT..=RECEIPT_FORMAT).contains(&probe.format) {
         return Err(EngineError::ReceiptFormat {
             path: path.to_path_buf(),
@@ -179,7 +184,7 @@ pub fn read_receipt(path: &Path) -> Result<Receipt> {
             expected: RECEIPT_FORMAT,
         });
     }
-    parse_json(path, &text)
+    parse_json(path, text)
 }
 
 /// The one field of a receipt that is read before the rest.
@@ -411,6 +416,18 @@ pub fn mark_resume_taken_up(directory: &Path, plan_id: &PlanId) -> Result<()> {
 /// Returns whether an entry was found and marked. Afterwards [`remove_entry`] refuses the
 /// entry.
 ///
+/// The receipt may come from a later build that added keys this build has no field for, and
+/// writing it back from the typed value would drop them. So the text is also read as a plain
+/// JSON tree. When the typed receipt says all that the tree says, it is written as every
+/// receipt is. Otherwise only `removed_at` of the entry is set, in the tree, and the tree is
+/// written. Its keys then come out sorted: no reader depends on their order, and keeping it
+/// would take a feature of `serde_json` that this workspace does not turn on.
+///
+/// The typed reader skips an unknown value without building it, so it accepts what no tree can
+/// hold: nesting deeper than the parser allows, or a number out of range. The uninstaller has
+/// already run by then, so the removal is written down all the same, from the typed receipt,
+/// and what is unknown is lost.
+///
 /// # Errors
 ///
 /// Returns an error when the receipt cannot be read or written.
@@ -421,17 +438,66 @@ pub fn mark_removed(
     removed_at: jiff::Timestamp,
 ) -> Result<bool> {
     let path = receipt_path(directory, plan_id)?;
-    let mut receipt = read_receipt(&path)?;
-    let Some(entry) = receipt
+    let text = read_text(&path)?;
+    let mut receipt = parse_receipt(&path, &text)?;
+    let Some(index) = receipt
         .entries
-        .iter_mut()
-        .find(|entry| entry.app_id == *app_id)
+        .iter()
+        .position(|entry| entry.app_id == *app_id)
     else {
         return Ok(false);
     };
-    entry.removed_at = Some(removed_at);
-    write_receipt(directory, &receipt)?;
+    // A text no tree can hold gives a null one, which has no entry to set.
+    let mut tree: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let differs = json_tree(&path, &receipt)? != with_registration_filled(tree.clone());
+    receipt.entries[index].removed_at = Some(removed_at);
+    let in_tree = tree
+        .get_mut("entries")
+        .and_then(|entries| entries.get_mut(index))
+        .and_then(serde_json::Value::as_object_mut);
+    match in_tree {
+        Some(entry) if differs => {
+            entry.insert("removed_at".to_owned(), json_tree(&path, &removed_at)?);
+            let target = receipt_file(IoAction::Write, directory, &receipt.plan_id)?;
+            write_json_durably(&target, &tree)?;
+        }
+        // Also an entry written as a JSON array, which the typed reader accepts and which has
+        // no key to set, and the null tree.
+        _ => {
+            write_receipt(directory, &receipt)?;
+        }
+    }
     Ok(true)
+}
+
+fn json_tree<T: Serialize>(path: &Path, value: &T) -> Result<serde_json::Value> {
+    serde_json::to_value(value).map_err(|source| EngineError::Json {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// The tree of a receipt with `registration` added to each uninstall record that lacks it,
+/// for comparing with the typed receipt and for nothing else.
+///
+/// The published pre-release wrote no such key and this build always writes one. Without
+/// this, each of its receipts would differ from its typed form and be written as a sorted
+/// tree, when the key is all the typed form adds, and it says what absence means.
+fn with_registration_filled(mut tree: serde_json::Value) -> serde_json::Value {
+    let entries = tree
+        .get_mut("entries")
+        .and_then(serde_json::Value::as_array_mut);
+    for entry in entries.into_iter().flatten() {
+        let record = entry
+            .get_mut("uninstall")
+            .and_then(serde_json::Value::as_object_mut);
+        if let Some(record) = record {
+            record
+                .entry("registration")
+                .or_insert_with(|| serde_json::Value::from("not_known"));
+        }
+    }
+    tree
 }
 
 /// Reads a file as text, accepting and stripping a leading UTF-8 byte order mark, for the
@@ -481,7 +547,7 @@ pub fn snapshot<I: Inventory>(inventory: &I) -> Vec<InstalledPackage> {
 /// For a package manager with no registration to read, `scope` and `install_location` are
 /// absent: the manager removes by its own identifier, and a scope guessed from the source
 /// would be an invention. When a registration was matched they are copied from it as
-/// published.
+/// published. Its key, its view and what the two sweeps saw of it are recorded with them.
 ///
 /// `detected` is the version that detection read after the installation, when it read one.
 /// It only ever vetoes a loosely named registration whose version belongs to a different
@@ -508,6 +574,11 @@ pub fn capture_uninstall(
         return None;
     }
     let registration = find_registration(&application.name, detected, before, after);
+    let registry_key = registration.map(|package| package.key.clone());
+    let registry_view = registration.map(|package| package.view);
+    let seen = registration.map_or(RegistrationSeen::NotKnown, |package| {
+        registration_seen(package, before, after)
+    });
     let manager = match source {
         SourceKind::Winget | SourceKind::Store => Some(WINGET_MANAGER),
         SourceKind::Chocolatey => Some(CHOCOLATEY_MANAGER),
@@ -526,6 +597,9 @@ pub fn capture_uninstall(
             uninstall_string: registration.and_then(published_command),
             scope: registration.map(|package| package.scope),
             install_location: registration.and_then(|package| package.install_location.clone()),
+            registry_key,
+            registry_view,
+            registration: seen,
         });
     }
     let package = registration?;
@@ -535,7 +609,27 @@ pub fn capture_uninstall(
         uninstall_string: published_command(package),
         scope: Some(package.scope),
         install_location: package.install_location.clone(),
+        registry_key,
+        registry_view,
+        registration: seen,
     })
+}
+
+/// What the two sweeps saw of a matched registration. Listed before is a sighting and holds
+/// whatever else that sweep missed; not listed before says something only when the sweep
+/// before read every root the sweep after read.
+fn registration_seen(
+    package: &InstalledPackage,
+    before: &[InstalledPackage],
+    after: &[InstalledPackage],
+) -> RegistrationSeen {
+    if before.iter().any(|old| same_registration(old, package)) {
+        RegistrationSeen::AlreadyThere
+    } else if before_missed_a_root(before, after) {
+        RegistrationSeen::NotKnown
+    } else {
+        RegistrationSeen::Appeared
+    }
 }
 
 fn published_command(package: &InstalledPackage) -> Option<String> {
@@ -873,13 +967,14 @@ fn classify_removal(exit_code: i32) -> RemovalOutcome {
             message: "another installation is in progress (1618); try again when it ends"
                 .to_owned(),
         },
-        // The two update classes cannot come out of `classify_exit_code`; they are named
-        // here so that a new class has to be decided for a removal too.
+        // The two update classes and `Unknown` cannot come out of `classify_exit_code`; they
+        // are named here so that a new class has to be decided for a removal too.
         ExitClass::UserCancelled
         | ExitClass::AnotherVersionPresent
         | ExitClass::NoApplicableUpgrade
         | ExitClass::NoInstalledPackage
-        | ExitClass::Failed => RemovalOutcome::Failed {
+        | ExitClass::Failed
+        | ExitClass::Unknown => RemovalOutcome::Failed {
             exit_code: Some(exit_code),
             message: format!("the uninstaller returned {exit_code}"),
         },

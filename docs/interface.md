@@ -20,11 +20,11 @@ with that selection already loaded and one primary button. Choosing applications
 different entry point, not a step on the way.
 
 A `profile.toml` that cannot be used is not half loaded. It is refused with a banner that
-says why: it cannot be read, it inherits from a profile that is not there, it ticks neither an
+says why: it cannot be read, it names something twice, it inherits from a profile that is not there, it ticks neither an
 application nor a setting,
 or it ticks an application the catalog does not have (one the person could not untick,
 since it has no row, and which would fail every plan). The same rule applies to the saved
-profiles, which are then left out of the chooser.
+profiles, which then stay in the chooser, greyed, with the reason.
 
 ## Six places, in a left-hand list
 

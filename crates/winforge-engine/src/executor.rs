@@ -817,7 +817,8 @@ impl<'a, I: Inventory> Executor<'a, I> {
             | ExitClass::AlreadyRunning
             | ExitClass::UserCancelled
             | ExitClass::AnotherVersionPresent
-            | ExitClass::Failed => return,
+            | ExitClass::Failed
+            | ExitClass::Unknown => return,
         };
         let message = format!("{sentence} (exit code {})", report.exit_code);
         append_note(log_path, &message);
@@ -1031,6 +1032,7 @@ impl<'a, I: Inventory> Executor<'a, I> {
                 | ExitClass::AlreadyRunning
                 | ExitClass::UserCancelled
                 | ExitClass::AnotherVersionPresent
+                | ExitClass::Unknown
         ) {
             return Settled::of(OperationOutcome::Failed {
                 class: report.class,

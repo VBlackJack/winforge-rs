@@ -148,7 +148,9 @@ pub struct Dependency {
     pub app_id: AppId,
     /// How strong the dependency is.
     pub kind: DependencyKind,
-    /// The lowest version that satisfies it, when it matters.
+    /// The lowest version that satisfies it. This version cannot check it, so a file that
+    /// carries it is refused when it is read, see `catalog::toml_io::parse_application`. The
+    /// writer can still write it for a value built in code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_version: Option<Version>,
     /// Why it is needed, in English, shown to the user when it is added to a plan.

@@ -9,10 +9,10 @@ et rien n'est prévu avant la v1.0.
 
 ## Où en est le gel
 
-Le format **n'est pas encore gelé**. La version à laquelle il gèle est la v1.0, et les
-conditions à remplir avant sont la liste intitulée "Before the first release freezes the on-disk
-format" dans `docs/roadmap.md`. Cette liste dit combien de ses points restent ouverts ; cette
-page ne recopie pas ce compte, parce qu'un compte écrit à deux endroits dérive à l'un des deux.
+Le format **n'est pas encore gelé** : il gèle le jour où la v1.0 est publiée. Les conditions à
+remplir avant sont la liste intitulée "Before the first release freezes the on-disk format" dans
+`docs/roadmap.md`. Cette liste dit combien de ses points restent ouverts ; cette page ne recopie
+pas ce compte, parce qu'un compte écrit à deux endroits dérive à l'un des deux.
 
 Une version est publiée : la pré-version `v0.1.0-pre.1`, du 2026-12-09. Ses propres notes disent
 que les formats sur disque peuvent changer dans une version ultérieure sans aucune migration, et
@@ -58,9 +58,8 @@ que le jour où quelqu'un l'écrit.
 Le numéro de format est la première chose lue, avant le corps, pour qu'un fichier venant d'une
 version que celle-ci ne comprend pas soit refusé pour son numéro plutôt que pour son contenu :
 les lecteurs JSON répondent un refus de format nommant les numéros, le lecteur TOML du catalogue et
-des profils répond une erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide, et
-le lecteur des préférences de la fenêtre répond un refus à part, parce que la fenêtre ne dit pas ce
-cas avec les mots d'un fichier abîmé.
+des profils aussi, et le lecteur des préférences de la fenêtre répond un refus à part, parce que la
+fenêtre ne dit pas ce cas avec les mots d'un fichier abîmé.
 
 | Forme | Fichier | Numéro écrit | Ce que le lecteur accepte | Où est le contrôle |
 |---|---|---|---|---|
@@ -75,9 +74,9 @@ cas avec les mots d'un fichier abîmé.
 | Manifeste d'archive | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 seulement, lu comme `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, tous deux à 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Sortie lisible par un programme | sortie standard, sous `--json` | 1 pour chaque forme sauf une, 2 pour `removals` | rien dans ce programme ne la relit | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Sept choses de ce tableau méritent une seconde lecture.
+Voici ce qui mérite une seconde lecture.
 
-**Un numéro absent vaut format 1, pour les fichiers TOML seulement.** Une personne qui écrit un
+**Un numéro absent vaut format 1 (`OLDEST_FILE_FORMAT`), pour les fichiers TOML seulement.** Une personne qui écrit un
 fichier de catalogue ou un profil à la main n'a pas à le marquer, et le programme le marque quand
 c'est lui qui écrit. Les fichiers JSON n'ont pas cette indulgence : un reçu, un état de reprise ou
 un manifeste sans champ `format` est refusé.
@@ -87,7 +86,7 @@ ce soit ne soit publié, donc aucun reçu en format 1 ne peut exister. Toutes le
 encore 1 pour plancher.
 
 **La sortie lisible par un programme est la seule forme numérotée que ce programme ne relit
-jamais.** Son numéro est pour qui l'analyse, et l'une de ses quatorze formes a déjà été relevée :
+jamais.** Son numéro est pour qui l'analyse, et l'une de ses quinze formes a déjà été relevée :
 `removals` est passée à 2 quand sa charge utile est devenue un objet au lieu d'une liste tout en
 gardant sa clé, pour qu'un lecteur qui contrôle le numéro ne puisse pas lire l'ancienne forme
 comme la nouvelle. Trois numéros de tout le tableau ont bougé : celui du reçu, celui-là, et celui
@@ -99,9 +98,9 @@ format 1 lirait un tel fichier comme un profil qui n'en nomme aucun : elle insta
 applications, n'appliquerait rien, et n'en dirait rien. Le numéro transforme ce silence en
 refus. Il a été relevé d'un coup plutôt que fichier par fichier, donc tout profil écrit par
 cette version est marqué 2 qu'il nomme un réglage ou non. Un numéro qui dépendrait du contenu
-a été pesé puis écarté : le jour où il aurait été écrit, rien dans le programme ne savait
-produire un profil nommant un réglage, donc la branche qui écrit 2 n'avait aucun test capable
-de l'atteindre.
+a été pesé puis écarté pour ce changement : le jour où il aurait été écrit, rien dans le
+programme ne savait produire un profil nommant un réglage, donc la branche qui écrit 2 n'avait
+aucun test capable de l'atteindre. C'est la règle pour une valeur nouvelle, plus bas.
 
 **Ce que promet un numéro, tranché le 2026-12-16.** Il promet qu'un lecteur qui connaît le
 numéro n'obtiendra pas une mauvaise réponse : ni une valeur fausse, ni le silence sur une chose
@@ -113,6 +112,57 @@ profil. Pour la sortie lisible par un programme, cela met une obligation sur le 
 elle est écrite ici parce que rien d'autre ne l'énonce : **un lecteur de `--json` doit ignorer
 les clés qu'il ne connaît pas.** Le numéro lui dit ce que veulent dire les clés qu'il
 reconnaît, et rien du tout sur la présence des autres.
+
+**Une valeur que le lecteur ne connaît pas, tranché le 2026-12-22.** Dix-sept des listes fermées
+qu'un fichier peut contenir (ce qu'une entrée a fait, comment une application se retire, quelle vue
+du registre, quelle sorte de source) n'ont aucun repli : un lecteur refuse le fichier entier quand
+il y rencontre une valeur inconnue, parce que la plupart commandent une action, et qu'une action
+choisie sur une supposition est pire qu'un refus. Pour que ce refus nomme le format plutôt qu'un
+détail d'analyse, une version qui ajoute une valeur à une telle liste écrit le numéro supérieur,
+**et seulement dans un fichier qui contient la valeur nouvelle**. Tout autre fichier garde le numéro
+que les versions plus anciennes lisent, et une réécriture ne baisse jamais un numéro. Une liste qui
+a un repli se lit quoi qu'elle contienne, et une valeur nouvelle n'y relève rien.
+`crates/winforge-core/tests/frozen_variants.rs` tient les dix-sept avec les numéros dont elles
+dépendent, et échoue quand l'une d'elles change. Ce refus a un coût, qui est connu : une version qui
+ne peut pas lire le reçu le plus récent d'une application le dit sur une ligne à part, puis
+travaille depuis le plus récent qu'elle sait lire.
+
+**Ce que promet `--json`.** Une commande qui se termine bien imprime exactement un document, dans
+une enveloppe de deux clés : `format`, et une clé qui nomme le contenu. `profiles rename` et
+`profiles delete` n'en impriment aucun aujourd'hui. `install` et `update` répondent `run`, ou `plan`
+quand rien n'a été exécuté, et `resume` répond `run`, `plan` ou `states` selon ce qu'il a trouvé,
+donc un script regarde quelle clé est là. Une troisième clé, `unreadable`, nomme les fichiers du
+dossier des reçus qui n'ont pas pu être lus, pour les commandes dont la réponse porte sur ce
+dossier. Un reçu, un état de reprise, un enregistrement de réglages et un manifeste portent leur
+propre `format` à l'intérieur de l'enveloppe : celui-là est le numéro du fichier, et les deux
+bougent séparément. **Une clé connue peut porter une valeur que le lecteur ne connaît pas**, et
+aucun numéro ne le dit : un script la traite comme inconnue, ce qui pour l'issue d'une opération ne
+veut dire ni réussite ni échec.
+
+**Un reçu consigne ce que le registre a montré d'une installation.** Un enregistrement de
+désinstallation porte la clé où l'inscription a été lue (`registry_key`), la vue du registre où elle
+se trouve (`registry_view`), et `registration` : `appeared` quand le balayage fait avant
+l'installation ne la listait pas et que celui d'après la liste, `already_there` quand elle y était
+déjà, `not_known` sinon, ce qui est aussi le sens d'une clé absente ou d'une valeur inconnue. C'est
+ce que deux balayages ont vu, jamais une affirmation sur l'auteur de l'inscription. Rien n'agit
+dessus pour l'instant. Cet ajout n'a pas relevé le numéro, parce qu'une version qui ne connaît pas
+ces clés les ignore sans dommage.
+
+**Un reçu garde ce que cette version ne connaît pas, et un profil non.** Marquer une application
+comme retirée réécrit son reçu. Un reçu qui porte une clé ou une valeur inconnue de cette version
+est réécrit avec elle, et seule la date du retrait change ; les clés sortent alors par ordre
+alphabétique. La seule exception est une valeur imbriquée plus profondément que l'analyseur ne sait
+tenir, ou un nombre qu'il ne sait pas tenir : le retrait est quand même consigné, et ce qui est
+inconnu est perdu. La pré-version publiée perd tout cela. Un profil enregistré que l'on met à jour ou que l'on
+renomme est écrit à partir de ce que cette version connaît, donc une clé ajoutée par une version
+ultérieure est perdue. Cette perte est acceptée : une clé qui compte pour une version plus ancienne
+aurait relevé le numéro, et le fichier aurait été refusé plutôt que réécrit.
+
+**Un profil nomme une seule fois chaque application, chaque réglage et chaque parent.** Celui qui en
+nomme un deux fois est refusé, avec une phrase qui dit lequel : le lecteur gardait auparavant la
+dernière ligne sans un mot. Une application du catalogue qui demande une version minimale d'une
+dépendance (`min_version`) est refusée aussi, parce que rien ne la vérifie, et qu'une version qui
+l'ignorerait installerait en silence contre la demande.
 
 **Les préférences de la fenêtre conservent ce que ce programme ne connaît pas.** Le fichier porte
 `theme` (`dracula` ou `light`) et `language` (`en` ou `fr`), chacun facultatif : un thème absent
@@ -149,7 +199,8 @@ tiennent même une fois qu'elle l'est, chacune parce que la lecture littérale d
 promettrait quelque chose que ce projet ne promet pas.
 
 1. **Les fichiers JSON sont épinglés octet par octet.** Leur formateur est fixe dans sa forme et
-   aucun des deux arbres ne porte de flottant.
+   aucun des deux arbres ne porte de flottant. Un cas est laissé de côté : un reçu d'une version
+   ultérieure que celle-ci réécrit, dont les clés sortent par ordre alphabétique.
 2. **Les fichiers TOML sont épinglés comme le corps analysé en valeur, et l'en-tête octet par
    octet.** Le crate qui les formate est déclaré en intervalle, et son sérialiseur de document a
    été réécrit plutôt qu'ajusté à l'intérieur de cet intervalle. Promettre la stabilité octet par
@@ -159,12 +210,10 @@ promettrait quelque chose que ce projet ne promet pas.
    aurait pas atteints. Faire passer cette moitié aux octets reste possible comme décision de
    format, et demanderait d'épingler le crate qui les écrit. Un profil portable ne porte pas
    d'en-tête du tout, et un test épingle cette absence.
-3. **Ce qu'un lecteur fait d'une valeur qu'il ne connaît pas n'est consigné que là où un repli
-   existe.** Comptés le 2026-12-06 parmi les enums hors code de test qui dérivent `Deserialize`,
-   ceux qui ne portent aucun repli sont plus nombreux que ceux qui en portent un, et le compte
-   vit dans la feuille de route. Pour ceux qui n'en ont pas, la réponse d'aujourd'hui est un
-   refus, et en écrire une fixture figerait le défaut que les points sur les replis existent pour
-   réparer. Le gel n'est pas déclaré tant qu'un de ces types reste sans réponse.
+3. **Ce qu'un lecteur fait d'une valeur qu'il ne connaît pas est consigné par des fixtures là où un
+   repli existe, et par une seule table là où il n'y en a pas.** Jusqu'au 2026-12-22 le refus était
+   une question ouverte, et une fixture l'aurait figé par accident. C'est maintenant la réponse, et
+   `crates/winforge-core/tests/frozen_variants.rs` la tient pour tous ces types à la fois.
 
 ## Ce qui n'est pas promis
 
@@ -175,9 +224,15 @@ promettrait quelque chose que ce projet ne promet pas.
 - **Aucune mise à jour automatique.** Ce programme ne vérifie pas s'il existe une version plus
   récente de lui-même. La version suivante se télécharge à la main.
 - **Pas les octets d'un fichier TOML**, pour la raison de la dérogation 2 ci-dessus.
-- **Pas les champs qu'un fichier omet à leur valeur par défaut.** Les champs qu'un fichier de
-  catalogue laisse de côté quand ils portent leur valeur par défaut font partie de la forme que
-  voit un lecteur, et c'est un point ouvert.
+- **Pas quels champs un fichier omet à leur valeur par défaut.** Ce qui est promis est le sens d'une
+  clé absente : sa valeur par défaut documentée, qui ne change jamais sous le même numéro. Que le
+  programme laisse la clé de côté ou écrive cette valeur ne l'est pas.
+- **Pas une forme plus large des chaînes.** Un identifiant de plan est fait de lettres ASCII, de
+  chiffres, de `-` et de `_`. L'identifiant d'une application, d'une catégorie ou d'un réglage et le
+  nom d'un profil de catalogue font au plus 64 octets de lettres ASCII minuscules, de chiffres, de
+  `-` et de `.`, sans séparateur au début ni à la fin. Une priorité va de 1 à 1000, une empreinte est en
+  SHA-256 et sa clé le dit, et les dates et horodatages ont la forme que ce programme écrit
+  aujourd'hui. Une version qui élargit l'une d'elles relève le numéro des fichiers qui la portent.
 - **Rien sur un fichier que ce programme n'a pas écrit.** L'arborescence laissée par l'ancien
   produit PowerShell est une entrée de `winforge catalog import-legacy`, pas un format que ce
   projet contrôle. Cette commande convertit les fichiers d'un autre produit vers les formes

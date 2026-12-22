@@ -62,7 +62,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use winforge_core::detection::{
-    DetectionBlocker, DetectionFailure, DetectionObstacle, InstallScope, UninstallMethod,
+    DetectionBlocker, DetectionFailure, DetectionObstacle, InstallScope, RegistryView,
+    UninstallMethod,
 };
 use winforge_core::ids::AppId;
 use winforge_core::install::{ExitClass, UnattendedObstacle};
@@ -71,7 +72,9 @@ use winforge_core::plan::{
     OperationOutcome, PlanId, PostRunDetection, RESUME_FORMAT, ResumeReason, ResumeState,
     SkipReason, StartRefusal, WhatRan,
 };
-use winforge_core::receipt::{RECEIPT_FORMAT, Receipt, ReceiptEntry, UninstallRecord};
+use winforge_core::receipt::{
+    RECEIPT_FORMAT, Receipt, ReceiptEntry, RegistrationSeen, UninstallRecord,
+};
 use winforge_core::setting::{KeyPath, RegistryValue, Setting, SettingHive, SettingId, ValueName};
 use winforge_core::setting_record::{
     MIN_SETTINGS_RECORD_FORMAT, PreviousValue, SETTINGS_RECORD_FORMAT, SettingOutcome,
@@ -187,6 +190,9 @@ fn rich_receipt() -> Receipt {
         uninstall_string: Some("unins000.exe".to_owned()),
         scope: Some(InstallScope::Machine),
         install_location: Some("C:\\Program Files\\Alpha".to_owned()),
+        registry_key: Some("Alpha_is1".to_owned()),
+        registry_view: Some(RegistryView::Bits64),
+        registration: RegistrationSeen::Appeared,
     });
     installed.log = Some(format!("logs/{PLAN}/alpha.log"));
     installed.artifact_sha256 = Some("ab".repeat(32));
@@ -447,8 +453,9 @@ fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside
     let receipt = read_receipt(&fixture_path("receipt-from-a-later-build.json"))
         .expect("a later build's additions must not make a receipt unreadable");
     assert_eq!(receipt.format, RECEIPT_FORMAT);
-    // Nine entries for ten fallback types: the entry at position 1 (`what-ran`) carries two,
-    // `WhatRan` and `PostRunDetection`, both inside one `ProgramFailed`.
+    // Nine entries for twelve fallback types: the entry at position 1 (`what-ran`) carries two,
+    // `WhatRan` and `PostRunDetection`, both inside one `ProgramFailed`, and the entry at
+    // position 4 (`cause`) carries three, `FailureCause` and the two of the test below.
     assert_eq!(receipt.entries.len(), 9);
 
     let outcome = |position: usize| &receipt.entries[position].outcome;
@@ -523,6 +530,30 @@ fn a_receipt_a_later_build_could_have_written_reads_with_unknown_parts_set_aside
             }
         },
         "DetectionFailure"
+    );
+}
+
+#[test]
+fn an_exit_class_and_a_registration_a_later_build_invented_read_as_their_fallbacks() {
+    let committed = committed_json("receipt-from-a-later-build.json");
+    let written = &committed["entries"][4];
+    assert_eq!(written["outcome"]["class"], "a_future_class");
+    // Absence reads as `NotKnown` too, so the committed bytes must hold the invented value.
+    assert_eq!(written["uninstall"]["registration"], "a_future_sighting");
+
+    let receipt = read_receipt(&fixture_path("receipt-from-a-later-build.json"))
+        .expect("a later build's additions must not make a receipt unreadable");
+    let entry = &receipt.entries[4];
+    match &entry.outcome {
+        OperationOutcome::Failed { class, .. } => {
+            assert_eq!(*class, ExitClass::Unknown, "ExitClass");
+        }
+        other => panic!("entry 4 should be a failure, got {other:?}"),
+    }
+    assert_eq!(
+        entry.uninstall.as_ref().map(|record| record.registration),
+        Some(RegistrationSeen::NotKnown),
+        "RegistrationSeen"
     );
 }
 

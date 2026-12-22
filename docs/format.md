@@ -9,9 +9,9 @@ v1.0.
 
 ## Where the freeze stands today
 
-The format is **not frozen yet**. The release it freezes at is v1.0, and the conditions that
-have to be met first are the list under "Before the first release freezes the on-disk format"
-in `docs/roadmap.md`. That list says how many of its items are still open; this page does not
+The format is **not frozen yet**: it freezes the day v1.0 is published. The conditions that had to
+be met first are the list under "Before the first release freezes the on-disk format" in
+`docs/roadmap.md`. That list says how many of its items are still open; this page does not
 repeat the count, because a count written in two places drifts in one of them.
 
 One build is published: the pre-release `v0.1.0-pre.1`, of 2026-12-09. Its own notes say that
@@ -53,10 +53,9 @@ stood here can only ever be true on the day somebody writes it.
 
 A format number is the first thing read, before the body, so a file from a build this one does
 not understand is refused for its number rather than for its contents: the JSON readers answer a
-format refusal naming the numbers, the TOML reader of the catalog and the profiles answers a parse
-error that carries the refusal, not a complaint about invalid TOML, and the reader of the window's
-preferences answers a refusal of its own, because the window words that case differently from a
-damaged file.
+format refusal naming the numbers, the TOML reader of the catalog and the profiles answers one too,
+and the reader of the window's preferences answers a refusal of its own, because the window words
+that case differently from a damaged file.
 
 | Shape | File | Number it writes | What the reader accepts | Where the check is |
 |---|---|---|---|---|
@@ -71,9 +70,9 @@ damaged file.
 | Archive manifest | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 only, read as `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, both 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Machine-readable output | standard output, under `--json` | 1 for every shape but one, 2 for `removals` | nothing in this program reads it back | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Seven things in that table are worth reading twice.
+These are worth reading twice.
 
-**A missing number is format 1, for the TOML files only.** A person writing a catalog file or a
+**A missing number is format 1 (`OLDEST_FILE_FORMAT`), for the TOML files only.** A person writing a catalog file or a
 profile by hand does not have to stamp it, and the program stamps it when it writes one. The
 JSON files have no such leniency: a receipt, a resume state or a manifest with no `format` field
 is refused.
@@ -82,7 +81,7 @@ is refused.
 published, so no receipt in format 1 can exist. Every other shape still has 1 as its floor.
 
 **The machine-readable output is the only numbered shape this program never reads back.** Its
-number is for whoever parses it, and one of its fourteen shapes has already been raised:
+number is for whoever parses it, and one of its fifteen shapes has already been raised:
 `removals` went to 2 when its payload changed from a list to an object while keeping its key,
 so that a reader checking the number could not read the old shape as the new one. Three numbers in
 the whole table have ever moved: the receipt's, that one, and the profile's.
@@ -92,9 +91,9 @@ writes can carry a list of settings, and a build that reads format 1 only would 
 as a profile that names none: it would install the applications, apply nothing, and say nothing
 about it. The number turns that silence into a refusal. It was raised in one step rather than per
 file, so every profile this build writes is stamped 2 whether it names a setting or not. A number
-that depended on the contents was weighed and dropped: on the day it would have been written,
-nothing in the program could produce a profile naming a setting, so the branch that writes 2 had
-no test that could reach it.
+that depended on the contents was weighed and dropped for that change: on the day it would have
+been written, nothing in the program could produce a profile naming a setting, so the branch that
+writes 2 had no test that could reach it. It is the rule for a new value, below.
 
 **What a number promises, decided on 2026-12-16.** It promises that a reader who knows the
 number will not get a wrong answer: not a wrong value, and not silence about something it was
@@ -105,6 +104,54 @@ reader would have had to act on, which is why the profile's number moved. For th
 machine-readable output this puts an obligation on the reader, and it is written here because
 nothing else states it: **a reader of `--json` must ignore keys it does not know.** The number
 tells it what the keys it recognises mean, and nothing at all about whether others are there.
+
+**A value a reader does not know, decided on 2026-12-22.** Seventeen of the closed lists a file can
+hold (what an entry did, how an application is removed, which registry view, which kind of source)
+have no fallback: a reader refuses the whole file when it meets a value it does not know, because
+most of them drive an action, and an action chosen on a guess is worse than a refusal. So that the
+refusal names the format rather than a parsing detail, a build that adds a value to such a list
+writes the higher number, **and only in a file that holds the new value**. Every other file keeps
+the number older builds read, and a rewrite never lowers a number. A list that has a fallback is
+read whatever it holds, and a new value there raises nothing.
+`crates/winforge-core/tests/frozen_variants.rs` holds the seventeen with the numbers they depend on,
+and fails when one changes. The refusal has a cost, which is known: a build that cannot read the
+newest receipt of an application says so on a line of its own, then works from the newest one it can
+read.
+
+**What `--json` promises.** A command that ends well prints exactly one document, in an envelope of
+two keys: `format`, and one key that names the payload. `profiles rename` and `profiles delete`
+print none today. `install` and `update` answer `run`, or `plan` when nothing was run, and `resume`
+answers `run`, `plan` or `states` according to what it found, so a script looks at which key is
+there. A third key, `unreadable`, names the files of the receipts folder that could not be read, on
+the commands whose answer is about that folder. A receipt, a resume state, a settings record and a
+manifest carry their own `format` inside the envelope: that one is the number of the file, and the
+two move separately. **A known key can hold a value the reader does not know**, and no number says
+so: a script treats it as unknown, which for the outcome of an operation means neither a success nor
+a failure.
+
+**A receipt records what the registry showed of an installation.** An uninstall record holds the key
+the registration was read from (`registry_key`), the registry view it is in (`registry_view`), and
+`registration`: `appeared` when the sweep made before the installation did not list it and the sweep
+after it did, `already_there` when it was listed before, `not_known` otherwise, which is also what
+an absent key or an unknown value means. It is what two sweeps saw, never a claim about who made the
+registration. Nothing acts on it yet. It came without raising the number, because a build that does
+not know these keys ignores them without harm.
+
+**A receipt keeps what this build does not know, and a profile does not.** Marking an application
+removed rewrites its receipt. A receipt that holds a key or a value this build does not know is
+rewritten with it, and only the date of the removal changes; the keys then come out in alphabetical
+order. The one exception is a value nested deeper than the parser can hold, or a number it cannot:
+the removal is still written down, and what is unknown is lost. The published pre-release drops all
+of it. A saved profile that is updated or renamed is written
+from what this build knows, so a key added by a later build is lost. That loss is accepted: a key
+that mattered to an older build would have raised the number, and the file would have been refused
+rather than rewritten.
+
+**A profile names each application, each setting and each parent once.** One that names any of them
+twice is refused, with a sentence that says which: the reader used to keep the last line without a
+word. A catalog application that asks for a minimum version of a dependency (`min_version`) is
+refused too, because nothing checks it, and a build that ignored it would install against the
+request in silence.
 
 **The window's preferences keep what this program does not know.** The file holds `theme`
 (`dracula` or `light`) and `language` (`en` or `fr`), each optional: an absent theme is Dracula,
@@ -134,7 +181,8 @@ not met yet. Three carve-outs stand even once it is met, each because the plain 
 sentence would promise something this project does not promise.
 
 1. **The JSON files are pinned byte for byte.** Their formatter is settled in shape and neither
-   tree holds a float.
+   tree holds a float. One case is left out: a receipt from a later build that this one rewrites,
+   whose keys come out in alphabetical order.
 2. **The TOML files are pinned as the body parsed to a value, and the header byte for byte.** The
    crate that formats them is declared as a caret range, and its document serialiser was
    rewritten rather than adjusted inside that range. A promise of byte stability for those files
@@ -143,11 +191,10 @@ sentence would promise something this project does not promise.
    is not where the bytes come from, so pinning it would not have reached them. Raising this half
    to bytes stays possible as a format decision, and would take pinning the crate that writes
    them. A portable profile carries no header at all, and a test pins that absence.
-3. **What a reader does with a value it does not know is recorded only where a fallback exists.**
-   Counted on 2026-12-06 over the enums outside test code that derive `Deserialize`, more of them
-   carry no fallback than carry one, and the roadmap holds the count. For those that have none,
-   today's answer is a refusal, and writing a fixture for it would freeze the defect the fallback
-   items exist to repair. The freeze is not declared while any of those types is unanswered.
+3. **What a reader does with a value it does not know is recorded by fixtures where a fallback
+   exists, and by one table where none does.** Until 2026-12-22 the refusal was an open question,
+   and a fixture would have frozen it by accident. It is the answer now, and
+   `crates/winforge-core/tests/frozen_variants.rs` holds it for every such type at once.
 
 ## What is not promised
 
@@ -158,8 +205,15 @@ sentence would promise something this project does not promise.
 - **No self-update.** This program does not check whether a newer version of itself exists. The
   next build is downloaded by hand.
 - **Not the bytes of a TOML file**, for the reason in carve-out 2 above.
-- **Not the fields a file omits at their default value.** Which fields a catalog file leaves out
-  when they hold their default is part of the shape a reader sees, and it is an open item.
+- **Not which fields a file omits at their default value.** What is promised is what an absent key
+  means: its documented default, which never changes under the same number. Whether the writer
+  leaves the key out or writes the default is not.
+- **Not a wider form of the strings.** A plan identifier is made of ASCII letters, digits, `-` and
+  `_`. The identifier of an application, a category or a setting and the name of a catalog profile
+  are at most 64 bytes of lower-case ASCII letters, digits, `-` and `.`, with no separator at either
+  end. A priority goes from 1 to 1000, a digest is SHA-256 and its key says so, and dates and
+  timestamps have the form this program writes today. A build that widens one of them raises the
+  number of the files that hold it.
 - **Nothing about a file this program did not write.** The tree the previous PowerShell product
   left behind is an input to `winforge catalog import-legacy`, not a format this project
   controls. That command converts another product's files into the shapes above; nothing converts

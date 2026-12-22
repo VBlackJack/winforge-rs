@@ -55,6 +55,7 @@ use crate::bootstrap::{
 use crate::cli::{InstallArgs, PlanArgs};
 use crate::error::CliError;
 use crate::exit::Exit;
+use crate::profile_edit::unreadable_profile;
 use crate::progress::{ProgressTracker, Report};
 use crate::query::parse_app_id;
 use crate::render::{
@@ -222,8 +223,9 @@ pub fn resolve_profile_source(
 ///
 /// # Errors
 ///
-/// As [`resolve_profile_source`], and [`CliError::ProfileNameInBoth`] and
-/// [`CliError::Store`] when two saved profiles declare the name.
+/// As [`resolve_profile_source`], and [`CliError::ProfileNameInBoth`],
+/// [`CliError::Store`] when two saved profiles declare the name, and [`CliError::Profile`]
+/// when only an unreadable saved profile bears it, by its folder.
 pub fn resolve_profile_source_in(
     catalog: &Catalog,
     store: Option<&ProfileStore>,
@@ -250,7 +252,12 @@ pub fn resolve_profile_source_in(
     let saved = match (store, &name) {
         (Some(store), Some(name)) => match store.find(name) {
             Ok(stored) => Some(stored.file),
-            Err(StoreError::NotFound(_)) => None,
+            // A name the catalog has goes to the catalog, whatever an unreadable folder of
+            // the same name holds.
+            Err(StoreError::NotFound(_)) => match unreadable_profile(store, name) {
+                Some(error) if in_catalog.is_none() => return Err(error),
+                _ => None,
+            },
             Err(error) => return Err(CliError::Store(error)),
         },
         _ => None,
@@ -584,6 +591,9 @@ impl<I: Inventory> Session<'_, I> {
         if plan.is_empty() {
             let text = fl!(self.loader, "install-nothing-to-do");
             self.term.say(&text)?;
+            if self.options.json {
+                self.json(JsonShape::Plan, &plan)?;
+            }
             return Ok(Exit::Success);
         }
 

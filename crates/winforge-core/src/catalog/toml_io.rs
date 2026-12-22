@@ -23,14 +23,15 @@
 //! A file must be named after what it holds. `apps/vlc.toml` declaring `id = "vlc-beta"`
 //! is refused: a reviewer looking for an entry by file name must find that entry.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::app::{APPLICATION_FORMAT, Application};
 use crate::catalog::Catalog;
-use crate::error::CoreError;
-use crate::ids::AppId;
+use crate::error::{CoreError, ProfileList};
+use crate::ids::{AppId, ProfileName};
 use crate::profile::{PROFILE_FORMAT, Profile};
 use crate::setting::{SETTING_FORMAT, Setting};
 
@@ -42,6 +43,9 @@ pub const PROFILES_DIR: &str = "profiles";
 pub const SETTINGS_DIR: &str = "settings";
 /// The extension of every catalog file.
 pub const FILE_EXTENSION: &str = "toml";
+/// The oldest format number an application, profile or setting file can declare, which is
+/// also what a file with no number is read as.
+pub const OLDEST_FILE_FORMAT: u32 = 1;
 
 const FILE_HEADER: &str = "# Copyright 2026 Julien Bombled\n\
                            # Licensed under the Apache License, Version 2.0. See LICENSE.\n\n";
@@ -54,34 +58,36 @@ struct NameMismatch {
     declared: String,
 }
 
-/// A file that declares a format number this build does not read.
-#[derive(Debug, thiserror::Error)]
-#[error("the file is in {what} format {found}, and this build reads format {expected}")]
-struct FormatRefused {
-    what: &'static str,
-    found: u32,
-    expected: u32,
-}
-
-/// Refuses a declared format number outside `1..=expected`. An absent number is format 1 and
-/// is accepted: the file may have been written by a person.
-fn check_format(
-    path: &Path,
-    what: &'static str,
-    declared: Option<u32>,
-    expected: u32,
-) -> Result<(), CoreError> {
+/// Refuses a declared format number outside [`OLDEST_FILE_FORMAT`] to `newest`. An absent
+/// number is format 1 and is accepted: the file may have been written by a person.
+fn check_format(path: &Path, declared: Option<u32>, newest: u32) -> Result<(), CoreError> {
     match declared {
-        Some(found) if !(1..=expected).contains(&found) => Err(parse_error(
-            path,
-            FormatRefused {
-                what,
-                found,
-                expected,
-            },
-        )),
+        Some(found) if !(OLDEST_FILE_FORMAT..=newest).contains(&found) => Err(CoreError::Format {
+            path: path.to_path_buf(),
+            found,
+            newest,
+        }),
         _ => Ok(()),
     }
+}
+
+/// Refuses a name written twice in one list of a profile.
+fn check_named_once<'a>(
+    path: &Path,
+    list: ProfileList,
+    names: impl Iterator<Item = &'a str>,
+) -> Result<(), CoreError> {
+    let mut seen = BTreeSet::new();
+    for name in names {
+        if !seen.insert(name) {
+            return Err(CoreError::NamedTwice {
+                path: path.to_path_buf(),
+                list,
+                name: name.to_owned(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The one key of an application file that is read before the rest.
@@ -201,9 +207,10 @@ fn check_name(path: &Path, declared: &str) -> Result<(), CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Parse`] when the text is not a valid application, declares a format
-/// number this build does not read (a file with no number is read as format 1), or when the file
-/// name and the declared identifier differ.
+/// Returns [`CoreError::Format`] when the file declares a format number this build does not read
+/// (a file with no number is read as format 1), [`CoreError::Parse`] when the text is not a
+/// valid application or when the file name and the declared identifier differ, and
+/// [`CoreError::MinVersionNotSupported`] when a dependency carries `min_version`.
 ///
 /// The checks run in this order: the format number, then the body, then the name. The number is
 /// read on its own and refused before the body is parsed, so that a file from a later build
@@ -212,10 +219,20 @@ fn check_name(path: &Path, declared: &str) -> Result<(), CoreError> {
 pub fn parse_application(text: &str, path: &Path) -> Result<Application, CoreError> {
     let probe = toml::from_str::<ApplicationFormatProbe>(text)
         .map_err(|source| parse_error(path, source))?;
-    check_format(path, "application", probe.format, APPLICATION_FORMAT)?;
+    check_format(path, probe.format, APPLICATION_FORMAT)?;
     let application: Application =
         toml::from_str(text).map_err(|source| parse_error(path, source))?;
     check_name(path, application.id.as_str())?;
+    if let Some(dependency) = application
+        .dependencies
+        .iter()
+        .find(|dependency| dependency.min_version.is_some())
+    {
+        return Err(CoreError::MinVersionNotSupported {
+            path: path.to_path_buf(),
+            app_id: dependency.app_id.clone(),
+        });
+    }
     Ok(application)
 }
 
@@ -229,13 +246,13 @@ pub fn parse_application(text: &str, path: &Path) -> Result<Application, CoreErr
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Parse`] when the text is not a valid setting, declares a format number
-/// this build does not read (a file with no number is read as format 1), or when the file name
-/// and the declared identifier differ.
+/// Returns [`CoreError::Format`] when the file declares a format number this build does not read
+/// (a file with no number is read as format 1), and [`CoreError::Parse`] when the text is not a
+/// valid setting or when the file name and the declared identifier differ.
 pub fn parse_setting(text: &str, path: &Path) -> Result<Setting, CoreError> {
     let probe =
         toml::from_str::<SettingFormatProbe>(text).map_err(|source| parse_error(path, source))?;
-    check_format(path, "setting", probe.format, SETTING_FORMAT)?;
+    check_format(path, probe.format, SETTING_FORMAT)?;
     let setting = toml::from_str::<Setting>(text).map_err(|source| parse_error(path, source))?;
     check_name(path, setting.id.as_str())?;
     Ok(setting)
@@ -251,16 +268,39 @@ pub fn parse_setting(text: &str, path: &Path) -> Result<Setting, CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Parse`] when the text is not a valid profile or declares a format number
-/// this build does not read. A file with no number is read as format 1.
+/// Returns [`CoreError::Format`] when the file declares a format number this build does not read
+/// (a file with no number is read as format 1), [`CoreError::Parse`] when the text is not a
+/// valid profile, and [`CoreError::NamedTwice`] when one list names one thing twice.
 ///
 /// The format number is read on its own and refused before the body is parsed, for the reason
 /// given on [`parse_application`].
 pub fn parse_profile(text: &str, path: &Path) -> Result<Profile, CoreError> {
     let probe =
         toml::from_str::<ProfileFormatProbe>(text).map_err(|source| parse_error(path, source))?;
-    check_format(path, "profile", probe.format, PROFILE_FORMAT)?;
-    toml::from_str::<Profile>(text).map_err(|source| parse_error(path, source))
+    check_format(path, probe.format, PROFILE_FORMAT)?;
+    let profile = toml::from_str::<Profile>(text).map_err(|source| parse_error(path, source))?;
+    check_named_once(
+        path,
+        ProfileList::Application,
+        profile
+            .applications
+            .iter()
+            .map(|entry| entry.app_id.as_str()),
+    )?;
+    check_named_once(
+        path,
+        ProfileList::Setting,
+        profile
+            .settings
+            .iter()
+            .map(|entry| entry.setting_id.as_str()),
+    )?;
+    check_named_once(
+        path,
+        ProfileList::Parent,
+        profile.inherits.iter().map(ProfileName::as_str),
+    )?;
+    Ok(profile)
 }
 
 /// Parses a profile that belongs to a catalog, where the file name must be the profile
@@ -269,8 +309,8 @@ pub fn parse_profile(text: &str, path: &Path) -> Result<Profile, CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Parse`] when the text is not a valid profile, or when the file
-/// name and the declared name differ.
+/// Returns what [`parse_profile`] returns, and [`CoreError::Parse`] when the file name and the
+/// declared name differ.
 pub fn parse_catalog_profile(text: &str, path: &Path) -> Result<Profile, CoreError> {
     let profile = parse_profile(text, path)?;
     check_name(path, profile.name.as_str())?;
@@ -281,8 +321,8 @@ pub fn parse_catalog_profile(text: &str, path: &Path) -> Result<Profile, CoreErr
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Read`] when the file cannot be read and [`CoreError::Parse`] when
-/// it is not a valid application.
+/// Returns [`CoreError::Read`] when the file cannot be read, and otherwise what
+/// [`parse_application`] returns.
 pub fn read_application(path: &Path) -> Result<Application, CoreError> {
     let text = fs::read_to_string(path).map_err(|source| read_error(path, source))?;
     parse_application(&text, path)
@@ -292,8 +332,8 @@ pub fn read_application(path: &Path) -> Result<Application, CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Read`] when the file cannot be read and [`CoreError::Parse`] when it
-/// is not a valid setting or is not named after it.
+/// Returns [`CoreError::Read`] when the file cannot be read, and otherwise what
+/// [`parse_setting`] returns.
 pub fn read_setting(path: &Path) -> Result<Setting, CoreError> {
     let text = fs::read_to_string(path).map_err(|source| read_error(path, source))?;
     parse_setting(&text, path)
@@ -304,8 +344,8 @@ pub fn read_setting(path: &Path) -> Result<Setting, CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Read`] when the file cannot be read and [`CoreError::Parse`] when
-/// it is not a valid profile.
+/// Returns [`CoreError::Read`] when the file cannot be read, and otherwise what
+/// [`parse_profile`] returns.
 pub fn read_profile(path: &Path) -> Result<Profile, CoreError> {
     let text = fs::read_to_string(path).map_err(|source| read_error(path, source))?;
     parse_profile(&text, path)
@@ -316,8 +356,8 @@ pub fn read_profile(path: &Path) -> Result<Profile, CoreError> {
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Read`] when the file cannot be read and [`CoreError::Parse`] when
-/// it is not a valid profile or the file is not named after it.
+/// Returns [`CoreError::Read`] when the file cannot be read, and otherwise what
+/// [`parse_catalog_profile`] returns.
 pub fn read_catalog_profile(path: &Path) -> Result<Profile, CoreError> {
     let text = fs::read_to_string(path).map_err(|source| read_error(path, source))?;
     parse_catalog_profile(&text, path)
@@ -481,8 +521,8 @@ mod tests {
     use jiff::civil::Date;
 
     use super::{
-        apply_overlay, parse_application, parse_setting, read_application, read_catalog,
-        read_directory, read_profile, write_application, write_profile,
+        apply_overlay, parse_application, parse_profile, parse_setting, read_application,
+        read_catalog, read_directory, read_profile, write_application, write_profile,
     };
     use crate::app::{
         Application, Dependency, DependencyKind, Environment, EnvironmentRestriction,
@@ -491,7 +531,7 @@ mod tests {
     use crate::detection::{
         DetectionRule, FileCandidate, HiveScope, PathRoot, RegistryPath, RegistryView,
     };
-    use crate::error::CoreError;
+    use crate::error::{CoreError, ProfileList};
     use crate::ids::{AppId, Category, Priority, ProfileName};
     use crate::install::{InstallSpec, InstallerFamily};
     use crate::profile::{Profile, ProfileEntry};
@@ -559,7 +599,7 @@ mod tests {
             dependencies: vec![Dependency {
                 app_id: AppId::new("git").unwrap(),
                 kind: DependencyKind::Recommended,
-                min_version: Some(Version::parse("2.43.0")),
+                min_version: None,
                 reason: "source control".to_owned(),
             }],
             environment_restrictions: vec![
@@ -594,6 +634,55 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# Copyright 2026 Julien Bombled"));
         assert_eq!(read_application(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn a_written_min_version_is_refused_when_it_is_read_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut original = full_application();
+        original.dependencies[0].min_version = Some(Version::parse("2.43.0"));
+        let path = write_application(directory.path(), &original).unwrap();
+        let error = read_application(&path).unwrap_err();
+        let CoreError::MinVersionNotSupported {
+            path: reported,
+            app_id,
+        } = error
+        else {
+            panic!("expected a refused minimum version, got {error:?}");
+        };
+        assert_eq!(reported, path);
+        assert_eq!(app_id.as_str(), "git");
+    }
+
+    #[test]
+    fn a_profile_naming_one_thing_twice_in_a_list_is_refused_naming_the_list_and_the_name() {
+        let application = "[[applications]]\napp_id = \"vlc\"\n";
+        let setting = "[[settings]]\nsetting_id = \"show-file-extensions\"\n";
+        let cases = [
+            (
+                format!("name = \"x\"\n{application}{application}selected = false\n"),
+                ProfileList::Application,
+                "vlc",
+            ),
+            (
+                format!("name = \"x\"\n{setting}{setting}"),
+                ProfileList::Setting,
+                "show-file-extensions",
+            ),
+            (
+                "name = \"x\"\ninherits = [\"base\", \"other\", \"base\"]\n".to_owned(),
+                ProfileList::Parent,
+                "base",
+            ),
+        ];
+        for (text, expected_list, expected_name) in cases {
+            let error = parse_profile(&text, Path::new("profile.toml")).unwrap_err();
+            let CoreError::NamedTwice { path, list, name } = error else {
+                panic!("expected a repeated name, got {error:?}");
+            };
+            assert_eq!(path, Path::new("profile.toml"));
+            assert_eq!((list, name.as_str()), (expected_list, expected_name));
+        }
     }
 
     #[test]
@@ -746,13 +835,16 @@ value = 1
     fn a_setting_declaring_a_later_format_is_refused_and_one_with_no_number_is_format_one() {
         let later = format!("format = 2\n{SETTING_TEXT}");
         let error = parse_setting(&later, Path::new("settings/example-setting.toml")).unwrap_err();
-        let CoreError::Parse { source, .. } = &error else {
-            panic!("expected a parse error, got {error:?}");
-        };
-        let message = source.to_string();
         assert!(
-            message.contains("setting format 2") && message.contains("format 1"),
-            "the refusal does not name both numbers: {message}"
+            matches!(
+                error,
+                CoreError::Format {
+                    found: 2,
+                    newest: 1,
+                    ..
+                }
+            ),
+            "{error:?}"
         );
         let current = format!("format = 1\n{SETTING_TEXT}");
         let stamped = parse_setting(&current, Path::new("settings/example-setting.toml")).unwrap();

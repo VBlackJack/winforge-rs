@@ -20,11 +20,11 @@ plan**, avec cette sélection déjà chargée et un seul bouton principal. Chois
 applications est un autre point d'entrée, pas une étape du chemin.
 
 Un `profile.toml` inutilisable n'est pas chargé à moitié. Il est refusé par un bandeau qui dit
-pourquoi : il ne peut pas être lu, il hérite d'un profil qui n'existe pas, il ne coche ni
+pourquoi : il ne peut pas être lu, il nomme deux fois la même chose, il hérite d'un profil qui n'existe pas, il ne coche ni
 application ni réglage,
 ou il coche une application que le catalogue n'a pas (que la personne ne pourrait pas
 décocher, faute de ligne, et qui ferait échouer tous les plans). La même règle vaut pour les
-profils enregistrés, qui sont alors absents du sélecteur.
+profils enregistrés, qui restent alors dans le sélecteur, grisés, avec la raison.
 
 ## Six endroits, dans une liste à gauche
 

@@ -22,9 +22,9 @@
 //! runs, and hands the executor the files it checked. Nothing in either reaches a package
 //! manager, so nothing in either probes for one.
 //!
-//! Under `--json`, `pack` prints the manifest it wrote, which declares its own format number
-//! first, as every other output of this program does. `install --from` prints what `install`
-//! prints.
+//! Under `--json`, `pack` prints the envelope every command prints, with the manifest it wrote
+//! under `manifest`; the manifest keeps its own format number, which is the one of the file in
+//! the archive. `install --from` prints what `install` prints.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -49,7 +49,7 @@ use crate::install::{
 };
 use crate::render::plan_report;
 use crate::save::{declared_name, flat_profile, shipped_name};
-use crate::session::Session;
+use crate::session::{JsonShape, Session};
 
 /// The name declared in the profile of an archive that was not given a shipped profile.
 const ARCHIVE_PROFILE_NAME: &str = "archive";
@@ -162,8 +162,7 @@ impl<I: Inventory> Session<'_, I> {
         folder: &Path,
     ) -> Result<(), CliError> {
         if self.options.json {
-            let text = serde_json::to_string_pretty(manifest)?;
-            return self.term.data(&text);
+            return self.json(JsonShape::Manifest, manifest);
         }
         let written = fl!(
             self.loader,
@@ -267,7 +266,7 @@ impl<I: Inventory> Session<'_, I> {
         let report = plan_report(&self.loader, plan, &selection.catalog);
         if args.dry_run {
             if self.options.json {
-                self.json(crate::session::JsonShape::Plan, plan)?;
+                self.json(JsonShape::Plan, plan)?;
             } else {
                 self.term.data(&report)?;
             }
@@ -278,6 +277,9 @@ impl<I: Inventory> Session<'_, I> {
         if plan.is_empty() {
             let text = fl!(self.loader, "install-nothing-to-do");
             self.term.say(&text)?;
+            if self.options.json {
+                self.json(JsonShape::Plan, plan)?;
+            }
             return Ok(Started::No(Exit::Success));
         }
         self.say_checked(plan, &downloads, folder)?;
