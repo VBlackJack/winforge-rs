@@ -7274,3 +7274,38 @@ rows come from a package made for the test, except on 1.11.510, where it was Win
 1.28 was not measured, and neither was an account that is not an administrator. Chocolatey was not
 measured and nothing changes for it. The removals were measured with winget itself and not through
 `winforge uninstall`.
+
+---
+
+## 2026-12-23 - The second pre-release is v0.1.0-pre.2 (Revue, à valider par Julien)
+
+**Review note.** Julien asked for the documents and the release to be carried through while he was
+away, each decision being attacked by a reader first. The publication is his order; the number, the
+order of the steps and what the notes say are the decisions made for him.
+
+**Decided.** `main` is published as the pre-release `v0.1.0-pre.2`. It is not v1.0: every item of
+the freeze list is closed, but what a stable version promises is the owner's to give, and the entry
+of 2026-12-20 on the version number leaves it to him.
+
+1. **The programs are not tried on a real computer before the publication.** The first plan ran them
+   in a virtual machine before the merge. Starting that machine and downloading installers into it
+   needed Julien's agreement, and he was away: the release was his order, the test was not. A reader
+   compared publishing with waiting for him. On the paths that can harm a computer, this version is
+   more careful than the one that can be downloaded today, and a pre-release can be withdrawn. The
+   notes therefore open with what was not tried, before they say what is new. The test comes next,
+   and a defect it finds means a third pre-release.
+2. **They are built from the merge commit, in a new empty folder**, with
+   `cargo build --release --locked`. The usual build folder is shared by several working copies, and
+   a program built from another copy can be reused there without a word. The local gate never passes
+   `--locked`, so this is also what checks the lock file.
+3. **The notes say what changes for whoever used v0.1.0-pre.1**: what each version can read of the
+   other, what is refused now, and what a script must expect. The known limits were checked one by one
+   against the code and not copied: of the twelve of v0.1.0-pre.1, three were repaired and five had
+   changed.
+4. **The digests are in the body of the release** as well as in `SHA256SUMS.txt`, since the notes send
+   the reader there.
+
+**Local paths in the programs.** Both hold the paths of the libraries they were built from, under
+the user folder of the account that builds, for the messages of a panic. They hold no path of this
+repository. The author's name is there through the licence headers of the catalog. Rewriting these
+paths was refused for this version: it changes the build, and no test covers it.

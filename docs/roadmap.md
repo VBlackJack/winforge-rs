@@ -927,8 +927,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   the seven call `use_language` directly: `causes.rs`, `engine_causes.rs`, `i18n.rs`,
   `skip_reasons.rs`, `update_after_page.rs` and `update_outcomes.rs`, in
   `crates/winforge-gui/tests/`. The seventh, `interface.rs`, reaches it through
-  `support::app_with`, the only place in `tests/support/mod.rs` that calls it
-  (`tests/support/mod.rs:333`). `worker.rs` also declares `mod support`, but imports
+  `support::app_with`, the only place in `tests/support/mod.rs` that calls it.
+  `worker.rs` also declares `mod support`, but imports
   `FakeMachine`, `app_id`, `application`, `catalog_of` and `key_of` and not `app_with`, so it
   does not reach the loader. `interface.rs` is nonetheless the safe one after the early return
   of `use_language`: it only ever passes the language already current, so it never switches and
