@@ -1230,7 +1230,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   year: 106 in 2024, 81 in 2025, 170 in 2026. So a rule of the shape "refuse a candidate whose
   key was last written before the before sweep was taken" is never applied to those 357. It is
   applied to `pool`, which is the created set whenever anything looks created
-  (`crates/winforge-engine/src/receipts.rs:710`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
+  (`crates/winforge-engine/src/receipts.rs:715`), and over a created set taken from two complete <!-- cite: crates/winforge-engine/src/receipts.rs = let diffed -->
   sweeps it refuses nothing at all, because everything in that set genuinely appeared between the
   sweeps. The figure 356 of 357 described a population the rule never sees. Corrected on
   2026-12-05 after a challenge, and it is the third figure in one night that was computed over
@@ -1741,15 +1741,34 @@ drifted into the cited line rather than on the construct the sentence names, so 
   code split a `QuietUninstallString` and ran the program it named, and for a per-user record
   that string lives in the user's own hive. Same class as the entry above, also found on
   2026-12-04, also not exploitability measured end to end.
-- **An elevated removal through winget rests on what winget matches.** The identifier comes from the
-  receipt, which an unelevated process can write, and `winget uninstall --id` is given no `--scope`,
-  so an elevated winget may match a registration of `HKEY_CURRENT_USER` and run what it publishes.
-  Since 2026-12-22 an identifier that names a registration directly, that reads as an option, or that
-  Chocolatey reads as several packages, is refused, and so is a removal whose receipt says it is registered for one account. Passing
-  `--scope machine` in an elevated process would close the rest. It is not done because nothing here
-  has measured what it does to a Store package, or to a package whose scope winget does not know: a
-  virtual machine has to say so first. Found on 2026-12-22 by the challenge of the entry above,
-  reasoned from the arguments and not reproduced.
+- **Closed on 2026-12-22: an elevated removal through winget rested on what winget matched.** Measured on
+  a virtual machine the same day: with winget 1.11.510, the version Windows 11 25H2 ships, an elevated
+  `winget uninstall --id` with no scope matched an entry of `HKEY_CURRENT_USER` written by a limited
+  process and ran its command with administrator permission. An elevated removal now passes
+  `--scope machine`, whatever the receipt says. The table, the reason and what it costs are in
+  `docs/decisions.md`. The way `winget.exe` itself is found, above, stays open, and so do the four items
+  below, all found by that work.
+- **An elevated installation or update through winget may have the same hole.** Neither is given a scope that
+  limits what winget matches among the installed packages, and `winget install` turns into an update when it
+  matches one. Read in winget's source and not reproduced: winget may then run the uninstall command of the
+  entry it matched. A recent winget refuses most of these cases, the version Windows 11 25H2 ships does not.
+  To measure in a virtual machine before anything is changed: on `upgrade` the scope decides which installed
+  package is matched, so it could also hide updates.
+- **winget runs what `HKEY_LOCAL_MACHINE` publishes without looking at where the program is.** The rule on
+  Program Files applies to a quiet command that this program runs, not to one that winget runs. Measured
+  on 2026-12-22: an application installed for the computer over a copy installed for the account can stay
+  registered for the computer with its program in a folder that the account can write.
+- **An MSIX package that winget installed for the whole computer cannot be fully removed through winget.**
+  Measured on 2026-12-22, elevated, with `--scope machine`: 1.11.510 answers 0x8A150113 and 1.30.320
+  answers 0x80070005 (access denied), and nothing is removed. Without the option, on 1.30.320, it leaves
+  the account that asks and stays provisioned, so a new account gets it again. The latest manifests of 13
+  catalog entries hold such an installer, `powershell7`, `slack` and `windows-terminal` among them (12 more
+  entries could not be read that day). Windows Settings was not measured.
+- **Three entries give winget a Store identifier and are asked for at machine scope.** `cuesplitter`,
+  `quick-assist` and `whatsapp-desktop` have a Store identifier in their winget source, so an elevated run
+  installs them with `--scope machine`. Measured on 2026-12-22 for CUE Splitter with `--source msstore`:
+  1.11.510 refuses (0x8A150113) and 1.30.320 fails (0x80246010), while the same command without the scope
+  installs it. Their Store source passes no scope and would work. Not measured through this program.
 - **Closed on 2026-12-22 for Windows Installer packages: an application that was updated could no
   longer be removed by its receipt.** Such a package takes a new product code with a major version, so
   the registration the receipt names is gone. The installation now records the code that the versions
@@ -2331,7 +2350,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:586` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:588` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -3158,14 +3177,14 @@ no parsing rule, which is this list's own test for what belongs on it.
   and `archive.rs:88` of the command line, which writes the profile of an offline archive). So `Profile` is the one type with two shapes, and that
   claim survives only while shapes are counted, not files. The sixth file carrying a serialised
   shape is `<plan_id>.resume.json.done`, and it is a file rather than a shape:
-  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:401`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
+  `mark_resume_taken_up` (`crates/winforge-engine/src/receipts.rs:406`) *renames* the resume <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_resume_taken_up -->
   file instead of writing a new one, on purpose, so that the list stays readable for anybody who
   wants to see what was left. Its bytes are therefore the superseded resume state, shape two of
   the five, and a reader that went by contents could not tell the two apart. A plan that freezes
   four shapes leaves one free to move and the marker's name unpinned.
   The seventh file written is deliberately not on this list: the per-operation log, one text
   file per application under `logs/{plan_id}/{app_id}.log`
-  (`crates/winforge-engine/src/receipts.rs:135`, used from <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn log_relative_path -->
+  (`crates/winforge-engine/src/receipts.rs:140`, used from <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn log_relative_path -->
   `crates/winforge-engine/src/executor.rs:482`). It has no serialised shape, only an encoding <!-- cite: crates/winforge-engine/src/executor.rs = let log_relative = log_relative_path -->
   question, and that question is harder than any on this list. It is named here so that leaving
   it out stays a decision. Its contents are that encoding question, but its *path* is already
@@ -3178,7 +3197,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   that carries a log, and asserts that `log_relative_path` still produces that string, so
   changing the layout in the writer turns it red. Two hard-coded copies of the layout survive in
   tests, at `crates/winforge-engine/tests/format_fixtures.rs:198` and <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = installed.log = Some(format!("logs/{PLAN}/alpha.log")); -->
-  `crates/winforge-engine/tests/receipts.rs:71`; both build a value rather than check one, so <!-- cite: crates/winforge-engine/tests/receipts.rs = log: Some(format!("logs/20261202T210000Z/{id}.log")) -->
+  `crates/winforge-engine/tests/receipts.rs:72`; both build a value rather than check one, so <!-- cite: crates/winforge-engine/tests/receipts.rs = log: Some(format!("logs/20261202T210000Z/{id}.log")) -->
   they would move with a rename and are not what holds the layout. Closed on 2026-12-06 in
   commit 2ba3b30. The sentence here before that said nothing called `log_relative_path` and
   asserted its output, and that it was the same shape of risk as the resume suffix two items
@@ -3212,7 +3231,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   empty. A zero byte file counts on this list for the same reason the taken-up marker counts: this
   list has been counting names that exist on disk, not calls that write bytes, since the marker was
   added to it. Its name is already held by tests rather than by this document, at
-  `crates/winforge-cli/tests/cli.rs:3398`, which asserts the receipts folder holds nothing but it. <!-- cite: crates/winforge-cli/tests/cli.rs = "run.lock" -->
+  `crates/winforge-cli/tests/cli.rs:3474`, which asserts the receipts folder holds nothing but it. <!-- cite: crates/winforge-cli/tests/cli.rs = "run.lock" -->
   The eleventh name is the temporary a profile store writes when it **overwrites** a profile,
   built at `crates/winforge-engine/src/profile_store.rs:484` as <!-- cite: crates/winforge-engine/src/profile_store.rs = let temp = stored.folder.join(format!( -->
   `profile.toml.<pid>-<millis>.tmp`. That is a pattern and not a name, so it cannot be pinned the
@@ -3289,8 +3308,8 @@ no parsing rule, which is this list's own test for what belongs on it.
   run picks up the wrong files, with every file's contents still perfectly valid. The first
   wording said the constant was declared twice, which undercounts. Measured on 2026-12-06, the
   string `.resume.json` exists four times in production code, in four different roles:
-  `crates/winforge-engine/src/receipts.rs:63`, a constant the resume scan filters on at `:308`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
-  `receipts.rs:65`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
+  `crates/winforge-engine/src/receipts.rs:68`, a constant the resume scan filters on at `:313`; <!-- cite: crates/winforge-engine/src/receipts.rs = const RESUME_SUFFIX -->
+  `receipts.rs:71`, inside `TAKEN_UP_SUFFIX = ".resume.json.done"`, which carries it as a prefix;
   `receipts.rs:76`, which was a bare literal inside `resume_path`, building the name without
   using the constant above it; and a second constant in the command line crate's `data.rs`,
   which the receipts listing used to *exclude* names. All four are the 2026-12-06 record; the
@@ -3304,7 +3323,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   output ends with `.resume.json`, which guards the literal; the derived constant
   `TAKEN_UP_SUFFIX` is guarded by `crates/winforge-engine/tests/resume.rs:298`, which asserts the <!-- cite: crates/winforge-engine/tests/resume.rs = ["20261203T100000Z.resume.json.done"] -->
   kept file list equals `["20261203T100000Z.resume.json.done"]`, a hard-coded full marker name,
-  and by the assertion whose message is at `crates/winforge-cli/tests/cli.rs:1446`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = "a dry run takes nothing up" -->
+  and by the assertion whose message is at `crates/winforge-cli/tests/cli.rs:1448`, which hard-codes it too; and the test at <!-- cite: crates/winforge-cli/tests/cli.rs = "a dry run takes nothing up" -->
   `crates/winforge-cli/src/data.rs:239` writes such a file beside receipts and asserts it is not <!-- cite: crates/winforge-cli/src/data.rs = fn a_corrupt_receipt_is_returned_as_an_error -->
   listed as one, which guards the command line constant. `crates/winforge-engine/tests/format_fixtures.rs:831` <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not end in .json: {marker}" -->
   and `crates/winforge-engine/tests/format_fixtures.rs:835` are <!-- cite: crates/winforge-engine/tests/format_fixtures.rs = "the taken-up marker must not look like a waiting resume state: {marker}" -->
@@ -3526,7 +3545,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   top of this list.
   The text below is kept as the record of why and describes the order as it was on
   2026-12-06. **The format number is compared after the whole receipt has been deserialised, so
-  it cannot do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:169`) <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn read_receipt -->
+  it cannot do the job it exists for.** `read_receipt` (`crates/winforge-engine/src/receipts.rs:174`) <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn read_receipt -->
   parsed the entire receipt in one statement, entries, outcomes, causes and all, and only
   then compared `receipt.format` on the line after it. So a receipt written by a later build whose body shape
   moved, by a renamed field, a changed tag key, a new required field or a new variant of any of
@@ -3545,7 +3564,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   removed.** It keeps what this build does not know, and only the date of the removal changes. A
   saved profile still loses it when it is updated or renamed, which is accepted and written in
   `docs/format.md`. The reasons are in `docs/decisions.md`, entry of 2026-12-22 on what version 1.0 freezes. What follows is the item as it stood.
-  `mark_removed` (`crates/winforge-engine/src/receipts.rs:435`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
+  `mark_removed` (`crates/winforge-engine/src/receipts.rs:440`) reads the whole receipt with <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn mark_removed -->
   `read_receipt`, mutates one entry's `removed_at`, and writes the whole receipt back with
   `write_receipt` (`:143`), so it is a read-modify-write of the entire file. serde drops
   unknown fields on read, which the committed fixture
@@ -3556,7 +3575,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   destroyed by a successful, ordinary operation. `#[serde(other)]` must sit on a unit variant,
   so for an internally tagged enum the payload the fallback swallowed is discarded entirely.
   No test covered this write-back: `mark_removed` appeared in tests only at
-  `crates/winforge-engine/tests/receipts.rs:636` and `:657`, and neither used the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
+  `crates/winforge-engine/tests/receipts.rs:769` and `:791`, and neither used the later-build <!-- cite: crates/winforge-engine/tests/receipts.rs = let marked = mark_removed( -->
   fixture. It is on this list and not among the gaps because it changes what the fallback
   repairs of the two fallback items above actually mean, and every fallback added widens it.
   The choice is between refusing to write back a receipt that holds something unknown, and
@@ -3575,7 +3594,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   caller, `Imported::write_to` (`crates/winforge-core/src/catalog/legacy.rs:743`), which <!-- cite: crates/winforge-core/src/catalog/legacy.rs = write_application(root, application) -->
   builds from legacy JSON and never from a catalog TOML it parsed.
 - **Closed on 2026-12-07: an unreadable resume state was reported as nothing to resume.**
-  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:292`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
+  `scan_resumes` (`crates/winforge-engine/src/receipts.rs:297`) puts a resume file it cannot <!-- cite: crates/winforge-engine/src/receipts.rs = pub fn scan_resumes -->
   read into `ResumeScan.unreadable` instead of failing the scan, so that a damaged file is not
   mistaken for nothing to pick up. The free function `latest_resume` threw that list away, and
   it was what the window and `winforge install` used, so a resume state whose shape moved, or
@@ -3610,7 +3629,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   tenable, and that holds on both screens rather than only on the primary offer. The entry below
   is what that button cost.
 - **Closed on 2026-12-08: a plan identifier that is not a plain file name could name a file
-  outside the receipts folder.** `plan_file_name` (`crates/winforge-engine/src/receipts.rs:86`) <!-- cite: crates/winforge-engine/src/receipts.rs = fn plan_file_name( -->
+  outside the receipts folder.** `plan_file_name` (`crates/winforge-engine/src/receipts.rs:91`) <!-- cite: crates/winforge-engine/src/receipts.rs = fn plan_file_name( -->
   checks the identifier against `is_plain_plan_id` (ASCII letters, digits, `-` and `_`) before
   any receipt, resume or taken-up path is built, so a receipt edited to carry a parent reference
   is refused by `mark_removed` and by the writers instead of being written elsewhere, and
@@ -3773,7 +3792,7 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
   read the values back. If the answer is yes, settings must be applied after the applications, not
   before, and the design's order is exactly backwards.
 
-On hold since 2026-12-10: none of these has been run. They wait for new virtual machines.
+On hold since 2026-12-10: none of these has been run in full. They wait for new virtual machines.
 Each one starts from a clean snapshot that has winget and is signed in, is run from an
 administrator prompt unless it says otherwise, and has its result recorded in
 `docs/decisions.md`. "Windows 11" means that Windows Server does not answer the question.
@@ -3782,7 +3801,7 @@ administrator prompt unless it says otherwise, and has its result recorded in
 |---|---|---|
 | The 15 ArtCraft entries installed by `winforge install`: the exit code, the folder they land in, the `HKLM` or `HKCU` uninstall key, the verdict of detection, and whether a second plan leaves them out | Windows 11 | Found under Program Files and detected: the four office Crafts are ticked in `office` and LibreOffice becomes offered. Otherwise nothing changes |
 | The file associations (`.docx`, `.xlsx`, `.pptx`, `.pdf`, `.odt`) before and after the Crafts | Windows 11 | Whether two office suites can be ticked together |
-| Quick Assist, WhatsApp and CUE Splitter from the Store with `--scope machine`: the exit code, the provisioned package, and what another account of the computer sees | Windows 11, with the Store | Whether each one becomes `per_user = true` |
+| Quick Assist and WhatsApp from the Store with `--scope machine`: the exit code, the provisioned package, and what another account of the computer sees. CUE Splitter was measured on 2026-12-22: nothing is installed (0x8A150113 with winget 1.11.510, 0x80246010 with 1.30.320) | Windows 11, with the Store | Whether each one becomes `per_user = true` |
 | The plans of the shipped profiles, then `base` installed twice | Windows 11 | The second run has nothing to do. It also measures the detection of `adoptopenjdk`, which is written and not measured |
 | `python3` installed at machine scope, then detected | Windows 11 | Whether its machine detection holds |
 | Editing profiles without elevation: save from a shipped profile, update, rename, delete, and the refusal of a shipped name | Windows 11 or Windows Server | Whether the store works under a real Documents folder |

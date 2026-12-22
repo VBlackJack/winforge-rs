@@ -51,7 +51,7 @@ use winforge_core::detection::{
     InstalledPackage, Inventory, RegistryView,
 };
 use winforge_core::ids::{AppId, Priority, ProfileName};
-use winforge_core::install::ExitClass;
+use winforge_core::install::{ExitClass, classify_winget_exit_code};
 use winforge_core::plan::{
     OfferedUpdate, OperationKind, OperationOutcome, Plan, PlanId, RESUME_FORMAT, ResumeReason,
     ResumeState, SkipReason, UpdateGap, WhatRan,
@@ -309,6 +309,8 @@ struct RemovingWinget {
     removals: Arc<Mutex<Vec<String>>>,
     /// Whether the removal ends as a failure instead of a success.
     failing: bool,
+    /// The exit code the removal ends with, classified as winget's, instead of either.
+    exit_code: Option<i32>,
 }
 
 impl InstallDriver for RemovingWinget {
@@ -328,10 +330,10 @@ impl InstallDriver for RemovingWinget {
             .lock()
             .unwrap()
             .push(request.identifier.to_owned());
-        let (code, class) = if self.failing {
-            (1, ExitClass::Failed)
-        } else {
-            (0, ExitClass::Reported)
+        let (code, class) = match self.exit_code {
+            Some(code) => (code, classify_winget_exit_code(code)),
+            None if self.failing => (1, ExitClass::Failed),
+            None => (0, ExitClass::Reported),
         };
         Ok(DriverReport::from_exit(WhatRan::Winget, code, class))
     }
@@ -2772,6 +2774,80 @@ fn a_yes_run_still_removes_through_winget_whatever_the_sweeps_saw() {
     assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
     let removals = harness.remover.as_ref().unwrap().removals.lock().unwrap();
     assert_eq!(removals.as_slice(), ["Test.7-zip"]);
+}
+
+/// A removal of 7-Zip through a winget that finds no installed package.
+fn harness_with_winget_finding_nothing() -> Harness {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget {
+        exit_code: Some(-1_978_335_212),
+        ..RemovingWinget::default()
+    });
+    write_receipt(
+        &harness.receipts_dir(),
+        &winget_receipt_of(&[("7-zip", "7-Zip")]),
+    )
+    .unwrap();
+    harness
+}
+
+#[test]
+fn an_elevated_removal_winget_cannot_find_is_left_to_a_person_and_not_recorded() {
+    let harness = harness_with_winget_finding_nothing();
+
+    let spoken = harness.run(&["uninstall", "7-zip", "--yes"], "");
+    let outcome = harness.run(&["--json", "uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(spoken.exit.code(), 4, "{}{}", spoken.out, spoken.err);
+    assert!(
+        spoken.out.contains(
+            "7-Zip was not removed: this run has administrator permission, so winget was only \
+             asked to remove it for the whole computer, and it could not"
+        ),
+        "{}",
+        spoken.out
+    );
+    assert!(
+        spoken
+            .out
+            .contains("from a terminal opened without administrator permission"),
+        "{}",
+        spoken.out
+    );
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    let payload = envelope_payload(&outcome.out, "removals");
+    assert_eq!(
+        payload["reports"][0]["status"], "by_hand",
+        "{}",
+        outcome.out
+    );
+    let plan_id = PlanId::from_text("20261203T101500Z");
+    let stored = read_receipt(&receipt_path(&harness.receipts_dir(), &plan_id).unwrap()).unwrap();
+    assert!(stored.entry(&id("7-zip")).unwrap().removed_at.is_none());
+}
+
+#[test]
+fn an_unelevated_removal_winget_cannot_find_ends_on_windows_settings() {
+    let mut harness = harness_with_winget_finding_nothing();
+    harness.elevated = false;
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    assert!(
+        outcome.out.contains(
+            "7-Zip was not removed: winget does not find it: it may have been removed since"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("To remove it, use Windows Settings, Installed apps."),
+        "{}",
+        outcome.out
+    );
 }
 
 // ---------------------------------------------------------------------------------------

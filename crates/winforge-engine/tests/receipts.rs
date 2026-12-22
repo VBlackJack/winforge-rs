@@ -23,18 +23,19 @@ use std::time::Duration;
 use winforge_core::detection::{
     InstallScope, InstalledPackage, RegistryView, RemovalBlocker, UninstallMethod,
 };
-use winforge_core::install::ExitClass;
-use winforge_core::plan::{OperationOutcome, PlanId};
+use winforge_core::install::{ExitClass, classify_winget_exit_code};
+use winforge_core::plan::{OperationOutcome, PlanId, WhatRan};
 use winforge_core::receipt::{
     RECEIPT_FORMAT, Receipt, ReceiptEntry, RegistrationSeen, UninstallRecord,
 };
 use winforge_core::source::SourceKind;
 use winforge_core::version::Version;
-use winforge_engine::drivers::DriverSet;
+use winforge_engine::drivers::{DriverReport, DriverSet};
 use winforge_engine::receipts::{
-    RemovalOutcome, mark_removed, read_receipt, receipt_path, remove_entry, write_receipt,
+    RemovalOutcome, mark_removed, read_receipt, receipt_path, remove_approved, remove_entry,
+    write_receipt,
 };
-use winforge_engine::removal::RemovalRun;
+use winforge_engine::removal::{RemovalRun, assess_removal};
 
 use support::{FakeDriver, FakeInventory, app_id, boxed};
 
@@ -361,6 +362,138 @@ fn a_package_manager_removal_goes_back_to_the_manager_that_installed_it() {
         }
     );
     assert_eq!(log.uninstalls.borrow().as_slice(), ["Mozilla.Firefox"]);
+}
+
+/// An installation a package manager removes, with the scope the receipt records.
+fn managed(manager: &str, scope: Option<InstallScope>) -> ReceiptEntry {
+    let mut record = entry(
+        "firefox",
+        installed(),
+        Some(UninstallMethod::PackageManager {
+            manager: manager.to_owned(),
+            identifier: "Mozilla.Firefox".to_owned(),
+        }),
+    );
+    record.uninstall.as_mut().unwrap().scope = scope;
+    record
+}
+
+#[test]
+fn the_manager_is_told_whether_the_run_is_elevated() {
+    let cases = [
+        (true, Some(InstallScope::Machine)),
+        (true, None),
+        (false, None),
+    ];
+    for (elevated, scope) in cases {
+        let entry = managed("winget", scope);
+        let inventory = FakeInventory::new();
+        let (driver, log) = FakeDriver::new(&[SourceKind::Winget]);
+        let mut drivers = DriverSet::new();
+        drivers.push(boxed(driver));
+        let shown = assess_removal(&entry, &inventory, run(elevated));
+
+        let direct = remove_entry(&entry, &inventory, &drivers, TIMEOUT, run(elevated));
+        let approved =
+            remove_approved(&entry, &shown, &inventory, &drivers, TIMEOUT, run(elevated));
+
+        let removed = RemovalOutcome::Removed {
+            exit_code: 0,
+            restart_pending: false,
+        };
+        assert_eq!(direct, removed, "{elevated} {scope:?}");
+        assert_eq!(approved, removed, "{elevated} {scope:?}");
+        assert_eq!(
+            log.uninstalls_elevated.borrow().as_slice(),
+            [elevated, elevated],
+            "{elevated} {scope:?}"
+        );
+    }
+}
+
+/// What removing `entry` answers when the manager ends with `exit_code`.
+fn removal_ending_with(entry: &ReceiptEntry, elevated: bool, exit_code: i32) -> RemovalOutcome {
+    let (mut driver, _) = FakeDriver::new(&[SourceKind::Winget, SourceKind::Chocolatey]);
+    driver.reply_to_uninstall(DriverReport::from_exit(
+        WhatRan::Winget,
+        exit_code,
+        classify_winget_exit_code(exit_code),
+    ));
+    let mut drivers = DriverSet::new();
+    drivers.push(boxed(driver));
+    remove_entry(
+        entry,
+        &FakeInventory::new(),
+        &drivers,
+        TIMEOUT,
+        run(elevated),
+    )
+}
+
+fn failed_with(exit_code: i32) -> RemovalOutcome {
+    RemovalOutcome::Failed {
+        exit_code: Some(exit_code),
+        message: format!("winget exited with {exit_code}"),
+    }
+}
+
+fn handed_back(blocker: RemovalBlocker) -> RemovalOutcome {
+    RemovalOutcome::ShowToUser {
+        command: None,
+        blocker,
+    }
+}
+
+#[test]
+fn an_exit_code_of_winget_is_handed_back_or_failed_by_the_run_and_the_recorded_scope() {
+    const NOT_FOUND: i32 = -1_978_335_212;
+    const NOT_SUPPORTED: i32 = -1_978_334_957;
+    const DENIED: i32 = -2_147_024_891;
+    const OTHER: i32 = -1_978_335_184;
+
+    // Elevated, and the receipt does not say the application is for the computer.
+    let machine_only = [(true, None)];
+    // Every other run that reaches the manager.
+    let others = [
+        (true, Some(InstallScope::Machine)),
+        (false, None),
+        (false, Some(InstallScope::User)),
+    ];
+    let elsewhere = handed_back(RemovalBlocker::NotRemovedForTheComputer);
+    let table = [
+        (
+            NOT_FOUND,
+            elsewhere.clone(),
+            handed_back(RemovalBlocker::NotFoundByWinget),
+        ),
+        (NOT_SUPPORTED, elsewhere.clone(), failed_with(NOT_SUPPORTED)),
+        (DENIED, elsewhere, failed_with(DENIED)),
+        (OTHER, failed_with(OTHER), failed_with(OTHER)),
+    ];
+
+    for (exit_code, in_machine_only, in_others) in table {
+        for (runs, expected) in [
+            (&machine_only[..], &in_machine_only),
+            (&others[..], &in_others),
+        ] {
+            for &(elevated, scope) in runs {
+                assert_eq!(
+                    &removal_ending_with(&managed("winget", scope), elevated, exit_code),
+                    expected,
+                    "{exit_code} {elevated} {scope:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_same_exit_code_from_chocolatey_stays_a_failure() {
+    let exit_code = -1_978_335_212;
+
+    let outcome = removal_ending_with(&managed("chocolatey", None), true, exit_code);
+
+    assert_eq!(outcome, failed_with(exit_code));
 }
 
 #[test]

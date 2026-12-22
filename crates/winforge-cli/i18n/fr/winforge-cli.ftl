@@ -555,6 +555,8 @@ removal-blocker-identifier-not-plain = l'identifiant enregistré pour le gestion
 removal-blocker-record-changed = ce qui est enregistré à son sujet a changé pendant que la question était affichée
 removal-blocker-only-the-family-matches = son entrée Windows est introuvable, et rien ne montre que l'autre entrée de la même famille de produits l'a remplacée
 removal-blocker-listing-changed = ce que Windows liste pour elle a changé depuis que la question a été posée
+removal-blocker-not-removed-for-the-computer = cette exécution a l'autorisation administrateur, winget n'a donc été chargé de la retirer que pour tout l'ordinateur, et il n'a pas pu
+removal-blocker-not-found-by-winget = winget ne la trouve pas : elle a pu être retirée depuis
 
 ## Catalogue
 

@@ -7031,15 +7031,15 @@ forged receipt could have emptied it: both are refused. It also found that the l
 the Windows name when the receipt held none, which is the very case where it matters.
 
 **Limits.** Point 5 is a rule about the place and not a proof: on the same machine, 7 of the 51
-uninstallers under Program Files can be written without elevation, because their installer opened
-the folder. The package cache is trusted by its path: if it was deleted while a registration still
-names a program in it, an account that is not an administrator can create it again. A forged receipt
-can still choose which application an elevated `--yes` removes, among those Windows can remove
-silently. It no longer chooses the program, except through winget, whose own matching is on the
-roadmap. The same product code installed for the account and for the computer was not tested. Where
-every process is elevated, an application registered for one account is removed from Windows
-Settings. A command that opens a window is shown as the receipt holds it, as before. No real removal
-was run to check any of this.
+uninstallers under Program Files can be written without elevation, because their installer opened the
+folder. The package cache is trusted by its path: if it was deleted while a registration still names a
+program in it, an account that is not an administrator can create it again. A forged receipt can still
+choose which application an elevated `--yes` removes, among those Windows can remove silently. It no
+longer chooses the program, except through winget, whose own matching is on the roadmap (settled the
+same day: see the last entry of 2026-12-22, on what an elevated winget may match). The same product code
+installed for the account and for the computer was not tested. Where every process is elevated, an
+application registered for one account is removed from Windows Settings. A command that opens a window
+is shown as the receipt holds it, as before. No real removal was run to check any of this.
 
 ---
 
@@ -7197,3 +7197,80 @@ the 88 pictures drawn by the software renderer of the toolkit, 73 are the same t
 differ by 34 pixels at most. In the last two, the form of a copy at 760 by 520 in each language, the
 description of the first row is drawn half a pixel lower: 290.99997 became 291. The tight form was
 looked at in 30 such pictures. The real window was not watched.
+
+---
+
+## 2026-12-22 - An elevated winget is asked for the computer only (Revue, à valider par Julien)
+
+The entry "What a removal may run" left one hole open: `winget uninstall --id` was given no scope, so an
+elevated winget might match an entry of `HKEY_CURRENT_USER`, which any process of the account can write,
+and run its command. That was reasoned from the arguments. It has now been measured, and it is true.
+
+**1. An elevated removal through winget passes `--scope machine`, always.** The one exception is a process
+that cannot read its own token: it counts as not elevated, and the log says so. Neither the scope nor the
+source the receipt records is asked, because the process that can write the entry can write the receipt.
+A Store identifier is no exception: winget gives it to a registry entry that has the right name and
+publisher. A removal without administrator permission is unchanged.
+
+**2. What winget then declines is handed back to the person, with advice that ends somewhere.** An
+elevated winget that finds nothing for the computer (0x8A150014), or cannot remove an MSIX package for
+the whole computer (0x8A150113 or 0x80070005), removed nothing in the cases measured. When the receipt
+does not say that the application is registered for the computer, the advice is a terminal without
+administrator permission, or Windows Settings. In every other case, 0x8A150014 says that winget does not
+find it and that it may have been removed since, and the advice is Windows Settings alone. The status is
+`by_hand` and the exit code 4, where it was `failed` and 1. The code winget returned goes to the log. Any
+other code stays a failure, and so do 0x8A150113 and 0x80070005 without administrator permission, or when
+the receipt says that the application is registered for the computer.
+
+**Measured on 2026-12-22** in a virtual machine, Windows 11 25H2 (build 26200), account with
+administrator rights and User Account Control on, with `winget uninstall --id <id> --exact --silent
+--disable-interactivity`. winget 1.11.510 is the one Windows ships (App Installer 1.26.509.0); 1.30.320
+is the release of that number on GitHub. "Forged" is an entry of `HKEY_CURRENT_USER` that a limited
+process wrote under the name of a real application, with a harmless marker as its command.
+
+| Elevated removal of | 1.11.510, no scope | 1.30.320, no scope | Both, `--scope machine` |
+|---|---|---|---|
+| a forged entry | exit 0, **the marker ran with administrator permission** | 0x8A15007D, nothing ran | 0x8A150014, nothing ran |
+| a forged entry named as a Store application, by its Store identifier | exit 0, **the marker ran** | 0x8A15007D, nothing ran | not run |
+| SumatraPDF, installed for one account | exit 0, gone | 0x8A15007D, still there | 0x8A150014, still there |
+| 7-Zip, installed for the computer | not run | not run | exit 0, gone |
+| 7-Zip for the computer, plus a forged entry | 0x8A150016, "Multiple versions", nothing removed | the same | exit 0, the computer's one gone, the marker did not run |
+| jq, portable, no scope in its manifest, installed for the computer | not run | not run | exit 0, gone |
+| jq, installed for one account | exit 0, gone | 0x8A15007D, still there | 0x8A150014, still there |
+| CUE Splitter, from the Store | exit 0, gone | exit 0, gone | 0x8A150014, still there |
+| an MSIX package installed for the whole computer | not run | exit 0, gone for this account, still provisioned | 0x8A150113 (1.11.510) or 0x80070005 (1.30.320), still there |
+
+Without administrator permission, 1.30.320 removed the Store application that an elevated winget had
+installed, and the MSIX package for the account that asked. That is the path the advice names. "Gone" was
+read a few seconds after winget ended, because an uninstaller can outlive it.
+
+**What it costs.** An application of the Store installed for one account, and an MSIX package, could be
+removed from an elevated terminal and no longer can. Two catalog entries have no source but the Store,
+27 more have it among others, and the latest manifests of 13 entries hold an MSIX installer (12 more
+could not be read that day). Where every process is elevated, only Windows Settings is left, as already
+decided for an application registered for one account.
+
+**Rejected.** Leaving it to winget: Windows ships a version that refuses nothing, and a recent winget
+refuses most of these entries, not all. Passing the option only when the receipt says "computer": it can
+be forged, and an unknown scope is the case that matters. Trying again without the option when nothing is
+found: that is the hole. Refusing a Store package before asking winget: the receipt does not say whether
+a package is MSIX, and the answer that follows gives the same advice.
+
+**What the challenge changed.** The first design sent everybody to a terminal without administrator
+permission. For an application registered for the computer and already removed by hand, that terminal says
+"run as administrator", and the two would have sent the person back and forth for ever. It also took for
+granted that an MSIX package installed for the computer could be removed for the computer, which had not
+been measured and is false.
+
+**Limits.** winget also answers 0x8A150014 when a source cannot be reached, so "it may have been removed"
+is only a possibility. When the receipt records no scope and the same product is installed both for the
+account and for the computer, an elevated run now removes the computer's one, also with `--yes`, and
+marks the receipt removed, where winget used to answer "Multiple versions" and remove nothing (reasoned,
+not tried): not marking it would leave every other receipt without a scope open after a real removal.
+0x80070005 can have another cause inside winget than an MSIX package: the sentence stays true, and the
+terminal without administrator permission may then be a wasted trip, which ends on a plain failure. What
+`HKEY_LOCAL_MACHINE` publishes is still run by winget without looking at where the program is. The MSIX
+rows come from a package made for the test, except on 1.11.510, where it was Windows Terminal. winget
+1.28 was not measured, and neither was an account that is not an administrator. Chocolatey was not
+measured and nothing changes for it. The removals were measured with winget itself and not through
+`winforge uninstall`.

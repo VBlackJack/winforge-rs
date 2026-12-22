@@ -419,6 +419,10 @@ pub fn removal_blocker_text(loader: &FluentLanguageLoader, blocker: &RemovalBloc
             fl!(loader, "removal-blocker-only-the-family-matches")
         }
         RemovalBlocker::ListingChanged => fl!(loader, "removal-blocker-listing-changed"),
+        RemovalBlocker::NotRemovedForTheComputer => {
+            fl!(loader, "removal-blocker-not-removed-for-the-computer")
+        }
+        RemovalBlocker::NotFoundByWinget => fl!(loader, "removal-blocker-not-found-by-winget"),
     }
 }
 
@@ -3773,7 +3777,7 @@ mod tests {
         // Exact text, because the English-word sweep cannot see a missing French key for
         // clauses that share no phrase with it, and a dropped argument would render the
         // literal placeholder.
-        let expected: [(RemovalBlocker, &str); 17] = [
+        let expected: [(RemovalBlocker, &str); 19] = [
             (
                 RemovalBlocker::NotInstalledByThisRun,
                 "elle n'a pas été installée par cette exécution",
@@ -3850,6 +3854,15 @@ mod tests {
             (
                 RemovalBlocker::ListingChanged,
                 "ce que Windows liste pour elle a changé depuis que la question a été posée",
+            ),
+            (
+                RemovalBlocker::NotRemovedForTheComputer,
+                "cette exécution a l'autorisation administrateur, winget n'a donc été chargé de \
+                 la retirer que pour tout l'ordinateur, et il n'a pas pu",
+            ),
+            (
+                RemovalBlocker::NotFoundByWinget,
+                "winget ne la trouve pas : elle a pu être retirée depuis",
             ),
         ];
         for (blocker, text) in &expected {

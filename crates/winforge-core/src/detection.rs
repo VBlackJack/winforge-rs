@@ -654,7 +654,9 @@ impl UninstallMethod {
     }
 }
 
-/// Why a removal was handed back to the person instead of being run.
+/// Why a removal was handed back to the person. Nothing was run, except for
+/// [`Self::NotRemovedForTheComputer`] and [`Self::NotFoundByWinget`], where winget ran and its
+/// exit code says that it did not remove the application.
 ///
 /// One variant per cause. The `Display` text is English, for logs and for the machine-readable
 /// report; what a person reads is chosen by the presentation crates from the variant. No
@@ -729,6 +731,15 @@ pub enum RemovalBlocker {
     /// may have happened while the question was on screen, or after the answer.
     #[error("what Windows lists for it has changed since the question was asked")]
     ListingChanged,
+    /// This process is elevated, so winget was asked for the machine scope only, and removed
+    /// nothing although the receipt does not say the application is for the computer.
+    #[error(
+        "this run has administrator permission, so winget was only asked to remove it for the whole computer, and it could not"
+    )]
+    NotRemovedForTheComputer,
+    /// winget ran and matched no installed package.
+    #[error("winget does not find it: it may have been removed since")]
+    NotFoundByWinget,
 }
 
 impl RemovalBlocker {
@@ -738,7 +749,7 @@ impl RemovalBlocker {
     /// [`Self::ManagerNotSupported`] holds a `String`, which a constant array cannot build.
     /// The manager name here is a sample: the exhaustiveness is over the variants.
     #[must_use]
-    pub fn all() -> [Self; 17] {
+    pub fn all() -> [Self; 19] {
         [
             Self::NotInstalledByThisRun,
             Self::MethodNotRecorded,
@@ -759,6 +770,8 @@ impl RemovalBlocker {
             Self::RecordChanged,
             Self::OnlyTheFamilyMatches,
             Self::ListingChanged,
+            Self::NotRemovedForTheComputer,
+            Self::NotFoundByWinget,
         ]
     }
 }
@@ -1436,7 +1449,9 @@ mod tests {
                 | RemovalBlocker::IdentifierNotPlain
                 | RemovalBlocker::RecordChanged
                 | RemovalBlocker::OnlyTheFamilyMatches
-                | RemovalBlocker::ListingChanged => {}
+                | RemovalBlocker::ListingChanged
+                | RemovalBlocker::NotRemovedForTheComputer
+                | RemovalBlocker::NotFoundByWinget => {}
             }
         }
     }

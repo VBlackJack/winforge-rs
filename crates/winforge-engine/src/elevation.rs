@@ -43,9 +43,9 @@
 ///
 /// Returns `false` when the token cannot be read: refusing an operation that needs
 /// elevation is the safe answer to a doubt. A removal is the exception: `false` is there the
-/// looser answer, since it accepts the registrations of one account and asks nothing of the
-/// folder of the program. Reading its own token does not fail in practice, and a failure is
-/// logged.
+/// looser answer, since it accepts the registrations of one account, asks nothing of the
+/// folder of the program and does not ask winget for the machine scope. Reading its own
+/// token does not fail in practice, and a failure is logged.
 #[cfg(windows)]
 #[must_use]
 pub fn is_elevated() -> bool {

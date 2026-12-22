@@ -250,6 +250,8 @@ pub struct DriverLog {
     pub installs: RefCell<Vec<String>>,
     pub upgrades: RefCell<Vec<String>>,
     pub uninstalls: RefCell<Vec<String>>,
+    /// Whether each uninstall was told that the run is elevated, in the same order.
+    pub uninstalls_elevated: RefCell<Vec<bool>>,
 }
 
 type Reaction = Box<dyn Fn(&InstallRequest<'_>)>;
@@ -259,6 +261,7 @@ pub struct FakeDriver {
     kinds: Vec<SourceKind>,
     replies: RefCell<HashMap<String, VecDeque<Result<DriverReport>>>>,
     default_reply: DriverReport,
+    uninstall_reply: Option<DriverReport>,
     log: Rc<DriverLog>,
     reaction: Option<Reaction>,
 }
@@ -270,6 +273,7 @@ impl FakeDriver {
             kinds: kinds.to_vec(),
             replies: RefCell::new(HashMap::new()),
             default_reply: report(0, ExitClass::Reported),
+            uninstall_reply: None,
             log: Rc::clone(&log),
             reaction: None,
         };
@@ -281,6 +285,11 @@ impl FakeDriver {
         self.replies
             .borrow_mut()
             .insert(id.to_owned(), replies.into());
+    }
+
+    /// What every removal answers.
+    pub fn reply_to_uninstall(&mut self, reply: DriverReport) {
+        self.uninstall_reply = Some(reply);
     }
 
     /// Runs `reaction` whenever an installation is asked for, as an installer would change
@@ -328,7 +337,14 @@ impl InstallDriver for FakeDriver {
             .uninstalls
             .borrow_mut()
             .push(request.identifier.to_owned());
-        Ok(self.default_reply.clone())
+        self.log
+            .uninstalls_elevated
+            .borrow_mut()
+            .push(request.elevated);
+        Ok(self
+            .uninstall_reply
+            .clone()
+            .unwrap_or_else(|| self.default_reply.clone()))
     }
 }
 

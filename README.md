@@ -46,7 +46,9 @@ These are deliberate limits, written down so nobody has to discover them.
   installed for the whole computer. With `--yes`, it also leaves aside an
   application when nothing shows that its Windows entry appeared during the installation,
   unless a package manager removes it: run the command without `--yes`, check the name it
-  shows, and answer.
+  shows, and answer. With administrator permission, winget is only asked to remove what is
+  installed for the whole computer. An application installed for your account only, as many
+  from the Store are, is removed from a terminal without that permission.
 - **It does not restore an older version or a Windows setting.** Removal takes off what
   was installed. That is all it claims.
 - **Installing is not running.** Detection decides whether an application ended up on the

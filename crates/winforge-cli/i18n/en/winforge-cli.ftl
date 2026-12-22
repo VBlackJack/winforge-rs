@@ -510,6 +510,8 @@ removal-blocker-identifier-not-plain = the identifier recorded for the package m
 removal-blocker-record-changed = what was recorded about it changed while the question was on screen
 removal-blocker-only-the-family-matches = its Windows entry was not found, and nothing shows that the other one of the same product family replaced it
 removal-blocker-listing-changed = what Windows lists for it has changed since the question was asked
+removal-blocker-not-removed-for-the-computer = this run has administrator permission, so winget was only asked to remove it for the whole computer, and it could not
+removal-blocker-not-found-by-winget = winget does not find it: it may have been removed since
 
 ## Catalog
 

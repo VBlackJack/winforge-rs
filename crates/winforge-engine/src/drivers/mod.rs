@@ -63,6 +63,9 @@ pub struct InstallRequest<'a> {
 pub struct UninstallRequest<'a> {
     /// The identifier the package manager knows the package by.
     pub identifier: &'a str,
+    /// Whether this process is elevated. A manager that can must then act only on what is
+    /// installed for the whole computer.
+    pub elevated: bool,
     /// A file the output of the program is appended to.
     pub log_path: Option<&'a Path>,
     /// How long the program may run.
