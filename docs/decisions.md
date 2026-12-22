@@ -7304,6 +7304,11 @@ of 2026-12-20 on the version number leaves it to him.
    changed.
 4. **The digests are in the body of the release** as well as in `SHA256SUMS.txt`, since the notes send
    the reader there.
+5. **The repair of the elevated removal through winget goes in first.** The entry before this one was
+   written the same night, and v0.1.0-pre.1 has the flaw it closes. Publishing without it, with the
+   flaw named as a known limit, was compared and refused. The notes ask not to use the removal of
+   v0.1.0-pre.1 from a terminal opened as administrator, and say what may be left when installing and
+   updating.
 
 **Local paths in the programs.** Both hold the paths of the libraries they were built from, under
 the user folder of the account that builds, for the messages of a panic. They hold no path of this
