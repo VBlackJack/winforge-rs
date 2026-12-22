@@ -72,7 +72,7 @@ cli-arg-resume-list = Liste les exécutions interrompues puis s'arrête.
 cli-arg-resume-forget = Met de côté l'exécution interrompue la plus récente, pour qu'elle ne soit plus proposée.
 cli-arg-receipts-plan-id = L'identifiant du plan, tel que "receipts list" l'affiche.
 cli-arg-uninstall-apps = Les applications à retirer.
-cli-arg-uninstall-yes = Ne demande pas de confirmation.
+cli-arg-uninstall-yes = Ne demande pas de confirmation. Une application est alors laissée à votre confirmation quand rien ne montre que son entrée Windows est apparue pendant l'installation, sauf si un gestionnaire de paquets la retire.
 cli-arg-import-root = Le dossier de l'ancien produit.
 cli-arg-settings-status-ids = Les réglages à vérifier. Par défaut : tous.
 cli-arg-settings-apply-ids = Les réglages à appliquer.
@@ -503,10 +503,12 @@ settings-explorer-note = Certaines de ces modifications n'apparaissent qu'après
 
 uninstall-list = Il a été demandé de retirer :
 uninstall-entry-registered = { $name }, en retirant l'entrée Windows nommée { $registered }
+uninstall-entry-registered-unsure = { $name }, en retirant l'entrée Windows nommée { $registered }, même si rien ne montre qu'elle est apparue quand WinForge a installé l'application : vérifiez que c'est la bonne
 uninstall-entry-unattended = { $name }, en lançant la méthode enregistrée par cette exécution
 uninstall-entry-by-hand = { $name }, que ce programme ne retirera pas de lui-même : il vous montrera la commande
 uninstall-entry-by-hand-none = { $name }, que ce programme ne retirera pas de lui-même, et aucune commande à lancer n'a été enregistrée pour lui
 uninstall-entry-already-removed = { $name }, déjà retirée, donc rien ne sera fait
+uninstall-entry-refused = { $name }, qui ne sera pas retirée : { $reason }
 
 uninstall-confirm =
     { $count ->
@@ -521,6 +523,11 @@ uninstall-failed = Impossible de retirer { $name } : { $detail }
 uninstall-by-hand = { $name } n'a pas été retirée : { $reason }
 uninstall-by-hand-command = Lancez vous-même cette commande pour la retirer :
 uninstall-by-hand-none = { $name } ne publie aucune commande à lancer : utilisez Paramètres Windows, Applications installées.
+uninstall-by-hand-confirm = Pour la retirer, lancez "winforge uninstall { $id }" sans --yes : la commande nomme l'entrée Windows et demande d'abord.
+uninstall-by-hand-elevated = Pour la retirer, lancez "winforge uninstall { $id }" depuis un terminal ouvert avec "Exécuter en tant qu'administrateur", ou utilisez Paramètres Windows, Applications installées.
+uninstall-by-hand-unelevated = Pour la retirer, lancez "winforge uninstall { $id }" depuis un terminal ouvert sans l'autorisation administrateur, ou utilisez Paramètres Windows, Applications installées.
+uninstall-by-hand-again = Pour la retirer, relancez "winforge uninstall { $id }" et vérifiez ce qui sera retiré.
+uninstall-by-hand-settings = Pour la retirer, utilisez Paramètres Windows, Applications installées.
 uninstall-already-removed = { $name } a déjà été retirée ({ $moment } UTC) : rien à faire.
 uninstall-stop-requested = Arrêt demandé. Le retrait en cours va se terminer, puis l'exécution s'arrêtera. Appuyez de nouveau sur Ctrl+C pour arrêter tout de suite.
 uninstall-progress-started = [{ $index }/{ $total }] Retrait de { $name }...
@@ -535,6 +542,15 @@ removal-blocker-publishes-no-quiet-command = elle ne publie aucune commande qui 
 removal-blocker-publishes-no-method = l'application ne publie aucun moyen de la retirer
 removal-blocker-manager-not-supported = le gestionnaire de paquets { $manager } n'est pas un de ceux que cette version sait piloter
 removal-blocker-needs-elevation = elle demande l'autorisation administrateur et cette exécution ne l'a pas
+removal-blocker-registry-not-read = la liste des applications installées n'a pas pu être lue
+removal-blocker-registration-not-found = son entrée Windows est introuvable : elle a pu être mise à jour ou retirée depuis
+removal-blocker-registration-changed = son entrée Windows publie maintenant un autre moyen de la retirer que celui qui a été enregistré
+removal-blocker-weak-evidence = rien ne montre que son entrée Windows est apparue pendant l'installation, elle appartient donc peut-être à une autre application
+removal-blocker-registered-for-one-account = elle est enregistrée pour un seul compte, et cette exécution a l'autorisation administrateur
+removal-blocker-program-not-a-full-path = sa commande de désinstallation ne commence pas par le chemin complet d'un .exe sur un disque de cet ordinateur
+removal-blocker-program-outside-protected-folders = son programme de désinstallation n'est pas désigné par un chemin sous Program Files, il n'est donc pas lancé avec l'autorisation administrateur
+removal-blocker-identifier-not-plain = l'identifiant enregistré pour le gestionnaire de paquets n'est pas valide
+removal-blocker-record-changed = ce qui est enregistré à son sujet a changé pendant que la question était affichée
 
 ## Catalogue
 

@@ -27,7 +27,8 @@
 //!    [`drivers::DriverSet`], decides each outcome by re-evaluating detection, and writes
 //!    a receipt.
 //! 4. [`receipts::remove_entry`] takes an application off again, but only by a method
-//!    that can run without a window.
+//!    that can run without a window and that [`removal::assess_removal`] still allows
+//!    against what Windows lists now.
 //!
 //! There is no async runtime. This crate runs no PowerShell, with one narrow exception:
 //! [`deploy`] runs it to deploy an MSIX package while bootstrapping winget, authorised in
@@ -50,6 +51,7 @@ pub mod planner;
 pub mod preferences;
 pub mod profile_store;
 pub mod receipts;
+pub mod removal;
 pub mod run_lock;
 pub mod runner;
 pub mod settings;
@@ -94,6 +96,7 @@ pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
     mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,
 };
+pub use removal::{RemovalAssessment, RemovalRun, assess_removal};
 pub use run_lock::{RUN_LOCK_FILE, RunLock, RunLockError, acquire_run_lock};
 pub use settings::{
     RegistryAccess, SettingsError, SystemRegistry, apply_settings, read_settings_record,

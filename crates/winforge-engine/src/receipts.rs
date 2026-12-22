@@ -22,9 +22,10 @@
 //! installed, because the entries that did not exist before the installation are the ones
 //! it made.
 //!
-//! Removal runs only a method that [`UninstallMethod::is_unattended`] allows. Anything
-//! else is returned as a command for the caller to show, because an uninstaller that opens
-//! a window and waits would hang until its timeout.
+//! Removal runs only a method that [`UninstallMethod::is_unattended`] allows, and only
+//! when [`assess_removal`] still allows it against what Windows lists now. Anything else is
+//! handed back to the caller, with a command to show when showing one is safe: an
+//! uninstaller that opens a window and waits would hang until its timeout.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,9 +35,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use winforge_core::app::{Application, Environment};
 use winforge_core::catalog::Catalog;
-use winforge_core::detection::{
-    InstallScope, InstalledPackage, Inventory, RemovalBlocker, UninstallMethod,
-};
+use winforge_core::detection::{InstalledPackage, Inventory, RemovalBlocker, UninstallMethod};
 use winforge_core::ids::{AppId, PRIORITY_MAX, Priority};
 use winforge_core::install::{ExitClass, InstallSpec, classify_exit_code};
 use winforge_core::plan::{
@@ -52,11 +51,13 @@ use crate::drivers::{DriverSet, UninstallRequest};
 use crate::durable::write_json_durably;
 use crate::error::{EngineError, IoAction, RequiredTool, Result};
 use crate::planner::{PlanOptions, build_plan};
+use crate::removal::{
+    CHOCOLATEY_MANAGER, RemovalAssessment, RemovalRun, WINGET_MANAGER, assess_removal,
+    manager_source, published_command,
+};
 use crate::runner::{ProcessSpec, run_tool, split_command_line};
 
 const MSIEXEC: &str = "msiexec.exe";
-const WINGET_MANAGER: &str = "winget";
-const CHOCOLATEY_MANAGER: &str = "chocolatey";
 const MIN_PARTIAL_NAME: usize = 4;
 /// What ends the name of a resume state that is waiting to be picked up.
 pub const RESUME_SUFFIX: &str = ".resume.json";
@@ -632,13 +633,6 @@ fn registration_seen(
     }
 }
 
-fn published_command(package: &InstalledPackage) -> Option<String> {
-    package
-        .uninstall_string
-        .clone()
-        .or_else(|| package.quiet_uninstall_string.clone())
-}
-
 fn same_registration(left: &InstalledPackage, right: &InstalledPackage) -> bool {
     left.key == right.key && left.scope == right.scope && left.view == right.view
 }
@@ -810,32 +804,30 @@ pub enum RemovalOutcome {
 
 /// Takes one application off again, when that can be done without anybody watching.
 ///
-/// A Windows Installer product code is removed with `msiexec /x <code> /qn /norestart`, a
-/// published quiet command is run as published, and a package manager is asked to remove
-/// what it installed. Everything else comes back as [`RemovalOutcome::ShowToUser`]. An entry
-/// the receipt already records as removed is refused with [`RemovalOutcome::AlreadyRemoved`].
+/// [`assess_removal`] is asked first, against `inventory` as it is now, and the recorded
+/// method runs only when it answers [`RemovalAssessment::Allowed`]. A Windows Installer
+/// product code is then removed with `msiexec /x <code> /qn /norestart`, a quiet command is
+/// run as published, and a package manager is asked to remove what it installed. A refusal
+/// comes back as [`RemovalOutcome::ShowToUser`], and an entry the receipt already records as
+/// removed as [`RemovalOutcome::AlreadyRemoved`]; nothing is run for either.
 ///
-/// `elevated` is whether this process is elevated, as the caller already captured it. It is
-/// a parameter and not read here, so that the refusal below can be reached from a test. A
-/// removal that needs elevation (see [`needs_elevation`]) while `elevated` is false comes
-/// back as [`RemovalOutcome::ShowToUser`] with [`RemovalBlocker::NeedsElevation`], and
-/// nothing is run.
+/// `run` is a parameter and not read here, so that every refusal can be reached from a test.
 #[must_use]
-pub fn remove_entry(
+pub fn remove_entry<I: Inventory>(
     entry: &ReceiptEntry,
+    inventory: &I,
     drivers: &DriverSet,
     timeout: Duration,
-    elevated: bool,
+    run: RemovalRun,
 ) -> RemovalOutcome {
-    if let Some(removed_at) = entry.removed_at {
-        return RemovalOutcome::AlreadyRemoved { removed_at };
-    }
-    // An update entry records no installation, whatever its outcome says.
-    if entry.kind != OperationKind::Install || !entry.outcome.is_success() {
-        return RemovalOutcome::ShowToUser {
-            command: None,
-            blocker: RemovalBlocker::NotInstalledByThisRun,
-        };
+    match assess_removal(entry, inventory, run) {
+        RemovalAssessment::AlreadyRemoved { removed_at } => {
+            return RemovalOutcome::AlreadyRemoved { removed_at };
+        }
+        RemovalAssessment::HandedBack { command, blocker } => {
+            return RemovalOutcome::ShowToUser { command, blocker };
+        }
+        RemovalAssessment::Allowed { .. } => {}
     }
     let Some(record) = &entry.uninstall else {
         return RemovalOutcome::ShowToUser {
@@ -843,12 +835,6 @@ pub fn remove_entry(
             blocker: RemovalBlocker::MethodNotRecorded,
         };
     };
-    if !elevated && needs_elevation(record) {
-        return RemovalOutcome::ShowToUser {
-            command: record.uninstall_string.clone(),
-            blocker: RemovalBlocker::NeedsElevation,
-        };
-    }
     match &record.method {
         UninstallMethod::WindowsInstaller { product_code } => {
             remove_with_msiexec(product_code, timeout)
@@ -858,6 +844,7 @@ pub fn remove_entry(
             manager,
             identifier,
         } => remove_with_manager(manager, identifier, drivers, timeout),
+        // The assessment never allows these two. Handing them back keeps the match total.
         UninstallMethod::Manual { command } => RemovalOutcome::ShowToUser {
             command: Some(command.clone()),
             blocker: RemovalBlocker::PublishesNoQuietCommand,
@@ -866,47 +853,6 @@ pub fn remove_entry(
             command: None,
             blocker: RemovalBlocker::PublishesNoMethod,
         },
-    }
-}
-
-/// Whether running this removal needs an elevated process.
-///
-/// Decided from what the registration published. The scope is the fact this rule uses: an
-/// installation registered for the computer lives under `HKEY_LOCAL_MACHINE` and in folders
-/// only an administrator can write, so taking it off needs the same rights it was put on
-/// with, whichever program does it. One registered for one user touches only that user's own
-/// keys and folders and needs none.
-///
-/// The install location is deliberately not consulted. The case this rule misses is an
-/// installer that writes a per-user registration for something it put in a machine-wide
-/// folder such as `C:\Program Files`: that removal is not refused here and fails on its own.
-///
-/// - A Windows Installer product code and a published quiet command follow the scope:
-///   elevated for the computer, not for one user. A record with no scope is not refused,
-///   because the absent case is a package-manager removal matched to no registration, where
-///   there is nothing to predict from. (A record written before the field existed would look
-///   the same, but `registered_as.is_some() && scope.is_none()` would tell them apart, since
-///   `capture_uninstall` sets both from the same `Option`; no such record exists, so the
-///   ambiguity is not real.) The removal runs and reports its own failure.
-/// - A package manager follows the scope when the registration it left was read, for the
-///   same reason. With no registration there is no scope, and the manager is left to refuse
-///   by itself rather than this program guessing.
-/// - A method that is only shown to the user is never run, so it needs nothing from this
-///   process.
-///
-/// The match has no wildcard: a new method must be decided here. The scope is matched, not
-/// compared with `==`, for the same reason: a variant added later must be decided here rather
-/// than defaulting to "no elevation needed", because this answer gates a refusal.
-#[must_use]
-fn needs_elevation(record: &UninstallRecord) -> bool {
-    match &record.method {
-        UninstallMethod::WindowsInstaller { .. }
-        | UninstallMethod::QuietCommand { .. }
-        | UninstallMethod::PackageManager { .. } => match record.scope {
-            Some(InstallScope::Machine) => true,
-            Some(InstallScope::User) | None => false,
-        },
-        UninstallMethod::Manual { .. } | UninstallMethod::None => false,
     }
 }
 
@@ -987,17 +933,13 @@ fn remove_with_manager(
     drivers: &DriverSet,
     timeout: Duration,
 ) -> RemovalOutcome {
-    let kind = match manager {
-        WINGET_MANAGER => SourceKind::Winget,
-        CHOCOLATEY_MANAGER => SourceKind::Chocolatey,
-        other => {
-            return RemovalOutcome::ShowToUser {
-                command: None,
-                blocker: RemovalBlocker::ManagerNotSupported {
-                    manager: other.to_owned(),
-                },
-            };
-        }
+    let Some(kind) = manager_source(manager) else {
+        return RemovalOutcome::ShowToUser {
+            command: None,
+            blocker: RemovalBlocker::ManagerNotSupported {
+                manager: manager.to_owned(),
+            },
+        };
     };
     let Some(driver) = drivers.for_source(kind) else {
         return RemovalOutcome::Failed {

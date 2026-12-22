@@ -47,8 +47,8 @@ use winforge_core::catalog::embedded::shipped_catalog;
 use winforge_core::catalog::toml_io::read_profile;
 use winforge_core::detection::UninstallMethod;
 use winforge_core::detection::{
-    DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule, InstalledPackage,
-    Inventory,
+    DetectionFailure, DetectionObstacle, DetectionOutcome, DetectionRule, InstallScope,
+    InstalledPackage, Inventory, RegistryView,
 };
 use winforge_core::ids::{AppId, Priority, ProfileName};
 use winforge_core::install::ExitClass;
@@ -105,6 +105,10 @@ struct FakeInventory {
     appears: BTreeSet<&'static str>,
     /// Set by the recording winget when it installs.
     installed: Arc<AtomicBool>,
+    /// The packages the uninstall registry lists.
+    registered: Vec<InstalledPackage>,
+    /// When set, the registry lists nothing until the flag is raised.
+    listed_once: Option<Arc<AtomicBool>>,
 }
 
 impl Default for FakeInventory {
@@ -116,6 +120,8 @@ impl Default for FakeInventory {
             upgraded: Arc::new(AtomicBool::new(false)),
             appears: BTreeSet::new(),
             installed: Arc::new(AtomicBool::new(false)),
+            registered: Vec::new(),
+            listed_once: None,
         }
     }
 }
@@ -180,7 +186,15 @@ impl Inventory for FakeInventory {
     }
 
     fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Never> {
-        Ok(Vec::new())
+        let hidden = self
+            .listed_once
+            .as_ref()
+            .is_some_and(|raised| !raised.load(Ordering::SeqCst));
+        Ok(if hidden {
+            Vec::new()
+        } else {
+            self.registered.clone()
+        })
     }
 }
 
@@ -619,6 +633,10 @@ struct Harness {
     /// The registry the settings commands read and write. In memory: no test reaches a real
     /// registry.
     registry: FakeRegistry,
+    /// The packages Windows lists, which a removal looks its entry up in.
+    registered: Vec<InstalledPackage>,
+    /// When set, those packages are only listed once the flag is raised.
+    listed_once: Option<Arc<AtomicBool>>,
 }
 
 impl Harness {
@@ -641,6 +659,8 @@ impl Harness {
             stop: FakeStop::never(),
             remover: None,
             registry: FakeRegistry::default(),
+            registered: Vec::new(),
+            listed_once: None,
         }
     }
 
@@ -730,6 +750,8 @@ impl Harness {
                     .map_or_else(Default::default, |installer| {
                         Arc::clone(&installer.installed)
                     }),
+                registered: self.registered.clone(),
+                listed_once: self.listed_once.clone(),
             },
             drivers,
             updates: match &self.updates {
@@ -1724,18 +1746,35 @@ fn registered_receipt() -> Receipt {
         },
         registered_as: Some("7-Zip 24.8 (x64 edition)".to_owned()),
         uninstall_string: None,
-        scope: None,
+        scope: Some(InstallScope::Machine),
         install_location: None,
-        registry_key: None,
-        registry_view: None,
-        registration: RegistrationSeen::NotKnown,
+        registry_key: Some("not-a-product-code".to_owned()),
+        registry_view: Some(RegistryView::Bits64),
+        registration: RegistrationSeen::Appeared,
     });
     receipt
 }
 
+/// What Windows lists for the application of `registered_receipt` while it is still there.
+fn registered_package() -> InstalledPackage {
+    InstalledPackage {
+        key: "not-a-product-code".to_owned(),
+        display_name: "7-Zip 24.8 (x64 edition)".to_owned(),
+        display_version: Some(Version::parse("24.8")),
+        publisher: None,
+        uninstall_string: None,
+        quiet_uninstall_string: None,
+        msi_product_code: Some("not-a-product-code".to_owned()),
+        install_location: None,
+        scope: InstallScope::Machine,
+        view: RegistryView::Bits64,
+    }
+}
+
 #[test]
 fn uninstalling_names_the_windows_entry_it_will_remove_before_asking() {
-    let harness = Harness::new();
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
 
     let outcome = harness.run(
@@ -1795,7 +1834,8 @@ fn already_present_receipt(registered: bool) -> Receipt {
 
 #[test]
 fn an_already_present_entry_does_not_hide_an_older_installation_from_removal() {
-    let harness = Harness::new();
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
     write_receipt(&harness.receipts_dir(), &already_present_receipt(false)).unwrap();
 
@@ -1821,7 +1861,8 @@ fn an_already_present_entry_does_not_hide_an_older_installation_from_removal() {
 
 #[test]
 fn an_application_only_ever_found_present_resolves_as_before() {
-    let harness = Harness::new();
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     write_receipt(&harness.receipts_dir(), &already_present_receipt(true)).unwrap();
 
     let outcome = harness.run(
@@ -1872,8 +1913,9 @@ fn an_install_already_removed_is_skipped_for_the_source_but_not_for_the_fallback
 }
 
 #[test]
-fn uninstalling_an_entry_with_no_recorded_registration_claims_none() {
-    let harness = Harness::new();
+fn uninstalling_an_entry_with_no_recorded_registration_names_what_windows_lists() {
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     let mut receipt = registered_receipt();
     if let Some(record) = receipt.entries[0].uninstall.as_mut() {
         record.registered_as = None;
@@ -1897,13 +1939,15 @@ fn uninstalling_an_entry_with_no_recorded_registration_claims_none() {
     assert!(
         outcome
             .out
-            .contains("7-Zip, by running the method this run recorded"),
+            .contains("by removing the Windows entry named 7-Zip 24.8 (x64 edition)"),
         "{}",
         outcome.out
     );
     assert!(
-        !outcome.out.contains("Windows entry"),
-        "no registration was recorded, so none may be named: {}",
+        !outcome
+            .out
+            .contains("by running the method this run recorded"),
+        "{}",
         outcome.out
     );
 }
@@ -2106,7 +2150,8 @@ fn an_entry_with_no_uninstall_record_is_listed_as_having_no_command_to_show() {
 
 #[test]
 fn the_list_of_what_will_be_removed_is_shown_on_a_yes_run_too() {
-    let harness = Harness::new();
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
 
     let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
@@ -2133,7 +2178,8 @@ fn the_list_of_what_will_be_removed_is_shown_on_a_yes_run_too() {
 
 #[test]
 fn the_list_is_said_in_french_with_the_registration_named() {
-    let harness = Harness::new();
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
 
     let outcome = harness.run_in("fr", &["uninstall", "7-zip", "--yes"], "");
@@ -2149,6 +2195,345 @@ fn the_list_is_said_in_french_with_the_registration_named() {
         "{}",
         outcome.out
     );
+}
+
+/// `registered_receipt`, with what the two sweeps saw of its registration set to `seen`.
+fn registered_receipt_seen(seen: RegistrationSeen) -> Receipt {
+    let mut receipt = registered_receipt();
+    if let Some(record) = receipt.entries[0].uninstall.as_mut() {
+        record.registration = seen;
+    }
+    receipt
+}
+
+/// A computer that still lists the application, with a receipt whose evidence is weak.
+fn harness_with_weak_evidence(seen: RegistrationSeen) -> Harness {
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
+    write_receipt(&harness.receipts_dir(), &registered_receipt_seen(seen)).unwrap();
+    harness
+}
+
+#[test]
+fn a_yes_run_refuses_an_entry_not_seen_to_appear_and_says_how_to_confirm_it() {
+    for seen in [RegistrationSeen::AlreadyThere, RegistrationSeen::NotKnown] {
+        let harness = harness_with_weak_evidence(seen);
+
+        let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+        assert_eq!(outcome.exit, Exit::ManualStep, "{seen:?}: {}", outcome.err);
+        assert!(
+            outcome.out.contains(
+                "7-Zip was not removed: nothing shows that its Windows entry appeared during the \
+                 installation, so it may belong to another application"
+            ),
+            "{seen:?}: {}",
+            outcome.out
+        );
+        assert!(
+            outcome
+                .out
+                .contains(r#"To remove it, run "winforge uninstall 7-zip" without --yes"#),
+            "{seen:?}: {}",
+            outcome.out
+        );
+        assert!(
+            !outcome.err.contains("Could not remove"),
+            "{seen:?}: nothing may be attempted: {}",
+            outcome.err
+        );
+    }
+}
+
+#[test]
+fn a_weak_entry_confirmed_at_the_question_reaches_the_removal() {
+    let harness = harness_with_weak_evidence(RegistrationSeen::NotKnown);
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "y\n");
+
+    // The engine refuses the product code that is not one: the proof a removal was attempted.
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.out);
+    assert!(
+        outcome.err.contains("Could not remove 7-Zip"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+}
+
+#[test]
+fn the_list_before_the_question_marks_an_entry_not_seen_to_appear() {
+    let harness = harness_with_weak_evidence(RegistrationSeen::AlreadyThere);
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "n\n");
+
+    assert!(
+        outcome.out.contains(
+            "7-Zip, by removing the Windows entry named 7-Zip 24.8 (x64 edition), though \
+             nothing shows that it appeared when WinForge installed the application: check that \
+             it is the right one"
+        ),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+}
+
+#[test]
+fn the_list_of_a_yes_run_says_a_weak_entry_will_not_be_removed() {
+    let harness = harness_with_weak_evidence(RegistrationSeen::NotKnown);
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert!(
+        outcome.out.contains(
+            "7-Zip, which will not be removed: nothing shows that its Windows entry appeared"
+        ),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+}
+
+#[test]
+fn the_list_names_the_entry_as_windows_shows_it_now_and_not_as_the_receipt_does() {
+    let mut harness = Harness::new();
+    harness.registered.push(InstalledPackage {
+        display_name: "Another Product 25.0".to_owned(),
+        ..registered_package()
+    });
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "n\n");
+
+    assert!(
+        outcome
+            .out
+            .contains("by removing the Windows entry named Another Product 25.0"),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(!outcome.out.contains("(x64 edition)"), "{}", outcome.out);
+}
+
+#[test]
+fn an_entry_gone_from_windows_is_listed_as_not_found_and_left_to_windows_settings() {
+    let mut harness = Harness::new();
+    // Something else is still listed, so the registry was read and simply lacks this entry.
+    harness.registered.push(InstalledPackage {
+        key: "Unrelated".to_owned(),
+        display_name: "Unrelated".to_owned(),
+        msi_product_code: None,
+        ..registered_package()
+    });
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "y\n");
+
+    let line = outcome
+        .out
+        .find("7-Zip, which will not be removed: its Windows entry was not found")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    let question = outcome
+        .out
+        .find("Remove 1 application?")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    assert!(line < question, "{}", outcome.out);
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("To remove it, use Windows Settings, Installed apps."),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.out.contains("publishes no command"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn a_receipt_replaced_while_the_question_is_asked_runs_nothing() {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget::default());
+    let directory = harness.receipts_dir();
+    write_receipt(&directory, &winget_receipt_of(&[("7-zip", "7-Zip")])).unwrap();
+    let mut input = ActsWhenAsked::new("y\n", {
+        let directory = directory.clone();
+        move || {
+            let mut other = winget_receipt_of(&[("7-zip", "7-Zip")]);
+            if let Some(record) = other.entries[0].uninstall.as_mut() {
+                record.method = UninstallMethod::PackageManager {
+                    manager: "winget".to_owned(),
+                    identifier: "Another.Package".to_owned(),
+                };
+            }
+            write_receipt(&directory, &other).unwrap();
+        }
+    });
+
+    let outcome = harness.run_reading("en", &["uninstall", "7-zip"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::ManualStep,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains(
+            "7-Zip was not removed: what was recorded about it changed while the question was \
+             on screen"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains(
+            r#"run "winforge uninstall 7-zip" again and check what it says will be removed."#
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        harness
+            .remover
+            .as_ref()
+            .unwrap()
+            .removals
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn what_was_listed_as_staying_stays_when_windows_lists_it_again_before_the_answer() {
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
+    let listed = Arc::new(AtomicBool::new(false));
+    harness.listed_once = Some(Arc::clone(&listed));
+    write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
+    let mut input = ActsWhenAsked::new("y\n", move || listed.store(true, Ordering::SeqCst));
+
+    let outcome = harness.run_reading("en", &["uninstall", "7-zip"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::ManualStep,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains("7-Zip was not removed: its Windows entry was not found"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.err.contains("Could not remove"),
+        "nothing may be attempted: {}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_weak_evidence_refusal_in_json_is_by_hand_in_english_with_no_command() {
+    let harness = harness_with_weak_evidence(RegistrationSeen::NotKnown);
+
+    let outcome = harness.run_in("fr", &["--json", "uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    let payload = envelope_payload(&outcome.out, "removals");
+    let report = &payload["reports"][0];
+    assert_eq!(report["status"], "by_hand", "{}", outcome.out);
+    assert_eq!(
+        report["message"],
+        "nothing shows that its Windows entry appeared during the installation, so it may \
+         belong to another application",
+        "{}",
+        outcome.out
+    );
+    assert!(report.get("command").is_none(), "{}", outcome.out);
+}
+
+#[test]
+fn a_refused_removal_and_its_advice_are_said_in_french() {
+    let harness = harness_with_weak_evidence(RegistrationSeen::NotKnown);
+
+    let outcome = harness.run_in("fr", &["uninstall", "7-zip", "--yes"], "");
+
+    assert!(
+        outcome.out.contains(
+            "7-Zip n'a pas été retirée : rien ne montre que son entrée Windows est apparue \
+             pendant l'installation, elle appartient donc peut-être à une autre application"
+        ),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome
+            .out
+            .contains(r#"Pour la retirer, lancez "winforge uninstall 7-zip" sans --yes"#),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn an_elevated_run_leaves_a_per_account_entry_to_a_terminal_without_the_permission() {
+    let mut harness = Harness::new();
+    harness.registered.push(InstalledPackage {
+        scope: InstallScope::User,
+        ..registered_package()
+    });
+    let mut receipt = registered_receipt();
+    if let Some(record) = receipt.entries[0].uninstall.as_mut() {
+        record.scope = Some(InstallScope::User);
+    }
+    write_receipt(&harness.receipts_dir(), &receipt).unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    assert!(
+        outcome
+            .out
+            .contains("it is registered for one account only"),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains("from a terminal opened without administrator permission"),
+        "{}",
+        outcome.out
+    );
+}
+
+#[test]
+fn a_yes_run_still_removes_through_winget_whatever_the_sweeps_saw() {
+    let mut harness = Harness::new();
+    harness.remover = Some(RemovingWinget::default());
+    write_receipt(
+        &harness.receipts_dir(),
+        &winget_receipt_of(&[("7-zip", "7-Zip")]),
+    )
+    .unwrap();
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::Success, "{}", outcome.err);
+    let removals = harness.remover.as_ref().unwrap().removals.lock().unwrap();
+    assert_eq!(removals.as_slice(), ["Test.7-zip"]);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -8084,7 +8469,8 @@ fn uninstall_without_any_damaged_receipt_keeps_the_plain_refusal() {
 
 #[test]
 fn uninstall_still_runs_the_removal_a_readable_receipt_records_and_says_the_damaged_one() {
-    let harness = Harness::new();
+    let mut harness = Harness::new();
+    harness.registered.push(registered_package());
     write_receipt(&harness.receipts_dir(), &registered_receipt()).unwrap();
     write_corrupt_receipt(&harness, "20261204T080000Z");
 

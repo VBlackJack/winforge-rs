@@ -134,8 +134,12 @@ the registration was read from (`registry_key`), the registry view it is in (`re
 `registration`: `appeared` when the sweep made before the installation did not list it and the sweep
 after it did, `already_there` when it was listed before, `not_known` otherwise, which is also what
 an absent key or an unknown value means. It is what two sweeps saw, never a claim about who made the
-registration. Nothing acts on it yet. It came without raising the number, because a build that does
-not know these keys ignores them without harm.
+registration. Since 2026-12-22 a removal by product code or by quiet command reads all three: it
+runs only when Windows still lists a registration at that key and in that view which publishes the
+recorded method, and with `--yes` only when `registration` is `appeared`. For a receipt written
+before these keys existed, any registration that publishes the recorded method will do, and `--yes`
+never removes the application. A removal by a package manager reads none of the three. They came
+without raising the number, because a build that does not know them ignores them without harm.
 
 **A receipt keeps what this build does not know, and a profile does not.** Marking an application
 removed rewrites its receipt. A receipt that holds a key or a value this build does not know is

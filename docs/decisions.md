@@ -841,8 +841,8 @@ no plan options at all.
 **No dependency resolution.** An update plan is exactly the applications asked for. Updating
 one application must never add an absent one to the plan as an install.
 
-**The update command gets its own words.** 81 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 81 -->
-interface carry "install" in their name, 67 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 67 --> <!-- figure: fluent-install-keys-gui = 14 -->
+**The update command gets its own words.** 88 Fluent keys across the command line and the <!-- figure: fluent-install-keys-total = 88 -->
+interface carry "install" in their name, 74 in the command line and 14 in the window, counted on <!-- figure: fluent-install-keys-cli = 74 --> <!-- figure: fluent-install-keys-gui = 14 -->
 2026-12-05 and re-measured the same day after a challenge; this line said around thirty, which
 was never measured and was low even when written, and then said 68, which was worse because it
 looked measured. The seventy-seventh key arrived on 2026-12-06 with the serde fallback
@@ -851,7 +851,9 @@ variants: `install-stopped-unknown` carries the verb in its name, so the count m
 arrived on 2026-12-07 with the removal command's stop seam, all `uninstall-*`, which moved
 the count from 77 to 80 and from 63 to 66. The eighty-first arrived on 2026-12-17 with the
 repair that makes removal say what it could not read: `uninstall-receipt-unreadable` carries the
-verb in its name, so the count moved from 80 to 81 and from 66 to 67. 55 and 13 cannot
+verb in its name, so the count moved from 80 to 81 and from 66 to 67. Seven more arrived on
+2026-12-22 with the refusals of a removal, all `uninstall-*`, which moved the count from 81 to 88
+and from 67 to 74. 55 and 13 cannot
 be produced by one rule: dropping the ids that only ever say
 "installer" gives 59 in the command line but 11 in the window, and dropping every id containing
 "uninstall" gives 13 in the window but 44 in the command line. Two incompatible narrowings were
@@ -3073,7 +3075,7 @@ written; it was removed the next day (entry of 2026-12-08).
 
 **What this settles.** The entry of 2026-12-05 about the truncation guard called a file sink
 "a product decision and not a missing call". It is decided. The reason it had been held back
-was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:284` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
+was privacy, and that argument was refuted by a measurement: `crates/winforge-engine/src/runner.rs:290` already writes every <!-- cite: crates/winforge-engine/src/runner.rs =     let _ = writeln!(file, "> {}", spec.display()); -->
 program and all its arguments to a file under the user's profile on each run, so a log that
 names applications adds nothing the machine does not already hold.
 
@@ -4264,6 +4266,9 @@ command (roadmap).
 
 Challenged on 2026-12-09: CONFIRMED WITH AMENDMENT. One residual for a protected folder is now
 named, with its cheapest closure on the roadmap. Still for Julien to validate.
+
+Amended on 2026-12-22: the residual about `uninstall` is closed, see the entry of that date on what a
+removal may run. The one about the overlay catalog stands.
 
 ---
 
@@ -6857,13 +6862,14 @@ the entries that remove the others.
 
 **The registration of an installed application.** An uninstall record now holds the registry key,
 the view, and whether the registration appeared during the installation, was already there, or
-neither is known. Nothing reads them yet. They are recorded now because a receipt written without
-them can never gain them, and because refusing to remove on weak evidence, or checking the live
-registration before an elevated removal, cannot be done later without the key: the name that was
-stored often holds a version and changes with an update. Refused: a yes or no called "newly
-registered". Its "no" would have covered both an application that belongs to somebody else and one
-of ours written over in place, and its absence would have covered both an older receipt and a first
-sweep that missed a registry root, which is the one case worth telling apart.
+neither is known. Nothing read them when this was written; a removal does since the same day, see
+the last entry of that date. They are recorded now because a receipt written without them can never
+gain them, and because refusing to remove on weak evidence, or checking the live registration before
+an elevated removal, cannot be done later without the key: the name that was stored often holds a
+version and changes with an update. Refused: a yes or no called "newly registered". Its "no" would
+have covered both an application that belongs to somebody else and one of ours written over in
+place, and its absence would have covered both an older receipt and a first sweep that missed a
+registry root, which is the one case worth telling apart.
 
 **A receipt rewritten when an application is removed keeps what this build does not know.** It is
 the only operation that rewrites a receipt. The keys come out in alphabetical order in that case,
@@ -6959,3 +6965,77 @@ four files of texts and the two README files. The keys and values of `--json` do
 
 **What no test proves.** The message box itself, which is replaced by a function in the tests. A
 crash inside a graphics driver, or an abort, is never caught.
+
+---
+
+## 2026-12-22 - What a removal may run
+
+`winforge uninstall` ran what the receipt recorded, as recorded. Two things make that unsafe. The
+receipt can be stale or matched to the wrong application, with nobody doing anything wrong. And it
+sits in a folder an unelevated process can write, while the removal often runs with administrator
+permission. This entry amends the one of 2026-12-09 on the inputs of the elevated executable, which
+had accepted the second.
+
+**1. Nothing runs unless Windows still publishes it.** Just before a removal by product code or by
+quiet command, the uninstall registry is read again. The recorded key and view, when the receipt has
+them, say where to look, and the registration found there must publish exactly the recorded method.
+Gone, changed and unreadable are three answers, and none runs anything. The method is compared and
+not the name, because the name often holds a version. The listing shows the name Windows shows now,
+so that a receipt that lies about it is seen by whoever answers the question.
+
+**2. An elevated process acts on `HKEY_LOCAL_MACHINE` only, whatever the receipt says.** The question
+is whether this process is elevated, not which scope was written down. A receipt that says "one
+account" is refused in an elevated process, for a package manager too: that manager would run, with
+administrator permission, a command the account can rewrite alone.
+
+**3. A receipt with no key is matched by what it publishes.** That is the same condition, since the
+key only says where to look; for a Windows Installer package the product code is the key anyway. Such
+a receipt never says that the registration appeared, so `--yes` never removes it.
+
+**4. `--yes` refuses weak evidence.** When the sweep made before the installation had listed the
+registration, or could not say, a removal by product code or quiet command needs a person who has
+read its Windows name. A removal by a package manager does not: it rests on the identifier this
+program gave the manager. What was approved is what runs: once the question was asked, an entry whose
+receipt changed meanwhile is not run, and neither is one that was listed as refused.
+
+**5. The program a quiet command names** is the full path of an `.exe` on a drive, or `msiexec`. In an
+elevated process it must also be under Program Files, Program Files (x86) or the package cache of
+ProgramData, as written and once links are resolved. Those folders are asked of Windows, never of the
+environment. The identifier given to a package manager must read as the name of one package: not as an
+option, not as a registration, not as several packages.
+
+**6. A refusal says what to do, and none of the new ones prints a command.** The lack of administrator
+permission still prints one, now taken from the live registration instead of the receipt. The status
+stays `by_hand` and the exit code 4. A product code that is gone used to end as a failure, code 1.
+
+**Measured on the development machine on 2026-12-22**, on the 358 registrations the sweep keeps: 132
+publish a quiet command, and all 132 name the full path of an `.exe`, so the first half of point 5
+costs nothing there. Of the 102 registered for the computer, 95 are under Program Files or in the
+package cache. The other 7 (six on another drive, one in the profile of the account) are handed back
+in an elevated process.
+
+**Rejected.** Running the live command when it differs from the recorded one: nothing says it is still
+the same application, and a refusal can be relaxed later. A list of forbidden programs: incomplete by
+nature, and no case of it was found. Allowing the Windows folder: no command names it, and it holds
+`cmd.exe` and `rundll32.exe`. Reading the real permissions of a folder: it takes a dependency or
+`unsafe`. A targeted read added to the inventory trait: the sweep answers the same question, and the
+sentence says "not found", never "gone". Treating a "y" sent through a pipe as unattended: whoever
+wrote that script chose it.
+
+**What the challenge changed.** The first design left package managers out of every rule, printed the
+receipt's own command when administrator permission was missing, allowed the Windows folder, and could
+remove an entry other than the one that had been approved. The review of the code then found that
+Chocolatey reads the identifier `all` as every package and `;` as a separator between packages, so a
+forged receipt could have emptied it: both are refused. It also found that the list kept silent about
+the Windows name when the receipt held none, which is the very case where it matters.
+
+**Limits.** Point 5 is a rule about the place and not a proof: on the same machine, 7 of the 51
+uninstallers under Program Files can be written without elevation, because their installer opened
+the folder. The package cache is trusted by its path: if it was deleted while a registration still
+names a program in it, an account that is not an administrator can create it again. A forged receipt
+can still choose which application an elevated `--yes` removes, among those Windows can remove
+silently. It no longer chooses the program, except through winget, whose own matching is on the
+roadmap. The same product code installed for the account and for the computer was not tested. Where
+every process is elevated, an application registered for one account is removed from Windows
+Settings. A command that opens a window is shown as the receipt holds it, as before. No real removal
+was run to check any of this.

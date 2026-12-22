@@ -238,8 +238,8 @@ pub struct UninstallRecord {
 /// register itself during the wait of a retry, and a sweep can miss one key without saying
 /// so.
 ///
-/// Nothing reads it yet. It is recorded now because a receipt written without it can never
-/// gain it, and a later version may ask for more before it removes on weak evidence.
+/// A removal that nobody confirmed asks for [`RegistrationSeen::Appeared`]. A receipt written
+/// without it can never gain it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegistrationSeen {
