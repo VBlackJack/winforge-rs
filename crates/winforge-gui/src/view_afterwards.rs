@@ -303,8 +303,8 @@ fn button_row<'a>(app: &App, kind: OperationKind, end: &RunEnd) -> Element<'a, M
     let mut buttons: Vec<(String, Message, Emphasis)> = Vec::new();
     // A profile is a selection of applications to install. An update run read none, so there
     // is nothing of it to save.
-    // The elevated copy may run as another account, whose documents folder is not the person's,
-    // so it saves nothing.
+    // A relay copy may run as another account, whose documents folder is not the person's, so
+    // it saves nothing.
     if kind == OperationKind::Install && app.can_edit_profiles() {
         buttons.push((
             fl!("after-save-profile"),

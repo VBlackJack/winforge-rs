@@ -33,6 +33,7 @@ use winforge_core::catalog::Catalog;
 use winforge_core::catalog::hosts::shipped_download_hosts;
 use winforge_core::ids::{AppId, Category, ProfileName};
 use winforge_core::plan::{Operation, OperationKind, OperationOutcome, Plan, PlanId, ResumeState};
+use winforge_core::preferences::{PREFERENCES_FILE, WindowLanguage, WindowTheme};
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_core::source::SourceKind;
 use winforge_engine::download::{DownloadEvent, DownloadOptions};
@@ -44,17 +45,23 @@ use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
 use winforge_engine::{EngineCause, MissingTool, plan_digest, plan_kind};
 
 use crate::close::Closing;
-use crate::launch::{Banner, ElevationFailure, Launch, update_honoured};
+use crate::i18n::current_language;
+use crate::launch::{Banner, ElevationFailure, Launch, is_relay_copy, update_honoured};
 use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
     Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, resolve_in,
     save_failure_of, shipped_profiles, user_profiles,
 };
+use crate::preferences::{Choices, Opening};
 use crate::scroll::{self, ScrollKey, Seen};
+use crate::system::Look;
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
 pub const SEARCH_FIELD: &str = "applications-search";
+
+/// The name of the scrolling list of places on the left.
+pub const NAVIGATION_LIST: &str = "navigation-list";
 
 /// The name of the scrolling list of applications, so that the window can scroll it.
 pub const APPLICATIONS_LIST: &str = "applications-list";
@@ -92,6 +99,12 @@ pub const UPDATES_PAGE: &str = "updates-page";
 /// The name of the button that asks what has a newer version.
 pub const UPDATES_CHECK: &str = "updates-check";
 
+/// The name of the scrolling page of the preferences.
+pub const PREFERENCES_PAGE: &str = "preferences-page";
+
+/// The name of the choice of the theme in force, which the preferences page opens on.
+pub const PREFERENCES_THEME: &str = "preferences-theme";
+
 /// The name of the field a profile name is typed in, so that the window can focus it.
 pub const PROFILE_NAME_FIELD: &str = "profile-name";
 
@@ -106,9 +119,15 @@ pub const PROFILE_CHOOSER: &str = "profile-chooser";
 /// The number that makes the suggested name of a copy: `<name>-2`.
 const COPY_SUFFIX: &str = "-2";
 
-/// The theme the window opens in: the Dracula theme `iced` ships, the same palette the author's
-/// other products are themed with.
-pub const DEFAULT_THEME: Theme = Theme::Dracula;
+/// The theme of the toolkit that draws `theme`. The Dracula one ships with `iced` and is the
+/// palette the author's other products are themed with.
+#[must_use]
+pub const fn theme_of(theme: WindowTheme) -> Theme {
+    match theme {
+        WindowTheme::Dracula => Theme::Dracula,
+        WindowTheme::Light => Theme::Light,
+    }
+}
 
 /// How far one zoom step changes the scale of the window.
 pub const ZOOM_STEP: f32 = 0.1;
@@ -117,7 +136,7 @@ pub const ZOOM_MIN: f32 = 0.7;
 /// The largest scale the window can be zoomed to.
 pub const ZOOM_MAX: f32 = 2.0;
 
-/// One of the five places in the list on the left.
+/// One of the places in the list on the left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     /// Choosing applications.
@@ -130,6 +149,8 @@ pub enum Place {
     Afterwards,
     /// Asking what has a newer version.
     Updates,
+    /// Choosing the theme and the language.
+    Preferences,
 }
 
 /// Where the work that must not block the window runs.
@@ -157,13 +178,17 @@ pub struct Paths {
     pub downloads: PathBuf,
     /// A scratch folder, for the selection handed to the elevated copy of this program.
     pub scratch: PathBuf,
+    /// The preferences file. `None` when Windows gives no folder for it: a preference is
+    /// never kept in the temporary folder.
+    pub preferences: Option<PathBuf>,
 }
 
 impl Paths {
     /// The folders of the person running this program.
     #[must_use]
     pub fn system() -> Self {
-        let data = directories::ProjectDirs::from("", "", "WinForge").map_or_else(
+        let project = directories::ProjectDirs::from("", "", "WinForge");
+        let data = project.as_ref().map_or_else(
             || std::env::temp_dir().join("WinForge"),
             |dirs| dirs.data_local_dir().to_path_buf(),
         );
@@ -177,6 +202,7 @@ impl Paths {
             profiles,
             downloads: DownloadOptions::default().work_root,
             scratch: std::env::temp_dir().join("winforge-handoff"),
+            preferences: project.map(|dirs| dirs.config_dir().join(PREFERENCES_FILE)),
         }
     }
 
@@ -188,6 +214,7 @@ impl Paths {
             profiles: root.join("profiles"),
             downloads: root.join("downloads"),
             scratch: root.join("scratch"),
+            preferences: Some(root.join("config").join(PREFERENCES_FILE)),
         }
     }
 }
@@ -216,6 +243,8 @@ pub struct Config {
     /// argument, an approved digest and an elevated process, so it is the elevated copy of an
     /// update that builds a plan of updates, and nothing else.
     pub update: bool,
+    /// The theme and the language the window opens with.
+    pub opening: Opening,
     /// Where background work runs.
     pub work: Work,
 }
@@ -577,6 +606,10 @@ pub enum Message {
     Escape,
     /// The window was asked to close.
     CloseRequested(window::Id),
+    /// A theme was chosen.
+    ThemeChosen(WindowTheme),
+    /// A language was chosen for the next opening. `None` is the language of Windows.
+    LanguageChosen(Option<WindowLanguage>),
 }
 
 mod notice {
@@ -681,8 +714,9 @@ pub struct App {
     /// run starts by itself when the plan built here has it. Taken by the first plan built.
     start_when_ready: Option<String>,
     /// Whether this process is the elevated copy the window started by relaunching itself with
-    /// a profile and an approved digest. Only such a copy leaves out the operations that do not
-    /// need elevation: a window the person started elevated runs everything.
+    /// a profile and an approved digest, whether or not that profile could be used. Only such
+    /// a copy leaves out the operations that do not need elevation: a window the person started
+    /// elevated runs everything.
     elevated_copy: bool,
     /// The names of the operations the last run did not attempt because they do not need
     /// elevation and this copy is elevated.
@@ -707,8 +741,9 @@ pub struct App {
     pub(crate) run: Option<RunState>,
     pub(crate) closing: Closing,
     pub(crate) scale: f32,
-    /// The theme the window is drawn in, read every frame by [`crate::view::theme`].
-    pub(crate) theme: Theme,
+    /// The theme and the language, as the preferences page shows them. The theme is read
+    /// every frame by [`crate::view::theme`].
+    pub(crate) choices: Choices,
 }
 
 impl App {
@@ -718,17 +753,7 @@ impl App {
     /// the window opens on the plan with that selection loaded. Otherwise it opens on the
     /// applications with the search field focused.
     pub fn new(config: Config) -> (Self, Task<Message>) {
-        let environment = config.machine.environment();
-        let availability: BTreeMap<AppId, Availability> = config
-            .catalog
-            .applications()
-            .map(|application| {
-                (
-                    application.id.clone(),
-                    availability(application, environment),
-                )
-            })
-            .collect();
+        let availability = availability_in(&config);
         let mut profiles = shipped_profiles(&config.catalog);
         profiles.extend(user_profiles(
             &config.catalog,
@@ -740,13 +765,19 @@ impl App {
             config.profile_argument.as_deref(),
             &config.catalog,
         );
-        let profile_given = config.profile_argument.is_some();
         let update_run = update_honoured(
             config.update,
             config.profile_argument.as_deref(),
             config.approved_digest.as_deref(),
             config.machine.is_elevated(),
         );
+        let relay_copy = is_relay_copy(
+            config.profile_argument.as_deref(),
+            config.approved_digest.as_deref(),
+        );
+        // Decided by how this process was started, not by what it was handed: a copy whose
+        // profile cannot be used is a relay copy all the same.
+        let elevated_copy = relay_copy && config.machine.is_elevated();
         let approved_digest = config.approved_digest;
         let mut app = Self {
             machine: config.machine,
@@ -771,7 +802,7 @@ impl App {
             resume: None,
             resuming: None,
             start_when_ready: None,
-            elevated_copy: false,
+            elevated_copy,
             left_for_unelevated: Vec::new(),
             plan: PlanState::None,
             plan_kind: OperationKind::Install,
@@ -782,7 +813,7 @@ impl App {
             run: None,
             closing: Closing::default(),
             scale: 1.0,
-            theme: DEFAULT_THEME,
+            choices: Choices::opened(config.opening, relay_copy),
         };
 
         let mut tasks = vec![app.start_detection()];
@@ -794,7 +825,7 @@ impl App {
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Rejected(banner) => {
-                app.notice = Some(banner.into());
+                app.notice = Some(banner.in_window(relay_copy).into());
                 tasks.push(operation::focus(SEARCH_FIELD));
             }
             Launch::Portable(choice) => {
@@ -812,14 +843,11 @@ impl App {
                 // Set once the plan is asked for, which clears any earlier approval. Without
                 // elevation the digest is ignored, so a relaunch that did not elevate cannot
                 // ask for the prompt again in a loop.
-                if profile_given && app.machine.is_elevated() {
-                    app.elevated_copy = approved_digest.is_some();
+                if app.elevated_copy {
                     app.start_when_ready = approved_digest;
-                    if app.elevated_copy {
-                        // The handoff profile is a temporary file, not a folder the person
-                        // was given: it has an origin of its own.
-                        app.profiles[0].origin = ProfileOrigin::Handoff;
-                    }
+                    // The handoff profile is a temporary file, not a folder the person was
+                    // given: it has an origin of its own.
+                    app.profiles[0].origin = ProfileOrigin::Handoff;
                 }
                 // The copy started by the elevation handoff touches no saved state: the
                 // window that asked for the elevation already looked at them.
@@ -914,10 +942,20 @@ impl App {
         (Arc::new(carried), names)
     }
 
-    /// Whether this process is the elevated copy started by the window's own relaunch.
+    /// Whether this process is the elevated copy started by the window's own relaunch, with a
+    /// usable profile or not.
     #[must_use]
     pub const fn is_elevated_copy(&self) -> bool {
         self.elevated_copy
+    }
+
+    /// Whether the window that asked for elevation handed this copy a selection it could use:
+    /// only the elevated copy holds such a profile.
+    #[must_use]
+    pub fn selection_was_handed_over(&self) -> bool {
+        self.profiles
+            .iter()
+            .any(|profile| profile.origin == ProfileOrigin::Handoff)
     }
 
     /// Whether the plan being built is the one approved in the window that asked for
@@ -1034,12 +1072,13 @@ impl App {
         })
     }
 
-    /// Whether the saved profiles may be edited from this window. The elevated copy started by
-    /// the relaunch may run as another account, whose documents folder is not the one the
-    /// person's saved profiles are in, so it edits and saves nothing.
+    /// Whether the saved profiles may be edited from this window. A relay copy may run as
+    /// another account, whose documents folder is not the one the person's saved profiles are
+    /// in, so it edits and saves nothing. There is no elevation term, on purpose: the elevation
+    /// check answers false when it cannot tell, and a doubt must lead to not writing.
     #[must_use]
     pub const fn can_edit_profiles(&self) -> bool {
-        !self.elevated_copy
+        !self.choices.relay_copy
     }
 
     /// The control the window last asked the toolkit to focus by name.
@@ -1150,7 +1189,7 @@ impl App {
     pub fn can_open(&self, place: Place) -> bool {
         let running = self.run.as_ref().is_some_and(RunState::is_running);
         match place {
-            Place::Applications => true,
+            Place::Applications | Place::Preferences => true,
             Place::Plan => {
                 // An update plan is on screen without anything being ticked.
                 let has_plan = !self.selection.is_empty()
@@ -1381,22 +1420,28 @@ impl App {
                 self.following.log_seen = Some(seen);
                 Task::none()
             }
-            Message::FocusNext => operation::focus_next(),
-            Message::FocusPrevious => operation::focus_previous(),
+            Message::FocusNext => operation::focus_next().chain(reveal_focused()),
+            Message::FocusPrevious => operation::focus_previous().chain(reveal_focused()),
             Message::FocusSearch => {
                 self.place = Place::Applications;
                 operation::focus(SEARCH_FIELD)
             }
-            Message::ZoomIn => {
-                self.scale = (self.scale + ZOOM_STEP).min(ZOOM_MAX);
+            Message::ZoomIn => self.zoom(self.scale + ZOOM_STEP),
+            Message::ZoomOut => self.zoom(self.scale - ZOOM_STEP),
+            Message::ZoomReset => self.zoom(1.0),
+            Message::ThemeChosen(theme) => {
+                // Refused here and not only drawn disabled: a relay copy writes nothing.
+                if !self.choices.relay_copy {
+                    let file = self.paths.preferences.as_deref();
+                    self.choices.choose_theme(theme, file);
+                }
                 Task::none()
             }
-            Message::ZoomOut => {
-                self.scale = (self.scale - ZOOM_STEP).max(ZOOM_MIN);
-                Task::none()
-            }
-            Message::ZoomReset => {
-                self.scale = 1.0;
+            Message::LanguageChosen(language) => {
+                if !self.choices.relay_copy {
+                    let file = self.paths.preferences.as_deref();
+                    self.choices.choose_language(language, file);
+                }
                 Task::none()
             }
             Message::Escape => {
@@ -1431,7 +1476,7 @@ impl App {
                 Task::batch([building, self.focus_primary()])
             }
             Place::Progress => Task::batch([self.focus_primary(), self.arrive_on_progress()]),
-            Place::Afterwards | Place::Updates => self.focus_primary(),
+            Place::Afterwards | Place::Updates | Place::Preferences => self.focus_primary(),
         }
     }
 
@@ -1488,6 +1533,8 @@ impl App {
                 .as_ref()
                 .is_some_and(|run| run.end.is_some())
                 .then_some(AFTERWARDS_PRIMARY),
+            // A relay copy has no choice to press there.
+            Place::Preferences => (!self.choices.relay_copy).then_some(PREFERENCES_THEME),
         }
     }
 
@@ -1522,6 +1569,7 @@ impl App {
         match self.place {
             Place::Applications => key.is_large().then_some(APPLICATIONS_LIST),
             Place::Updates => Some(UPDATES_PAGE),
+            Place::Preferences => Some(PREFERENCES_PAGE),
             Place::Plan => matches!(self.plan, PlanState::Ready(_)).then_some(PLAN_LIST),
             Place::Progress => self.run.is_some().then_some(PROGRESS_ROWS),
             Place::Afterwards => self
@@ -1549,8 +1597,8 @@ impl App {
         self.plan_kind == OperationKind::Update && !matches!(self.plan, PlanState::None)
     }
 
-    /// Moves keyboard focus to the next or previous row of the list, and scrolls the list so
-    /// that the row is in view. The toolkit scrolls nothing into view by itself.
+    /// Moves keyboard focus to the next or previous row of the list, and brings the row into
+    /// view. The toolkit scrolls nothing into view by itself.
     fn move_in_list(&self, from: &AppId, step: i32) -> Task<Message> {
         let ids: Vec<&AppId> = self
             .visible_applications()
@@ -1565,27 +1613,7 @@ impl App {
         } else {
             position.saturating_sub(1)
         };
-        // Rows are about as tall as one another, so the row's place in the list is its place
-        // in the scrolled content, and a proportional offset always leaves it in view.
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "a list of a few hundred rows is far inside f32's exact integers"
-        )]
-        let fraction = if ids.len() > 1 {
-            target as f32 / (ids.len() - 1) as f32
-        } else {
-            0.0
-        };
-        Task::batch([
-            operation::focus(crate::view_applications::row_id(ids[target])),
-            operation::snap_to(
-                APPLICATIONS_LIST,
-                operation::RelativeOffset {
-                    x: 0.0,
-                    y: fraction,
-                },
-            ),
-        ])
+        operation::focus(crate::view_applications::row_id(ids[target])).chain(reveal_focused())
     }
 
     fn choose_profile(&mut self, choice: Option<usize>) {
@@ -1609,10 +1637,26 @@ impl App {
         }
     }
 
-    /// Asks the toolkit to focus the control called `id`, and remembers that it was asked.
+    /// Draws the window at `scale`, held to its bounds. A zoom changes what fits, so a focused
+    /// control that is no longer in view with what is written under it is brought back, when
+    /// that takes a move of one view height at most. One that is in view is left alone.
+    fn zoom(&mut self, scale: f32) -> Task<Message> {
+        let scale = scale.clamp(ZOOM_MIN, ZOOM_MAX);
+        // Steps add up with rounding, so a difference far under a step is no change.
+        let changed = (scale - self.scale).abs() > ZOOM_STEP / 2.0;
+        self.scale = scale;
+        if changed {
+            iced::advanced::widget::operate(scroll::reveal_focused_nearby())
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Asks the toolkit to focus the control called `id`, to bring it into view, and remembers
+    /// that it was asked.
     fn focus(&mut self, id: &'static str) -> Task<Message> {
         self.focus_requested = Some(id);
-        operation::focus(id)
+        operation::focus(id).chain(reveal_focused())
     }
 
     fn store(&self) -> ProfileStore {
@@ -2230,8 +2274,13 @@ impl App {
             .create_timestamped(&ids, saved_description(), jiff::Timestamp::now())
             .map_err(|error| ElevationFailure::NotWritten(save_failure_of(error)))
             .and_then(|file| {
+                // The copy does not read the preferences: it is told what is on screen.
+                let look = Look {
+                    language: WindowLanguage::parse(&current_language()),
+                    theme: self.choices.theme,
+                };
                 self.machine
-                    .relaunch_elevated(&file, &digest, kind)
+                    .relaunch_elevated(&file, &digest, kind, look)
                     .map_err(ElevationFailure::Shell)
             });
         match outcome {
@@ -2335,7 +2384,7 @@ impl App {
     }
 
     fn save_profile(&mut self) {
-        // The elevated copy may run as another account, whose documents folder is not the
+        // A relay copy may run as another account, whose documents folder is not the
         // person's: it saves nothing, and the button is not shown.
         if !self.can_edit_profiles() {
             return;
@@ -2370,6 +2419,12 @@ impl App {
             window::close_requests().map(Message::CloseRequested),
         ])
     }
+}
+
+/// Asks the toolkit to bring the focused control into view. It is chained after what moves
+/// focus or changes what fits, never batched with it: a batch gives no order.
+fn reveal_focused() -> Task<Message> {
+    iced::advanced::widget::operate(scroll::reveal_focused())
 }
 
 /// Turns a key press into a window-wide message. Tab is taken whatever else saw it first: no
@@ -2434,6 +2489,21 @@ fn run_download_options(paths: &Paths) -> DownloadOptions {
         .allowed_hosts
         .extend(hosts.into_iter().map(|host| host.name));
     options
+}
+
+/// What can be installed on this computer, for every application of the catalog.
+fn availability_in(config: &Config) -> BTreeMap<AppId, Availability> {
+    let environment = config.machine.environment();
+    config
+        .catalog
+        .applications()
+        .map(|application| {
+            (
+                application.id.clone(),
+                availability(application, environment),
+            )
+        })
+        .collect()
 }
 
 fn apply_download(run: &mut RunState, event: DownloadEvent) {

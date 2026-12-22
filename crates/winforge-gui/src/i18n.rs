@@ -25,6 +25,7 @@ use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use i18n_embed::unic_langid::LanguageIdentifier;
 use i18n_embed::{DesktopLanguageRequester, LanguageLoader};
 use rust_embed::RustEmbed;
+use winforge_core::preferences::WindowLanguage;
 
 #[derive(RustEmbed)]
 #[folder = "i18n/"]
@@ -49,9 +50,36 @@ macro_rules! fl {
 
 pub(crate) use fl;
 
-/// Switches to the best language the desktop asks for.
-pub fn init() {
-    select(&DesktopLanguageRequester::requested_languages());
+/// Switches to `choice`, or to the best language the desktop asks for when there is none.
+pub fn init(choice: Option<WindowLanguage>) {
+    select_from(choice, DesktopLanguageRequester::requested_languages());
+}
+
+/// What [`init`] does, with the desktop's list given, so that the order can be tested.
+pub fn select_from(choice: Option<WindowLanguage>, desktop: Vec<LanguageIdentifier>) {
+    select(&requested_languages(choice, desktop));
+}
+
+/// The languages to ask for: the one chosen and no other, or the desktop's list. The embedded
+/// fallback stands behind both.
+#[must_use]
+pub fn requested_languages(
+    choice: Option<WindowLanguage>,
+    desktop: Vec<LanguageIdentifier>,
+) -> Vec<LanguageIdentifier> {
+    let Some(choice) = choice else {
+        return desktop;
+    };
+    match choice.as_str().parse() {
+        Ok(language) => vec![language],
+        Err(error) => {
+            log::warn!(
+                "{:?} is not a language identifier: {error}",
+                choice.as_str()
+            );
+            desktop
+        }
+    }
 }
 
 /// Switches to the language named by `code`, for example `fr`. An unknown or malformed code
@@ -64,20 +92,20 @@ pub fn init() {
 /// the whole identifier of the first current language, not on [`current_language`], which
 /// keeps only the primary subtag: a regional folder such as `i18n/fr-CA/` must never be
 /// skipped as if it were `fr`. The skip keeps the selection at least as good as the rebuild
-/// would produce, which is not the same as a no-op: [`init`] passes the desktop's whole
-/// language list, so the current selection can carry a longer fallback chain than
-/// re-selecting one language would rebuild. In a debug build `rust-embed` reads the `.ftl`
-/// files from disk, so a same-language call used to pick up an edited message and no longer
-/// does.
+/// would produce, which is not the same as a no-op: [`init`], with no language chosen, passes
+/// the desktop's whole language list, so the current selection can carry a longer fallback
+/// chain than re-selecting one language would rebuild. In a debug build `rust-embed` reads the
+/// `.ftl` files from disk, so a same-language call used to pick up an edited message and no
+/// longer does.
 ///
 /// The claim that the skip keeps the selection at least as good as the rebuild would produce
 /// says nothing about the isolation flag. The skip removes the caller's own clearing write: a
 /// same-language call that lands while another thread is inside `select`, between the swap and
 /// the clear, returns at once with isolation still on, where before the early return that
 /// caller's own `select` would have cleared it. This is unreachable in this tree: the interface
-/// binary never calls `select`, `engine_causes.rs` and `i18n.rs` hold a mutex, and the other
-/// three binaries hold one test each. The direction still matters: adding one French test to
-/// `interface.rs` would expose that binary more than before the early return, not less.
+/// binary never calls `select`, and every test binary that switches the language holds a
+/// mutex. The direction still matters: adding one French test to `interface.rs` would expose
+/// that binary more than before the early return, not less.
 ///
 /// The fallback has a sibling consequence. If `load_fallback_language` fails,
 /// `load_languages` returns before its swap, so no bundles are loaded while

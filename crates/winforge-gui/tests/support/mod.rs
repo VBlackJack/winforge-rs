@@ -61,6 +61,8 @@ use winforge_gui::app::{App, Config, Message, Paths, Work};
 use winforge_gui::machine::{
     Machine, Presence, RunJob, ShellFailure, UpdatePlan, detect_all, plan_with, update_plan_with,
 };
+use winforge_gui::preferences::Opening;
+use winforge_gui::system::Look;
 use winforge_gui::widgets::{CURRENT_MARK, MARK_GAP, NAV_WIDTH};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
 
@@ -88,6 +90,8 @@ pub struct FakeMachine {
     pub relaunched: Mutex<Vec<(PathBuf, String)>>,
     /// The kind of plan each relaunch announced, in the order of [`FakeMachine::relaunched`].
     pub relaunched_kinds: Mutex<Vec<OperationKind>>,
+    /// The look each relaunch passed on, in the order of [`FakeMachine::relaunched`].
+    pub relaunched_looks: Mutex<Vec<Look>>,
     /// What winget offers, by winget identifier: the version it sees installed and the one it
     /// offers.
     offers: Mutex<BTreeMap<String, (String, String)>>,
@@ -130,6 +134,7 @@ impl FakeMachine {
             opened: Mutex::new(Vec::new()),
             relaunched: Mutex::new(Vec::new()),
             relaunched_kinds: Mutex::new(Vec::new()),
+            relaunched_looks: Mutex::new(Vec::new()),
             offers: Mutex::new(BTreeMap::new()),
             upgrades: Mutex::new(HashMap::new()),
             check_failure: Mutex::new(None),
@@ -333,6 +338,7 @@ impl Machine for FakeMachine {
         profile: &Path,
         digest: &str,
         kind: OperationKind,
+        look: Look,
     ) -> Result<(), ShellFailure> {
         if let Some(error) = self.relaunch_error.lock().unwrap().clone() {
             return Err(ShellFailure::Refused { detail: error });
@@ -342,6 +348,7 @@ impl Machine for FakeMachine {
             .unwrap()
             .push((profile.to_path_buf(), digest.to_owned()));
         self.relaunched_kinds.lock().unwrap().push(kind);
+        self.relaunched_looks.lock().unwrap().push(look);
         Ok(())
     }
 }
@@ -555,6 +562,7 @@ pub fn config(
         profile_argument: None,
         approved_digest: None,
         update: false,
+        opening: Opening::default(),
         work,
     }
 }
@@ -576,6 +584,12 @@ pub fn feed(app: &mut App, messages: impl IntoIterator<Item = Message>) {
 /// One test at a time renders in a test binary: renderers made on several test threads at once
 /// have ended whole test binaries in other projects of this author.
 static RENDERING: Mutex<()> = Mutex::new(());
+
+/// Takes the turn to render, for a test that makes a renderer of its own. [`draw`] takes it
+/// too, so it must not be called while the turn is held.
+pub fn rendering_turn() -> MutexGuard<'static, ()> {
+    RENDERING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A simulator holding the turn to render until it is dropped.
 pub struct Drawn<'a> {
@@ -608,7 +622,7 @@ impl Drawn<'_> {
 
 /// The window of `app`, drawn at `size`.
 pub fn draw(app: &App, size: Size) -> Drawn<'_> {
-    let turn = RENDERING.lock().unwrap_or_else(PoisonError::into_inner);
+    let turn = rendering_turn();
     let element: Element<'_, Message> = app.view();
     Drawn {
         ui: Simulator::with_size(Settings::default(), size, element),

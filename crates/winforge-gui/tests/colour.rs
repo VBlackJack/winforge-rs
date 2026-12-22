@@ -34,15 +34,31 @@ use iced::{Background, Color, Theme};
 use support::contrast::{NON_TEXT_MINIMUM, TEXT_MINIMUM, contrast_ratio, rgb};
 use support::{FakeMachine, app_with, catalog_of, config};
 use tempfile::TempDir;
-use winforge_gui::app::Work;
+use winforge_core::preferences::WindowTheme;
+use winforge_gui::app::{Work, theme_of};
 use winforge_gui::focus::{Surface, ring_color};
 use winforge_gui::view;
 use winforge_gui::widgets::{Emphasis, Tone};
 
-/// Every theme the window can be drawn in, by name. The window opens in one of them and has no
-/// way to change it yet: when it gains one, its choices belong here.
+/// Every theme the window can be drawn in, by name. A person chooses among them on the
+/// preferences page, and a test below holds this list to those choices.
 fn themes_the_window_can_show() -> Vec<(&'static str, Theme)> {
     vec![("Light", Theme::Light), ("Dracula", Theme::Dracula)]
+}
+
+#[test]
+fn the_themes_measured_here_are_exactly_the_ones_that_can_be_chosen() {
+    let measured: Vec<Theme> = themes_the_window_can_show()
+        .into_iter()
+        .map(|(_, theme)| theme)
+        .collect();
+    let chosen: Vec<Theme> = WindowTheme::ALL.into_iter().map(theme_of).collect();
+    for theme in &chosen {
+        assert!(measured.contains(theme), "{theme:?} is not measured");
+    }
+    for theme in &measured {
+        assert!(chosen.contains(theme), "{theme:?} cannot be chosen");
+    }
 }
 
 /// Every emphasis a button has.
@@ -104,6 +120,14 @@ const SURFACES_NAMED: usize = 5;
 /// is still held at this, under the 4.5 of an enabled one.
 const DISABLED_LABEL_MINIMUM: f64 = 3.2;
 
+/// The least contrast between the fill of a button at rest and its fill under the pointer. No
+/// WCAG criterion sets one: it is the project's own floor for a hover that can be seen.
+const HOVER_MINIMUM: f64 = 1.20;
+
+/// The least difference, as a share of the channel range and over the sRGB channel that differs
+/// the most, between two fills that must not be taken for one another.
+const VISIBLE_DIFFERENCE: f32 = 0.10;
+
 /// Every tone a box has.
 const TONES: [Tone; 4] = [Tone::Neutral, Tone::Success, Tone::Attention, Tone::Danger];
 
@@ -122,6 +146,30 @@ fn enabled_states() -> impl Iterator<Item = button::Status> {
     STATES
         .into_iter()
         .filter(|state| *state != button::Status::Disabled)
+}
+
+/// Every emphasis that has a fill: all but the plain one, whose lack of fill is pinned by
+/// `a_plain_button_draws_neither_a_fill_nor_a_border`.
+fn filled_emphases() -> impl Iterator<Item = Emphasis> {
+    EMPHASES
+        .into_iter()
+        .filter(|emphasis| *emphasis != Emphasis::Plain)
+}
+
+/// The fill of a button of `emphasis` in `state`.
+fn fill_of(emphasis: Emphasis, theme: &Theme, state: button::Status) -> Color {
+    plain(
+        emphasis.style()(theme, state).background,
+        "the fill of a button",
+    )
+}
+
+/// The difference of two opaque colours in the sRGB channel where they differ the most.
+fn channel_difference(first: Color, second: Color) -> f32 {
+    [first.r - second.r, first.g - second.g, first.b - second.b]
+        .into_iter()
+        .map(f32::abs)
+        .fold(0.0, f32::max)
 }
 
 /// The colour of a fill, which must be a plain colour for its contrast to mean anything.
@@ -519,15 +567,96 @@ fn every_button_that_has_a_fill_has_one_of_its_own_in_every_theme() {
 fn a_fill_that_already_reads_is_drawn_as_the_toolkit_draws_it() {
     // The adjustment of the fill touches only a fill whose label does not read on it. The
     // secondary button reads at the target in both themes by the numbers of the toolkit, so its
-    // fill must come out exactly as `button::secondary` gives it.
+    // fill and its label must come out exactly as `button::secondary` gives them, at rest, under
+    // the pointer and pressed.
     for (name, theme) in themes_the_window_can_show() {
-        let drawn = Emphasis::Secondary.style()(&theme, button::Status::Active).background;
-        let toolkit = button::secondary(&theme, button::Status::Active).background;
-        assert_eq!(
-            drawn, toolkit,
-            "{name}: a fill that already reads was changed"
-        );
+        for state in enabled_states() {
+            let drawn = Emphasis::Secondary.style()(&theme, state);
+            let toolkit = button::secondary(&theme, state);
+            assert_eq!(
+                drawn.background, toolkit.background,
+                "{name}: a fill that already reads was changed, {state:?}"
+            );
+            assert_eq!(
+                drawn.text_color, toolkit.text_color,
+                "{name}: the label of a fill that already reads was changed, {state:?}"
+            );
+        }
     }
+}
+
+#[test]
+fn hovering_a_filled_button_changes_its_fill_enough_to_be_seen_in_every_theme() {
+    let mut violations = Vec::new();
+    for (name, theme) in themes_the_window_can_show() {
+        for emphasis in filled_emphases() {
+            let ratio = contrast_ratio(
+                fill_of(emphasis, &theme, button::Status::Active),
+                fill_of(emphasis, &theme, button::Status::Hovered),
+            );
+            println!("{name} {emphasis:?} rest/hover {ratio:.3}");
+            if ratio < HOVER_MINIMUM {
+                violations.push(format!(
+                    "{name}: the hovered fill of a {emphasis:?} button is {ratio:.3} to one from its fill at rest, under {HOVER_MINIMUM}"
+                ));
+            }
+        }
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
+}
+
+#[test]
+fn hovering_moves_the_fill_away_from_the_label_in_every_theme() {
+    let mut violations = Vec::new();
+    for (name, theme) in themes_the_window_can_show() {
+        // A secondary button is left as the toolkit draws it, and in the light theme its hovered
+        // fill is nearer to the label than the one at rest. Its label is still held to the
+        // minimum for text in every enabled state.
+        for emphasis in filled_emphases().filter(|emphasis| *emphasis != Emphasis::Secondary) {
+            let [rest, hovered] = [button::Status::Active, button::Status::Hovered].map(|state| {
+                let label = emphasis.style()(&theme, state).text_color;
+                let fill = fill_of(emphasis, &theme, state);
+                contrast_ratio(laid_over(label, fill), fill)
+            });
+            if hovered < rest {
+                violations.push(format!(
+                    "{name}: the label of a {emphasis:?} button reads {hovered:.3} to one under the pointer, under the {rest:.3} at rest"
+                ));
+            }
+        }
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
+}
+
+#[test]
+fn a_hovered_fill_is_not_taken_for_the_page_or_for_another_button() {
+    let mut violations = Vec::new();
+    for (name, theme) in themes_the_window_can_show() {
+        for emphasis in filled_emphases() {
+            let hovered = fill_of(emphasis, &theme, button::Status::Hovered);
+            let mut others: Vec<(String, Color)> = places(&theme)
+                .into_iter()
+                .map(|(place, under)| (format!("the {place}"), under))
+                .collect();
+            for other in filled_emphases().filter(|other| *other != emphasis) {
+                for state in [button::Status::Active, button::Status::Hovered] {
+                    others.push((
+                        format!("a {other:?} button, {state:?}"),
+                        fill_of(other, &theme, state),
+                    ));
+                }
+            }
+            for (what, color) in others {
+                let difference = channel_difference(hovered, color);
+                if difference < VISIBLE_DIFFERENCE {
+                    violations.push(format!(
+                        "{name}: a hovered {emphasis:?} button differs from {what} by {difference:.3}, under {VISIBLE_DIFFERENCE}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
 }
 
 #[test]

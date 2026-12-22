@@ -39,12 +39,13 @@ use winforge_core::plan::PlanId;
 
 use winforge_engine::{EngineCause, MissingTool};
 
+use crate::arguments::has_flag;
 use crate::machine::ShellFailure;
 use crate::model::{
     PROFILE_FILE, ProfileChoice, ProfileOrigin, ProfileProblem, SaveFailure, StoreFailure,
     read_profile_file,
 };
-use crate::system::{PROFILE_OPTION, START_OPTION, UPDATE_OPTION};
+use crate::system::UPDATE_OPTION;
 
 /// What there was to open on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,19 +83,22 @@ impl Launch {
 
 /// Whether `--update` is on the command line.
 ///
-/// The flag has no value, and the value of `--profile` or `--start` is never the flag: a file
-/// or a digest that reads like it is skipped, as the other two readers skip each other's.
+/// The flag has no value, and the value of another option is never the flag: a file or a
+/// digest that reads like it is skipped, as every reader of the command line skips it.
 #[must_use]
 pub fn update_requested(arguments: impl IntoIterator<Item = OsString>) -> bool {
-    let mut arguments = arguments.into_iter();
-    while let Some(argument) = arguments.next() {
-        if argument == PROFILE_OPTION || argument == START_OPTION {
-            arguments.next();
-        } else if argument == UPDATE_OPTION {
-            return true;
-        }
-    }
-    false
+    has_flag(arguments, UPDATE_OPTION)
+}
+
+/// Whether this window is a relay copy, the one another window started to carry out a plan:
+/// it was handed both a profile and the digest of the approved plan.
+///
+/// A relay copy neither reads nor writes the preferences. There is no elevation term, on
+/// purpose: the elevation check answers false when it cannot tell, and a doubt must lead to
+/// not reading and not writing.
+#[must_use]
+pub const fn is_relay_copy(profile: Option<&Path>, digest: Option<&str>) -> bool {
+    profile.is_some() && digest.is_some()
 }
 
 /// Whether the update flag is acted on.
@@ -120,6 +124,14 @@ pub enum Banner {
     /// The profile handed over could not be used.
     ProfileRejected {
         /// The file.
+        path: PathBuf,
+        /// Why.
+        problem: ProfileProblem,
+    },
+    /// The selection handed to a relay copy could not be used, so the plan the person
+    /// approved was not carried out.
+    HandoffRefused {
+        /// The temporary file the selection was handed over in.
         path: PathBuf,
         /// Why.
         problem: ProfileProblem,
@@ -197,6 +209,20 @@ pub enum Banner {
         /// installs the tool and then these applications.
         ids: String,
     },
+}
+
+impl Banner {
+    /// This banner as a window says it: in a relay copy, see [`is_relay_copy`], a profile
+    /// that could not be used is the handoff of an approved plan that failed, not a file the
+    /// person chose.
+    pub(crate) fn in_window(self, relay_copy: bool) -> Self {
+        match self {
+            Self::ProfileRejected { path, problem } if relay_copy => {
+                Self::HandoffRefused { path, problem }
+            }
+            other => other,
+        }
+    }
 }
 
 /// Why this program could not start itself again with administrator permission.

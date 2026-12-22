@@ -47,6 +47,7 @@ pub mod elevation;
 pub mod error;
 pub mod executor;
 pub mod planner;
+pub mod preferences;
 pub mod profile_store;
 pub mod receipts;
 pub mod run_lock;
@@ -88,6 +89,7 @@ pub use error::{
 };
 pub use executor::{Executor, ExecutorOptions, ProgressEvent, RunReport};
 pub use planner::{PlanOptions, build_plan, plan_kind};
+pub use preferences::{SavePreferenceCause, SavePreferenceError, save_preference};
 pub use receipts::{
     RemovalOutcome, ResumeScan, UnreadableResume, catalog_in_saved_order, find_resume,
     mark_removed, mark_resume_taken_up, remove_entry, resume_plan, scan_resumes,

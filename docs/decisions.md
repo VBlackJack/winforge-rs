@@ -4795,7 +4795,8 @@ profile on Applications, ticks or unticks, and keeps the result:
   the folder only when it is then empty. Nothing removes a folder with what it holds.
 - **The elevated copy edits nothing.** It may run as another account whose Documents are not the
   person's, so it shows no edit control and no save on Result. The handoff to it is unchanged: a
-  temporary file under the temporary folder.
+  temporary file under the temporary folder. (Amended on 2026-12-21: no copy given the two
+  arguments of the relaunch edits a profile, elevated or not; see the entry of that date.)
 - **Per-user applications.** A ticked application that installs only for the running account says
   so under its row on Applications, in the words of the plan; `profiles save` prints the same
   line for each of them.
@@ -6223,7 +6224,9 @@ the interface simulator cannot run widget operations. The tests prove each link 
 the key becomes a message, that the message asks for a scroll by id, that a scrollable of that id
 is drawn with content far taller than its view, and that the last row is out of view before any
 key is pressed. The arithmetic of a step is unit tested against a stand-in scroll state. The
-toolkit's own scrolling is trusted. Nobody has watched it happen in the real window.
+toolkit's own scrolling is trusted. Nobody has watched it happen in the real window. (Amended on
+2026-12-21: the operations are now run in a test, with the toolkit's own scrollables; see the entry
+of that date on focus. The real window still is not.)
 
 **And two remainders.** Banners drawn above a page are not inside its scrollable, so a very long
 tools-missing list can still squeeze the page below it, with the zoom-out key as the only remedy.
@@ -6453,7 +6456,9 @@ also the choice in force among several (the current place in the left-hand list,
 category, the current profile), and the current choice also changed its own label with a "> "
 prefix. The list of places is on every page, so the two meanings met on every screen, and the
 specification already said the opposite: one primary button per page. Six decisions came out of
-a read-only review of the toolkit's source, and each is held by a test.
+a read-only review of the toolkit's source. Tests hold all of them but the fifth, which they hold
+only in part: "What no test proves", below, says which part. (Corrected later the same day: this
+paragraph first said that each was held by a test, which that section contradicted.)
 
 **1. The mark of the current choice is the check glyph of the toolkit's icon font, never a
 character in a translation.** iced 0.14 embeds two fonts, Fira Sans and its icon font, and the
@@ -6496,12 +6501,37 @@ found what the 2026-12-20 measurement could not see, because it measured only th
 own primary label reads 4.43 to one on the light theme at rest and 3.58 under the pointer, its
 danger label 3.31 under the pointer, and a hovered danger fill in Dracula stood 2.72 to one from a
 box behind it. Each enabled fill is now stepped away from its label until the label reads at 4.6
-to one, WCAG's 4.5 with a margin for the last digits two luminance formulas disagree on. A fill that
-already reads is left exactly as iced draws it, and a test pins that. The ring of each filled
+to one, WCAG's 4.5 with a margin for the last digits two luminance formulas disagree on. A fill at
+rest that already reads is left exactly as iced draws it, and a test pins that on the secondary
+button, in every enabled state. The ring of each filled
 button is the colour of its label, so the 3.58 that this document called "the lowest value
 anywhere" on 2026-12-20 no longer stands: every ring on an enabled fill now reads at least as well
-as the label on it. The hover of the current choice now moves toward the page rather than toward
-the text, which raised the label instead of lowering it to 4.04.
+as the label on it.
+
+**The pointer moves the fill away from the label.** The rule above had a cost that nothing
+measured: iced darkens or lightens a hovered fill toward the label, the step that makes the label
+read brought it back, and it landed beside the fill at rest. The two stood 1.03 to one apart on a
+primary and on a danger button of the light theme, so pointing at the button showed nothing. The
+hovered fill of a primary, a danger and a current button is now derived from the fill at rest and
+no longer from iced's hovered colour: it is stepped toward black under a light label and toward
+white under a dark one, until it stands 1.21 to one from the fill at rest. That direction can only
+raise the contrast of the label and of the ring, so no threshold above had to give. It also
+replaces the rule this entry first had for the current choice, whose hover moved toward the page
+by a fixed share and could hardly be seen either.
+
+| Button | Light, before | Light, after | Dracula, before | Dracula, after |
+|---|---|---|---|---|
+| Primary | 1.03 | 1.239 | 1.30 | 1.212 |
+| Secondary | 1.40 | 1.396 | 1.21 | 1.208 |
+| Danger | 1.03 | 1.235 | 1.09 | 1.214 |
+| Current | 1.10 | 1.243 | 1.05 | 1.220 |
+
+The secondary button keeps iced's own colours, hovered one included, because they already differ
+enough. It is the one button whose hover goes toward the label in the light theme, from 7.14 to
+5.12 to one, which still reads. WCAG sets no minimum between two states of one control: the 1.20
+that `tests/colour.rs` asserts is this project's own floor. A pressed button takes the fill at rest
+again, as iced draws it, which is what the press looks like. One figure went down: the primary
+button of Dracula had 1.30 by moving toward its label, and has 1.212 by moving away from it.
 
 **A disabled label is measured under both ways of blending.** The GPU renderer blends a half
 transparent fill in linear light, the software renderer used on a computer with no graphics driver
@@ -6511,8 +6541,10 @@ disabled control is exempt from WCAG; the 3.2 is this project's own floor for "R
 is disabled when the window opens.
 
 **What the tests hold.** `tests/colour.rs` measures all five emphases, both themes and all four
-states for the label, the ring and the boundary of a control, and an exhaustive `match` with no
-wildcard arm means a sixth emphasis or surface does not compile until it is named there.
+states for the label, the ring and the boundary of a control. It measures the fill under the
+pointer against the fill at rest, against the page and against every other filled button. An
+exhaustive `match` with no wildcard arm means a sixth emphasis or surface does not compile until
+it is named there.
 `tests/choices.rs` holds the chips to one width and one height with a name too long for two lines,
 holds every label and chip in place across a change of choice, and holds the mark to one profile
 among three with the same ticks. Where the list of places and a page heading now read alike
@@ -6534,6 +6566,178 @@ current choice, so focusing it recolours the edge rather than changing its shape
 nothing is ticked, including at start-up, which follows the ticks rather than a choice. The mark is
 drawn at the size of the text, larger than the check inside a tick box. A label wider than its
 button is clipped at the button's outer edge, across its padding.
+
+## 2026-12-21 - The window remembers its theme and its language
+
+The window had one theme, fixed in the code, and the language of the desktop. It now has a sixth
+place, Preferences, with a theme (Dracula or light) and a language (the one of Windows, English or
+French), and one small file that remembers both. An independent review attacked the design before
+any code was written; what it changed is said below where it did.
+
+**Where the file is.** `%APPDATA%\WinForge\config\preferences.toml`, the per-user configuration
+folder that already holds the catalog overlay of the command line. Not beside the executable: that
+folder is the artifact one person hands to another, nothing is ever written into it, and a taste
+is not part of a profile. Not the registry: `RegistryAccess` is the only door to it and exists to
+apply the settings of a profile. When Windows gives no such folder the choice lasts for the
+session and the page says that it was not saved, rather than being saved in a temporary folder
+that anything may empty.
+
+**What it holds, and what a rewrite keeps.** `format = 1`, `theme` and `language`, each optional.
+The shape and its reader are in the core, which already depends on `toml`; the durable write is in
+the engine, beside the one of the receipts; the window gained no dependency. The document is kept
+whole as it was parsed, so a key a later build adds survives a choice made in this one, and so does
+a value this build does not know, until somebody chooses another one for that key.
+
+| The file | What the window does |
+|---|---|
+| is not there | defaults, no message, and nothing is created until somebody chooses |
+| cannot be read, or is damaged | defaults, the cause in the log and on the page, never written over |
+| has a later format number | the same, and the page names both numbers |
+| holds a key this build does not know | the key is kept when the file is written again |
+| holds an unknown value for a known key | default for that key, said in the log, and the value is kept |
+| cannot be written | the theme holds for the session, and the page says what was not saved |
+
+**A save reads the file again first.** Two windows can be open, and the second one to save must
+not put back what it read when it started. A save therefore reads, changes one key, and writes;
+when the change leaves the document as it was, nothing is written. That comparison is made on the
+file and not on what the window remembers: clicking the theme already on screen is still saved when
+another window saved the other one meanwhile. The file is written through a temporary with a name
+of its own, synced, then renamed. A file marked read-only is refused before that, because a rename
+is not guaranteed to respect the mark. No lock is taken, so two saves within the same few
+milliseconds can still lose one of two choices.
+
+**The theme applies at once and the language at the next start.** The texts live in one loader
+shared by the whole process, and switching it while something else looks a message up is a race
+this project has already met in its tests. The language is chosen once, before the toolkit starts,
+as before; the page says when a choice will apply. The order is `--language`, then the file, then
+Windows, then English. The mark on the page is the language that was saved, which is not always
+the one on screen, so a choice of language that could not be saved does not move it: nothing at all
+would come of it.
+
+**The elevated copy neither reads nor writes the file.** It may run as another account, whose
+preferences are not the person's. The window that starts it hands over the language it is showing
+and the theme on screen, as `--language` and `--theme`, taken from the two closed enumerations and
+never from a text that was read. A value the copy does not know is ignored and logged. It is known
+for a copy by the two arguments only the relaunch writes, the profile and the approved digest, and
+not by its elevation: the question "is this process elevated" answers no when it cannot tell, which
+is the safe answer before running something and the wrong one before writing a file. The first
+design had that term, and the review removed it. The refusal is in the handler of the two messages
+and not only in the disabled buttons.
+
+**The page follows the rules the others follow.** It opens with the focus on the theme in force:
+a key still down does nothing there, because its repeats are not presses, and a second press
+changes nothing on screen. That press is still a choice, and it is saved: with no file it creates
+one that names the theme on screen, and it replaces a theme this build does not know. Every message
+has a slot that is always there, because the toolkit keeps the focus by position and a box inserted
+above a button would take it away.
+
+**This page has no command, on purpose.** Whatever the window does to a computer, `winforge` has
+to be able to do, because the command line is the accessible path. A theme and a language of the
+window are not something done to the computer, and the command line already has `--language` for
+each command. It does not read this file: a script would then change language with a click made in
+a window.
+
+**Limits, accepted.** Comments and the order of the keys are lost when the file is written again.
+A process killed before the rename leaves its temporary behind. A value this build does not know is
+said in the log and not on the page. The theme does not follow the light or dark mode of Windows.
+The sixth entry makes the list of places taller than a window at the largest zooms, and the list
+does not scroll. Drawn at each zoom, its label is whole up to 1.8 in a window of the opening size
+and up to 1.4 in the smallest one, is cut at 1.9 and at 1.5, and is gone at 2.0 and from 1.6. Making
+the list scroll changes all six places and what the keyboard does in them, so it was left out of
+this change. (Amended on 2026-12-21: the list scrolls and follows the focus; see the entry of that
+date on focus.)
+
+---
+
+## 2026-12-21 - An elevated copy stays one when the selection it was handed cannot be used
+
+**What was wrong.** The copy that the window starts with administrator permission is handed a
+temporary profile and the digest of the approved plan. It was treated as such a copy only once that
+profile had been read. When the file could not be used (the temporary folder was cleaned, a path or
+an identifier that cannot be read), the window opened on Applications as an ordinary window:
+elevated, possibly under another account, and free to save, rename and delete the profiles in that
+account's Documents, and to run elevated what is meant to run without. Read in the code on
+2026-12-21, not seen happen.
+
+**Decided.**
+
+1. What the process is, is decided once, when the window is built: it was given the two arguments
+   only the relaunch writes, and it is elevated. The profile being usable decides what goes with
+   it: the page the window opens on, whether the approved plan starts by itself, the label of the
+   approved selection, and the note of an update plan about ticks that are not in it. In a copy
+   that was handed nothing usable the ticks are the person's own, so that note shows.
+2. Profiles are edited in no window that was given those two arguments, elevated or not. This
+   amends "The elevated copy edits nothing" (2026-12-09), which rested on the elevation. The
+   question "is this process elevated" answers no when it cannot tell: the safe answer before
+   running something, and the wrong one before writing a file. The preferences settled it the same
+   way earlier the same day.
+3. That window has a message of its own. The ordinary one names a file the person never chose and
+   sends them to choose below. This one says that the approved selection could not be used and why,
+   that nothing was installed or updated, and to close the window and start WinForge again.
+4. A saved profile that cannot be used keeps its reason under the chooser in every window. Only the
+   button that deletes it goes where profiles are not edited. The reason went with the button
+   until now, in a copy whose selection was usable too, against what `docs/interface.md` says.
+
+**Rejected.** Closing the copy: the window that asked for the permission has already gone, and the
+person would be left with nothing to read. Opening it on a page with nothing but the message: a
+seventh page for a case nobody has seen happen, when the limits above already make the ordinary
+pages safe there.
+
+**Limits.** A copy that did not obtain the elevation can no longer edit profiles, which it could.
+A plan made only of applications installed for one account holds nothing this window may run: its
+button is disabled, and the sentence above it speaks of a run that will not take place. That was
+already so for a copy whose selection was usable, and is on the roadmap.
+
+---
+
+## 2026-12-21 - What takes the focus is brought into view
+
+**What was wrong.** The toolkit moves the focus and scrolls nothing. Only the arrows of the list of
+applications moved it, to a proportion of its height, which is right only when every row is as tall
+as the next, and they are not. Tab moved nothing: past the last row on screen it
+went on to the next one, out of view, and the ring was nowhere to be seen. The same held for the
+categories when they overflow and for the choices of the preferences at a large zoom. The list of
+places on the left did not scroll at all, so its last entry was cut and then gone at the largest
+zooms, while Tab still reached it. The first of these was there before the preferences page. It was
+found by reading the code while that last limit was being designed away.
+
+**Decided.**
+
+1. After Tab, Shift+Tab and the arrows of the list, and after a page puts the focus on a control by
+   its name, the control that has the focus is brought into view in the nearest scrollable that
+   holds it.
+2. What is written under the control is brought with it, down to the next control of the same list.
+   In the list of applications only the tick box takes the focus, and the description, the reason an
+   application cannot be installed and the notice shown on ticking are written below it.
+3. The move is the smallest one that shows all of that, and there is none when it already shows.
+   What is taller than the view is shown from its top. The first control of a list takes it to its
+   very start and the last one to its very end, provided the control stays whole there: a heading
+   above the first and a note under the last have nothing to stop on, and the keyboard could not
+   reach them otherwise.
+4. A zoom does it too, because it changes what fits, but only when the scale changed, when the
+   control and what is written under it no longer show whole, and when they are at most one view
+   height away. A click gives the focus as well, so a person who ticked a row and then scrolled far
+   away with the wheel would otherwise be thrown back to it.
+5. The list of places is a scrollable, at every size and not only when it overflows, because the
+   toolkit keeps the focus by position in the tree. Its padding is inside it, so the bar floats
+   over an empty margin, and nothing moves when everything fits.
+6. The keys that read on (the arrows, Page Up, Page Down, Home, End) still belong to the page. The
+   list of places is moved by Tab, by the wheel and by its bar.
+
+**How.** Two walks of the tree, because the toolkit hands out the state of a scrollable before it
+visits what the scrollable holds: the first finds the focused control and what is around it, the
+second scrolls. The order after the toolkit's own move of focus comes from chaining the two tasks.
+A batch promises no order, and the toolkit's own way of following one operation with another stops
+after a move of focus, which ends with nothing to pass on.
+
+**What the tests hold.** `tests/focus_in_view.rs` runs the tasks the window returns on the toolkit's
+real interface, and reads where every control and every scrollable ended up. This project had
+written that no test could run them; it is true of the simulator, and not of the toolkit.
+
+**Limits.** Resizing the window does not bring the focused control back. What is in no scrollable is
+not moved: the search field, the chooser of profiles and the buttons of a page can still be out of
+the window when it is too small for them. Only the nearest scrollable moves, and no page puts one
+inside another today. The real window was not watched.
 
 ---
 

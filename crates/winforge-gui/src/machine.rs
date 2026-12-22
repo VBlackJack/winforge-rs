@@ -47,6 +47,7 @@ use winforge_engine::{
     WingetUpdateSource, missing_tools, winget_identifier,
 };
 
+use crate::system::Look;
 use crate::worker::{self, RunEnd, RunEvent};
 
 /// What detection found for one application.
@@ -214,6 +215,7 @@ pub trait Machine: Send + Sync + 'static {
         profile: &Path,
         digest: &str,
         kind: OperationKind,
+        look: Look,
     ) -> Result<(), ShellFailure>;
 }
 
@@ -290,8 +292,9 @@ impl Machine for SystemMachine {
         profile: &Path,
         digest: &str,
         kind: OperationKind,
+        look: Look,
     ) -> Result<(), ShellFailure> {
-        crate::system::relaunch_elevated(profile, digest, kind)
+        crate::system::relaunch_elevated(profile, digest, kind, look)
     }
 }
 

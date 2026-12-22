@@ -738,6 +738,179 @@ fn an_elevated_copy_edits_and_saves_no_profile() {
     );
 }
 
+/// The window opened with `--profile` on a file holding `text`, and with `digest` as the
+/// approved plan when there is one.
+fn handed_window(dir: &TempDir, text: &str, digest: Option<&str>, elevated: bool) -> App {
+    let handed = dir.path().join("handed");
+    std::fs::create_dir_all(&handed).unwrap();
+    std::fs::write(handed.join("profile.toml"), text).unwrap();
+    let mut machine = FakeMachine::new();
+    machine.elevated = elevated;
+    let mut config = config(Arc::new(machine), catalog(), dir.path(), None, Work::Inline);
+    config.profile_argument = Some(handed.join("profile.toml"));
+    config.approved_digest = digest.map(str::to_owned);
+    app_with(config)
+}
+
+/// The window of a relay copy handed a file that is not a profile.
+fn refused_relay_copy(dir: &TempDir, elevated: bool) -> App {
+    handed_window(dir, "this is not toml = = =", Some("approved"), elevated)
+}
+
+/// Asks `app`, which has the saved profile `mine` chosen with changed ticks, for every change
+/// to the saved profiles, and checks that none is offered or made.
+fn assert_profiles_are_left_alone(dir: &TempDir, app: &mut App, file: &Path) {
+    let before = std::fs::read_to_string(file).unwrap();
+    let folders = || std::fs::read_dir(profiles_folder(dir)).unwrap().count();
+    choose(app, "mine");
+    feed(app, [Message::Toggled(app_id("beta"), true)]);
+    assert!(app.profile_changed());
+    assert!(!app.can_edit_profiles());
+    {
+        let mut ui = draw(app, WINDOW);
+        for hidden in ["Save as", "Update profile", "Rename", "Delete"] {
+            assert!(!shows(&mut ui, hidden), "{hidden} is not offered");
+        }
+    }
+
+    feed(app, [Message::SaveProfile, Message::ProfileUpdate]);
+    for mode in [EditMode::SaveAs, EditMode::Rename] {
+        open(app, "mine", mode);
+        assert!(app.profile_edit().is_none(), "no edit opens");
+        type_name(app, "other");
+        feed(app, [Message::ProfileEditSubmit]);
+    }
+    open(app, "mine", EditMode::ConfirmDelete);
+    assert!(app.profile_edit().is_none(), "no delete is asked");
+    feed(
+        app,
+        [Message::ProfileEditSubmit, Message::ProfileDeleteConfirmed],
+    );
+
+    assert_eq!(folders(), 1, "nothing was saved or deleted");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), before);
+}
+
+#[test]
+fn a_refused_relay_copy_edits_saves_and_deletes_no_profile() {
+    let dir = TempDir::new().unwrap();
+    let file = save_user(&dir, "mine", &["alpha"]);
+    let mut app = refused_relay_copy(&dir, true);
+    assert!(app.is_elevated_copy());
+    assert_profiles_are_left_alone(&dir, &mut app, &file);
+}
+
+#[test]
+fn a_refused_relay_copy_that_is_not_known_to_be_elevated_edits_no_profile_either() {
+    let dir = TempDir::new().unwrap();
+    let file = save_user(&dir, "mine", &["alpha"]);
+    let mut app = refused_relay_copy(&dir, false);
+    assert!(!app.is_elevated_copy());
+    assert!(
+        matches!(
+            app.notice(),
+            Some(Banner::HandoffRefused {
+                problem: ProfileProblem::Unreadable(_),
+                ..
+            })
+        ),
+        "{:?}",
+        app.notice()
+    );
+    assert_profiles_are_left_alone(&dir, &mut app, &file);
+}
+
+#[test]
+fn a_relay_copy_with_a_usable_profile_that_is_not_known_to_be_elevated_saves_nothing() {
+    let dir = TempDir::new().unwrap();
+    let text = "name = \"selection-test\"\ndescription = \"handed over\"\n\n\
+                [[applications]]\napp_id = \"beta\"\nselected = true\n";
+    let mut app = handed_window(&dir, text, Some("approved"), false);
+    assert_eq!(*app.selection(), ids(&["beta"]), "the profile is usable");
+    assert!(!app.is_elevated_copy());
+    assert!(!app.can_edit_profiles());
+
+    feed(&mut app, [Message::SaveProfile]);
+
+    assert!(!profiles_folder(&dir).exists(), "nothing is saved");
+}
+
+#[test]
+fn an_unusable_profile_named_without_a_digest_leaves_the_window_ordinary() {
+    let dir = TempDir::new().unwrap();
+    let app = handed_window(&dir, "this is not toml = = =", None, true);
+
+    assert!(!app.is_elevated_copy());
+    assert!(app.can_edit_profiles());
+    assert!(
+        matches!(
+            app.notice(),
+            Some(Banner::ProfileRejected {
+                problem: ProfileProblem::Unreadable(_),
+                ..
+            })
+        ),
+        "{:?}",
+        app.notice()
+    );
+}
+
+#[test]
+fn a_refused_relay_copy_says_why_a_saved_profile_cannot_be_used_and_offers_no_delete() {
+    let dir = TempDir::new().unwrap();
+    let broken = profiles_folder(&dir).join("broken");
+    std::fs::create_dir_all(&broken).unwrap();
+    std::fs::write(broken.join("profile.toml"), "this is [not toml").unwrap();
+    let app = refused_relay_copy(&dir, true);
+
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(
+            text_containing_any(&mut ui, &["The saved profile"]).is_some(),
+            "the reason is visible text"
+        );
+        assert!(shows(&mut ui, "broken (saved by you)"), "it is listed");
+        assert!(!shows(&mut ui, "Delete"), "no delete is offered");
+    }
+    assert!(
+        press(&app, "broken (saved by you)").is_empty(),
+        "its button is disabled"
+    );
+}
+
+#[test]
+fn a_damaged_profile_beside_the_executable_leaves_an_elevated_window_ordinary() {
+    let dir = TempDir::new().unwrap();
+    save_user(&dir, "mine", &["alpha"]);
+    let beside = dir.path().join("beside");
+    std::fs::create_dir_all(&beside).unwrap();
+    std::fs::write(beside.join("profile.toml"), "this is not toml = = =").unwrap();
+    let mut app = app_with(config(
+        Arc::new(FakeMachine::new()),
+        catalog(),
+        dir.path(),
+        Some(beside),
+        Work::Inline,
+    ));
+
+    assert!(!app.is_elevated_copy());
+    assert!(app.can_edit_profiles());
+    assert!(
+        matches!(
+            app.notice(),
+            Some(Banner::ProfileRejected {
+                problem: ProfileProblem::Unreadable(_),
+                ..
+            })
+        ),
+        "{:?}",
+        app.notice()
+    );
+    choose(&mut app, "mine");
+    let mut ui = draw(&app, WINDOW);
+    assert!(shows(&mut ui, "Save as"));
+}
+
 #[test]
 fn a_ticked_per_user_application_says_so_in_its_row() {
     let dir = TempDir::new().unwrap();

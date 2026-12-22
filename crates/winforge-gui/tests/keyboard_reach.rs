@@ -21,12 +21,11 @@
 //! it is for and a control that goes inert keeps the focus it held, and no page pushes its own
 //! buttons out of the window.
 //!
-//! The toolkit runs a widget operation (a scroll, a focus) only in a real window, and the
-//! simulator these tests draw with cannot run one. So what is pinned is each link a key goes
-//! through: the key is turned into a message by the window's own shortcut function, the message
-//! asks for a scroll or a focus by a name, and the page drawn carries a widget of that name.
-//! What the toolkit does with the name is the toolkit's. The arithmetic of a step is pinned by
-//! the unit tests of `scroll`.
+//! The simulator these tests draw with cannot run a widget operation (a scroll, a focus). So
+//! what is pinned here is each link a key goes through: the key is turned into a message by the
+//! window's own shortcut function, the message asks for a scroll or a focus by a name, and the
+//! page drawn carries a widget of that name. The arithmetic of a step is pinned by the unit
+//! tests of `scroll`, and `focus_in_view.rs` runs the operations themselves.
 //!
 //! The language is process-wide and `App::update` resets it, so every test says it wants
 //! English after its last message and before it draws.
@@ -48,8 +47,8 @@ use winforge_core::plan::PlanId;
 use winforge_core::receipt::{RECEIPT_FORMAT, Receipt};
 use winforge_gui::app::{
     AFTERWARDS_LIST, AFTERWARDS_PRIMARY, APPLICATIONS_LIST, App, Message, PLAN_BACK, PLAN_LIST,
-    PLAN_START, PROGRESS_CONTROL, PROGRESS_LOG, PROGRESS_ROWS, Place, PlanState, UPDATES_CHECK,
-    UPDATES_PAGE, Work, shortcut,
+    PLAN_START, PREFERENCES_PAGE, PREFERENCES_THEME, PROGRESS_CONTROL, PROGRESS_LOG, PROGRESS_ROWS,
+    Place, PlanState, UPDATES_CHECK, UPDATES_PAGE, Work, shortcut,
 };
 use winforge_gui::i18n::use_language;
 use winforge_gui::machine::Machine;
@@ -262,12 +261,21 @@ fn every_page_sends_the_reading_keys_to_its_own_scrollable_and_the_page_draws_on
         Work::Inline,
     ));
     feed(&mut on_updates, [Message::Navigate(Place::Updates)]);
+    let mut on_preferences = app_with(config(
+        Arc::new(FakeMachine::new()),
+        many_applications(3),
+        dir.path(),
+        None,
+        Work::Inline,
+    ));
+    feed(&mut on_preferences, [Message::Navigate(Place::Preferences)]);
 
-    let pages: [(&str, &mut App, &'static str); 4] = [
+    let pages: [(&str, &mut App, &'static str); 5] = [
         ("the plan", &mut on_a_plan, PLAN_LIST),
         ("the run", &mut on_a_run, PROGRESS_ROWS),
         ("the result", &mut on_a_result, AFTERWARDS_LIST),
         ("the updates", &mut on_updates, UPDATES_PAGE),
+        ("the preferences", &mut on_preferences, PREFERENCES_PAGE),
     ];
     for (page, app, target) in pages {
         for (named_key, key) in READING_KEYS {
@@ -455,6 +463,12 @@ fn opening_a_page_focuses_the_control_it_is_for_and_a_control_of_that_name_is_dr
     assert_eq!(app.last_focus_request(), Some(UPDATES_CHECK));
     use_language("en");
     assert!(named(&mut draw(&app, WINDOW), UPDATES_CHECK).is_some());
+
+    // Preferences: the theme in force.
+    feed(&mut app, [Message::Navigate(Place::Preferences)]);
+    assert_eq!(app.last_focus_request(), Some(PREFERENCES_THEME));
+    use_language("en");
+    assert!(named(&mut draw(&app, WINDOW), PREFERENCES_THEME).is_some());
 
     // The plan: the way back, never the button that starts the run.
     let app = on_a_plan_of(3, &TempDir::new().unwrap(), Work::Inline);

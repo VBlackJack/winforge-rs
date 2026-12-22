@@ -26,7 +26,7 @@ or it ticks an application the catalog does not have (one the person could not u
 since it has no row, and which would fail every plan). The same rule applies to the saved
 profiles, which are then left out of the chooser.
 
-## Five places, in a left-hand list
+## Six places, in a left-hand list
 
 The list marks the place on screen with a check mark in front of its name, never by changing the
 name. Every button says one thing with its look: the solid violet one is the action of the page,
@@ -55,8 +55,9 @@ a pale tint with a violet edge is the choice in force among several, and red des
   no button is the violet one: it exists because the delete cannot be undone. A shipped
   profile is never changed: it offers only "Save as", with `<name>-2` suggested, and says why.
   A profile beside the
-  executable offers only "Save as". The elevated copy offers no edit at all, nor the save on
-  Result, because it may run as another account whose Documents are not the person's.
+  executable offers only "Save as". A copy that WinForge starts to carry out an approved plan
+  offers no edit at all, nor the save on Result, whether or not it obtained the administrator
+  permission, because it may run as another account whose Documents are not the person's.
 - "Update profile" writes the ticks into the file and nothing else. The profiles it inherits
   stay, an installation order it declares for an application stays, and a tick that differs from
   what its parents give is written as a line of its own. A tick that agrees with them is not
@@ -164,6 +165,26 @@ One primary button. One way back.
   taken up. There is no listing of what is installed beside what has a newer version, no way to
   run what an elevated copy left out, and a package that winget pins is not offered.
 
+### 6. Preferences
+
+- The last entry of the list, and the one that can always be opened, a run in progress included.
+- The theme, Dracula or light, applied to the window at once. The page opens with the focus on
+  the theme in force, so a second press of Enter changes nothing on screen and saves that theme.
+- The language: the one of Windows, English or French. It applies the next time WinForge opens,
+  and the page says so in a sentence. Nothing in the running window changes language.
+- The choices are kept in `%APPDATA%\WinForge\config\preferences.toml`, described in
+  `docs/format.md`. The file is written when somebody chooses, never when the window opens.
+- A file that cannot be read, is damaged or was written by a newer version is left exactly as it
+  is: the window opens with the defaults, the page says why, and no choice is saved over it. A
+  choice that could not be saved says so under the choices it belongs to. The theme then lasts
+  until the window closes; the language would have no effect at all, so its mark does not move.
+- The copy WinForge starts with administrator permission shows the page with every choice
+  disabled and a sentence saying why. It may run as another account, so it neither reads nor
+  writes that account's file: the window that starts it hands over the language and the theme it
+  is showing, on the command line, from a closed set of values.
+- Limits, for now. The theme does not follow the light or dark mode of Windows. The command line
+  does not read this file: it has `--language`, for one command at a time.
+
 ## Administrator permission
 
 One prompt, at the start of the run, when the plan needs it. Never one per application.
@@ -189,6 +210,10 @@ approved, before anything is left out. A window the person started elevated them
 given those arguments and runs everything, as before. There is no gesture yet to run what was
 left out: start WinForge again normally, tick it again and install it, or for an update press
 "Check for updates" again.
+
+A copy stays a copy when the selection it was handed cannot be used. It then opens on
+Applications, and says why, that nothing was installed or updated, and to start WinForge again. If
+it is used all the same, it leaves the same operations out and edits no profile.
 
 When the window is not elevated and the plan needs it, pressing the button hands the
 selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the
@@ -250,6 +275,11 @@ What was done about it, and what it is worth:
   in focus at all: a focus ring, Tab and Shift+Tab, arrows that scroll a row into view,
   Space and Enter to activate, Ctrl+F to search, Escape to go back. The profile chooser is
   a row of buttons rather than a dropdown for the same reason.
+- A control that takes focus with Tab, Shift+Tab or the arrows, or when a page opens, is brought
+  into view with what is written under it, in the list that holds it: the applications, the
+  categories, the preferences and the places on the left, which scroll like the rest. A zoom does
+  the same when the control is not far from view. Resizing the window does not, and what is outside
+  a list is not moved.
 - That makes the window usable without a mouse. It does not make it usable without sight.
 
 **Decided 2026-12-03: this ships, and it is stated plainly.** The accessible path is the
@@ -268,9 +298,12 @@ command line could only be handed a file path.
 Editing profiles follows the same rule: `winforge profiles save`, `profiles save --update`,
 `profiles rename` and `profiles delete` do what the window's buttons do, on the same folder.
 
-Also measured and not yet addressed: the theme is fixed (Dracula; the contrast tests also cover
-Light, the other one the window may offer), there is no high-contrast mode, and text does not
-follow the system text size (Ctrl+plus and Ctrl+minus zoom).
+One page of the window has no such command: the Preferences choose the look and the language of
+the window, and mean nothing without it. The language of a command is its `--language` option.
+
+Also measured and not yet addressed: the window offers two themes, Dracula and light, and both
+are measured by the contrast tests, but there is no high-contrast mode, and text does not follow
+the system text size (Ctrl+plus and Ctrl+minus zoom).
 
 ## Rendering on a computer with no graphics driver
 

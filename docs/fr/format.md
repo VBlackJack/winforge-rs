@@ -19,8 +19,9 @@ que les formats sur disque peuvent changer dans une version ultérieure sans auc
 qu'aucun chemin de mise à jour n'est promis vers la version suivante. Cet avertissement est dans
 le corps de la release publiée, pas seulement dans ce dépôt. Il nomme le profil, les reçus,
 l'état de reprise et la configuration ; le manifeste d'archive n'est pas dans sa liste, bien que
-cette version en écrive un, et "configuration" n'a pas de ligne dans le tableau ci-dessous. Un
-fichier écrit par cette version est donc lu par une version ultérieure quand les numéros
+cette version en écrive un, et cette version n'écrivait aucun fichier de configuration : les
+préférences de la fenêtre, dans le tableau ci-dessous, sont le premier, et sont venues après elle.
+Un fichier écrit par cette version est donc lu par une version ultérieure quand les numéros
 ci-dessous l'autorisent, et rien ne promet qu'il le sera.
 
 ## Chaque forme numérotée, et ce que son lecteur accepte
@@ -31,8 +32,10 @@ un reçu, un état de reprise et un enregistrement de réglages, le marqueur de 
 remplace un état de reprise, `run.lock` dans le dossier des reçus, le temporaire qu'un magasin de
 profils écrit quand il remplace un profil, et les journaux par application ne portent aucun numéro
 et n'ont aucun lecteur, et les chemins des journaux sont gelés comme des chemins et non comme une
-forme. Deux d'entre eux portent un motif plutôt qu'un nom : celui du magasin de profils est
-`profile.toml.<pid>-<millis>.tmp`, construit depuis le processus et l'horloge, et les journaux
+forme. Le temporaire des préférences de la fenêtre est aussi de cette liste. Trois d'entre eux
+portent un motif plutôt qu'un nom : celui du magasin de profils est
+`profile.toml.<pid>-<millis>.tmp`, construit depuis le processus et l'horloge, celui des
+préférences est `preferences.toml.<pid>-<millis>.tmp`, construit de la même façon, et les journaux
 portent le plan et l'application. Un motif se gèle, mais pas comme un nom se gèle, et cette page
 le dit plutôt que de lister un nom que personne ne peut prévoir.
 
@@ -54,8 +57,10 @@ que le jour où quelqu'un l'écrit.
 
 Le numéro de format est la première chose lue, avant le corps, pour qu'un fichier venant d'une
 version que celle-ci ne comprend pas soit refusé pour son numéro plutôt que pour son contenu :
-les lecteurs JSON répondent un refus de format nommant les numéros, et le lecteur TOML répond une
-erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide.
+les lecteurs JSON répondent un refus de format nommant les numéros, le lecteur TOML du catalogue et
+des profils répond une erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide, et
+le lecteur des préférences de la fenêtre répond un refus à part, parce que la fenêtre ne dit pas ce
+cas avec les mots d'un fichier abîmé.
 
 | Forme | Fichier | Numéro écrit | Ce que le lecteur accepte | Où est le contrôle |
 |---|---|---|---|---|
@@ -66,10 +71,11 @@ erreur d'analyse qui porte ce refus, pas une plainte sur du TOML invalide.
 | Profil enregistré ou portable | `profile.toml`, dans une archive et dans chaque dossier du magasin de profils enregistrés | 2 (`PROFILE_FORMAT` encore, la même constante) | les deux mêmes numéros, et ce fichier ne porte pas d'en-tête | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Réglage du catalogue | `<racine du catalogue>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), et le champ est facultatif | même règle qu'un fichier d'application | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Enregistrement des réglages | `settings-records/<id de plan>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 seulement, lu comme `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, tous deux à 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
+| Préférences de la fenêtre | `%APPDATA%\WinForge\config\preferences.toml` | 1 (`PREFERENCES_FORMAT`), et le champ est facultatif | 1 seulement, ou pas de champ du tout ; 0 et tout ce qui dépasse 1 sont refusés | `winforge-core/src/preferences.rs`, `read_preferences` |
 | Manifeste d'archive | `artifacts/manifest.json` | 1 (`MANIFEST_FORMAT`) | 1 seulement, lu comme `MIN_MANIFEST_FORMAT..=MANIFEST_FORMAT`, tous deux à 1 | `winforge-engine/src/archive.rs`, `read_manifest` |
 | Sortie lisible par un programme | sortie standard, sous `--json` | 1 pour chaque forme sauf une, 2 pour `removals` | rien dans ce programme ne la relit | `winforge-cli/src/session.rs`, `JsonShape::format` |
 
-Six choses de ce tableau méritent une seconde lecture.
+Sept choses de ce tableau méritent une seconde lecture.
 
 **Un numéro absent vaut format 1, pour les fichiers TOML seulement.** Une personne qui écrit un
 fichier de catalogue ou un profil à la main n'a pas à le marquer, et le programme le marque quand
@@ -107,6 +113,20 @@ profil. Pour la sortie lisible par un programme, cela met une obligation sur le 
 elle est écrite ici parce que rien d'autre ne l'énonce : **un lecteur de `--json` doit ignorer
 les clés qu'il ne connaît pas.** Le numéro lui dit ce que veulent dire les clés qu'il
 reconnaît, et rien du tout sur la présence des autres.
+
+**Les préférences de la fenêtre conservent ce que ce programme ne connaît pas.** Le fichier porte
+`theme` (`dracula` ou `light`) et `language` (`en` ou `fr`), chacun facultatif : un thème absent
+vaut Dracula, et une langue absente vaut la langue de Windows, ce qui est aussi la façon dont ce
+choix s'enregistre. Une clé que cette version ne connaît pas, à n'importe quelle profondeur, est
+conservée quand le fichier est réécrit. Une valeur inconnue pour une clé connue compte comme
+absente, et reste dans le fichier jusqu'à ce que quelqu'un en choisisse une autre. Un fichier qui
+ne peut pas être lu ou analysé, ou dont le numéro dépasse 1, n'est jamais réécrit. Ce qu'une
+réécriture perd, ce sont les commentaires et l'ordre des clés, parce que le fichier est analysé en
+valeur et réécrit depuis elle, et un lien portant ce nom est remplacé par un fichier. Deux fenêtres
+qui enregistrent dans les mêmes millisecondes peuvent perdre l'un des deux choix, et un processus
+tué avant le renommage laisse son temporaire derrière lui : rien ne le lit et rien ne le supprime.
+Un fichier marqué en lecture seule est laissé tel quel, et la page dit que le choix n'a pas été
+enregistré.
 
 **Un enregistrement de réglages porte le nom d'un reçu et n'en est pas un.** Les deux s'appellent
 `<id de plan>.json`, et ce sont les dossiers qui les distinguent : un enregistrement vit dans

@@ -6,7 +6,7 @@
 
 window-title = WinForge
 
-# La liste des quatre endroits, à gauche.
+# La liste des endroits, à gauche.
 nav-title = WinForge
 nav-applications = Applications
 nav-plan = Plan
@@ -293,6 +293,8 @@ after-start-over-update = Chercher de nouveau les mises à jour
 # Messages au-dessus d'une page.
 banner-profile-unreadable = Le profil { $path } n'a pas pu être utilisé : { $detail } Choisissez plutôt des applications ci-dessous.
 banner-profile-empty = Le profil { $path } ne coche ni application ni réglage. Choisissez plutôt des applications ci-dessous.
+banner-handoff-unreadable = WinForge s'est relancé avec le plan que vous avez approuvé, mais cette fenêtre n'a pas pu utiliser la sélection qui lui a été transmise ({ $path }) : { $detail } Rien n'a été installé ni mis à jour. Fermez cette fenêtre et relancez WinForge.
+banner-handoff-empty = WinForge s'est relancé avec le plan que vous avez approuvé, mais cette fenêtre n'a pas pu utiliser la sélection qui lui a été transmise ({ $path }) : elle ne coche ni application ni réglage. Rien n'a été installé ni mis à jour. Fermez cette fenêtre et relancez WinForge.
 banner-profile-saved = Enregistré sous { $path }. Placez ce fichier à côté de winforge-gui.exe et transmettez le dossier.
 banner-resume-interrupted =
     { $count ->
@@ -647,3 +649,23 @@ store-ambiguous = { $count } profils enregistrés s'appellent { $name }.
 store-changed = Le fichier { $path } a changé depuis que WinForge l'a lu. La liste a été relue : vérifiez le profil, puis réessayez.
 store-empty = Cochez d'abord au moins une application : un profil doit cocher une application ou un réglage.
 store-serialize = Le profil n'a pas pu être transformé en fichier TOML : { $detail }
+
+# Les préférences : le thème et la langue de la fenêtre.
+nav-preferences = Préférences
+preferences-heading = Préférences
+preferences-relay-note = WinForge a ouvert cette fenêtre lui-même pour exécuter un plan que vous avez approuvé. Le thème et la langue se choisissent dans la fenêtre que vous ouvrez vous-même.
+preferences-file-unreadable = Vos préférences enregistrées n'ont pas pu être lues. WinForge a laissé le fichier tel quel. { $detail }
+preferences-file-later = Vos préférences ont été enregistrées par une version plus récente de WinForge (format { $found }, cette version lit le format { $expected }). WinForge a laissé le fichier tel quel : { $path }
+preferences-theme-title = Thème
+preferences-theme-dracula = Dracula (sombre)
+preferences-theme-light = Clair
+preferences-theme-not-saved = Ce thème reste en place jusqu'à la fermeture de WinForge, mais il n'a pas été enregistré. { $detail }
+preferences-language-title = Langue
+preferences-language-windows = Langue de Windows
+preferences-language-english = English
+preferences-language-french = Français
+preferences-language-note = La langue change à la prochaine ouverture de WinForge.
+preferences-language-not-saved = Votre choix de langue n'a pas été enregistré : il ne s'appliquera pas à la prochaine ouverture de WinForge. { $detail }
+preferences-not-saved-file = WinForge n'enregistre jamais par-dessus un fichier de préférences qu'il ne peut pas utiliser.
+preferences-not-saved-no-folder = Windows n'a donné à WinForge aucun dossier pour ses préférences.
+preferences-not-saved-form = Les préférences n'ont pas pu être écrites sous forme de texte : { $detail }

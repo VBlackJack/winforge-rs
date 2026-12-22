@@ -2373,6 +2373,10 @@ fn the_places_that_have_nothing_to_show_cannot_be_opened() {
     assert!(!app.can_open(Place::Plan), "nothing is ticked");
     assert!(!app.can_open(Place::Progress));
     assert!(!app.can_open(Place::Afterwards));
+    assert!(
+        app.can_open(Place::Preferences),
+        "there is always a theme and a language to choose"
+    );
     feed(&mut app, [Message::Navigate(Place::Plan)]);
     assert_eq!(app.place(), Place::Applications);
     feed(&mut app, [Message::Toggled(app_id("beta"), true)]);
