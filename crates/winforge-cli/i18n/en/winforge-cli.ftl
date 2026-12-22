@@ -38,7 +38,7 @@ cli-command-resume = Pick up what a restart interrupted: show the plan for what 
 cli-command-receipts = Show what past installations did.
 cli-command-receipts-list = List the receipts.
 cli-command-receipts-show = Show one receipt.
-cli-command-uninstall = Remove applications that winforge installed.
+cli-command-uninstall = Remove applications that WinForge installed.
 cli-command-settings = List, check and apply Windows settings. Without a subcommand, lists them.
 cli-command-settings-list = List the settings the catalog has. The registry is not read.
 cli-command-settings-status = List the settings and show what is in place for each.
@@ -67,6 +67,7 @@ cli-arg-update-dry-run = Show the plan and stop.
 cli-arg-resume-yes = Do not ask for confirmation.
 cli-arg-resume-dry-run = Show the plan and stop.
 cli-arg-resume-list = List the interrupted runs and stop.
+cli-arg-resume-forget = Set the newest interrupted run aside, so that it is not offered again.
 cli-arg-receipts-plan-id = The plan identifier, as "receipts list" shows it.
 cli-arg-uninstall-apps = The applications to remove.
 cli-arg-uninstall-yes = Do not ask for confirmation.
@@ -140,7 +141,7 @@ save-profile-written =
     } and { $settings ->
         [one] { $settings } setting
        *[other] { $settings } settings
-    }. Put that file next to winforge and hand the folder on.
+    }. Put that file next to WinForge and hand the folder on.
 search-none =No application matches "{ $text }".
 
 status-installed = installed
@@ -192,7 +193,7 @@ update-gap-prefers-another-source = it asks to be updated from { $source }, whic
 ## Why detection cannot decide, and why an installer cannot run without a window
 
 detection-obstacle-command = detection by running a command is not implemented yet
-detection-obstacle-store-app = a Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator rights)
+detection-obstacle-store-app = a Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator permission)
 detection-obstacle-windows-feature = detection of a Windows optional feature is not implemented yet
 detection-failure-no-candidate = the file rule lists no place to look
 detection-failure-too-many-wildcards = the path { $path } has more than one wildcard, and only one * is supported
@@ -227,7 +228,7 @@ plan-operations-heading =
     }
 plan-operation = { $index }. { $name } ({ $id }) - { $source } { $identifier }
 plan-operation-required-by = needed by { $app }: { $reason }
-plan-operation-elevation = needs administrator rights
+plan-operation-elevation = needs administrator permission
 plan-operation-per-user = installs only for the account running WinForge, so other users of this computer will not have it, and is never run elevated
 
 plan-skipped-none = Nothing is left out.
@@ -250,7 +251,7 @@ plan-skipped-no-update-offered = no update planned, because { $reason }
 plan-skipped-presence-disputed = this program does not find it, but winget sees { $installed } installed and offers { $available }. The two disagree: that is reported here and not settled, and nothing is planned for it
 
 plan-summary = { $install } to install, { $skipped } left out.
-plan-needs-elevation = Administrator rights are needed for: { $apps }.
+plan-needs-elevation = Administrator permission is needed for: { $apps }.
 
 update-plan-heading =
     { $count ->
@@ -312,22 +313,22 @@ profile-settings-not-applied-note =
     }
 install-needs-elevation =
     { $count ->
-        [one] Nothing was installed: { $apps } needs administrator rights, so close winforge and open it again with "Run as administrator".
-       *[other] Nothing was installed: { $apps } need administrator rights, so close winforge and open it again with "Run as administrator".
+        [one] Nothing was installed: { $apps } needs administrator permission, so close WinForge and open it again with "Run as administrator".
+       *[other] Nothing was installed: { $apps } need administrator permission, so close WinForge and open it again with "Run as administrator".
     }
 
 install-tool-missing = Nothing was downloaded: { $tool } is not installed on this computer, and the plan needs it for { $apps }. Install { $tool }, then run this command again.
 
-install-tool-missing-flag = Nothing was downloaded: { $tool } is not installed on this computer, and the plan needs it for { $apps }. Install { $tool }, or run this command again with { $flag } and winforge will install it first.
+install-tool-missing-flag = Nothing was downloaded: { $tool } is not installed on this computer, and the plan needs it for { $apps }. Install { $tool }, or run this command again with { $flag } and WinForge will install it first.
 
 ## Installing winget first
 
 cli-arg-install-install-winget = Install winget first if this computer has none. With --yes, this flag is the agreement to download and install it.
-bootstrap-offer = { $tool } is not installed on this computer. winforge can download about { $size } MB from { $hosts } and install { $tool } for { $account }. Download and install { $tool } now? { $hint }
+bootstrap-offer = { $tool } is not installed on this computer. WinForge can download about { $size } MB from { $hosts } and install { $tool } for { $account }. Download and install { $tool } now? { $hint }
 bootstrap-declined = Cancelled. { $tool } was not installed, and no application was installed either.
 bootstrap-account-known = the account { $account }
-bootstrap-account-unknown = an account winforge could not read
-bootstrap-needs-elevation = Nothing was downloaded: installing { $tool } needs administrator rights, so close winforge and open it again with "Run as administrator".
+bootstrap-account-unknown = an account WinForge could not read
+bootstrap-needs-elevation = Nothing was downloaded: installing { $tool } needs administrator permission, so close WinForge and open it again with "Run as administrator".
 bootstrap-step-download = Downloading about { $size } MB to install { $tool }, this takes a few minutes...
 bootstrap-step-deploy = Installing { $tool }...
 bootstrap-step-check = Checking that { $tool } answers...
@@ -414,7 +415,7 @@ receipt-entry-unverified = the installer was not checked against a published dig
 receipt-summary = { $succeeded } succeeded, { $failed } failed.
 receipt-summary-unverified = { $succeeded } succeeded, { $unverified } not verified, { $failed } failed.
 receipt-restart-pending = Restart the computer to finish installing.
-receipt-by-hand-heading = These cannot be removed silently, so winforge will not run them for you:
+receipt-by-hand-heading = These cannot be removed silently, so WinForge will not run them for you:
 receipt-by-hand-command = To remove { $name }, run this command yourself:
 receipt-by-hand-none = { $name } publishes no way of removing it: use Windows Settings, Installed apps.
 
@@ -488,7 +489,7 @@ removal-blocker-method-not-recorded = no way of removing it was recorded
 removal-blocker-publishes-no-quiet-command = it publishes no command that removes it without a window
 removal-blocker-publishes-no-method = the application publishes no way of removing it
 removal-blocker-manager-not-supported = the package manager { $manager } is not one this version can drive
-removal-blocker-needs-elevation = it needs administrator rights and this run does not have them
+removal-blocker-needs-elevation = it needs administrator permission and this run does not have it
 
 ## Catalog
 
@@ -511,8 +512,8 @@ import-not-written = Nothing was written. Pass --catalog with a folder to write 
 
 ## Portable mode
 
-portable-found = Found { $file } next to winforge: using it as the profile.
-portable-nothing-found = Nothing to do: give a command, or put a file named { $file } next to winforge.
+portable-found = Found { $file } next to WinForge: using it as the profile.
+portable-nothing-found = Nothing to do: give a command, or put a file named { $file } next to WinForge.
 portable-press-enter = Press Enter to close this window.
 
 ## Errors
@@ -541,8 +542,8 @@ error-profile-ticks-no-setting = The profile { $profile } ticks no setting, so t
 error-no-settings-record = There is no settings record for plan { $id }.
 error-settings-record-format = { $path } is a settings record in format { $found }, and this version reads formats { $min } to { $expected }.
 error-receipt-not-found = There is no receipt for plan { $id }. "winforge receipts" lists them.
-error-no-receipt-for = No receipt shows that winforge installed { $id }, so it will not remove it.
-error-no-readable-receipt-for = No receipt that winforge could read shows that it installed { $id }, so winforge will not remove it.
+error-no-receipt-for = No receipt shows that WinForge installed { $id }, so it will not remove it.
+error-no-readable-receipt-for = No receipt that WinForge could read shows that it installed { $id }, so WinForge will not remove it.
 error-io = Cannot access { $path }: { $detail }
 error-output = Cannot write the output: { $detail }
 error-json = Cannot produce JSON: { $detail }
@@ -682,8 +683,8 @@ update-confirm =
 update-declined = Cancelled. Nothing was updated.
 update-needs-elevation =
     { $count ->
-        [one] Nothing was updated: { $apps } needs administrator rights, so close winforge and open it again with "Run as administrator".
-       *[other] Nothing was updated: { $apps } need administrator rights, so close winforge and open it again with "Run as administrator".
+        [one] Nothing was updated: { $apps } needs administrator permission, so close WinForge and open it again with "Run as administrator".
+       *[other] Nothing was updated: { $apps } need administrator permission, so close WinForge and open it again with "Run as administrator".
     }
 update-progress-started = [{ $index }/{ $total }] Updating { $name }...
 update-progress-retrying = Another installation is running, trying to update { $name } again ({ $attempt } of { $of })...
@@ -699,14 +700,14 @@ update-summary = { $updated } updated, { $unverified } not verified, { $failed }
 update-restart-pending = Restart the computer to finish updating.
 update-resume-waiting =
     { $count ->
-        [one] An update run that stopped is waiting: { $count } application is left (plan { $id }). It stays saved if you start a new plan. "winforge resume" cannot continue an update run: to finish it, run "winforge update { $ids }".
-       *[other] An update run that stopped is waiting: { $count } applications are left (plan { $id }). It stays saved if you start a new plan. "winforge resume" cannot continue an update run: to finish it, run "winforge update { $ids }".
+        [one] An update run that stopped is waiting: { $count } application is left (plan { $id }). It stays saved if you start a new plan. "winforge resume" cannot continue an update run. To update what is left, run "winforge update { $ids }". WinForge does not notice that it was done, so this message comes back until "winforge resume --forget".
+       *[other] An update run that stopped is waiting: { $count } applications are left (plan { $id }). It stays saved if you start a new plan. "winforge resume" cannot continue an update run. To update what is left, run "winforge update { $ids }". WinForge does not notice that it was done, so this message comes back until "winforge resume --forget".
     }
 
 ## Resuming
 
 resume-none = Nothing to pick up: no run stopped before the end of its plan.
-resume-taken-up = The saved state this run was about to pick up was taken up by another run, so there is nothing left for this one to do.
+resume-taken-up = The saved state this run had read is no longer waiting: another WinForge took it up, or it was set aside. There is nothing left for this one to do.
 resume-unreadable = This saved state could not be read: { $detail }
 resume-all-unreadable =
     { $damaged ->
@@ -738,10 +739,15 @@ resume-others-waiting =
        *[other] { $count } older interrupted runs are also waiting. "winforge resume --list" shows them all.
     }
 resume-nothing-left = Everything that was left is already on the computer, so there is nothing to do.
+resume-forgotten =
+    { $count ->
+        [one] The saved run of plan { $id }, which stopped { $stopped }, is set aside. { $count } application was left: { $apps }. It is not offered again. Its file is kept as { $file }.
+       *[other] The saved run of plan { $id }, which stopped { $stopped }, is set aside. { $count } applications were left: { $apps }. It is not offered again. Its file is kept as { $file }.
+    }
 resume-update-refused =
     { $count ->
-        [one] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } application is left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To finish it, run "winforge update { $ids }".
-       *[other] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } applications are left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To finish it, run "winforge update { $ids }".
+        [one] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } application is left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To update what is left, run "winforge update { $ids }". WinForge does not notice that it was done, so this message comes back until "winforge resume --forget".
+       *[other] Plan { $id } was an update run that stopped { $stopped } because { $reason }. { $count } applications are left: { $apps }. "winforge resume" cannot continue an update run, so the saved state was left as it is. To update what is left, run "winforge update { $ids }". WinForge does not notice that it was done, so this message comes back until "winforge resume --forget".
     }
 
 ## Why an operation failed, as a clause that follows "failed:"
@@ -749,7 +755,7 @@ resume-update-refused =
 failure-cause-not-in-catalog = the catalog does not have this application
 failure-cause-not-detected = this application is not detected as installed, so it is not updated: updating something absent would be a reinstall
 failure-cause-detection-inconclusive = detection could not determine whether this application is installed ({ $blocker }), so it is not updated
-failure-cause-elevation-required = it needs administrator rights and this run does not have them: start WinForge as an administrator and run the plan again
+failure-cause-elevation-required = it needs administrator permission and this run does not have it: start WinForge as an administrator and run the plan again
 failure-cause-source-not-supported = no driver handles this source: { $source }
 failure-cause-not-obtained = the installer could not be obtained: { $refusal }
 failure-cause-could-not-start = the program could not be started or finished: { $refusal }
@@ -849,7 +855,7 @@ cli-help-exit-codes =
       0  The command did what was asked.
       1  The command failed, or an installation or a removal ended as a problem.
       2  The command line was not understood.
-      3  The plan needs administrator rights and this run does not have them.
+      3  The plan needs administrator permission and this run does not have it.
       4  Something is left for you to do by hand, such as an uninstall command to run.
       5  You were asked to confirm and did not.
       6  The plan needs a program this computer does not have, such as winget.

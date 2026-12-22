@@ -5,6 +5,27 @@
 # hyphen stands where the specification writes a dot.
 
 window-title = WinForge
+window-failed =
+    WinForge cannot show its window and has to close.
+
+    { $detail }
+
+    A diagnostics file may say more: { $folder }
+window-panicked =
+    WinForge met an error it cannot recover from and has to close.
+
+    { $detail }
+
+    If a run was in progress, it goes on while this message is open. Pressing OK ends WinForge: an installer already started may still finish, and will not be recorded.
+
+    A diagnostics file may say more: { $folder }
+window-panic-unknown = The error carried no description.
+window-catalog-failed =
+    WinForge cannot read its list of applications and has to close.
+
+    { $detail }
+
+    A diagnostics file may say more: { $folder }
 
 # The list of places, on the left.
 nav-title = WinForge
@@ -283,10 +304,13 @@ banner-resume-damaged =
     }
 banner-resume-open = Open the plan for them
 banner-resume-dismiss = Not now
+banner-resume-forget = Do not offer this again
+banner-forget-another-run = Another run is in progress, so nothing was changed. Try again once it is over.
+banner-forget-failed = The saved run could not be set aside: { $detail }
 banner-resume-update-unsupported =
     { $count ->
-        [one] An earlier update run stopped before the end of its plan. 1 application is left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press "Check for updates". To finish the saved run itself, run "winforge update { $ids }" in a terminal.
-       *[other] An earlier update run stopped before the end of its plan. { $count } applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press "Check for updates". To finish the saved run itself, run "winforge update { $ids }" in a terminal.
+        [one] An earlier update run stopped before the end of its plan. 1 application is left to update. This window cannot continue an update run. To update what is left, open Updates and press "Check for updates", or run "winforge update { $ids }" in a terminal. WinForge does not notice that it was done: this message comes back until you press "Do not offer this again".
+       *[other] An earlier update run stopped before the end of its plan. { $count } applications are left to update. This window cannot continue an update run. To update what is left, open Updates and press "Check for updates", or run "winforge update { $ids }" in a terminal. WinForge does not notice that it was done: this message comes back until you press "Do not offer this again".
     }
 banner-save-failed = The selection could not be saved: { $detail }
 banner-open-failed = Could not open it: { $detail }
@@ -301,7 +325,7 @@ banner-elevation-not-prepared = The administrator prompt could not be asked for:
 # The typed causes the core reports, one sentence each. The window's own sentences above stay
 # short; these name the precise cause for a surface that wants it.
 cause-detection-command = Detection by running a command is not implemented yet.
-cause-detection-store-app = A Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator rights).
+cause-detection-store-app = A Store package could not be checked: a list of registered packages could not be read (the provisioned list needs administrator permission).
 cause-detection-windows-feature = Detection of a Windows optional feature is not implemented yet.
 cause-detection-no-candidate = The file rule lists no place to look.
 cause-detection-too-many-wildcards = The path { $path } has more than one wildcard, and only one * is supported.

@@ -40,7 +40,7 @@ cli-command-resume = Reprend ce qu'un redémarrage a interrompu : montre le plan
 cli-command-receipts = Montre ce que les installations passées ont fait.
 cli-command-receipts-list = Liste les reçus.
 cli-command-receipts-show = Montre un reçu.
-cli-command-uninstall = Retire des applications installées par winforge.
+cli-command-uninstall = Retire des applications installées par WinForge.
 cli-command-settings = Liste, vérifie et applique des réglages de Windows. Sans sous-commande, les liste.
 cli-command-settings-list = Liste les réglages du catalogue. Le registre n'est pas lu.
 cli-command-settings-status = Liste les réglages et montre ce qui est en place pour chacun.
@@ -69,6 +69,7 @@ cli-arg-update-dry-run = Montre le plan puis s'arrête.
 cli-arg-resume-yes = Ne demande pas de confirmation.
 cli-arg-resume-dry-run = Montre le plan puis s'arrête.
 cli-arg-resume-list = Liste les exécutions interrompues puis s'arrête.
+cli-arg-resume-forget = Met de côté l'exécution interrompue la plus récente, pour qu'elle ne soit plus proposée.
 cli-arg-receipts-plan-id = L'identifiant du plan, tel que "receipts list" l'affiche.
 cli-arg-uninstall-apps = Les applications à retirer.
 cli-arg-uninstall-yes = Ne demande pas de confirmation.
@@ -142,7 +143,7 @@ save-profile-written =
     } et { $settings ->
         [one] { $settings } réglage
        *[other] { $settings } réglages
-    }. Placez ce fichier à côté de winforge et transmettez le dossier.
+    }. Placez ce fichier à côté de WinForge et transmettez le dossier.
 search-none =Aucune application ne correspond à "{ $text }".
 
 status-installed = installée
@@ -194,7 +195,7 @@ update-gap-prefers-another-source = elle demande à être mise à jour depuis { 
 ## Pourquoi la détection ne peut pas décider, et pourquoi un installeur ne peut pas s'exécuter sans fenêtre
 
 detection-obstacle-command = la détection par exécution d'une commande n'est pas encore implémentée
-detection-obstacle-store-app = un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande les droits d'administrateur)
+detection-obstacle-store-app = un paquet du Store n'a pas pu être vérifié : une liste de paquets enregistrés n'a pas pu être lue (la liste des paquets provisionnés demande l'autorisation administrateur)
 detection-obstacle-windows-feature = la détection d'une fonctionnalité facultative de Windows n'est pas encore implémentée
 detection-failure-no-candidate = la règle de fichier n'indique aucun emplacement à examiner
 detection-failure-too-many-wildcards = le chemin { $path } contient plus d'un caractère générique, et un seul * est accepté
@@ -229,7 +230,7 @@ plan-operations-heading =
     }
 plan-operation = { $index }. { $name } ({ $id }) - { $source } { $identifier }
 plan-operation-required-by = nécessaire à { $app } : { $reason }
-plan-operation-elevation = demande les droits d'administrateur
+plan-operation-elevation = demande l'autorisation administrateur
 plan-operation-per-user = s'installe uniquement pour le compte qui exécute WinForge (les autres utilisateurs de cet ordinateur ne l'auront pas) et n'est jamais lancée avec élévation
 
 plan-skipped-none = Rien n'est laissé de côté.
@@ -257,7 +258,7 @@ plan-summary =
         [1] une laissée de côté
        *[other] { $skipped } laissées de côté
     }.
-plan-needs-elevation = Les droits d'administrateur sont nécessaires pour : { $apps }.
+plan-needs-elevation = L'autorisation administrateur est nécessaire pour : { $apps }.
 
 update-plan-heading =
     { $count ->
@@ -324,22 +325,22 @@ profile-settings-not-applied-note =
     }
 install-needs-elevation =
     { $count ->
-        [one] Rien n'a été installé : { $apps } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
-       *[other] Rien n'a été installé : { $apps } demandent les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+        [one] Rien n'a été installé : { $apps } demande l'autorisation administrateur, alors fermez WinForge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+       *[other] Rien n'a été installé : { $apps } demandent l'autorisation administrateur, alors fermez WinForge et rouvrez-le avec "Exécuter en tant qu'administrateur".
     }
 
 install-tool-missing = Rien n'a été téléchargé : { $tool } n'est pas installé sur cet ordinateur, et le plan en a besoin pour { $apps }. Installez { $tool } puis relancez cette commande.
 
-install-tool-missing-flag = Rien n'a été téléchargé : { $tool } n'est pas installé sur cet ordinateur, et le plan en a besoin pour { $apps }. Installez { $tool }, ou relancez cette commande avec { $flag } et winforge l'installera d'abord.
+install-tool-missing-flag = Rien n'a été téléchargé : { $tool } n'est pas installé sur cet ordinateur, et le plan en a besoin pour { $apps }. Installez { $tool }, ou relancez cette commande avec { $flag } et WinForge l'installera d'abord.
 
 ## Installer winget d'abord
 
 cli-arg-install-install-winget = Installe d'abord winget si cet ordinateur n'en a pas. Avec --yes, cette option vaut accord pour le télécharger et l'installer.
-bootstrap-offer = { $tool } n'est pas installé sur cet ordinateur. winforge peut télécharger environ { $size } Mo depuis { $hosts } et installer { $tool } pour { $account }. Télécharger et installer { $tool } maintenant ? { $hint }
+bootstrap-offer = { $tool } n'est pas installé sur cet ordinateur. WinForge peut télécharger environ { $size } Mo depuis { $hosts } et installer { $tool } pour { $account }. Télécharger et installer { $tool } maintenant ? { $hint }
 bootstrap-declined = Annulé. { $tool } n'a pas été installé, et aucune application non plus.
 bootstrap-account-known = le compte { $account }
-bootstrap-account-unknown = un compte que winforge n'a pas pu lire
-bootstrap-needs-elevation = Rien n'a été téléchargé : installer { $tool } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+bootstrap-account-unknown = un compte que WinForge n'a pas pu lire
+bootstrap-needs-elevation = Rien n'a été téléchargé : installer { $tool } demande l'autorisation administrateur, alors fermez WinForge et rouvrez-le avec "Exécuter en tant qu'administrateur".
 bootstrap-step-download = Téléchargement d'environ { $size } Mo pour installer { $tool }, cela prend quelques minutes...
 bootstrap-step-deploy = Installation de { $tool }...
 bootstrap-step-check = Vérification que { $tool } répond...
@@ -459,7 +460,7 @@ receipt-summary-unverified =
        *[other] { $unverified } non vérifiées
     }, { $failed } en échec.
 receipt-restart-pending = Redémarrez l'ordinateur pour terminer l'installation.
-receipt-by-hand-heading = Ces applications ne se retirent pas sans fenêtre, donc winforge ne lancera pas la commande à votre place :
+receipt-by-hand-heading = Ces applications ne se retirent pas sans fenêtre, donc WinForge ne lancera pas la commande à votre place :
 receipt-by-hand-command = Pour retirer { $name }, lancez vous-même cette commande :
 receipt-by-hand-none = { $name } ne publie aucun moyen de la retirer : utilisez Paramètres Windows, Applications installées.
 
@@ -533,7 +534,7 @@ removal-blocker-method-not-recorded = aucun moyen de la retirer n'a été enregi
 removal-blocker-publishes-no-quiet-command = elle ne publie aucune commande qui la retire sans fenêtre
 removal-blocker-publishes-no-method = l'application ne publie aucun moyen de la retirer
 removal-blocker-manager-not-supported = le gestionnaire de paquets { $manager } n'est pas un de ceux que cette version sait piloter
-removal-blocker-needs-elevation = elle demande les droits d'administrateur et cette exécution ne les a pas
+removal-blocker-needs-elevation = elle demande l'autorisation administrateur et cette exécution ne l'a pas
 
 ## Catalogue
 
@@ -566,8 +567,8 @@ import-not-written = Rien n'a été écrit. Passez --catalog avec un dossier pou
 
 ## Mode portable
 
-portable-found = { $file } trouvé à côté de winforge : il sert de profil.
-portable-nothing-found = Rien à faire : donnez une commande, ou placez un fichier nommé { $file } à côté de winforge.
+portable-found = { $file } trouvé à côté de WinForge : il sert de profil.
+portable-nothing-found = Rien à faire : donnez une commande, ou placez un fichier nommé { $file } à côté de WinForge.
 portable-press-enter = Appuyez sur Entrée pour fermer cette fenêtre.
 
 ## Erreurs
@@ -596,8 +597,8 @@ error-profile-ticks-no-setting = Le profil { $profile } ne coche aucun réglage,
 error-no-settings-record = Il n'existe pas d'enregistrement de réglages pour le plan { $id }.
 error-settings-record-format = { $path } est un enregistrement de réglages au format { $found }, et cette version lit les formats { $min } à { $expected }.
 error-receipt-not-found = Il n'existe pas de reçu pour le plan { $id }. "winforge receipts" les liste.
-error-no-receipt-for = Aucun reçu n'indique que winforge a installé { $id }, donc il ne le retirera pas.
-error-no-readable-receipt-for = Aucun reçu que winforge a pu lire n'indique que winforge a installé { $id }, donc winforge ne le retirera pas.
+error-no-receipt-for = Aucun reçu n'indique que WinForge a installé { $id }, donc il ne le retirera pas.
+error-no-readable-receipt-for = Aucun reçu que WinForge a pu lire n'indique que WinForge a installé { $id }, donc WinForge ne le retirera pas.
 error-io = Impossible d'accéder à { $path } : { $detail }
 error-output = Impossible d'écrire la sortie : { $detail }
 error-json = Impossible de produire du JSON : { $detail }
@@ -737,8 +738,8 @@ update-confirm =
 update-declined = Annulé. Rien n'a été mis à jour.
 update-needs-elevation =
     { $count ->
-        [one] Rien n'a été mis à jour : { $apps } demande les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
-       *[other] Rien n'a été mis à jour : { $apps } demandent les droits d'administrateur, alors fermez winforge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+        [one] Rien n'a été mis à jour : { $apps } demande l'autorisation administrateur, alors fermez WinForge et rouvrez-le avec "Exécuter en tant qu'administrateur".
+       *[other] Rien n'a été mis à jour : { $apps } demandent l'autorisation administrateur, alors fermez WinForge et rouvrez-le avec "Exécuter en tant qu'administrateur".
     }
 update-progress-started = [{ $index }/{ $total }] Mise à jour de { $name }...
 update-progress-retrying = Une autre installation est en cours, nouvel essai de mise à jour pour { $name } ({ $attempt } sur { $of })...
@@ -761,14 +762,14 @@ update-summary =
 update-restart-pending = Redémarrez l'ordinateur pour terminer la mise à jour.
 update-resume-waiting =
     { $count ->
-        [one] Une exécution de mises à jour arrêtée attend : { $count } application reste (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. "winforge resume" ne peut pas reprendre une exécution de mises à jour : pour la terminer, lancez "winforge update { $ids }".
-       *[other] Une exécution de mises à jour arrêtée attend : { $count } applications restent (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. "winforge resume" ne peut pas reprendre une exécution de mises à jour : pour la terminer, lancez "winforge update { $ids }".
+        [one] Une exécution de mises à jour arrêtée attend : { $count } application reste (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. "winforge resume" ne peut pas reprendre une exécution de mises à jour. Pour mettre à jour ce qui reste, lancez "winforge update { $ids }". WinForge ne remarque pas que cela a été fait : ce message revient donc jusqu'à "winforge resume --forget".
+       *[other] Une exécution de mises à jour arrêtée attend : { $count } applications restent (plan { $id }). Elle reste enregistrée si vous commencez un nouveau plan. "winforge resume" ne peut pas reprendre une exécution de mises à jour. Pour mettre à jour ce qui reste, lancez "winforge update { $ids }". WinForge ne remarque pas que cela a été fait : ce message revient donc jusqu'à "winforge resume --forget".
     }
 
 ## Reprise
 
 resume-none = Rien à reprendre : aucune exécution ne s'est arrêtée avant la fin de son plan.
-resume-taken-up = L'état enregistré que cette exécution allait reprendre a été repris par une autre exécution, donc il ne reste rien à faire pour celle-ci.
+resume-taken-up = L'état enregistré que cette exécution avait lu n'attend plus : un autre WinForge l'a repris, ou il a été mis de côté. Il ne reste rien à faire pour celle-ci.
 resume-unreadable = Cet état enregistré n'a pas pu être lu : { $detail }
 resume-all-unreadable =
     { $damaged ->
@@ -800,10 +801,15 @@ resume-others-waiting =
        *[other] { $count } exécutions interrompues plus anciennes attendent aussi. "winforge resume --list" les montre toutes.
     }
 resume-nothing-left = Tout ce qui restait est déjà sur l'ordinateur : il n'y a rien à faire.
+resume-forgotten =
+    { $count ->
+        [one] L'exécution enregistrée du plan { $id }, arrêtée { $stopped }, est mise de côté. { $count } application restait : { $apps }. Elle n'est plus proposée. Son fichier est conservé sous le nom { $file }.
+       *[other] L'exécution enregistrée du plan { $id }, arrêtée { $stopped }, est mise de côté. { $count } applications restaient : { $apps }. Elle n'est plus proposée. Son fichier est conservé sous le nom { $file }.
+    }
 resume-update-refused =
     { $count ->
-        [one] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } application reste : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour la terminer, lancez "winforge update { $ids }".
-       *[other] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } applications restent : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour la terminer, lancez "winforge update { $ids }".
+        [one] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } application reste : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour mettre à jour ce qui reste, lancez "winforge update { $ids }". WinForge ne remarque pas que cela a été fait : ce message revient donc jusqu'à "winforge resume --forget".
+       *[other] Le plan { $id } était une exécution de mises à jour, arrêtée { $stopped } parce que { $reason }. { $count } applications restent : { $apps }. "winforge resume" ne peut pas reprendre une exécution de mises à jour, l'état enregistré est donc laissé tel quel. Pour mettre à jour ce qui reste, lancez "winforge update { $ids }". WinForge ne remarque pas que cela a été fait : ce message revient donc jusqu'à "winforge resume --forget".
     }
 
 ## Pourquoi une opération a échoué, en proposition qui suit "échec :"
@@ -811,7 +817,7 @@ resume-update-refused =
 failure-cause-not-in-catalog = le catalogue ne contient pas cette application
 failure-cause-not-detected = cette application n'est pas détectée comme installée, elle n'est donc pas mise à jour : mettre à jour quelque chose d'absent reviendrait à une réinstallation
 failure-cause-detection-inconclusive = la détection n'a pas pu déterminer si cette application est installée ({ $blocker }), elle n'est donc pas mise à jour
-failure-cause-elevation-required = cela demande les droits d'administrateur et cette exécution ne les a pas : lancez WinForge en tant qu'administrateur et relancez le plan
+failure-cause-elevation-required = cela demande l'autorisation administrateur et cette exécution ne l'a pas : lancez WinForge en tant qu'administrateur et relancez le plan
 failure-cause-source-not-supported = aucun pilote ne gère cette source : { $source }
 failure-cause-not-obtained = l'installeur n'a pas pu être obtenu : { $refusal }
 failure-cause-could-not-start = le programme n'a pas pu être démarré ou mené à son terme : { $refusal }
@@ -911,7 +917,7 @@ cli-help-exit-codes =
       0  La commande a fait ce qui était demandé.
       1  La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème.
       2  La ligne de commande n'a pas été comprise.
-      3  Le plan demande les droits d'administrateur et cette exécution ne les a pas.
+      3  Le plan demande l'autorisation administrateur et cette exécution ne l'a pas.
       4  Il reste quelque chose à faire à la main, par exemple
          une commande de désinstallation à lancer.
       5  On vous a demandé de confirmer et vous ne l'avez pas fait.

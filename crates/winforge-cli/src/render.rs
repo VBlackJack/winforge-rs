@@ -58,6 +58,7 @@ use winforge_core::version::Version;
 use winforge_engine::SettingsError;
 use winforge_engine::archive::MIN_MANIFEST_FORMAT;
 use winforge_engine::profile_store::{StoreError, Taken};
+use winforge_engine::receipts::TAKEN_UP_SUFFIX;
 use winforge_engine::verify::ContentKind;
 use winforge_engine::{
     ArchiveError, ArtifactChange, DownloadEvent, EngineCause, InstallerRefusal, IoAction,
@@ -1241,7 +1242,7 @@ pub fn not_verified(receipt: &Receipt) -> usize {
 }
 
 /// The sentence that says a saved update run is waiting and that `winforge resume` will not
-/// continue it, naming the command that finishes it.
+/// continue it, naming the command that updates what is left.
 #[must_use]
 pub fn resume_update_refused(
     loader: &FluentLanguageLoader,
@@ -1635,6 +1636,22 @@ pub fn resume_intro(
         stopped = moment_text(loader, &state.stopped_at),
         reason = resume_reason_text(loader, &state.reason, catalog),
         count = state.remaining.len()
+    )
+}
+
+/// The sentence of `resume --forget`: which saved run is set aside, and the name its file is
+/// kept under. The applications are named by identifier, as no catalog has been read.
+#[must_use]
+pub fn resume_forgotten(loader: &FluentLanguageLoader, state: &ResumeState) -> String {
+    let apps: Vec<&str> = state.remaining.iter().map(AppId::as_str).collect();
+    fl!(
+        loader,
+        "resume-forgotten",
+        id = state.plan_id.to_string(),
+        stopped = moment_text(loader, &state.stopped_at),
+        count = state.remaining.len(),
+        apps = apps.join(", "),
+        file = format!("{}{TAKEN_UP_SUFFIX}", state.plan_id)
     )
 }
 
@@ -3756,7 +3773,7 @@ mod tests {
             ),
             (
                 RemovalBlocker::NeedsElevation,
-                "elle demande les droits d'administrateur et cette exécution ne les a pas",
+                "elle demande l'autorisation administrateur et cette exécution ne l'a pas",
             ),
         ];
         for (blocker, text) in &expected {

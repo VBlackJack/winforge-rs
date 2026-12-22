@@ -20,7 +20,8 @@
 //! removes takes it after the person has agreed and after the elevation check, and holds it to
 //! the end of the run (the session keeps it in its `run_lock` field), so that two runs of one
 //! account never write the same receipts folder or fight over the Windows Installer mutex. `settings apply` takes it too, so that a
-//! settings run and an install run of one account never overlap. `plan`, `--dry-run`, `list`,
+//! settings run and an install run of one account never overlap. `resume --forget` takes it
+//! to set a saved state aside, so that no run is carrying it out. `plan`, `--dry-run`, `list`,
 //! `receipts`, `pack`, `catalog`, `settings list`, `settings status`, `settings show` and the
 //! other read-only commands never take it: they change nothing a second run could trip on.
 //!

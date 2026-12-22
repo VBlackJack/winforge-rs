@@ -1130,7 +1130,7 @@ impl<I: Inventory> Session<'_, I> {
 
 /// The warning about a saved run that is waiting, in the words of its kind: an install run is
 /// picked up with `winforge resume`, an update run is not, and the sentence says which
-/// command finishes it.
+/// command updates what is left.
 fn waiting_text(loader: &FluentLanguageLoader, state: &ResumeState) -> String {
     if state.kind == OperationKind::Update {
         fl!(

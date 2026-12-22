@@ -46,18 +46,22 @@ pub mod view_updates;
 pub mod widgets;
 pub mod worker;
 
+use std::any::Any;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::{Size, window};
 use winforge_core::catalog::Catalog;
 use winforge_core::catalog::embedded::shipped_catalog;
+use winforge_core::error::CoreError;
 use winforge_core::preferences::{WindowLanguage, WindowTheme};
 use winforge_engine::diagnostics;
 
 use crate::app::{App, Config, Paths, Work};
 use crate::arguments::value_of;
+use crate::i18n::fl;
 use crate::launch::update_requested;
 use crate::machine::{Machine, SystemMachine};
 use crate::preferences::Opening;
@@ -148,7 +152,91 @@ pub fn configure(
     }
 }
 
-/// Opens the window and runs it until it is closed.
+/// Writes a panic to the diagnostics, then hands it to the hook that was there before. It
+/// shows nothing: a message box raised from inside a hook would pump messages back into the
+/// window procedure that is panicking.
+fn log_panics() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        log::error!(
+            "the thread {} {info}",
+            thread.name().unwrap_or("without a name")
+        );
+        previous(info);
+    }));
+}
+
+/// What a panic said, when it said it in words.
+fn panic_detail(payload: &(dyn Any + Send)) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        (*text).to_owned()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        fl!("window-panic-unknown")
+    }
+}
+
+/// How the window ended. A normal end says nothing. A window that could not be shown, or that
+/// panicked, is said through `show`, with the `folder` of the diagnostics files: a release
+/// build has no console, so this is all the person is told.
+///
+/// The panic goes on afterwards, so that the exit code stays that of a panic. It is not logged
+/// here: the hook already did.
+///
+/// # Errors
+///
+/// Returns the error the window ended with.
+///
+/// # Panics
+///
+/// Re-raises the panic the window ended with.
+pub fn finish(
+    outcome: std::thread::Result<iced::Result>,
+    folder: &Path,
+    show: impl FnOnce(&str),
+) -> iced::Result {
+    match outcome {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            log::error!("the window failed: {error}");
+            log::error!("the window failed, in full: {error:?}");
+            show(&fl!(
+                "window-failed",
+                detail = error.to_string(),
+                folder = folder.display().to_string()
+            ));
+            Err(error)
+        }
+        Err(payload) => {
+            show(&fl!(
+                "window-panicked",
+                detail = panic_detail(payload.as_ref()),
+                folder = folder.display().to_string()
+            ));
+            std::panic::resume_unwind(payload)
+        }
+    }
+}
+
+/// Says through `show` that the shipped catalog cannot be read, with its own cause: nothing is
+/// wrong with the window, so the sentence does not blame it.
+///
+/// Returns the error the program ends with.
+#[must_use]
+pub fn catalog_unreadable(error: CoreError, folder: &Path, show: impl FnOnce(&str)) -> iced::Error {
+    log::error!("the shipped catalog cannot be read: {error}");
+    show(&fl!(
+        "window-catalog-failed",
+        detail = texts::core_cause(&error.cause()),
+        folder = folder.display().to_string()
+    ));
+    iced::Error::WindowCreationFailed(Box::new(error))
+}
+
+/// Opens the window and runs it until it is closed. A failure to do so is shown in a message
+/// box.
 ///
 /// # Errors
 ///
@@ -163,18 +251,35 @@ pub fn run() -> iced::Result {
             .map(directories::ProjectDirs::data_local_dir),
     );
     diagnostics::install(&folder, LOG_FRONT, level, None);
+    log_panics();
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let catalog = shipped_catalog().map_err(|error| {
-        log::error!("the shipped catalog cannot be read: {error}");
-        iced::Error::WindowCreationFailed(Box::new(error))
-    })?;
+    let catalog = match shipped_catalog() {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            // The person's language, which the window would have settled below.
+            let preferences = Paths::system().preferences;
+            i18n::init(Opening::read(&arguments, preferences.as_deref()).language);
+            return Err(catalog_unreadable(error, &folder, system::show_failure));
+        }
+    };
+    // Around the whole run and not in a hook: winit holds a panic of its window procedure and
+    // raises it again after that message, outside the procedure, where a box is safe to show.
+    finish(
+        std::panic::catch_unwind(AssertUnwindSafe(|| open(&arguments, catalog))),
+        &folder,
+        system::show_failure,
+    )
+}
+
+/// Builds the window over `catalog` and runs it.
+fn open(arguments: &[OsString], catalog: Catalog) -> iced::Result {
     // The one place the process is asked where its executable is: everything below takes the
     // folder as an argument, so a test can give it a folder of its own.
     let executable_dir = std::env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
     let config = configure(
-        &arguments,
+        arguments,
         Paths::system(),
         Arc::new(SystemMachine),
         Arc::new(catalog),

@@ -33,10 +33,13 @@ use winforge_core::plan::{
     OperationOutcome, PlanId, RESUME_FORMAT, ResumeReason, ResumeState, SkipReason,
 };
 use winforge_core::profile::{Profile, ProfileEntry};
+use winforge_engine::acquire_run_lock;
 use winforge_engine::download::DownloadEvent;
 use winforge_engine::executor::ProgressEvent;
 use winforge_engine::receipts::{read_receipt, write_resume};
-use winforge_gui::app::{Message, Place, PlanState, RowState, Work};
+use winforge_gui::app::{
+    Message, PLAN_BACK, Paths, Place, PlanState, RowState, SEARCH_FIELD, UPDATES_CHECK, Work,
+};
 use winforge_gui::launch::Banner;
 use winforge_gui::machine::{Machine, ShellFailure};
 use winforge_gui::model::{Availability, ProfileProblem};
@@ -1520,7 +1523,7 @@ fn a_damaged_saved_state_beside_a_saved_update_run_is_said_in_the_update_banner(
     let mut ui = draw(&app, WINDOW);
     assert!(shows(
         &mut ui,
-        "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press \"Check for updates\". To finish the saved run itself, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
+        "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run. To update what is left, open Updates and press \"Check for updates\", or run \"winforge update alpha beta\" in a terminal. WinForge does not notice that it was done: this message comes back until you press \"Do not offer this again\". Another saved state could not be read and is not counted here."
     ));
     assert!(shows(&mut ui, "Not now"));
     assert!(shows(&mut ui, "Show the folder"));
@@ -1616,7 +1619,7 @@ fn a_failed_open_from_the_update_banner_keeps_the_command_that_finishes_the_run(
     assert!(shows(
         &mut ui,
         &with_open_failure_sentence(
-            "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run, and the saved run is left as it is. To update what is left from here, open Updates and press \"Check for updates\". To finish the saved run itself, run \"winforge update alpha beta\" in a terminal. Another saved state could not be read and is not counted here."
+            "An earlier update run stopped before the end of its plan. 2 applications are left to update. This window cannot continue an update run. To update what is left, open Updates and press \"Check for updates\", or run \"winforge update alpha beta\" in a terminal. WinForge does not notice that it was done: this message comes back until you press \"Do not offer this again\". Another saved state could not be read and is not counted here."
         )
     ));
     assert!(shows(&mut ui, "Show the folder"));
@@ -2543,4 +2546,187 @@ fn a_portable_launch_that_takes_up_a_saved_run_still_says_a_damaged_one_beside_i
 
     assert!(!resume_file(&dir).exists(), "the matching run is taken up");
     assert!(resume_file(&dir).with_extension("json.done").is_file());
+}
+
+// ---- Not offering a saved run again ----------------------------------------------------
+
+const FORGET: &str = "Do not offer this again";
+
+fn forget(plan: &str) -> Message {
+    Message::ForgetResume(PlanId::from_text(plan))
+}
+
+/// The message the button on screen sends, fed to the window.
+fn press_forget(app: &mut winforge_gui::app::App) {
+    let mut ui = draw(app, WINDOW);
+    ui.click(FORGET).expect("the button is drawn");
+    let messages = ui.into_messages();
+    feed(app, messages);
+}
+
+#[test]
+fn not_offering_the_offer_again_renames_the_state_drops_its_downloads_and_focuses_the_search() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let downloads = Paths::under(dir.path()).downloads.join("20261203T100000Z");
+    std::fs::create_dir_all(&downloads).unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    press_forget(&mut app);
+
+    assert!(app.notice().is_none(), "{:?}", app.notice());
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
+    assert_eq!(app.place(), Place::Applications);
+    assert!(!resume_file(&dir).exists());
+    assert!(resume_file(&dir).with_extension("json.done").is_file());
+    assert!(!downloads.exists(), "what it had downloaded is thrown away");
+    let again = small_app(&machine, &dir, Work::Inline);
+    assert!(again.notice().is_none(), "it is not offered again");
+}
+
+#[test]
+fn not_offering_a_saved_update_run_again_renames_its_state_and_clears_the_banner() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    press_forget(&mut app);
+
+    assert!(app.notice().is_none(), "{:?}", app.notice());
+    assert_eq!(app.last_focus_request(), Some(SEARCH_FIELD));
+    assert!(!resume_file(&dir).exists());
+    assert!(resume_file(&dir).with_extension("json.done").is_file());
+}
+
+/// A banner drawn where the button just pressed was would be forgotten by a second press.
+#[test]
+fn the_older_saved_run_is_not_offered_in_place_of_the_one_set_aside() {
+    let dir = TempDir::new().unwrap();
+    let mut older = save_resume(&dir, &["alpha"]);
+    older.plan_id = PlanId::from_text("20261202T100000Z");
+    older.stopped_at = "2026-12-02T10:05:00Z".parse().unwrap();
+    write_resume(&dir.path().join("receipts"), &older).unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    press_forget(&mut app);
+    // A second press that was already on its way names the run that is gone.
+    feed(&mut app, [forget("20261203T100000Z")]);
+
+    assert!(app.notice().is_none(), "{:?}", app.notice());
+    assert!(
+        dir.path()
+            .join("receipts")
+            .join("20261202T100000Z.resume.json")
+            .is_file(),
+        "the older run is still pending"
+    );
+    let again = small_app(&machine, &dir, Work::Inline);
+    assert!(
+        again.notice().is_some(),
+        "and is offered at the next launch"
+    );
+}
+
+#[test]
+fn while_another_run_holds_the_lock_the_saved_run_and_its_banner_stay_and_the_window_says_why() {
+    let dir = TempDir::new().unwrap();
+    save_resume(&dir, &["alpha", "beta"]);
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+    let held = acquire_run_lock(&dir.path().join("receipts")).unwrap();
+
+    press_forget(&mut app);
+
+    assert!(resume_file(&dir).is_file(), "the saved run is left alone");
+    assert!(
+        matches!(app.notice(), Some(Banner::ResumeAvailable { .. })),
+        "{:?}",
+        app.notice()
+    );
+    {
+        let mut ui = draw(&app, WINDOW);
+        assert!(shows(
+            &mut ui,
+            "An earlier run stopped before the end of its plan. 2 applications are left to install. Another run is in progress, so nothing was changed. Try again once it is over."
+        ));
+        assert!(shows(&mut ui, FORGET));
+    }
+
+    drop(held);
+    press_forget(&mut app);
+    assert!(app.notice().is_none(), "once it is over the button works");
+    assert!(!resume_file(&dir).exists());
+}
+
+#[test]
+fn a_saved_run_that_cannot_be_renamed_keeps_its_banner_and_the_window_says_why() {
+    let dir = TempDir::new().unwrap();
+    save_update_resume(&dir, &["alpha"]);
+    // A folder where the renamed file would go.
+    std::fs::create_dir(resume_file(&dir).with_extension("json.done")).unwrap();
+    let machine = Arc::new(FakeMachine::new());
+    let mut app = small_app(&machine, &dir, Work::Inline);
+
+    press_forget(&mut app);
+
+    assert!(resume_file(&dir).is_file());
+    assert!(
+        matches!(app.notice(), Some(Banner::UpdateResumeUnsupported { .. })),
+        "{:?}",
+        app.notice()
+    );
+    let mut ui = draw(&app, WINDOW);
+    assert!(
+        text_containing_any(&mut ui, &["The saved run could not be set aside: "]).is_some(),
+        "the failure is said beside the banner"
+    );
+}
+
+/// The banner is drawn above every page and the search field is on one of them only, so the
+/// focus goes to what the page on show is for. On the plan that is the way back, never the
+/// button that starts the run.
+#[test]
+fn closing_the_banner_away_from_the_applications_focuses_the_control_of_the_page_on_show() {
+    for gesture in [Message::DismissNotice, forget("20261203T100000Z")] {
+        let beside = TempDir::new().unwrap();
+        std::fs::write(beside.path().join("profile.toml"), PORTABLE_PROFILE).unwrap();
+        let state = TempDir::new().unwrap();
+        save_resume(&state, &["alpha", "beta"]);
+        let open = || {
+            app_with(config(
+                Arc::new(FakeMachine::new()),
+                shipped_catalog().unwrap(),
+                state.path(),
+                Some(beside.path().to_path_buf()),
+                Work::Inline,
+            ))
+        };
+
+        let mut on_updates = open();
+        let mut on_plan = open();
+        assert_eq!(on_plan.place(), Place::Plan);
+        assert!(
+            on_plan.notice().is_some(),
+            "the run is offered above the plan"
+        );
+        feed(&mut on_plan, [gesture.clone()]);
+        assert!(on_plan.notice().is_none(), "{gesture:?}");
+        assert_eq!(on_plan.last_focus_request(), Some(PLAN_BACK), "{gesture:?}");
+
+        // A saved run set aside above is gone for the window that opens now.
+        save_resume(&state, &["alpha", "beta"]);
+        feed(
+            &mut on_updates,
+            [Message::Navigate(Place::Updates), gesture.clone()],
+        );
+        assert!(on_updates.notice().is_none(), "{gesture:?}");
+        assert_eq!(
+            on_updates.last_focus_request(),
+            Some(UPDATES_CHECK),
+            "{gesture:?}"
+        );
+    }
 }

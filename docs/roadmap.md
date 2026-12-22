@@ -1492,7 +1492,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   elevation path the command line actually takes was not established.
 - **A run resumed after a restart loses its resume identity across the elevation handoff.**
   `ask_for_elevation` writes only the selection, so the elevated copy builds in catalog order,
-  never marks the resume taken up, and the next unelevated launch offers it again. Existed
+  never marks the resume taken up, and the next unelevated launch offers it again. Since
+  2026-12-22 the person can set it aside ("Do not offer this again", `winforge resume --forget`),
+  which repairs the consequence and not the cause. Existed
   before the elevated copy started the run by itself; found while building that, 2026-12-07.
   The visible consequence now: the resumed plan is built in saved order but the elevated copy
   rebuilds in catalog order, so when the two differ the digest differs and the elevated copy
@@ -1590,9 +1592,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   says so in its own doc comment.
 - **An interrupted update run cannot be picked up, and says so rather than pretending.** Carried
   out on 2026-12-04: both readers of a saved run, the command line and the window, refuse a
-  saved update state, name what remains and point at the command that finishes it, and neither
-  consumes the state. That closes the defect where the program did worse than refuse, rebuilding
-  an empty plan, announcing that nothing was left and marking the state taken up. What is left is
+  saved update state, name what remains and say how to update it, and neither consumes the state by
+  itself. That closes the defect where the program did worse than refuse, rebuilding an empty plan,
+  announcing that nothing was left and marking the state taken up. Since 2026-12-22 the person can
+  set the state aside: the banner and `winforge resume --forget` end an offer that used to come back
+  at every launch, and let an older saved installation behind it be offered again. What is left is
   the feature: resuming an update run needs the planner to branch on the kind, winget to be asked
   again for the offers of what remains, a rule for what a failed re-check means, and the window's
   own resume path. Deliberately deferred, because the refusal is honest and the feature is not
@@ -2261,7 +2265,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   list can see it. Its subject is half-translated French, not a wholesale paste.
   One case was blind to both instruments until today: `plan-skipped-excluded`, English "not
   installed on this kind of computer: { $environment }" at
-  `crates/winforge-cli/i18n/en/winforge-cli.ftl:245`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
+  `crates/winforge-cli/i18n/en/winforge-cli.ftl:246`. It is one of the four wrapper keys, and <!-- cite: crates/winforge-cli/i18n/en/winforge-cli.ftl = plan-skipped-excluded -->
   none of the fourteen phrases matched it.
   What changed today: a new test, `every_swept_english_case_holds_a_listed_phrase`, is the
   converse of the certification that each entry occurs in the English messages. For every
@@ -2303,7 +2307,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   those, and the allowlist is the open question, not the test. A list of whole English
   tokens, which the window uses, cannot simply be copied to the command line: the French
   command-line text carries a literal flag name inside French prose, and
-  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:565` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
+  `crates/winforge-cli/i18n/fr/winforge-cli.ftl:566` reads "Passez --catalog avec un dossier <!-- cite: crates/winforge-cli/i18n/fr/winforge-cli.ftl = import-not-written -->
   pour y écrire le catalogue converti", so a token list holding `catalog` would go red on
   correct French. Written down here on 2026-12-06, for the same reason as the item above: it
   is test coverage, and no format depends on it.
@@ -2457,8 +2461,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   structure, so the sentence a person reads could have been repaired at any point while the
   question was open. Filing it behind the arbitration was the mistake, not the arbitration.
 
-- **The store judges what a profile declares, the three other refusals judge what it resolves to.
-  Found on 2026-12-16 by the same review.** `check_not_empty` in the profile store reads the
+- **Closed on 2026-12-22: the store judged what a profile declares, the three other refusals judge
+  what it resolves to. Found on 2026-12-16 by the same review.** The store now refuses only what is
+  empty whatever the catalog says: a profile with a parent is accepted, and `profiles save --update`,
+  which has the catalog, judges and counts what it resolves to. What follows is the item as it stood.
+  `check_not_empty` in the profile store reads the
   profile's own entries; the window, `winforge profiles` and `profiles save --update` all read
   the resolved result. A profile that declares nothing itself but inherits a parent that ticks
   something is therefore listed without a problem, loads in the window and is accepted on the
@@ -3062,7 +3069,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   mark item below asks: that item is about the readers that hand bytes straight to a parser, and
   this one strips the mark on purpose.
   The last writer with no committed golden was the window's own save path.
-  `crates/winforge-gui/src/app.rs:2394` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
+  `crates/winforge-gui/src/app.rs:2432` hands the selection to the profile store, which builds and serialises it, and the test beside it <!-- cite: crates/winforge-gui/src/app.rs = fn save_profile( -->
   wrote a profile and read it back in one process, so a licence header added at that call site, or
   an extra key, or a different serialiser call, kept every test green while the file on disk
   changed shape. `crates/winforge-gui/tests/fixtures/saved-selection/profile.toml` holds the bytes
@@ -3321,9 +3328,9 @@ no parsing rule, which is this list's own test for what belongs on it.
   sharper: a citation written during a batch rots inside that batch, so the repair pass belongs
   after the last test of the batch is committed and not after the first.
   Measured on 2026-12-06, and covered by none of that: the window carries its own copies of the
-  two directory names the command line declares. `crates/winforge-gui/src/app.rs:190` and `:192` <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
-  each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:201` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
-  `:213` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
+  two directory names the command line declares. `crates/winforge-gui/src/app.rs:195` and `:197` <!-- cite: crates/winforge-gui/src/app.rs = ProjectDirs::from("", "", "WinForge") -->
+  each spell `WinForge`, against `crates/winforge-cli/src/data.rs:34`, and `app.rs:206` and <!-- cite: crates/winforge-cli/src/data.rs = const APPLICATION_DIRECTORY -->
+  `:218` each spell `receipts`, against `data.rs:38`. The window does not depend on the command
   line crate, so nothing compares the two sets, and each crate's copy is guarded only by its own
   tests: the two interfaces are free to drift apart, which would leave one writing receipts where
   the other cannot find them. One shared constant is the repair, and it changes no serialised
@@ -3420,7 +3427,7 @@ no parsing rule, which is this list's own test for what belongs on it.
   one caller, `shipped_download_hosts` (`hosts.rs:125`), which hands it `embedded_text` of the
   build's own catalog, and that function in turn has two callers,
   `crates/winforge-cli/src/data.rs:129` and, since 2026-12-08, the window's <!-- cite: crates/winforge-cli/src/data.rs = shipped_download_hosts() -->
-  `run_download_options` (`crates/winforge-gui/src/app.rs:2513`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
+  `run_download_options` (`crates/winforge-gui/src/app.rs:2567`). No path a person can name reaches either. So that cell is <!-- cite: crates/winforge-gui/src/app.rs = let hosts = shipped_download_hosts() -->
   a property accepted on purpose rather than a gap: a fixture written for it would record a
   refusal that nothing can provoke, and freeze it. If a user-supplied hosts file is ever added,
   the refusal becomes a real decision and belongs back on this list.
@@ -3555,10 +3562,10 @@ no parsing rule, which is this list's own test for what belongs on it.
   convention rather than an invariant: `pending` stays public, so a future caller could still
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
   the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
-  `winforge resume` (`crates/winforge-cli/src/resume.rs:53`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
+  `winforge resume` (`crates/winforge-cli/src/resume.rs:57`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:928`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
-  (`crates/winforge-gui/src/app.rs:1977`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
+  (`crates/winforge-gui/src/app.rs:1998`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
   changed and `winforge resume --list --json` still omits the damaged files, which is the
@@ -3683,10 +3690,6 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
 - The French command-line help prints "Options:" without a space before the colon. It comes from
   clap's headings and can be fixed with a help template built from `{options}`, `{positionals}`
   and `{subcommands}`.
-- Name the program "WinForge" with a capital whenever it is named in French, lowercase only
-  inside a command, and use one phrase for administrator permission in the window and the
-  command line.
-- Write the remainder of an interrupted run on the second close of the window too.
 - Show an entry that settled after an exit code 1641 as "to check after the restart" rather than
   failed, once a real installer that starts its own restart has been measured on a virtual
   machine.

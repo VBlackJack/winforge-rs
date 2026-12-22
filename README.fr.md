@@ -5,7 +5,7 @@
 **Installer un PC Windows d'un coup : choisir les applications, regarder le plan, laisser
 faire.**
 
-winforge-rs est un dossier portable qui installe et met à jour des applications
+WinForge est un dossier portable qui installe et met à jour des applications
 Windows depuis un catalogue qui vous appartient. Posez-le dans un dossier avec un fichier
 `profile.toml`, donnez le dossier à quelqu'un, et un double-clic sur `winforge-gui.exe`
 (aujourd'hui la fenêtre ; `winforge.exe` est la ligne de commande) affiche le plan de la
@@ -22,7 +22,7 @@ chaque lecteur accepte, et ce qui n'est délibérément pas promis.
 
 ## Pourquoi un de plus
 
-| | Ninite | winget / UniGetUI | winforge-rs |
+| | Ninite | winget / UniGetUI | WinForge |
 | --- | --- | --- | --- |
 | Catalogue qu'on peut enrichir | non | oui | oui |
 | Fonctionne sans rien de préinstallé | oui | exige App Installer | l'amorce |
@@ -112,7 +112,7 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 
 ### 5. Autorisation administrateur et winget
 
-- [ ] Si le plan dit "Cette exécution demandera une fois l'autorisation administrateur, avant de commencer.", accepter l'invite Windows. Il n'y en a qu'une par exécution ([détail](docs/fr/interface.md#droits-dadministrateur)).
+- [ ] Si le plan dit "Cette exécution demandera une fois l'autorisation administrateur, avant de commencer.", accepter l'invite Windows. Il n'y en a qu'une par exécution ([détail](docs/fr/interface.md#autorisation-administrateur)).
 - [ ] Si ce compte n'est pas administrateur, Windows demande le mot de passe d'un compte administrateur.
 - [ ] Si l'invite est refusée, le bandeau dit "Rien n'a été installé." : appuyer de nouveau sur le bouton d'installation et répondre "Oui".
 - [ ] winget est vérifié quand on appuie sur "Installer N applications". S'il manque, un bandeau le dit.
@@ -145,8 +145,8 @@ Le détail de la fenêtre est dans [docs/fr/interface.md](docs/fr/interface.md).
 
 - [ ] Relancer depuis le même dossier.
 - [ ] Si le reste correspond au profil, il est couvert par le plan du profil, sans bandeau.
-- [ ] Sinon un bandeau propose "Ouvrir le plan pour elles" ou "Plus tard".
-- [ ] En ligne de commande : `winforge resume --list`, puis `winforge resume`.
+- [ ] Sinon un bandeau propose "Ouvrir le plan pour elles", "Plus tard" (il revient au prochain lancement) ou "Ne plus proposer".
+- [ ] En ligne de commande : `winforge resume --list`, puis `winforge resume`, ou `winforge resume --forget` pour mettre de côté la plus récente.
 - [ ] Limite connue : après l'invite administrateur, la marque de reprise peut se perdre ([détail](docs/fr/interface.md#3-progression)).
 
 ### 10. Garder la sélection pour le PC suivant
@@ -220,7 +220,7 @@ Pour les scripts : la commande `winforge` se termine par l'un de ces codes.
 | 0 | La commande a fait ce qui était demandé. |
 | 1 | La commande a échoué, ou une installation ou un retrait s'est terminé sur un problème. Une autre exécution du même compte déjà en cours donne aussi 1 : une seule exécution à la fois, et la seconde ne fait rien. |
 | 2 | La ligne de commande n'a pas été comprise. |
-| 3 | Le plan demande les droits d'administrateur et cette exécution ne les a pas. |
+| 3 | Le plan demande l'autorisation administrateur et cette exécution ne l'a pas. |
 | 4 | Il reste quelque chose à faire à la main, par exemple une commande de désinstallation à lancer. |
 | 5 | On vous a demandé de confirmer et vous ne l'avez pas fait. |
 | 6 | Le plan demande un programme que cet ordinateur n'a pas, comme winget. |

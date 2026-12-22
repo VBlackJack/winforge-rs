@@ -28,21 +28,25 @@
 //! A saved **update** run is not resumed. Rebuilding its plan with the install planner would
 //! find every application present, call the plan empty and mark the state taken up, so the
 //! updates left would vanish unseen. The command says what is left, names `winforge update`
-//! as the way to finish it, leaves the state where it is and ends as a step left by hand.
+//! to update it, leaves the state until `--forget` and ends as a step left by hand.
 
 use i18n_embed_fl::fl;
 use serde::Serialize;
 use winforge_core::catalog::Catalog;
 use winforge_core::detection::Inventory;
 use winforge_core::plan::{OperationKind, ResumeState};
-use winforge_engine::{PlanOptions, mark_resume_taken_up, resume_plan, scan_resumes};
+use winforge_engine::{
+    DownloadOptions, PlanOptions, discard_plan_downloads, mark_resume_taken_up, resume_plan,
+    scan_resumes,
+};
 
 use crate::cli::ResumeArgs;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::install::{ASSUMED_ENVIRONMENT, BootstrapOffer, Started};
 use crate::render::{
-    engine_cause_text, plan_report, resume_intro, resume_row, resume_update_refused, table,
+    engine_cause_text, plan_report, resume_forgotten, resume_intro, resume_row,
+    resume_update_refused, table,
 };
 use crate::session::{JsonShape, Session};
 use crate::unreadable::UnreadableFile;
@@ -70,7 +74,7 @@ impl<I: Inventory> Session<'_, I> {
             .map(|damaged| UnreadableFile::new(&damaged.path, &damaged.error))
             .collect();
 
-        if args.list {
+        if args.instead.list {
             return self.resume_list(&scan.pending, &unreadable);
         }
         let Some(state) = scan.newest_pending().cloned() else {
@@ -79,6 +83,9 @@ impl<I: Inventory> Session<'_, I> {
             self.document_if_json(JsonShape::States, &scan.pending, &unreadable)?;
             return Ok(answer);
         };
+        if args.instead.forget {
+            return self.resume_forget(&state, &scan.pending, &unreadable);
+        }
 
         let loaded = self.load_catalog()?;
         if state.kind == OperationKind::Update {
@@ -99,7 +106,7 @@ impl<I: Inventory> Session<'_, I> {
             unreadable.len(),
         )?;
 
-        if args.dry_run {
+        if args.instead.dry_run {
             if self.options.json {
                 // The plan of what a resume would do, and a statement about the saved states:
                 // the damage goes inside it, unlike `install --dry-run` which prints the same
@@ -167,6 +174,51 @@ impl<I: Inventory> Session<'_, I> {
         Ok(started.exit())
     }
 
+    /// `resume --forget`: sets the newest waiting state aside, without a run.
+    ///
+    /// Carried out before the catalog is read, so that a catalog that does not load cannot
+    /// keep a state waiting; the applications are then named by identifier. The run lock is
+    /// taken and never waited for, so that no state is set aside under the run that carries
+    /// it, and the state is looked for again once the lock is held. A mark that fails is the
+    /// failure of the command, not the warning of [`Self::mark_taken_up`]: nothing else was
+    /// asked of it.
+    fn resume_forget(
+        &mut self,
+        state: &ResumeState,
+        pending: &[ResumeState],
+        unreadable: &[UnreadableFile],
+    ) -> Result<Exit, CliError> {
+        let directory = self.services.locations.receipts.clone();
+        self.lock_for_run()?;
+        let still_waiting = scan_resumes(&directory)?
+            .pending
+            .iter()
+            .any(|other| other.plan_id == state.plan_id);
+        if still_waiting {
+            mark_resume_taken_up(&directory, &state.plan_id)?;
+            let work_root = DownloadOptions::default().work_root;
+            if let Err(error) = discard_plan_downloads(&work_root, &state.plan_id) {
+                log::warn!(
+                    "cannot discard the downloads of plan {}: {error}",
+                    state.plan_id
+                );
+            }
+        }
+        self.run_lock = None;
+        let text = if still_waiting {
+            resume_forgotten(&self.loader, state)
+        } else {
+            fl!(self.loader, "resume-taken-up")
+        };
+        self.term.say(&text)?;
+        let waiting: Vec<&ResumeState> = pending
+            .iter()
+            .filter(|other| other.plan_id != state.plan_id)
+            .collect();
+        self.document_if_json(JsonShape::States, &waiting, unreadable)?;
+        Ok(Exit::for_answer(unreadable.len()))
+    }
+
     /// The document of a path that carries out no run, under `--json`. The sentence the
     /// path says is already on the error stream by then.
     fn document_if_json<T: Serialize>(
@@ -181,7 +233,7 @@ impl<I: Inventory> Session<'_, I> {
         Ok(())
     }
 
-    /// Says what is left of a saved update run and how to finish it. The state stays.
+    /// Says what is left of a saved update run and how to update it. The state stays.
     fn refuse_update_run(
         &mut self,
         state: &ResumeState,

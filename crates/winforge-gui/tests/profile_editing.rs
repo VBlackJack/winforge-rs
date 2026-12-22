@@ -386,6 +386,16 @@ fn unticking_what_only_the_parent_ticks_is_written_as_an_own_unticked_entry() {
 }
 
 #[test]
+fn unticking_everything_the_file_declares_is_saved_while_the_parent_still_ticks() {
+    let dir = TempDir::new().unwrap();
+    let file = save_inheriting(&dir, "mine", vec![own_entry("gamma", true, None)]);
+    update_with(&dir, "mine", &[("gamma", false), ("beta", false)]);
+    let saved = read_profile(&file).unwrap();
+    assert!(saved.applications.iter().all(|entry| !entry.selected));
+    assert_eq!(ticked_after_resolving(&file), ids(&["alpha"]));
+}
+
+#[test]
 fn ticking_what_only_the_parent_names_keeps_the_order_the_parent_gave_it() {
     let dir = TempDir::new().unwrap();
     let mut catalog = catalog();

@@ -41,12 +41,17 @@ use winforge_engine::executor::ProgressEvent;
 use winforge_engine::profile_store::{
     ProfileStore, StoreError, StoredState, Taken, default_location, flat_profile, reticked_profile,
 };
-use winforge_engine::receipts::{catalog_in_saved_order, scan_resumes};
-use winforge_engine::{EngineCause, MissingTool, plan_digest, plan_kind};
+use winforge_engine::receipts::{catalog_in_saved_order, mark_resume_taken_up, scan_resumes};
+use winforge_engine::{
+    EngineCause, MissingTool, RunLockError, acquire_run_lock, discard_plan_downloads, plan_digest,
+    plan_kind,
+};
 
 use crate::close::Closing;
 use crate::i18n::current_language;
-use crate::launch::{Banner, ElevationFailure, Launch, is_relay_copy, update_honoured};
+use crate::launch::{
+    Banner, ElevationFailure, ForgetFailure, Launch, is_relay_copy, update_honoured,
+};
 use crate::machine::{Machine, Presence, RunJob, ShellFailure, UpdateCheck, UpdatePlan};
 use crate::model::{
     Availability, ProfileChoice, ProfileOrigin, StoreFailure, availability, resolve_in,
@@ -584,6 +589,8 @@ pub enum Message {
     OpenResume,
     /// Close the message above the page.
     DismissNotice,
+    /// Do not offer again the saved run of this plan, the one the banner on screen names.
+    ForgetResume(PlanId),
     /// A key that reads on in the page: the scrollable of the place on show moves.
     Scroll(ScrollKey),
     /// A key that reads on in the log of the run, which holds focus.
@@ -613,18 +620,20 @@ pub enum Message {
 }
 
 mod notice {
-    use crate::launch::Banner;
+    use crate::launch::{Banner, ForgetFailure};
     use crate::machine::ShellFailure;
 
     /// What the window says above the page: a banner, and beside it the failure of the last
-    /// attempt to open something from it. A failed open is said beside the banner and never in
-    /// its place, so that trying to reach a file cannot take away the offer or the command the
-    /// banner carries. The fields are private to this module and a banner can only be put in by
-    /// building a new notice, so no failure outlives the banner it was said beside.
+    /// attempt to open something from it, or to set aside the saved run it names. A failure is
+    /// said beside the banner and never in its place, so that trying to reach a file cannot take
+    /// away the offer or the command the banner carries. The fields are private to this module
+    /// and a banner can only be put in by building a new notice, so no failure outlives the
+    /// banner it was said beside.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub(crate) struct Notice {
         banner: Banner,
         open_failure: Option<ShellFailure>,
+        forget_failure: Option<ForgetFailure>,
     }
 
     impl Notice {
@@ -642,6 +651,16 @@ mod notice {
         pub(crate) fn fail_to_open(&mut self, failure: ShellFailure) {
             self.open_failure = Some(failure);
         }
+
+        /// Why the saved run of the banner could not be set aside, if it was asked for.
+        pub(crate) const fn forget_failure(&self) -> Option<&ForgetFailure> {
+            self.forget_failure.as_ref()
+        }
+
+        /// Says that the saved run of the banner could not be set aside.
+        pub(crate) fn fail_to_forget(&mut self, failure: ForgetFailure) {
+            self.forget_failure = Some(failure);
+        }
     }
 
     impl From<Banner> for Notice {
@@ -649,6 +668,7 @@ mod notice {
             Self {
                 banner,
                 open_failure: None,
+                forget_failure: None,
             }
         }
     }
@@ -1386,8 +1406,9 @@ impl App {
             Message::DismissNotice => {
                 self.notice = None;
                 self.resume = None;
-                operation::focus(SEARCH_FIELD)
+                self.focus_primary()
             }
+            Message::ForgetResume(plan_id) => self.forget_resume(&plan_id),
             Message::StartOver => {
                 if self.run.as_ref().is_none_or(|run| !run.is_running()) {
                     // After a run of updates the way on is to ask again, not to choose
@@ -2031,7 +2052,7 @@ impl App {
     /// plans with is the install planner: it would find every application present, build an
     /// empty plan, and the run's own end would then mark the state taken up, so the updates
     /// left would vanish unseen. The notice says what is left and that `winforge update`
-    /// finishes it.
+    /// updates what is left.
     fn open_resume(&mut self) -> Task<Message> {
         if let Some(state) = self
             .resume
@@ -2098,6 +2119,23 @@ impl App {
             return self.focus_primary();
         }
         Task::none()
+    }
+
+    /// Sets aside the saved run of `plan_id`, which the person does not want offered again.
+    ///
+    /// Nothing is offered in its place, although an older run may be waiting: its banner would
+    /// be drawn where the button just pressed was, and a second press would forget that one
+    /// too, unread. It is offered at the next launch.
+    fn forget_resume(&mut self, plan_id: &PlanId) -> Task<Message> {
+        if let Err(failure) = set_aside(&self.paths, plan_id) {
+            if let Some(notice) = &mut self.notice {
+                notice.fail_to_forget(failure);
+            }
+            return Task::none();
+        }
+        self.notice = None;
+        self.resume = None;
+        self.focus_primary()
     }
 
     /// Asks winget, for the whole catalog, what has a newer version, and opens the plan.
@@ -2498,6 +2536,22 @@ fn is_zero_key(modified_key: &keyboard::Key, physical_key: keyboard::key::Physic
 /// The description given to a profile saved from the window without one of its own.
 fn saved_description() -> String {
     crate::i18n::fl!("profile-saved-description")
+}
+
+/// Marks the saved run of `plan_id` as taken up and throws away what it had downloaded, under
+/// the run lock, which is not waited for. It is done on the window's thread: one rename and one
+/// folder. A folder that cannot be removed is only logged, since the run is set aside by then.
+fn set_aside(paths: &Paths, plan_id: &PlanId) -> Result<(), ForgetFailure> {
+    let _lock = acquire_run_lock(&paths.receipts).map_err(|error| match error {
+        RunLockError::Busy => ForgetFailure::AnotherRun,
+        RunLockError::Engine(error) => ForgetFailure::NotSetAside(error.cause()),
+    })?;
+    mark_resume_taken_up(&paths.receipts, plan_id)
+        .map_err(|error| ForgetFailure::NotSetAside(error.cause()))?;
+    if let Err(error) = discard_plan_downloads(&paths.downloads, plan_id) {
+        log::warn!("cannot remove the downloads of the forgotten run: {error}");
+    }
+    Ok(())
 }
 
 /// The download options of a run: the folder under `paths`, and the hosts named in the shipped

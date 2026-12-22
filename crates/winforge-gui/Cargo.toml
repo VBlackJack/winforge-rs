@@ -34,7 +34,8 @@ directories.workspace = true
 log.workspace = true
 rust-embed.workspace = true
 
-# winsafe: the shell calls only Windows has, ShellExecuteEx for "open" and "runas".
+# winsafe: the calls only Windows has, ShellExecuteEx for "open" and "runas", and MessageBox
+# for a window that cannot be shown.
 [target.'cfg(windows)'.dependencies]
 winsafe.workspace = true
 

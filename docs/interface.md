@@ -119,9 +119,11 @@ One primary button. One way back.
   interrupted run, so that it can be taken up again, then the window closes by itself when the
   run has ended. While it waits, the window says that it closes once the step in progress ends
   (downloads or the current installation). A second close quits at once and writes nothing for
-  what was left. A window with no run going closes at once. Downloads are not interrupted, so a close during the
-  downloads waits for them. A resumed run closed half way replaces its old state with what is
-  left.
+  what was left. An installation in progress at that moment may still finish, and no receipt says
+  that WinForge made it, so `winforge uninstall` will refuse to remove it. A window with no run
+  going closes at once. Downloads are not interrupted, so a close during the downloads waits for
+  them. A resumed run closed half way replaces its old state with what is left, and one closed
+  twice keeps the state it came from.
 - One run at a time per account. When another run of this account holds the lock (the other
   window, or the command line), the run does not start: the Result page says "Another WinForge
   run is in progress for this account" and nothing was downloaded, run or written.
@@ -133,6 +135,11 @@ One primary button. One way back.
   it leaves anything else, or is an update run, the usual banner shows above the plan
   without blocking it. The copy started by the elevation handoff does not look at saved
   runs; that the "taken up" mark can be lost across the handoff remains.
+- The banner of a saved run has a button for not wanting it any more, "Do not offer this again".
+  It sets the file aside, renamed and not deleted, and throws away the installers that were
+  downloaded for it. Another saved run, if there is one, is offered at the next launch and not in
+  the same place at once, where a second press would set it aside too. While another WinForge run
+  is in progress the button changes nothing, and says so.
 
 ### 4. Result
 
@@ -167,9 +174,9 @@ One primary button. One way back.
   applications asks for what is ticked, which is an installation, and replaces it. A plan of
   updates is spent by its run: opening the plan again afterwards does not offer the same
   updates a second time, and the check is asked again from this place.
-- Limits, for now. The window still refuses to continue a saved update run: it shows the
-  command that finishes it, and an update run started here never marks a saved update state
-  taken up. There is no listing of what is installed beside what has a newer version, no way to
+- Limits, for now. The window still refuses to continue a saved update run: it says how to update
+  what is left, and no update run ever marks the saved one as done, so its banner comes back until
+  "Do not offer this again" is pressed. There is no listing of what is installed beside what has a newer version, no way to
   run what an elevated copy left out, and a package that winget pins is not offered.
 
 ### 6. Preferences
@@ -196,7 +203,7 @@ One primary button. One way back.
 
 One prompt, at the start of the run, when the plan needs it. Never one per application.
 The executable itself runs as the invoking user, so the read-only screens work for
-somebody with no administrator rights at all.
+somebody with no administrator account at all.
 
 An operation that does not need elevation is **not run by the elevated copy**: an elevated
 `winget upgrade` of an application that lives under the user profile can install a second,
@@ -221,6 +228,12 @@ left out: start WinForge again normally, tick it again and install it, or for an
 A copy stays a copy when the selection it was handed cannot be used. It then opens on
 Applications, and says why, that nothing was installed or updated, and to start WinForge again. If
 it is used all the same, it leaves the same operations out and edits no profile.
+
+When the window cannot be shown at all, or an error it cannot recover from ends it, a Windows
+message box says so, with what was reported and the folder of the diagnostics files. The copy
+started with administrator permission says it too: the window that started it has closed by then.
+A run in progress goes on while that box is open, and pressing OK ends the program. A crash inside
+a graphics driver, or a process ended by Windows, leaves no box.
 
 When the window is not elevated and the plan needs it, pressing the button hands the
 selection to an elevated copy of the program, which opens, rebuilds the plan and **starts the
