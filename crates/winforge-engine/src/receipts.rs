@@ -548,7 +548,8 @@ pub fn snapshot<I: Inventory>(inventory: &I) -> Vec<InstalledPackage> {
 /// For a package manager with no registration to read, `scope` and `install_location` are
 /// absent: the manager removes by its own identifier, and a scope guessed from the source
 /// would be an invention. When a registration was matched they are copied from it as
-/// published. Its key, its view and what the two sweeps saw of it are recorded with them.
+/// published. Its key, its view and what the two sweeps saw of it are recorded with them. Its
+/// upgrade code is recorded only next to a product code.
 ///
 /// `detected` is the version that detection read after the installation, when it read one.
 /// It only ever vetoes a loosely named registration whose version belongs to a different
@@ -601,11 +602,17 @@ pub fn capture_uninstall(
             registry_key,
             registry_view,
             registration: seen,
+            upgrade_code: None,
         });
     }
     let package = registration?;
+    let method = package.uninstall_method();
+    // Only a product code can be replaced by another one of its family.
+    let upgrade_code = matches!(method, UninstallMethod::WindowsInstaller { .. })
+        .then(|| package.upgrade_code.clone())
+        .flatten();
     Some(UninstallRecord {
-        method: package.uninstall_method(),
+        method,
         registered_as: Some(package.display_name.clone()),
         uninstall_string: published_command(package),
         scope: Some(package.scope),
@@ -613,6 +620,7 @@ pub fn capture_uninstall(
         registry_key,
         registry_view,
         registration: seen,
+        upgrade_code,
     })
 }
 
@@ -809,7 +817,8 @@ pub enum RemovalOutcome {
 /// product code is then removed with `msiexec /x <code> /qn /norestart`, a quiet command is
 /// run as published, and a package manager is asked to remove what it installed. A refusal
 /// comes back as [`RemovalOutcome::ShowToUser`], and an entry the receipt already records as
-/// removed as [`RemovalOutcome::AlreadyRemoved`]; nothing is run for either.
+/// removed as [`RemovalOutcome::AlreadyRemoved`]; nothing is run for either. Nothing is run
+/// for [`RemovalAssessment::AllowedFamilyMember`] either: see [`remove_approved`].
 ///
 /// `run` is a parameter and not read here, so that every refusal can be reached from a test.
 #[must_use]
@@ -822,13 +831,22 @@ pub fn remove_entry<I: Inventory>(
 ) -> RemovalOutcome {
     match assess_removal(entry, inventory, run) {
         RemovalAssessment::AlreadyRemoved { removed_at } => {
-            return RemovalOutcome::AlreadyRemoved { removed_at };
+            RemovalOutcome::AlreadyRemoved { removed_at }
         }
         RemovalAssessment::HandedBack { command, blocker } => {
-            return RemovalOutcome::ShowToUser { command, blocker };
+            RemovalOutcome::ShowToUser { command, blocker }
         }
-        RemovalAssessment::Allowed { .. } => {}
+        RemovalAssessment::Allowed { .. } => run_recorded(entry, drivers, timeout),
+        // Nobody told this function what a person was shown.
+        RemovalAssessment::AllowedFamilyMember { .. } => RemovalOutcome::ShowToUser {
+            command: None,
+            blocker: RemovalBlocker::OnlyTheFamilyMatches,
+        },
     }
+}
+
+/// Runs the recorded method of an entry that the assessment allowed.
+fn run_recorded(entry: &ReceiptEntry, drivers: &DriverSet, timeout: Duration) -> RemovalOutcome {
     let Some(record) = &entry.uninstall else {
         return RemovalOutcome::ShowToUser {
             command: None,
@@ -979,6 +997,46 @@ fn remove_with_manager(
     }
 }
 
+/// Takes one application off again, once a person was shown `approved` and agreed.
+///
+/// The entry is assessed again. A refusal and an entry already removed answer as in
+/// [`remove_entry`]. Otherwise the answer has to be the one that was shown, down to the name:
+/// what Windows lists may have changed while the question was on screen. Then the recorded
+/// method runs, or `msiexec` with the product code of the family member that was shown.
+#[must_use]
+pub fn remove_approved<I: Inventory>(
+    entry: &ReceiptEntry,
+    approved: &RemovalAssessment,
+    inventory: &I,
+    drivers: &DriverSet,
+    timeout: Duration,
+    run: RemovalRun,
+) -> RemovalOutcome {
+    let assessment = assess_removal(entry, inventory, run);
+    let allows = matches!(
+        assessment,
+        RemovalAssessment::Allowed { .. } | RemovalAssessment::AllowedFamilyMember { .. }
+    );
+    if allows && assessment != *approved {
+        return RemovalOutcome::ShowToUser {
+            command: None,
+            blocker: RemovalBlocker::ListingChanged,
+        };
+    }
+    match assessment {
+        RemovalAssessment::AlreadyRemoved { removed_at } => {
+            RemovalOutcome::AlreadyRemoved { removed_at }
+        }
+        RemovalAssessment::HandedBack { command, blocker } => {
+            RemovalOutcome::ShowToUser { command, blocker }
+        }
+        RemovalAssessment::Allowed { .. } => run_recorded(entry, drivers, timeout),
+        RemovalAssessment::AllowedFamilyMember { product_code, .. } => {
+            remove_with_msiexec(&product_code, timeout)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use winforge_core::detection::{InstallScope, InstalledPackage, RegistryView};
@@ -1010,6 +1068,7 @@ mod tests {
             uninstall_string: None,
             quiet_uninstall_string: None,
             msi_product_code: None,
+            upgrade_code: None,
             install_location: None,
             scope: InstallScope::Machine,
             view: RegistryView::Bits64,

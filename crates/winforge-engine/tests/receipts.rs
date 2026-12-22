@@ -66,6 +66,7 @@ fn entry(id: &str, outcome: OperationOutcome, method: Option<UninstallMethod>) -
             registry_key: None,
             registry_view: None,
             registration: RegistrationSeen::NotKnown,
+            upgrade_code: None,
         }),
         log: Some(format!("logs/20261202T210000Z/{id}.log")),
         artifact_sha256: None,
@@ -930,6 +931,69 @@ fn a_sighting_this_build_does_not_know_reads_as_not_known() {
     let read: UninstallRecord = serde_json::from_value(json).unwrap();
 
     assert_eq!(read.registration, RegistrationSeen::NotKnown);
+}
+
+const UPGRADE_CODE: &str = "{0A1B2C3D-4E5F-6789-ABCD-EF0123456789}";
+
+/// What installing `widget` from `source` records when its new registration is `package`, which
+/// is given an upgrade code.
+fn captured_with_family(source: SourceKind, mut package: InstalledPackage) -> UninstallRecord {
+    package.upgrade_code = Some(UPGRADE_CODE.to_owned());
+    let other = support::registered("a", "Something Else", None);
+    captured(
+        source,
+        std::slice::from_ref(&other),
+        &[other.clone(), package],
+    )
+}
+
+/// A registration of `widget` that publishes a product code.
+fn product_of_widget() -> InstalledPackage {
+    support::registered(
+        "b",
+        "widget",
+        Some("{AAAAAAAA-0000-0000-0000-000000000001}"),
+    )
+}
+
+#[test]
+fn the_upgrade_code_is_recorded_next_to_a_product_code() {
+    let record = captured_with_family(SourceKind::Direct, product_of_widget());
+
+    assert_eq!(record.upgrade_code.as_deref(), Some(UPGRADE_CODE));
+}
+
+#[test]
+fn a_package_manager_records_no_upgrade_code() {
+    for source in [SourceKind::Winget, SourceKind::Chocolatey] {
+        let record = captured_with_family(source, product_of_widget());
+
+        assert_eq!(record.upgrade_code, None, "{source:?}");
+    }
+}
+
+#[test]
+fn a_quiet_command_records_no_upgrade_code() {
+    let mut package = support::registered("b", "widget", None);
+    package.quiet_uninstall_string = Some("unins000.exe /S".to_owned());
+
+    let record = captured_with_family(SourceKind::Direct, package);
+
+    assert!(matches!(
+        record.method,
+        UninstallMethod::QuietCommand { .. }
+    ));
+    assert_eq!(record.upgrade_code, None);
+}
+
+#[test]
+fn a_registration_with_no_upgrade_code_records_none() {
+    let other = support::registered("a", "Something Else", None);
+    let after = vec![other.clone(), product_of_widget()];
+
+    let record = captured(SourceKind::Direct, &[other], &after);
+
+    assert_eq!(record.upgrade_code, None);
 }
 
 const REMOVED_AT: &str = "2026-12-03T11:00:00Z";

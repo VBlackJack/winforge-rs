@@ -19,7 +19,9 @@
 //! A receipt is a file that a process without administrator permission can write, and the
 //! computer it describes moves on after it is written. So a recorded method is not run on the
 //! receipt's word: a product code or a quiet command has to be what a registration publishes
-//! now. The decision is one function, so that whoever lists the removals and whoever runs
+//! now. When the recorded registration is gone, the one other product of the same family may
+//! be offered, with the code its registration publishes now, and runs only once a person was
+//! shown it. The decision is one function, so that whoever lists the removals and whoever runs
 //! them cannot answer differently.
 
 use std::fs;
@@ -32,6 +34,7 @@ use winforge_core::detection::{
 use winforge_core::plan::OperationKind;
 use winforge_core::receipt::{ReceiptEntry, RegistrationSeen, UninstallRecord};
 use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
 
 use crate::runner::{is_msiexec, split_command_line};
 
@@ -73,6 +76,17 @@ pub enum RemovalAssessment {
         /// Whether the registration was not seen to appear during the installation. True only
         /// when the run is confirmed: otherwise the entry is handed back.
         weak_evidence: bool,
+    },
+    /// The recorded registration is gone and one other product of its family is listed. It may be
+    /// removed, but only after a person was shown this very answer: see
+    /// [`remove_approved`](crate::receipts::remove_approved).
+    AllowedFamilyMember {
+        /// The product code of the live registration.
+        product_code: String,
+        /// The name Windows shows now for it.
+        listed_as: String,
+        /// The version Windows shows now for it.
+        version: Option<Version>,
     },
     /// The receipt already records the removal.
     AlreadyRemoved {
@@ -193,7 +207,8 @@ fn assess_manager(
 /// A product code or a quiet command is run only when a registration publishes it now.
 ///
 /// The method is compared and not the name, because a name often holds a version and changes
-/// with an update.
+/// with an update. When no registration is found at all, another product of the recorded family
+/// may be offered: see [`family_member`].
 fn assess_registration<I: Inventory>(
     record: &UninstallRecord,
     inventory: &I,
@@ -230,12 +245,10 @@ fn assess_registration<I: Inventory>(
         .iter()
         .find(|package| package.uninstall_method() == record.method)
     else {
-        let blocker = if record.registry_key.is_some() && !at_recorded_place.is_empty() {
-            RemovalBlocker::RegistrationChanged
-        } else {
-            RemovalBlocker::RegistrationNotFound
-        };
-        return handed_back(None, blocker);
+        if record.registry_key.is_some() && !at_recorded_place.is_empty() {
+            return handed_back(None, RemovalBlocker::RegistrationChanged);
+        }
+        return assess_family(record, &packages, wanted_scope, run);
     };
     let appeared = match record.registration {
         RegistrationSeen::Appeared => true,
@@ -255,6 +268,62 @@ fn assess_registration<I: Inventory>(
     RemovalAssessment::Allowed {
         listed_as: Some(live.display_name.clone()),
         weak_evidence: !appeared,
+    }
+}
+
+/// The one listed product of the family the record names, with its product code, among the
+/// registrations of the admitted scope.
+///
+/// Only a product code can be replaced by another one of the family. With two candidates,
+/// nothing says which one is meant.
+fn family_member<'a>(
+    record: &UninstallRecord,
+    packages: &'a [InstalledPackage],
+    wanted_scope: Option<InstallScope>,
+) -> Option<(&'a InstalledPackage, &'a str)> {
+    if !matches!(record.method, UninstallMethod::WindowsInstaller { .. }) {
+        return None;
+    }
+    let family = record.upgrade_code.as_deref()?;
+    let mut members = packages
+        .iter()
+        .filter(|package| wanted_scope.is_none_or(|scope| package.scope == scope))
+        .filter(|package| {
+            package
+                .upgrade_code
+                .as_deref()
+                .is_some_and(|code| code.eq_ignore_ascii_case(family))
+        })
+        .filter_map(|package| Some((package, package.msi_product_code.as_deref()?)));
+    let member = members.next()?;
+    members.next().is_none().then_some(member)
+}
+
+/// What may be done when the recorded registration is not found.
+///
+/// Nothing shows that the other product of the family replaced the recorded one, so it is never
+/// removed unconfirmed, whatever was seen at the installation: that was seen of the
+/// registration that is gone.
+fn assess_family(
+    record: &UninstallRecord,
+    packages: &[InstalledPackage],
+    wanted_scope: Option<InstallScope>,
+    run: RemovalRun,
+) -> RemovalAssessment {
+    let Some((member, product_code)) = family_member(record, packages, wanted_scope) else {
+        return handed_back(None, RemovalBlocker::RegistrationNotFound);
+    };
+    if !run.confirmed {
+        return handed_back(None, RemovalBlocker::OnlyTheFamilyMatches);
+    }
+    // No command: nobody has checked the name of this entry yet.
+    if !run.elevated && needs_elevation(Some(member.scope)) {
+        return handed_back(None, RemovalBlocker::NeedsElevation);
+    }
+    RemovalAssessment::AllowedFamilyMember {
+        product_code: product_code.to_owned(),
+        listed_as: member.display_name.clone(),
+        version: member.display_version.clone(),
     }
 }
 

@@ -16,7 +16,8 @@
 
 //! What may still be removed, judged against what the computer lists now.
 //!
-//! No test here starts a process: whatever reaches `remove_entry` is refused.
+//! No test here starts a process: whatever reaches `remove_entry` or `remove_approved` is
+//! refused, by the assessment or because its product code is not one.
 
 mod support;
 
@@ -28,8 +29,9 @@ use winforge_core::detection::{
 use winforge_core::plan::{OperationKind, OperationOutcome};
 use winforge_core::receipt::{ReceiptEntry, RegistrationSeen, UninstallRecord};
 use winforge_core::source::SourceKind;
+use winforge_core::version::Version;
 use winforge_engine::drivers::DriverSet;
-use winforge_engine::receipts::{RemovalOutcome, remove_entry};
+use winforge_engine::receipts::{RemovalOutcome, remove_approved, remove_entry};
 use winforge_engine::removal::{RemovalAssessment, RemovalRun, assess_removal};
 
 use support::{FailingInventory, FakeDriver, FakeInventory, app_id, boxed, registered};
@@ -92,6 +94,7 @@ fn recorded(method: UninstallMethod) -> ReceiptEntry {
             registry_key: Some("Tool".to_owned()),
             registry_view: Some(RegistryView::Bits64),
             registration: RegistrationSeen::Appeared,
+            upgrade_code: None,
         }),
         log: None,
         artifact_sha256: None,
@@ -545,4 +548,369 @@ fn the_word_for_every_package_never_reaches_the_manager() {
         }
     );
     assert!(log.uninstalls.borrow().is_empty());
+}
+
+const UPGRADE_CODE: &str = "{0A1B2C3D-4E5F-6789-ABCD-EF0123456789}";
+const OTHER_UPGRADE_CODE: &str = "{9F8E7D6C-5B4A-3210-FEDC-BA9876543210}";
+const MEMBER_CODE: &str = "{ABCDEF12-4321-4321-4321-CBA987654321}";
+const PRODUCT_CODE_OF_A_THIRD: &str = "{FEDCBA98-1111-2222-3333-444455556666}";
+/// Refused by the removal itself, so that a test reaching it starts nothing and learns from
+/// the refusal which code would have run.
+const UNRUNNABLE_RECORDED: &str = "not-a-product-code";
+const UNRUNNABLE_MEMBER: &str = "not-another-product-code";
+
+const ELEVATED_CONFIRMED: RemovalRun = RemovalRun {
+    elevated: true,
+    confirmed: true,
+};
+
+fn product(code: &str) -> UninstallMethod {
+    UninstallMethod::WindowsInstaller {
+        product_code: code.to_owned(),
+    }
+}
+
+/// [`recorded`], with the family the product was alone in.
+fn recorded_in_family(method: UninstallMethod) -> ReceiptEntry {
+    let mut entry = recorded(method);
+    record_of(&mut entry).upgrade_code = Some(UPGRADE_CODE.to_owned());
+    entry
+}
+
+/// Another product of the family, under its own key as a major update leaves it.
+fn member(code: &str) -> InstalledPackage {
+    let mut package = registered(code, "Tool 2", Some(code));
+    package.display_version = Some(Version::parse("2.0"));
+    package.upgrade_code = Some(UPGRADE_CODE.to_owned());
+    package
+}
+
+/// The offer of [`member`].
+fn offered(code: &str) -> RemovalAssessment {
+    RemovalAssessment::AllowedFamilyMember {
+        product_code: code.to_owned(),
+        listed_as: "Tool 2".to_owned(),
+        version: Some(Version::parse("2.0")),
+    }
+}
+
+/// The assessment of the recorded product, gone, against what is listed.
+fn assess_family_of(listed: Vec<InstalledPackage>, run: RemovalRun) -> RemovalAssessment {
+    let inventory = FakeInventory::new();
+    for package in listed {
+        inventory.register(package);
+    }
+    assess_removal(&recorded_in_family(msi()), &inventory, run)
+}
+
+#[test]
+fn the_only_other_product_of_the_family_is_offered_with_its_own_code_name_and_version() {
+    assert_eq!(
+        assess_family_of(vec![member(MEMBER_CODE)], ELEVATED_CONFIRMED),
+        offered(MEMBER_CODE)
+    );
+}
+
+#[test]
+fn a_family_member_is_not_offered_unconfirmed_though_the_recorded_one_was_seen_to_appear() {
+    assert_eq!(
+        assess_family_of(vec![member(MEMBER_CODE)], ELEVATED),
+        refused(RemovalBlocker::OnlyTheFamilyMatches)
+    );
+}
+
+#[test]
+fn a_family_member_for_the_computer_needs_elevation_and_shows_no_command() {
+    assert_eq!(
+        assess_family_of(vec![member(MEMBER_CODE)], CONFIRMED),
+        refused(RemovalBlocker::NeedsElevation)
+    );
+}
+
+#[test]
+fn an_unconfirmed_family_member_is_reported_before_the_lack_of_elevation() {
+    assert_eq!(
+        assess_family_of(vec![member(MEMBER_CODE)], UNATTENDED),
+        refused(RemovalBlocker::OnlyTheFamilyMatches)
+    );
+}
+
+#[test]
+fn an_upgrade_code_is_compared_whatever_its_case() {
+    let mut package = member(MEMBER_CODE);
+    package.upgrade_code = Some(UPGRADE_CODE.to_ascii_lowercase());
+
+    assert_eq!(
+        assess_family_of(vec![package], ELEVATED_CONFIRMED),
+        offered(MEMBER_CODE)
+    );
+}
+
+#[test]
+fn a_receipt_with_no_upgrade_code_is_offered_nothing_under_the_same_name() {
+    let mut package = member(MEMBER_CODE);
+    package.display_name = "Tool".to_owned();
+
+    assert_eq!(
+        assess_removal(&recorded(msi()), &listing(package), ELEVATED_CONFIRMED),
+        refused(RemovalBlocker::RegistrationNotFound)
+    );
+}
+
+#[test]
+fn a_listed_entry_of_another_family_or_of_none_is_not_offered() {
+    for family in [Some(OTHER_UPGRADE_CODE), None] {
+        let mut package = member(MEMBER_CODE);
+        package.upgrade_code = family.map(str::to_owned);
+
+        assert_eq!(
+            assess_family_of(vec![package], ELEVATED_CONFIRMED),
+            refused(RemovalBlocker::RegistrationNotFound),
+            "family {family:?}"
+        );
+    }
+}
+
+#[test]
+fn two_listed_products_of_the_family_are_offered_nothing() {
+    let listed = vec![member(MEMBER_CODE), member(PRODUCT_CODE_OF_A_THIRD)];
+
+    assert_eq!(
+        assess_family_of(listed, ELEVATED_CONFIRMED),
+        refused(RemovalBlocker::RegistrationNotFound)
+    );
+}
+
+#[test]
+fn an_elevated_run_is_not_offered_a_member_registered_for_one_account() {
+    for scope in [None, Some(InstallScope::Machine)] {
+        let mut entry = recorded_in_family(msi());
+        record_of(&mut entry).scope = scope;
+        let mut package = member(MEMBER_CODE);
+        package.scope = InstallScope::User;
+
+        assert_eq!(
+            assess_removal(&entry, &listing(package), ELEVATED_CONFIRMED),
+            refused(RemovalBlocker::RegistrationNotFound),
+            "recorded scope {scope:?}"
+        );
+    }
+}
+
+#[test]
+fn a_removal_for_one_account_is_not_offered_a_member_registered_for_the_computer() {
+    let mut entry = recorded_in_family(msi());
+    record_of(&mut entry).scope = Some(InstallScope::User);
+
+    assert_eq!(
+        assess_removal(&entry, &listing(member(MEMBER_CODE)), CONFIRMED),
+        refused(RemovalBlocker::RegistrationNotFound)
+    );
+}
+
+#[test]
+fn a_recorded_quiet_command_is_offered_no_family_member() {
+    let entry = recorded_in_family(quiet(QUIET_COMMAND));
+
+    assert_eq!(
+        assess_removal(&entry, &listing(member(MEMBER_CODE)), ELEVATED_CONFIRMED),
+        refused(RemovalBlocker::RegistrationNotFound)
+    );
+}
+
+#[test]
+fn a_member_with_no_product_code_is_not_offered() {
+    let mut package = member(MEMBER_CODE);
+    package.msi_product_code = None;
+
+    assert_eq!(
+        assess_family_of(vec![package], ELEVATED_CONFIRMED),
+        refused(RemovalBlocker::RegistrationNotFound)
+    );
+}
+
+#[test]
+fn a_recorded_registration_still_there_is_allowed_though_another_entry_has_the_code() {
+    let listed = vec![live(&msi()), member(MEMBER_CODE)];
+
+    assert_eq!(assess_family_of(listed, ELEVATED_CONFIRMED), allowed(false));
+}
+
+#[test]
+fn a_recorded_key_publishing_something_else_stays_changed_though_another_entry_has_the_code() {
+    let listed = vec![live(&quiet(QUIET_COMMAND)), member(MEMBER_CODE)];
+
+    assert_eq!(
+        assess_family_of(listed, ELEVATED_CONFIRMED),
+        refused(RemovalBlocker::RegistrationChanged)
+    );
+}
+
+/// What `remove_approved` does with an entry of the unrunnable recorded product, when
+/// `approved` was shown and `listed` is there now.
+fn remove_shown(approved: &RemovalAssessment, listed: Vec<InstalledPackage>) -> RemovalOutcome {
+    let inventory = FakeInventory::new();
+    for package in listed {
+        inventory.register(package);
+    }
+    remove_approved(
+        &recorded_in_family(product(UNRUNNABLE_RECORDED)),
+        approved,
+        &inventory,
+        &DriverSet::new(),
+        Duration::from_secs(1),
+        ELEVATED_CONFIRMED,
+    )
+}
+
+/// What the removal answers when it is asked to run `code`, which is not a product code.
+fn refused_to_run(code: &str) -> RemovalOutcome {
+    RemovalOutcome::Failed {
+        exit_code: None,
+        message: format!("{code:?} is not a Windows Installer product code"),
+    }
+}
+
+fn shown_and_handed_back(blocker: RemovalBlocker) -> RemovalOutcome {
+    RemovalOutcome::ShowToUser {
+        command: None,
+        blocker,
+    }
+}
+
+#[test]
+fn removing_runs_nothing_for_a_family_member_nobody_was_shown() {
+    let outcome = remove_entry(
+        &recorded_in_family(product(UNRUNNABLE_RECORDED)),
+        &listing(member(UNRUNNABLE_MEMBER)),
+        &DriverSet::new(),
+        Duration::from_secs(1),
+        ELEVATED_CONFIRMED,
+    );
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::OnlyTheFamilyMatches)
+    );
+}
+
+#[test]
+fn an_approved_family_member_is_removed_by_its_live_code() {
+    let outcome = remove_shown(&offered(UNRUNNABLE_MEMBER), vec![member(UNRUNNABLE_MEMBER)]);
+
+    assert_eq!(outcome, refused_to_run(UNRUNNABLE_MEMBER));
+}
+
+#[test]
+fn a_member_in_place_of_the_recorded_product_that_was_shown_is_a_changed_listing() {
+    let outcome = remove_shown(&allowed(false), vec![member(UNRUNNABLE_MEMBER)]);
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::ListingChanged)
+    );
+}
+
+#[test]
+fn the_recorded_product_back_in_place_of_a_member_that_was_shown_is_a_changed_listing() {
+    let outcome = remove_shown(
+        &offered(UNRUNNABLE_MEMBER),
+        vec![live(&product(UNRUNNABLE_RECORDED))],
+    );
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::ListingChanged)
+    );
+}
+
+#[test]
+fn another_member_than_the_one_shown_is_a_changed_listing() {
+    let outcome = remove_shown(
+        &offered(UNRUNNABLE_MEMBER),
+        vec![member("not-a-third-product-code")],
+    );
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::ListingChanged)
+    );
+}
+
+#[test]
+fn a_member_that_is_gone_once_shown_is_reported_as_not_found() {
+    let outcome = remove_shown(&offered(UNRUNNABLE_MEMBER), Vec::new());
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::RegistrationNotFound)
+    );
+}
+
+#[test]
+fn a_removal_already_recorded_is_said_to_be_done_whatever_was_approved() {
+    let mut entry = recorded_in_family(product(UNRUNNABLE_RECORDED));
+    let removed_at = "2026-12-03T10:00:00Z".parse().unwrap();
+    entry.removed_at = Some(removed_at);
+
+    for approved in [offered(UNRUNNABLE_MEMBER), allowed(false)] {
+        let outcome = remove_approved(
+            &entry,
+            &approved,
+            &listing(member(UNRUNNABLE_MEMBER)),
+            &DriverSet::new(),
+            Duration::from_secs(1),
+            ELEVATED_CONFIRMED,
+        );
+
+        assert_eq!(outcome, RemovalOutcome::AlreadyRemoved { removed_at });
+    }
+}
+
+#[test]
+fn an_approved_recorded_product_still_there_is_removed_by_its_recorded_code() {
+    let listed = vec![live(&product(UNRUNNABLE_RECORDED))];
+
+    let outcome = remove_shown(&allowed(false), listed);
+
+    assert_eq!(outcome, refused_to_run(UNRUNNABLE_RECORDED));
+}
+
+#[test]
+fn a_new_name_on_the_recorded_product_that_was_shown_is_a_changed_listing() {
+    let mut package = live(&product(UNRUNNABLE_RECORDED));
+    package.display_name = "Tool 1.1".to_owned();
+
+    let outcome = remove_shown(&allowed(false), vec![package]);
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::ListingChanged)
+    );
+}
+
+#[test]
+fn a_new_version_of_the_member_that_was_shown_is_a_changed_listing() {
+    let mut package = member(UNRUNNABLE_MEMBER);
+    package.display_version = Some(Version::parse("2.1"));
+
+    let outcome = remove_shown(&offered(UNRUNNABLE_MEMBER), vec![package]);
+
+    assert_eq!(
+        outcome,
+        shown_and_handed_back(RemovalBlocker::ListingChanged)
+    );
+}
+
+#[test]
+fn a_member_registered_for_one_account_is_offered_without_elevation() {
+    let mut entry = recorded_in_family(msi());
+    record_of(&mut entry).scope = Some(InstallScope::User);
+    let mut package = member(MEMBER_CODE);
+    package.scope = InstallScope::User;
+
+    assert_eq!(
+        assess_removal(&entry, &listing(package), CONFIRMED),
+        offered(MEMBER_CODE)
+    );
 }

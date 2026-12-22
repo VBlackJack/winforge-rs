@@ -109,6 +109,8 @@ struct FakeInventory {
     registered: Vec<InstalledPackage>,
     /// When set, the registry lists nothing until the flag is raised.
     listed_once: Option<Arc<AtomicBool>>,
+    /// When set, the registry lists these instead once the flag is raised.
+    listed_after: Option<(Arc<AtomicBool>, Vec<InstalledPackage>)>,
 }
 
 impl Default for FakeInventory {
@@ -122,6 +124,7 @@ impl Default for FakeInventory {
             installed: Arc::new(AtomicBool::new(false)),
             registered: Vec::new(),
             listed_once: None,
+            listed_after: None,
         }
     }
 }
@@ -186,6 +189,11 @@ impl Inventory for FakeInventory {
     }
 
     fn installed_packages(&self) -> Result<Vec<InstalledPackage>, Never> {
+        if let Some((raised, packages)) = &self.listed_after
+            && raised.load(Ordering::SeqCst)
+        {
+            return Ok(packages.clone());
+        }
         let hidden = self
             .listed_once
             .as_ref()
@@ -637,6 +645,8 @@ struct Harness {
     registered: Vec<InstalledPackage>,
     /// When set, those packages are only listed once the flag is raised.
     listed_once: Option<Arc<AtomicBool>>,
+    /// When set, other packages are listed once the flag is raised.
+    listed_after: Option<(Arc<AtomicBool>, Vec<InstalledPackage>)>,
 }
 
 impl Harness {
@@ -661,6 +671,7 @@ impl Harness {
             registry: FakeRegistry::default(),
             registered: Vec::new(),
             listed_once: None,
+            listed_after: None,
         }
     }
 
@@ -752,6 +763,7 @@ impl Harness {
                     }),
                 registered: self.registered.clone(),
                 listed_once: self.listed_once.clone(),
+                listed_after: self.listed_after.clone(),
             },
             drivers,
             updates: match &self.updates {
@@ -888,6 +900,7 @@ fn manual_receipt() -> Receipt {
                 registry_key: None,
                 registry_view: None,
                 registration: RegistrationSeen::NotKnown,
+                upgrade_code: None,
             }),
             log: None,
             artifact_sha256: None,
@@ -1751,6 +1764,7 @@ fn registered_receipt() -> Receipt {
         registry_key: Some("not-a-product-code".to_owned()),
         registry_view: Some(RegistryView::Bits64),
         registration: RegistrationSeen::Appeared,
+        upgrade_code: None,
     });
     receipt
 }
@@ -1765,6 +1779,7 @@ fn registered_package() -> InstalledPackage {
         uninstall_string: None,
         quiet_uninstall_string: None,
         msi_product_code: Some("not-a-product-code".to_owned()),
+        upgrade_code: None,
         install_location: None,
         scope: InstallScope::Machine,
         view: RegistryView::Bits64,
@@ -2272,6 +2287,229 @@ fn the_list_before_the_question_marks_an_entry_not_seen_to_appear() {
             "7-Zip, by removing the Windows entry named 7-Zip 24.8 (x64 edition), though \
              nothing shows that it appeared when WinForge installed the application: check that \
              it is the right one"
+        ),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+}
+
+/// The upgrade code the recorded product and its family member share.
+const FAMILY_CODE: &str = "{11111111-2222-3333-4444-555555555555}";
+
+/// The product code of the family member. It is not one either, so that the engine refuses it
+/// and no test can start a process.
+const FAMILY_MEMBER_CODE: &str = "not-another-product-code";
+
+/// `registered_receipt`, with the upgrade code of the product recorded.
+fn family_receipt() -> Receipt {
+    let mut receipt = registered_receipt();
+    if let Some(record) = receipt.entries[0].uninstall.as_mut() {
+        record.upgrade_code = Some(FAMILY_CODE.to_owned());
+    }
+    receipt
+}
+
+/// The recorded product, as Windows lists it with its family.
+fn recorded_family_package() -> InstalledPackage {
+    InstalledPackage {
+        upgrade_code: Some(FAMILY_CODE.to_owned()),
+        ..registered_package()
+    }
+}
+
+/// Another product of the same family, under its own product code and key.
+fn family_member_package() -> InstalledPackage {
+    InstalledPackage {
+        key: FAMILY_MEMBER_CODE.to_owned(),
+        display_name: "7-Zip 25.0 (x64 edition)".to_owned(),
+        display_version: Some(Version::parse("25.0")),
+        msi_product_code: Some(FAMILY_MEMBER_CODE.to_owned()),
+        ..recorded_family_package()
+    }
+}
+
+/// A computer where only `listed` is left of the family of the recorded product.
+fn harness_with_family_member(listed: InstalledPackage) -> Harness {
+    let mut harness = Harness::new();
+    harness.registered.push(listed);
+    write_receipt(&harness.receipts_dir(), &family_receipt()).unwrap();
+    harness
+}
+
+#[test]
+fn the_list_before_the_question_names_the_other_product_of_the_family() {
+    let harness = harness_with_family_member(family_member_package());
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "n\n");
+
+    let line = outcome
+        .out
+        .find(
+            "7-Zip, by removing the Windows entry named 7-Zip 25.0 (x64 edition), version 25.0: \
+             the entry recorded for it was not found, this one is of the same product family, and \
+             nothing shows that it replaced the other: check that it is the right one",
+        )
+        .unwrap_or_else(|| panic!("{}{}", outcome.out, outcome.err));
+    let question = outcome
+        .out
+        .find("Remove 1 application?")
+        .unwrap_or_else(|| panic!("{}", outcome.out));
+    assert!(line < question, "{}", outcome.out);
+    assert_eq!(outcome.exit, Exit::Declined, "{}", outcome.err);
+}
+
+#[test]
+fn the_list_names_a_family_member_that_publishes_no_version() {
+    let harness = harness_with_family_member(InstalledPackage {
+        display_version: None,
+        ..family_member_package()
+    });
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "n\n");
+
+    assert!(
+        outcome.out.contains(
+            "7-Zip, by removing the Windows entry named 7-Zip 25.0 (x64 edition): the entry \
+             recorded for it was not found"
+        ),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+}
+
+#[test]
+fn a_family_member_confirmed_at_the_question_is_the_one_removed() {
+    let harness = harness_with_family_member(family_member_package());
+
+    let outcome = harness.run(&["uninstall", "7-zip"], "y\n");
+
+    // The engine refuses the product code that is not one, and names the one it was given.
+    assert_eq!(outcome.exit, Exit::Failure, "{}", outcome.out);
+    assert!(
+        outcome.err.contains(FAMILY_MEMBER_CODE),
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        !outcome.err.contains("not-a-product-code"),
+        "the recorded product is gone: {}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_yes_run_never_removes_a_family_member_and_says_how_to_confirm_it() {
+    // The receipt says the recorded registration appeared, which says nothing of this one.
+    let harness = harness_with_family_member(family_member_package());
+
+    let outcome = harness.run(&["uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    assert!(
+        outcome.out.contains(
+            "7-Zip was not removed: its Windows entry was not found, and nothing shows that the \
+             other one of the same product family replaced it"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome
+            .out
+            .contains(r#"To remove it, run "winforge uninstall 7-zip" without --yes"#),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.err.contains("Could not remove"),
+        "nothing may be attempted: {}",
+        outcome.err
+    );
+}
+
+/// Runs a confirmed removal while what Windows lists goes from `before` to `after` during the
+/// question, and expects nothing to be attempted.
+fn assert_a_changed_listing_runs_nothing(before: InstalledPackage, after: InstalledPackage) {
+    let mut harness = harness_with_family_member(before);
+    let answered = Arc::new(AtomicBool::new(false));
+    harness.listed_after = Some((Arc::clone(&answered), vec![after]));
+    let mut input = ActsWhenAsked::new("y\n", move || answered.store(true, Ordering::SeqCst));
+
+    let outcome = harness.run_reading("en", &["uninstall", "7-zip"], false, &mut input);
+
+    assert_eq!(
+        outcome.exit,
+        Exit::ManualStep,
+        "{}{}",
+        outcome.out,
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains(
+            "7-Zip was not removed: what Windows lists for it has changed since the question was \
+             asked"
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains(
+            r#"run "winforge uninstall 7-zip" again and check what it says will be removed."#
+        ),
+        "{}",
+        outcome.out
+    );
+    assert!(
+        !outcome.err.contains("Could not remove"),
+        "nothing may be attempted: {}",
+        outcome.err
+    );
+}
+
+#[test]
+fn a_recorded_entry_replaced_by_its_family_member_during_the_question_stays() {
+    assert_a_changed_listing_runs_nothing(recorded_family_package(), family_member_package());
+}
+
+#[test]
+fn a_family_member_replaced_by_the_recorded_entry_during_the_question_stays() {
+    assert_a_changed_listing_runs_nothing(family_member_package(), recorded_family_package());
+}
+
+#[test]
+fn a_family_member_refusal_in_json_is_by_hand_in_english_with_no_command() {
+    let harness = harness_with_family_member(family_member_package());
+
+    let outcome = harness.run_in("fr", &["--json", "uninstall", "7-zip", "--yes"], "");
+
+    assert_eq!(outcome.exit, Exit::ManualStep, "{}", outcome.err);
+    let payload = envelope_payload(&outcome.out, "removals");
+    let report = &payload["reports"][0];
+    assert_eq!(report["status"], "by_hand", "{}", outcome.out);
+    assert_eq!(
+        report["message"],
+        "its Windows entry was not found, and nothing shows that the other one of the same \
+         product family replaced it",
+        "{}",
+        outcome.out
+    );
+    assert!(report.get("command").is_none(), "{}", outcome.out);
+}
+
+#[test]
+fn the_list_is_said_in_french_with_the_family_member_named() {
+    let harness = harness_with_family_member(family_member_package());
+
+    let outcome = harness.run_in("fr", &["uninstall", "7-zip"], "n\n");
+
+    assert!(
+        outcome.out.contains(
+            "7-Zip, en retirant l'entrée Windows nommée 7-Zip 25.0 (x64 edition), version 25.0 : \
+             l'entrée enregistrée pour elle est introuvable, celle-ci est de la même famille de \
+             produits, et rien ne montre qu'elle a remplacé l'autre : vérifiez que c'est la bonne"
         ),
         "{}{}",
         outcome.out,
@@ -3571,6 +3809,7 @@ fn winget_receipt_of(applications: &[(&str, &str)]) -> Receipt {
             registry_key: None,
             registry_view: None,
             registration: RegistrationSeen::NotKnown,
+            upgrade_code: None,
         });
     }
     receipt

@@ -504,6 +504,8 @@ settings-explorer-note = Certaines de ces modifications n'apparaissent qu'après
 uninstall-list = Il a été demandé de retirer :
 uninstall-entry-registered = { $name }, en retirant l'entrée Windows nommée { $registered }
 uninstall-entry-registered-unsure = { $name }, en retirant l'entrée Windows nommée { $registered }, même si rien ne montre qu'elle est apparue quand WinForge a installé l'application : vérifiez que c'est la bonne
+uninstall-entry-family = { $name }, en retirant l'entrée Windows nommée { $registered } : l'entrée enregistrée pour elle est introuvable, celle-ci est de la même famille de produits, et rien ne montre qu'elle a remplacé l'autre : vérifiez que c'est la bonne
+uninstall-registered-version = { $registered }, version { $version }
 uninstall-entry-unattended = { $name }, en lançant la méthode enregistrée par cette exécution
 uninstall-entry-by-hand = { $name }, que ce programme ne retirera pas de lui-même : il vous montrera la commande
 uninstall-entry-by-hand-none = { $name }, que ce programme ne retirera pas de lui-même, et aucune commande à lancer n'a été enregistrée pour lui
@@ -551,6 +553,8 @@ removal-blocker-program-not-a-full-path = sa commande de désinstallation ne com
 removal-blocker-program-outside-protected-folders = son programme de désinstallation n'est pas désigné par un chemin sous Program Files, il n'est donc pas lancé avec l'autorisation administrateur
 removal-blocker-identifier-not-plain = l'identifiant enregistré pour le gestionnaire de paquets n'est pas valide
 removal-blocker-record-changed = ce qui est enregistré à son sujet a changé pendant que la question était affichée
+removal-blocker-only-the-family-matches = son entrée Windows est introuvable, et rien ne montre que l'autre entrée de la même famille de produits l'a remplacée
+removal-blocker-listing-changed = ce que Windows liste pour elle a changé depuis que la question a été posée
 
 ## Catalogue
 

@@ -44,7 +44,10 @@ Ce sont des limites assumées, écrites pour que personne n'ait à les découvri
   autres, la commande vous est affichée, pas exécutée dans votre dos. Avant d'en lancer
   une, il vérifie que Windows liste encore l'application avec cette même commande. Si ce n'est
   plus le cas, ce qui arrive après certaines mises à jour, il le dit et laisse l'application en
-  place. Avec `--yes`, il laisse aussi de côté une application quand rien ne montre que son
+  place. La seule exception est une application installée par Windows Installer dont l'entrée a
+  disparu : quand un seul autre produit de la même famille est là, il le nomme et demande, depuis
+  un terminal avec l'autorisation administrateur s'il est installé pour tout l'ordinateur. Avec
+  `--yes`, il laisse aussi de côté une application quand rien ne montre que son
   entrée Windows est apparue pendant l'installation, sauf si un gestionnaire de paquets la
   retire : relancez la commande sans `--yes`, vérifiez le nom affiché, et répondez.
 - **Il ne restaure ni une version antérieure ni un réglage Windows.** La désinstallation

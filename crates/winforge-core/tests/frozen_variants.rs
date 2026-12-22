@@ -397,6 +397,7 @@ fn installed_entry(id: &str, outcome: OperationOutcome) -> ReceiptEntry {
             registry_key: None,
             registry_view: None,
             registration: RegistrationSeen::NotKnown,
+            upgrade_code: None,
         }),
         log: None,
         artifact_sha256: None,
