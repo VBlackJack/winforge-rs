@@ -27,6 +27,7 @@
 )]
 
 pub mod contrast;
+pub mod screen;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
@@ -62,8 +63,9 @@ use winforge_gui::machine::{
     Machine, Presence, RunJob, ShellFailure, UpdatePlan, detect_all, plan_with, update_plan_with,
 };
 use winforge_gui::preferences::Opening;
+use winforge_gui::room::Room;
 use winforge_gui::system::Look;
-use winforge_gui::widgets::{CURRENT_MARK, MARK_GAP, NAV_WIDTH};
+use winforge_gui::widgets::{CURRENT_MARK, MARK_GAP};
 use winforge_gui::worker::{self, RunEnd, RunEvent};
 
 /// The text of an application's key in the fake computer: its detection rule, however it is
@@ -595,6 +597,8 @@ pub fn rendering_turn() -> MutexGuard<'static, ()> {
 pub struct Drawn<'a> {
     // Declared first: dropped, with its renderer, before the turn is given back.
     ui: Simulator<'a, Message>,
+    /// The size the window is drawn at, which says which of its forms it has.
+    size: Size,
     _turn: MutexGuard<'static, ()>,
 }
 
@@ -615,8 +619,13 @@ impl DerefMut for Drawn<'_> {
 impl Drawn<'_> {
     /// The messages the window sent, the turn given back.
     pub fn into_messages(self) -> Vec<Message> {
-        let Drawn { ui, _turn } = self;
+        let Drawn { ui, _turn, .. } = self;
         ui.into_messages().collect()
+    }
+
+    /// The width of the list of places of the form drawn.
+    pub fn places_width(&self) -> f32 {
+        Room::of(self.size).places_width()
     }
 }
 
@@ -626,6 +635,7 @@ pub fn draw(app: &App, size: Size) -> Drawn<'_> {
     let element: Element<'_, Message> = app.view();
     Drawn {
         ui: Simulator::with_size(Settings::default(), size, element),
+        size,
         _turn: turn,
     }
 }
@@ -664,16 +674,18 @@ pub fn texts(ui: &mut Drawn<'_>) -> Vec<(String, Rectangle)> {
 /// Whether the text `label` is drawn in the page, to the right of the list of places, where the
 /// list of places also says "Plan" and "Result".
 pub fn shows_on_the_page(ui: &mut Drawn<'_>, label: &str) -> bool {
+    let places = ui.places_width();
     texts(ui)
         .iter()
-        .any(|(content, bounds)| content == label && bounds.x >= NAV_WIDTH)
+        .any(|(content, bounds)| content == label && bounds.x >= places)
 }
 
 /// Whether the text `label` is drawn in the list of places on the left.
 pub fn shows_in_the_places(ui: &mut Drawn<'_>, label: &str) -> bool {
+    let places = ui.places_width();
     texts(ui)
         .iter()
-        .any(|(content, bounds)| content == label && bounds.x < NAV_WIDTH)
+        .any(|(content, bounds)| content == label && bounds.x < places)
 }
 
 /// The labels of the choices the window marks as the current one: each text that has the mark

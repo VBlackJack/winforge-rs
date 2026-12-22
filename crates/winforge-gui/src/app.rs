@@ -60,6 +60,7 @@ use crate::model::{
 use crate::preferences::{Choices, Opening};
 use crate::scroll::{self, ScrollKey, Seen};
 use crate::system::Look;
+use crate::view_applications;
 use crate::worker::{AbortCause, EndKind, RunEnd, RunEvent, spawn_blocking, spawn_run_saving};
 
 /// The name of the search field, so that the window can focus it.
@@ -74,6 +75,18 @@ pub const NAVIGATION_LIST: &str = "navigation-list";
 
 /// The name of the scrolling list of applications, so that the window can scroll it.
 pub const APPLICATIONS_LIST: &str = "applications-list";
+
+/// The name of what a tight window holds above the applications, inside their list.
+pub const APPLICATIONS_HEAD: &str = "applications-head";
+
+/// The name of the rows of the applications, inside their list.
+pub const APPLICATIONS_ROWS: &str = "applications-rows";
+
+/// The name of the folded categories of a tight window, button and chips together.
+pub const APPLICATIONS_CATEGORIES: &str = "applications-categories";
+
+/// The name of the button that opens the folded categories.
+pub const CATEGORY_BUTTON: &str = "applications-category";
 
 /// The name of the scrolling list of the plan, so that the window can scroll it.
 pub const PLAN_LIST: &str = "plan-list";
@@ -508,6 +521,10 @@ pub enum Message {
     SearchChanged(String),
     /// A category was chosen, or all of them.
     CategoryChosen(Option<Category>),
+    /// The button of the folded categories was pressed.
+    CategoriesToggled,
+    /// A category was chosen among the folded ones, which closes them.
+    CategoryPicked(Option<Category>),
     /// The arrow keys moved from one application row to the next or the previous.
     ListMove {
         /// The row the key was pressed in.
@@ -676,6 +693,13 @@ mod notice {
 
 pub(crate) use notice::Notice;
 
+/// Whether the folded categories of a tight window show their chips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Chips {
+    Folded,
+    Open,
+}
+
 /// What the page of a run keeps in view while the run goes on.
 #[derive(Debug, Clone, Copy)]
 struct Following {
@@ -709,6 +733,7 @@ pub struct App {
     pub(crate) place: Place,
     pub(crate) search: String,
     pub(crate) category: Option<Category>,
+    category_chips: Chips,
     pub(crate) selection: BTreeSet<AppId>,
     pub(crate) presence: BTreeMap<AppId, Presence>,
     pub(crate) detecting: bool,
@@ -808,6 +833,7 @@ impl App {
             place: Place::Applications,
             search: String::new(),
             category: None,
+            category_chips: Chips::Folded,
             selection: BTreeSet::new(),
             presence: BTreeMap::new(),
             detecting: true,
@@ -852,7 +878,7 @@ impl App {
                 app.selection = choice.selection.iter().cloned().collect();
                 app.profiles.insert(0, choice);
                 app.chosen_profile = Some(0);
-                app.place = Place::Plan;
+                app.go_to(Place::Plan);
                 // The profile of an update copy holds the identifiers of the operations the
                 // person approved, and nothing else: they are asked about again, not installed.
                 tasks.push(if update_run {
@@ -1138,6 +1164,12 @@ impl App {
         self.category.as_ref()
     }
 
+    /// Whether the folded categories of a tight window show their chips.
+    #[must_use]
+    pub const fn categories_open(&self) -> bool {
+        matches!(self.category_chips, Chips::Open)
+    }
+
     /// The scale the window is drawn at.
     #[must_use]
     pub const fn scale(&self) -> f32 {
@@ -1244,11 +1276,29 @@ impl App {
             Message::Navigate(place) => self.navigate(place),
             Message::SearchChanged(text) => {
                 self.search = text;
-                Task::none()
+                // The results are read from the first one, wherever the list was.
+                start_list_at(APPLICATIONS_ROWS)
             }
             Message::CategoryChosen(category) => {
                 self.category = category;
+                self.category_chips = Chips::Folded;
                 Task::none()
+            }
+            Message::CategoriesToggled => {
+                self.category_chips = if self.categories_open() {
+                    Chips::Folded
+                } else {
+                    Chips::Open
+                };
+                // So that what opened is in view.
+                start_list_at(APPLICATIONS_CATEGORIES)
+            }
+            Message::CategoryPicked(category) => {
+                self.category = category;
+                self.category_chips = Chips::Folded;
+                // The chip that was pressed is gone, and would take the focus with it.
+                self.focus(CATEGORY_BUTTON)
+                    .chain(start_list_at(APPLICATIONS_CATEGORIES))
             }
             Message::ListMove { from, step } => self.move_in_list(&from, step),
             Message::Toggled(id, ticked) => {
@@ -1273,11 +1323,17 @@ impl App {
             }
             Message::ProfileEditOpen { index, mode } => self.open_profile_edit(index, mode),
             Message::ProfileEditInput(text) => {
+                let mut refused = false;
                 if let Some(edit) = &mut self.profile_edit {
                     edit.field = text;
-                    edit.error = None;
+                    refused = edit.error.take().is_some();
                 }
-                Task::none()
+                // A tight window said why above the field, which moves up as that goes.
+                if refused {
+                    reveal_focused()
+                } else {
+                    Task::none()
+                }
             }
             Message::ProfileEditSubmit => self.submit_profile_edit(),
             Message::ProfileEditCancel => self.cancel_profile_edit(),
@@ -1338,8 +1394,7 @@ impl App {
                             .join(" "),
                         _ => String::new(),
                     };
-                    self.notice = Some(Banner::ToolsMissing { missing, ids }.into());
-                    Task::none()
+                    self.say(Banner::ToolsMissing { missing, ids })
                 }
             }
             Message::Run(event) => {
@@ -1424,10 +1479,10 @@ impl App {
                     self.update_check = None;
                     self.notice = None;
                     if after_updates {
-                        self.place = Place::Updates;
+                        self.go_to(Place::Updates);
                         return self.focus_primary();
                     }
-                    self.place = Place::Applications;
+                    self.go_to(Place::Applications);
                     return operation::focus(SEARCH_FIELD);
                 }
                 Task::none()
@@ -1444,7 +1499,7 @@ impl App {
             Message::FocusNext => operation::focus_next().chain(reveal_focused()),
             Message::FocusPrevious => operation::focus_previous().chain(reveal_focused()),
             Message::FocusSearch => {
-                self.place = Place::Applications;
+                self.go_to(Place::Applications);
                 operation::focus(SEARCH_FIELD)
             }
             Message::ZoomIn => self.zoom(self.scale + ZOOM_STEP),
@@ -1493,7 +1548,7 @@ impl App {
         if !self.can_open(place) {
             return Task::none();
         }
-        self.place = place;
+        self.go_to(place);
         match place {
             Place::Applications => operation::focus(SEARCH_FIELD),
             // An update plan is kept: building the installation plan of what is ticked would
@@ -1506,6 +1561,15 @@ impl App {
             Place::Progress => Task::batch([self.focus_primary(), self.arrive_on_progress()]),
             Place::Afterwards | Place::Updates | Place::Preferences => self.focus_primary(),
         }
+    }
+
+    /// Puts `place` on show. Leaving the applications, by whatever route, folds their
+    /// categories: they are not to be found open on the way back.
+    fn go_to(&mut self, place: Place) {
+        if place != Place::Applications {
+            self.category_chips = Chips::Folded;
+        }
+        self.place = place;
     }
 
     /// Brings the page of the run back to what is happening. A page that is opened again starts
@@ -1668,16 +1732,50 @@ impl App {
     /// Draws the window at `scale`, held to its bounds. A zoom changes what fits, so a focused
     /// control that is no longer in view with what is written under it is brought back, when
     /// that takes a move of one view height at most. One that is in view is left alone.
+    ///
+    /// The applications page may change form, which replaces the controls that are not at the
+    /// same place in both, and the focus with them. With none left, it goes to the edit that is
+    /// open, or to the search, rather than leave the next Tab to start from the list of places.
     fn zoom(&mut self, scale: f32) -> Task<Message> {
         let scale = scale.clamp(ZOOM_MIN, ZOOM_MAX);
         // Steps add up with rounding, so a difference far under a step is no change.
         let changed = (scale - self.scale).abs() > ZOOM_STEP / 2.0;
         self.scale = scale;
-        if changed {
+        if !changed {
+            Task::none()
+        } else if self.place == Place::Applications {
+            let fallback = match view_applications::drawn_edit(self).map(|edit| edit.mode) {
+                Some(EditMode::SaveAs | EditMode::Rename) => PROFILE_NAME_FIELD,
+                Some(EditMode::ConfirmDelete) => PROFILE_CANCEL_BUTTON,
+                None => SEARCH_FIELD,
+            };
+            iced::advanced::widget::operate(scroll::reveal_or_focus(fallback))
+        } else {
             iced::advanced::widget::operate(scroll::reveal_focused_nearby())
+        }
+    }
+
+    /// Puts `banner` above the page, and into view when the applications are on show.
+    fn say(&mut self, banner: Banner) -> Task<Message> {
+        self.notice = Some(banner.into());
+        self.show_head()
+    }
+
+    /// A tight applications page says what it has to say at the start of what scrolls: this
+    /// brings it into view. An ample one has nothing there, so nothing moves.
+    pub(crate) fn show_head(&self) -> Task<Message> {
+        if self.place == Place::Applications {
+            start_list_at(APPLICATIONS_HEAD)
         } else {
             Task::none()
         }
+    }
+
+    /// Says `banner`, which answers something done to a profile, with the focus back in the
+    /// search.
+    fn answer_with(&mut self, banner: Banner) -> Task<Message> {
+        let shown = self.say(banner);
+        self.focus(SEARCH_FIELD).chain(shown)
     }
 
     /// Asks the toolkit to focus the control called `id`, to bring it into view, and remembers
@@ -1833,8 +1931,7 @@ impl App {
         match outcome {
             Ok((file, banner)) => {
                 self.reload_user_profiles(Some(file));
-                self.notice = Some(banner.into());
-                self.focus(SEARCH_FIELD)
+                self.answer_with(banner)
             }
             Err(StoreError::Changed(path)) => self.profile_changed_on_disk(path),
             Err(error) => self.refuse_profile_edit(error.into()),
@@ -1853,8 +1950,7 @@ impl App {
     /// that what is shown is what is there, and the person is told.
     fn profile_changed_on_disk(&mut self, path: PathBuf) -> Task<Message> {
         self.reload_user_profiles(None);
-        self.notice = Some(Banner::ProfileStoreFailed(StoreFailure::Changed(path)).into());
-        self.focus(SEARCH_FIELD)
+        self.answer_with(Banner::ProfileStoreFailed(StoreFailure::Changed(path)))
     }
 
     /// Writes the ticks into the chosen saved profile, keeping its name and description.
@@ -1891,15 +1987,12 @@ impl App {
         match self.store().update(&stored, &new) {
             Ok(()) => {
                 self.reload_user_profiles(Some(stored.file.clone()));
-                self.notice = Some(Banner::ProfileUpdated(profile.name.to_string()).into());
-                // The button that was pressed goes inert, and would take the focus with it.
-                self.focus(SEARCH_FIELD)
+                // The focus goes to the search: the button that was pressed goes inert, and
+                // would take it with it.
+                self.answer_with(Banner::ProfileUpdated(profile.name.to_string()))
             }
             Err(StoreError::Changed(path)) => self.profile_changed_on_disk(path),
-            Err(error) => {
-                self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());
-                self.focus(SEARCH_FIELD)
-            }
+            Err(error) => self.answer_with(Banner::ProfileStoreFailed(error.into())),
         }
     }
 
@@ -1923,21 +2016,21 @@ impl App {
         };
         let outcome = self.store().delete(&stored);
         let chosen_gone = self.chosen_profile == Some(edit.index);
-        match outcome {
+        let banner = match outcome {
             Ok(()) => {
                 self.reload_user_profiles(None);
                 if chosen_gone {
                     self.chosen_profile = None;
                 }
-                self.notice = Some(Banner::ProfileDeleted(profile.name.to_string()).into());
+                Banner::ProfileDeleted(profile.name.to_string())
             }
             Err(StoreError::Changed(path)) => return self.profile_changed_on_disk(path),
             Err(error) => {
                 self.reload_user_profiles(None);
-                self.notice = Some(Banner::ProfileStoreFailed(error.into()).into());
+                Banner::ProfileStoreFailed(error.into())
             }
-        }
-        self.focus(SEARCH_FIELD)
+        };
+        self.answer_with(banner)
     }
 
     /// Runs `job` off the window thread and turns what it returns into a message.
@@ -2064,15 +2157,15 @@ impl App {
                 _ => 0,
             };
             let folder = self.paths.receipts.clone();
-            self.notice = Some(Self::update_resume_notice(state, damaged, folder).into());
-            return Task::none();
+            let banner = Self::update_resume_notice(state, damaged, folder);
+            return self.say(banner);
         }
         let Some(state) = self.resume.take() else {
             return Task::none();
         };
         self.notice = None;
         self.selection = state.remaining.iter().cloned().collect();
-        self.place = Place::Plan;
+        self.go_to(Place::Plan);
         self.plan_generation += 1;
         let generation = self.plan_generation;
         self.plan = PlanState::Building;
@@ -2094,6 +2187,7 @@ impl App {
         // The approval belongs to the first plan built here, whatever it turns out to be: it is
         // spent before anything else happens.
         let approved = self.start_when_ready.take();
+        let mut said = Task::none();
         match result {
             Ok(plan) => {
                 let mut start = false;
@@ -2103,7 +2197,7 @@ impl App {
                     if !plan.operations.is_empty() && plan_digest(&plan) == digest {
                         start = true;
                     } else {
-                        self.notice = Some(Banner::PlanChangedSinceApproval.into());
+                        said = self.say(Banner::PlanChangedSinceApproval);
                     }
                 }
                 self.plan = PlanState::Ready(Arc::new(plan));
@@ -2118,7 +2212,7 @@ impl App {
         if self.place == Place::Plan {
             return self.focus_primary();
         }
-        Task::none()
+        said
     }
 
     /// Sets aside the saved run of `plan_id`, which the person does not want offered again.
@@ -2146,7 +2240,7 @@ impl App {
         if !self.can_check_for_updates() {
             return Task::none();
         }
-        self.place = Place::Plan;
+        self.go_to(Place::Plan);
         let wanted = self
             .catalog
             .applications()
@@ -2259,7 +2353,7 @@ impl App {
             cancel_requested: false,
             end: None,
         });
-        self.place = Place::Progress;
+        self.go_to(Place::Progress);
         self.following = Following::default();
         self.notice = None;
 
@@ -2331,10 +2425,7 @@ impl App {
             });
         match outcome {
             Ok(()) => iced::exit(),
-            Err(failure) => {
-                self.notice = Some(Banner::ElevationFailed(failure).into());
-                Task::none()
-            }
+            Err(failure) => self.say(Banner::ElevationFailed(failure)),
         }
     }
 
@@ -2363,7 +2454,7 @@ impl App {
                 // The saved state was marked by the run itself, under the run lock.
                 self.resuming = None;
                 if self.place == Place::Progress {
-                    self.place = Place::Afterwards;
+                    self.go_to(Place::Afterwards);
                 }
             }
         }
@@ -2471,6 +2562,12 @@ impl App {
 /// focus or changes what fits, never batched with it: a batch gives no order.
 fn reveal_focused() -> Task<Message> {
     iced::advanced::widget::operate(scroll::reveal_focused())
+}
+
+/// Asks the toolkit to start the view of the list of applications at `part` of what it holds.
+/// Nothing moves when that part is not drawn.
+fn start_list_at(part: &'static str) -> Task<Message> {
+    iced::advanced::widget::operate(scroll::start_at(APPLICATIONS_LIST, part))
 }
 
 /// Turns a key press into a window-wide message. Tab is taken whatever else saw it first: no

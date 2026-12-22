@@ -41,6 +41,7 @@ apps-profile-label = Profile:
 apps-profile-nothing = None (untick all)
 apps-category-all = All ({ $count })
 apps-category-entry = { $name } ({ $count })
+apps-category-folded = Category: { $choice }
 apps-detecting = Checking what is installed on this computer...
 apps-none-found = No application matches.
 apps-selected-count =
