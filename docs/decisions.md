@@ -7324,3 +7324,31 @@ the library `glutin_wgl_sys` puts it in the message of a panic. The same commit 
 new empty folder of the user's temporary folder, and both files were searched for a path of the
 repository before the tag. The next release has to build outside the repository too, and to search for
 the path with both kinds of slash: the first search used one kind only and found nothing.
+
+**Measured after the publication.** Julien gave his agreement in the morning, and the test of point 1 was
+run the same day, 2026-12-23, on a clean snapshot of the probe virtual machine (Windows 11 25H2). The
+two programs copied there had the published digests, and `winforge.exe` ran elevated in the session of the
+console account.
+
+| Command | Result |
+|---|---|
+| `install`, 7-Zip 26.06 from the vendor's `.exe` | Digest checked, installed, receipt with a quiet command |
+| `uninstall --yes` of it | Removed: `7z.exe` and the uninstall key were gone |
+| `install`, 7-Zip 26.06 from the vendor's `.msi` | Digest checked, installed, receipt with the product code |
+| `uninstall --yes` of it | Removed by Windows Installer, status 0 in the event log. The folder and the uninstall key were gone |
+| `uninstall --yes` again, both | "already removed", exit code 0, nothing run |
+| `settings apply`, the three settings | Written, read back with `reg query`, and the record says what was there before |
+
+No defect was found, so nothing asks for a third pre-release. **What it does not show**: the two 7-Zip
+entries were written for the test, with a direct source and a digest, while the shipped entry goes
+through winget. The window was not opened. Nothing went through winget or Chocolatey, so the repair of
+point 5 is still not measured through `winforge uninstall`. No update, no offline archive, no removal
+refused because Windows lists something else, and no log off after the settings were written. The clock
+of the machine went back to the date of the snapshot during the test, so its receipts are dated
+2026-12-04.
+
+**The published text was corrected, not the programs.** The notes said that nobody had installed or
+removed an application with these programs, which was no longer true. Julien approved the correction. The
+release page and `main` carry the new text. The tag and the files to download were not touched, so the
+notes inside the tag are still the first ones, and the link to the French notes names a commit instead
+of the tag.
