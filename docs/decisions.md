@@ -7279,7 +7279,9 @@ measured and nothing changes for it. The removals were measured with winget itse
 
 ---
 
-## 2026-12-23 - The second pre-release is v0.1.0-pre.2 (Revue, à valider par Julien)
+## 2026-12-23 - The second pre-release is v0.1.0-pre.2
+
+**Approved by Julien on 2026-12-23.**
 
 **Review note.** Julien asked for the documents and the release to be carried through while he was
 away, each decision being attacked by a reader first. The publication is his order; the number, the
