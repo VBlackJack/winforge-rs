@@ -36,7 +36,8 @@ receipt matches what is actually installed.
 
 What makes this a product rather than a tool. Specified in `docs/interface.md`.
 
-- The four places: applications, plan, progress, afterwards.
+- The four places: applications, plan, progress, afterwards. Two came after this milestone:
+  updates (2026-12-08) and preferences (2026-12-21).
 - A `profile.toml` beside the executable opens the window on the plan, with one button.
   That is the gesture the whole product is sold on.
 - One administrator prompt per run, never one per application, and operations that do not need it
@@ -129,7 +130,9 @@ disconnected.
   often two different schemes for one product, and comparing them would be a wrong answer
   dressed as a number.
 - Windows settings and the startup list, carried over from the product being replaced,
-  which already has the data for both.
+  which already has the data for both. The settings are started: `winforge settings` lists, checks
+  and applies them since 2026-12-15, with three in the catalog, and a profile can name them since
+  2026-12-16. The startup list is not started.
 
 **Done when** an update run changes only what it said it would in the plan.
 
@@ -209,7 +212,9 @@ A warning for whoever re-measures: grepping `#[serde(other)]` across `crates/*/s
 nineteen, not fifteen, because the string also appears in doc comments that say a type
 deliberately has none, and because test modules live in the same files. The census counts enum
 bodies outside test code, which is the figure that matters, and the two counts are not the same
-question.
+question. Since that correction, on 2026-12-22, `ExitClass` gained a fallback and
+`RegistrationSeen` arrived with one, which makes forty enums, twenty-three with no fallback and
+seventeen with one. The same grep now returns twenty-one.
 
 One more type has no fallback and is deliberately not counted at all: `Problem` (`crates/winforge-cli/src/maintenance.rs:41`) derives `Serialize` and <!-- cite: crates/winforge-cli/src/maintenance.rs = #[derive(Debug, Clone, PartialEq, Eq, Serialize)] -->
 not `Deserialize`, so nothing ever reads it and it has no reader behaviour to record. That is
@@ -238,7 +243,9 @@ the one that covers the catalog and the profile together. The format half of bot
 written up as two new items near the top of this list. The older resume-state item is marked
 closed only in part, because the verb that state carries still has no fallback variant.
 The manifest of the offline archive, added on 2026-12-08, is a fifth file that declares one, and
-requires it like the receipt does.
+requires it like the receipt does. Three more declare one since: a setting of the catalog and the
+settings record (2026-12-15), and the preferences of the window (2026-12-21). The settings record
+requires it; the other two read its absence as format 1.
 
 The first wording of this condition asked for the serialised shape of every file the program
 *writes*. That was the same error as the census two sections below, made one layer up: it
@@ -286,7 +293,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **This item called the defect developer-facing, and that was the weaker half of it.** A debug
   build does not embed the catalog, it reads a path baked in at compile time, so a moved checkout
   or a renamed drive breaks it; that is what the item described, and it is a developer's problem
-  because nothing is packaged yet. The half it missed: the embed derive checks only that the
+  because a release build embeds the catalog instead of reading that path. The half it missed:
+  the embed derive checks only that the
   folder **exists** at build time and never that it holds anything
   (`rust-embed-impl-8.14.0/src/lib.rs:482`, read in the registry source on 2026-12-07). So a
   **release** build made from a tree where `catalog/apps/` is present but empty compiles cleanly,
@@ -317,8 +325,11 @@ drifted into the cited line rather than on the construct the sentence names, so 
   render an error and belongs to its own lot. Repairing the `i18n/` folders belongs to another
   one again: a program whose translations are gone cannot announce that through its translations,
   which is a different design problem.
-- **Refusing to start leaves the window with no way to say why, and in a release build it says
-  nothing at all.** A release window is built with `windows_subsystem = "windows"`
+- **Closed on 2026-12-22: refusing to start left the window with no way to say why, and in a
+  release build it said nothing at all.** A Windows message box now says it, with the cause and the
+  folder of the diagnostics files, and the window has written a diagnostics file since 2026-12-07.
+  The reasons are in `docs/decisions.md`, entry of 2026-12-22 on a window that cannot open. What
+  follows is the item as it stood. A release window is built with `windows_subsystem = "windows"`
   (`winforge-gui/src/main.rs:20`, deliberately, because people double click it), so it has no
   console and the error Rust prints on a returned `Err` goes nowhere. The window also installs no
   logger, so its `log::error!` lines are discarded too. Measured consequence of closing the gap
@@ -372,10 +383,14 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **The model now contradicts itself about MSIX.** The installer family for a package declares
   that it cannot run without a window because a package is deployed through an API rather than a
   process. Since 2026-12-04 this program deploys packages, so that sentence is false in general.
-  No catalog entry uses that family, so no answer on any machine is wrong today, and the 14
+  No catalog entry uses that family, so no answer on any machine is wrong today, and the 18
   Store entries are where it will matter.
 
-- **Nothing stops two runs at once.** There is no instance lock anywhere, so two bootstraps
+- **Closed on 2026-12-09: nothing stopped two runs at once.** A run takes `run.lock` in the
+  receipts folder before it downloads or deploys anything, and a second run of the same account is
+  refused: exit code 1 on the command line, an aborted run in the window. The lock is per account,
+  so runs of two accounts of one computer can still overlap. What follows is the item as it stood.
+  There is no instance lock anywhere, so two bootstraps
   started together collide in the deployment service, the same way two installations collide in
   the Windows Installer mutex. The second is already written down as a rule for whoever runs the
   program; the first is not enforced either.
@@ -420,7 +435,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   which is refused as content before any log line exists. So the two sites this item named were
   the only ones that could not fire, and the eleven error sites it did not name were the ones that
   could: the reachable leak was a refusal message, not a log file.
-  `local/bootstrap-arbitration-2026-12-04.md` states both halves four lines apart, its first
+  A working note of 2026-12-04, not published, states both halves four lines apart, its first
   finding ending "none of these 7 entries reaches its direct source today" and its second then
   claiming the log holds their tokens. The entry of 2026-12-04 in `docs/decisions.md`, the one
   about the allowed GitHub host having moved, had already recorded the reachability correctly, in
@@ -574,8 +589,15 @@ drifted into the cited line rather than on the construct the sentence names, so 
   written. The install loop writes its progress with the result deliberately discarded, under a
   comment saying a closed pipe must not stop an installation. One of the two verbs is wrong and
   it is not the install one. Measured 2026-12-07 by reading both loops; a removal is a rarer act
-  than a plan, which is why it had not been met.
-- **The window has never been opened.** Everything about it is covered by windowless tests
+  than a plan, which is why it had not been met. Corrected on 2026-12-22: not every call. The line
+  that says a removal starts has discarded its result since it was added on 2026-12-07. The lines
+  that say how each removal ended still carry the error up, on purpose according to the comment in
+  `crates/winforge-cli/src/receipts.rs`, and that is enough for the loss described here.
+- **Closed on 2026-12-09: the window had never been opened.** It opened, drew itself and answered
+  clicks and typing on the probe virtual machine with the display adapter disabled, and it has
+  been looked at on the development machine since. The measurement is in `docs/decisions.md`,
+  entry of 2026-12-08 on winget and the window. What follows is the item as it stood.
+  Everything about it is covered by windowless tests
   and by reading its code. There is no Windows virtual machine on the development machine,
   so the first time a person sees this window will be the first time anybody does.
 - **French output can still carry English in a few details.** The causes the core reports
@@ -898,14 +920,15 @@ drifted into the cited line rather than on the construct the sentence names, so 
   because a mutex serialises the tests that switch the language whatever the thread count is.
   One thread now stays for that reason and no longer because the interface binary can race.
 
-- **Seven test binaries reach the process-wide language, and six of them now guard themselves
-  with a mutex; the real repair is still open.**
+- **On 2026-12-06 seven test binaries reached the process-wide language and six of them guarded
+  themselves with a mutex; on 2026-12-22 they are twenty and thirteen. The real repair is still
+  open.**
   Remeasured on 2026-12-06; the figures of this item counted on 2026-12-05 had drifted. Six of
   the seven call `use_language` directly: `causes.rs`, `engine_causes.rs`, `i18n.rs`,
   `skip_reasons.rs`, `update_after_page.rs` and `update_outcomes.rs`, in
   `crates/winforge-gui/tests/`. The seventh, `interface.rs`, reaches it through
-  `support::app_with`, the only place in `tests/support/mod.rs` that calls it
-  (`tests/support/mod.rs:333`). `worker.rs` also declares `mod support`, but imports
+  `support::app_with`, the only place in `tests/support/mod.rs` that calls it.
+  `worker.rs` also declares `mod support`, but imports
   `FakeMachine`, `app_id`, `application`, `catalog_of` and `key_of` and not `app_with`, so it
   does not reach the loader. `interface.rs` is nonetheless the safe one after the early return
   of `use_language`: it only ever passes the language already current, so it never switches and
@@ -1196,8 +1219,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   error stream, still only when `WINFORGE_LOG` is set. The code is
   `crates/winforge-engine/src/diagnostics.rs`. Still open: the bound is on the number of files
   (20 per front end), not on their size, so a very verbose `WINFORGE_LOG` can make one file
-  large; no gesture in the window opens the folder (item 28d of `local/open-decisions.md`);
-  installer logs and receipts have no retention (item 28a of the same file); and an
+  large; no gesture in the window opens the folder;
+  installer logs and receipts have no retention; and an
   elevated copy run under another account writes into that account's profile, which is not
   measured. The `env_logger` dependency was removed on 2026-12-08; the command line's error stream is our own sink.
 - **`InstallDate` was proposed as a per-candidate corroboration on 2026-12-05 and refused.**
@@ -1349,7 +1372,7 @@ drifted into the cited line rather than on the construct the sentence names, so 
   matches no installed package, and
   `fluent-cleaner` points its direct source at a `.zip`, which is refused as an installer
   (`crates/winforge-engine/src/verify.rs:154`), so no install succeeds to be recorded. That <!-- cite: crates/winforge-engine/src/verify.rs = ContentKind::Archive => f.write_str( -->
-  leaves `battle-net` alone. For the other 209 a wrong match costs a wrong name in a listing and
+  leaves `battle-net` alone. For the other 208 a wrong match costs a wrong name in a listing and
   a stranger's command printed for a human to run: dishonest, not destructive.
 
   Windows Sandbox was named here too, through the `WindowsFeature` arm, and that was wrong.
@@ -1504,6 +1527,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   write under `HKEY_CURRENT_USER` for settings and which can survive an uninstall, so
   searching both scopes would risk answering "installed" from leftover configuration. The
   per-user blindness is real all the same: Firefox and VLC both support a per-user install.
+  Since 2026-12-08 `vlc` is a file rule on `vlc.exe` under Program Files, still blind to a per-user
+  install; the other two still read the registry.
   The fix is a file candidate beside the registry rule, the way `autoruns`, `onedrive`,
   `proton-drive` and `signal-desktop` were repaired. Not done on 2026-12-03 because all
   three are installed per-machine here, so the per-user layout could not be measured, and
@@ -1536,8 +1561,9 @@ drifted into the cited line rather than on the construct the sentence names, so 
   detection kind is unimplemented, `openai-codex` (a command rule), carries a winget source and
   never answers `Present` at all, so it is refused at the plan rather than mis-verdicted, which
   is the right failure but still a hole in the catalog. That was 11 of 15 until 2026-12-08, when
-  Store packages began to be read from the package API: the 17 Store entries are no longer
-  unimplemented, though an unelevated run can still answer "cannot tell" for one whose package is
+  Store packages began to be read from the package API: the Store entries (17 that day, 18 since
+  2026-12-09) are no longer unimplemented, though an unelevated run can still answer
+  "cannot tell" for one whose package is
   not registered for the user, which is the same refusal decided per run instead of per entry.
   Before that it was 27 of 32 before 2026-12-04, when 15 command rules became file and
   registry rules and then the 2 Windows feature rules did too. Each of these needs its own
@@ -1796,7 +1822,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   is the hypothesis this project has already had to correct nineteen times. Named here so that the
   sweep starts from a list: nvm, fnm, Scoop, Volta, and a portable unzip for both entries.
 
-- **The catalog's detection rules have never been checked against a real installation.** On
+- **The catalog's detection rules have never been swept, entry by entry, against real
+  installations.** On
   2026-12-04, `winforge install 7-zip` was run for the first time on a machine where 7-Zip was
   not already present. winget installed it and exited 0, the files landed, and winforge reported
   that the application was not found afterwards and counted the run as failed. The rule looked
@@ -1805,10 +1832,12 @@ drifted into the cited line rather than on the construct the sentence names, so 
   left the `.exe` key and was detected correctly, so the rule was right some of the time, which is
   how it survived. Which installer winget picks is not something this project knows. The entry is
   the flagship of the catalog, and nothing caught this because every test stubs the detector. The
-  entry is fixed; the other 209 are in the same position, unmeasured. 17 of them detect by <!-- figure: detection-registry-rules = 17 -->
-  registry, and that is where the same class hides. Of the rest, 178 detect by a file path, which
-  is wrong in a more visible way when it is wrong, and 15 name a kind this program cannot
-  evaluate at all, so they are never checked against anything. Corrected on 2026-12-07: the
+  entry is fixed; the others were in the same position, and only some have been measured since,
+  among them those named in the entries of 2026-12-08 and 2026-12-09 of `docs/decisions.md`.
+  17 of the 209 rules detect by <!-- figure: detection-registry-rules = 17 -->
+  registry, and that is where the same class hides. Of the rest, 173 detect by a file path, which
+  is wrong in a more visible way when it is wrong, 18 by a Store package, and 1 names a kind this
+  program cannot evaluate at all, so it is never checked against anything. Corrected on 2026-12-07: the
   sentence used to divide the catalog in two and call every non-registry rule a file rule, which
   was never true at any catalog size. What is needed is a sweep that installs an entry
   on a clean machine and asks the shipped detector, one entry at a time. That is the only check
@@ -1887,7 +1916,13 @@ drifted into the cited line rather than on the construct the sentence names, so 
 - **English still reaches a reader who chose French, and the field they meet it through most
   often is the one that looked hardest to type.** Both interfaces now translate every variant
   of the two typed causes, so an error that travels as a cause is French end to end. What is
-  left are the fields that carry a sentence instead. `OperationOutcome::Failed.detail` is the
+  left are the fields that carry a sentence instead. Corrected on 2026-12-22: since 2026-12-06
+  both interfaces word the typed cause and neither shows `OperationOutcome::Failed.detail` in a
+  sentence; it stays in the receipt and in the `--json` document of a run. What a
+  reader still meets in English are the other fields counted below:
+  `RemovalOutcome::Failed.message`, `RunReport.warnings` and `ProgressEvent::Notice.message`.
+  What this item says of the first field describes the state before that.
+  `OperationOutcome::Failed.detail` is the
   one a reader meets most: it is shown on every failed installation, in both interfaces, and it
   is the only one of these fields that a receipt keeps, so a French label is followed by an
   English sentence for as long as the receipt exists. Counted by construction site, since
@@ -1926,8 +1961,8 @@ drifted into the cited line rather than on the construct the sentence names, so 
   stdout and stderr to `Stdio::null()` or to a file, never to `Stdio::piped()`, and
   `ProcessResult` holds nothing but an exit code. Every value in that field is this program's
   own English. The typed cause landed beside it on 2026-12-06, so the field is no longer the
-  only thing a receipt keeps about a failure; what a reader is shown is still the English
-  detail until the renderers word the cause.
+  only thing a receipt keeps about a failure; both interfaces have worded that cause since the
+  same day, and the English detail is no longer shown.
 
 - **The name heuristic cannot simply be removed: it carries most of the real matches.** Counted
   on 2026-12-05 against this machine's three uninstall roots and the 195 catalog entries. 34
@@ -2413,13 +2448,16 @@ drifted into the cited line rather than on the construct the sentence names, so 
   Decided 2026-12-07 in `docs/decisions.md`; the follow-up is a button on the afterwards page
   that relaunches without elevation with that selection.
 
-- **Two of four entries still need a detection measured under machine scope (Proton Drive, Sysinternals). Dated 2026-12-08.** Discord,
+- **One of four entries still needs a detection measured under machine scope (Sysinternals). Dated 2026-12-08, updated 2026-12-09.** Discord,
   Signal, Proton Drive and Sysinternals declare `per_user = false` while their detection looks
   only under the user profile. The rule of 2026-12-08 in `docs/decisions.md` installs software
   for every user of the computer, so each one has to be measured on a real machine, installed
   at machine scope, before its detection or its scope changes.
   Update 2026-12-08: Discord and Signal have no machine installer (measured), so they are now
   `per_user = true`; Proton Drive and Sysinternals remain to be measured.
+  Update 2026-12-09: Proton Drive has no machine installer (measured), so it is now
+  `per_user = true`. Sysinternals gained a machine candidate by analogy and is still not measured,
+  because winget refused its installer on the virtual machine (hash mismatch).
 
 - **balenaEtcher is per-user but its detection only looks in Program Files. Dated 2026-12-08.**
   Measure its per-user install path on the probe virtual machine, then add the candidate.
@@ -2669,6 +2707,10 @@ drifted into the cited line rather than on the construct the sentence names, so 
   than repaired because telling the two apart means the re-read reporting why the state left, and
   that is a change in the engine's scan for a race nobody has met.
 
+- **Nothing removes a settings record.** Each `winforge settings apply` that goes past its question
+  leaves one file in `settings-records`, even when no value had to change, so the folder grows for
+  as long as the program is used. Moved here on 2026-12-22 from the list of the format freeze.
+
 ## Before the first release freezes the on-disk format
 
 The receipt format number was checked with `!=` until 2026-12-07, and is now checked against a
@@ -2680,7 +2722,8 @@ wishes, it is a list of things that stop being possible on a date. The reasoning
 `docs/decisions.md`.
 
 Amended on 2026-12-09, after this section was written: GitHub pre-releases numbered
-`0.x.y-pre.N` may ship before the freeze, and `v0.1.0-pre.1` was published that day. The freeze
+`0.x.y-pre.N` may ship before the freeze, and `v0.1.0-pre.1` was published that day, followed by
+`v0.1.0-pre.2` on 2026-12-23. The freeze
 itself is untouched, and the decision of that date says so: it still governs the first release
 that people upgrade across. What is no longer quite true is "the shapes cost nothing to change".
 A build is in the world, and the first shape this project changed after publishing it, the plan
@@ -3604,20 +3647,23 @@ no parsing rule, which is this list's own test for what belongs on it.
   nobody asks what is offered without holding the damaged list beside it. The rule is a
   convention rather than an invariant: `pending` stays public, so a future caller could still
   write `pending.last()` and lose the list again. Each entry point now says it in words a person sees, not in a log line, because
-  the command line logger is off unless `WINFORGE_LOG` is set and the window installs none.
+  the command line shows log lines on its error stream only when `WINFORGE_LOG` is set, and the
+  diagnostics file both front ends have written since 2026-12-07 is not on the screen.
   `winforge resume` (`crates/winforge-cli/src/resume.rs:57`) reported it from the start. <!-- cite: crates/winforge-cli/src/resume.rs = let scan = scan_resumes(&directory) -->
   `winforge install` and `winforge update` (`crates/winforge-cli/src/install.rs:928`) say it on <!-- cite: crates/winforge-cli/src/install.rs = let scan = match scan_resumes -->
   the error stream and add that the state is not counted as waiting. The window
   (`crates/winforge-gui/src/app.rs:2091`) says it inside the offer when a good state is waiting <!-- cite: crates/winforge-gui/src/app.rs = match scan_resumes(&self.paths.receipts) -->
   beside it (or inside the notice of a saved update run), and in a banner of its own when
   nothing good is. No byte of a `.resume.json`
-  changed and `winforge resume --list --json` still omits the damaged files, which is the
-  neighbouring output-shape decision for the v1.0 freeze. Still open on purpose: a receipts
+  changed, and `winforge resume --list --json` omitted the damaged files until 2026-12-20, when the
+  document gained an `unreadable` entry. Still open on purpose: a receipts
   folder that cannot be listed at all is still reported as nothing waiting by the window and
   by `winforge install`, the same lie about a different cause, and closing it means deciding
   what a command does when it cannot tell whether work is waiting. Two more, measured on
-  2026-12-07: the window calls `offer_resume` only from its `Launch::Absent` arm, so a profile
-  handed over on the command line hides the damage in every column of that matrix, and no line
+  2026-12-07: the window called `offer_resume` only from its `Launch::Absent` arm until 2026-12-08,
+  so a profile handed over on the command line hid the damage in every column of that matrix; a
+  profile that opens on its plan looks too since then, except in the copy started by the
+  elevation, while a profile that is refused still opens without looking, and no line
   is cited here because that arm moves; and `open_resume` reads the damaged count back out
   of `self.notice` with a fallback to zero instead of out of a scan, which no production
   control can reach today because `Message::OpenResume` is drawn only for the offer banner, but
@@ -3723,14 +3769,14 @@ no parsing rule, which is this list's own test for what belongs on it.
 
 ## Raised by the challenge of 2026-12-09
 
-Open items that the challenge of the 18 entries of 2026-12-09 produced, none of them decided.
+Items that the challenge of the 18 entries of 2026-12-09 produced, and two found on 2026-12-20.
+Two are still open: the one on exit code 1641 and the one on the family `squirrel`.
 
 - **Closed on 2026-12-22.** Before an elevated `QuietCommand` removal, require that the live
   machine-scope uninstall registration still publishes the same command. Done for a product code too,
   and for an unelevated removal in the hive the receipt names.
-- The French command-line help prints "Options:" without a space before the colon. It comes from
-  clap's headings and can be fixed with a help template built from `{options}`, `{positionals}`
-  and `{subcommands}`.
+- **Closed on 2026-12-14.** The French command-line help printed "Options:" without a space before
+  the colon. The space is now in the French headings, and a test pins it.
 - Show an entry that settled after an exit code 1641 as "to check after the restart" rather than
   failed, once a real installer that starts its own restart has been measured on a virtual
   machine.
@@ -3793,6 +3839,9 @@ Open items that the challenge of the 18 entries of 2026-12-09 produced, none of 
   before, and the design's order is exactly backwards.
 
 On hold since 2026-12-10: none of these has been run in full. They wait for new virtual machines.
+`v0.1.0-pre.2` was published on 2026-12-23 without them. Its release notes name four more parts that
+were never tried for real: removing an application installed with the vendor's own installer,
+`winforge settings apply`, a run started from the window, and the compact form of the Applications page.
 Each one starts from a clean snapshot that has winget and is signed in, is run from an
 administrator prompt unless it says otherwise, and has its result recorded in
 `docs/decisions.md`. "Windows 11" means that Windows Server does not answer the question.

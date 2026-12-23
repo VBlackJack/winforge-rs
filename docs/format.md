@@ -14,14 +14,16 @@ be met first are the list under "Before the first release freezes the on-disk fo
 `docs/roadmap.md`. That list says how many of its items are still open; this page does not
 repeat the count, because a count written in two places drifts in one of them.
 
-One build is published: the pre-release `v0.1.0-pre.1`, of 2026-12-09. Its own notes say that
-the on-disk formats may change in a later version without any migration, and that no upgrade
-path is promised to the next version. That disclaimer is in the published release body, not
-only in this repository. It names the profile, the receipts, the resume state and the
-configuration; the archive manifest is not in its list, although that build writes one, and
-that build wrote no configuration file at all: the window's preferences, in the table below, are
-the first one, and came after it. So a file written by that build is read by a later build when
-the numbers below allow it, and nothing promises that it will be.
+Two builds are published, both pre-releases: `v0.1.0-pre.1`, of 2026-12-09, and `v0.1.0-pre.2`, of
+2026-12-23. Neither promises anything about these formats: they may change in a later version
+without any migration, and no upgrade path is promised to the next version. The notes of
+`v0.1.0-pre.1` say so in the published release body, not only in this repository. They name the
+profile, the receipts, the resume state and the configuration; the archive manifest is not in their
+list, although that build writes one, and that build wrote no configuration file at all: the
+window's preferences, in the table below, are the first one, and `v0.1.0-pre.2` is the first
+published build that writes them. So a file written by a published build is read by a later build
+when the numbers below allow it, and nothing promises that it will be. The other way round,
+`v0.1.0-pre.1` reads profiles in format 1 only, so it refuses a profile stamped 2.
 
 ## Every numbered shape, and what its reader accepts
 
@@ -30,19 +32,21 @@ writes: the temporary beside each file written through the durable helper, which
 state and a settings record, the taken-up marker that supersedes a resume state or sets it aside, `run.lock` in the
 receipts folder, the temporary a profile store writes when it overwrites a profile, and the
 per-application log files carry no number and have no reader, and the log files' paths are frozen
-as paths rather than as a shape. The temporary of the window's preferences is on that list too.
-Three of those are named by a pattern rather than by a name: the profile store's is
-`profile.toml.<pid>-<millis>.tmp`, built from the process and the clock, the preferences' is
-`preferences.toml.<pid>-<millis>.tmp`, built the same way, and the log files carry the plan and
-the application. A pattern can be frozen, but not the way a name is, and this page says so rather
-than listing a name nobody can predict.
+as paths rather than as a shape. The temporary of the window's preferences is on that list too, and
+so are the temporary of an archive manifest (`artifacts/manifest.json.tmp`), the `.part` file a
+download is written to, and the diagnostics files of the window and the command line, under `logs`
+in the per-user data folder, at most one per process. Several of those are named by a pattern rather
+than by a name: a diagnostics file is `<front>-<UTC stamp>-<pid>.log`, a `.part` file takes the name
+of the file being downloaded, the profile store's is `profile.toml.<pid>-<millis>.tmp`, built from
+the process and the clock, the preferences' is `preferences.toml.<pid>-<millis>.tmp`, built the same
+way, and the per-application log files carry the plan and the application. A pattern can be frozen,
+but not the way a name is, and this page says so rather than listing a name nobody can predict.
 
-Every format constant declared under `crates/*/src` is named in the table below, and a guard
-asserts that rather than a reader believing it: `crates/winforge-cli/tests/documented_formats.rs`
-fails when a constant is added to the code and not named on this page, and fails on its own count
-when it is not named in the French mirror. What it checks is that the name appears, not that the
-row is right: a row saying the wrong thing about a constant it names is a defect no guard here
-catches.
+Every format constant declared under `crates/*/src` is named on this page, and a guard asserts that
+rather than a reader believing it: `crates/winforge-cli/tests/documented_formats.rs` fails when a
+constant is added to the code and not named on this page, and fails on its own count when it is not
+named in the French mirror. What it checks is that the name appears, not that the row is right: a
+row saying the wrong thing about a constant it names is a defect no guard here catches.
 
 That guard was written on 2026-12-15 because this page had been wrong for a day without anything
 noticing. The settings work landed three constants and two shapes with no row at all, while the
@@ -63,7 +67,7 @@ that case differently from a damaged file.
 | Resume state | `receipts/<plan id>.resume.json` | 1 (`RESUME_FORMAT`) | 1 only, read as `MIN_RESUME_FORMAT..=RESUME_FORMAT`, both 1 | `winforge-engine/src/receipts.rs`, `read_resume` |
 | Catalog application | `<catalog root>/apps/<id>.toml` | 1 (`APPLICATION_FORMAT`), and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Catalog profile | `<catalog root>/profiles/<name>.toml`, keyed by the name the file declares | 2 (`PROFILE_FORMAT`), and the field is optional | 1 and 2, or no field at all; 0 and anything above 2 are refused | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
-| Saved or portable profile | `profile.toml`, in an archive and in each folder of the saved-profile store | 2 (`PROFILE_FORMAT` again, the same constant) | the same two numbers, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
+| Saved or portable profile | `profile.toml`, beside the executable, in an archive and in each folder of the saved-profile store; `save-profile` writes it to the file it is given, or as `profile.toml` in the folder it is given | 2 (`PROFILE_FORMAT` again, the same constant) | the same two numbers, and this file carries no header | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Catalog setting | `<catalog root>/settings/<id>.toml` | 1 (`SETTING_FORMAT`), and the field is optional | same rule as an application file | `winforge-core/src/catalog/toml_io.rs`, `check_format` |
 | Settings record | `settings-records/<plan id>.json` | 1 (`SETTINGS_RECORD_FORMAT`) | 1 only, read as `MIN_SETTINGS_RECORD_FORMAT..=SETTINGS_RECORD_FORMAT`, both 1 | `winforge-engine/src/settings.rs`, `read_settings_record` |
 | Window preferences | `%APPDATA%\WinForge\config\preferences.toml` | 1 (`PREFERENCES_FORMAT`), and the field is optional | 1 only, or no field at all; 0 and anything above 1 are refused | `winforge-core/src/preferences.rs`, `read_preferences` |
@@ -73,8 +77,8 @@ that case differently from a damaged file.
 These are worth reading twice.
 
 **A missing number is format 1 (`OLDEST_FILE_FORMAT`), for the TOML files only.** A person writing a catalog file or a
-profile by hand does not have to stamp it, and the program stamps it when it writes one. The
-JSON files have no such leniency: a receipt, a resume state or a manifest with no `format` field
+profile by hand does not have to stamp it, and the program stamps it when it creates or updates one.
+The JSON files have no such leniency: a receipt, a resume state or a manifest with no `format` field
 is refused.
 
 **The receipt's floor is 2, not 1.** The number had already been raised once before anything was
@@ -90,10 +94,11 @@ the whole table have ever moved: the receipt's, that one, and the profile's.
 writes can carry a list of settings, and a build that reads format 1 only would read such a file
 as a profile that names none: it would install the applications, apply nothing, and say nothing
 about it. The number turns that silence into a refusal. It was raised in one step rather than per
-file, so every profile this build writes is stamped 2 whether it names a setting or not. A number
-that depended on the contents was weighed and dropped for that change: on the day it would have
-been written, nothing in the program could produce a profile naming a setting, so the branch that
-writes 2 had no test that could reach it. It is the rule for a new value, below.
+file, so every profile this build creates or updates is stamped 2 whether it names a setting or not.
+A rename is the exception: it keeps the number the file had, or its absence. A number that depended
+on the contents was weighed and dropped for that change: on the day it would have been written,
+nothing in the program could produce a profile naming a setting, so the branch that writes 2 had no
+test that could reach it. It is the rule for a new value, below.
 
 **What a number promises, decided on 2026-12-16.** It promises that a reader who knows the
 number will not get a wrong answer: not a wrong value, and not silence about something it was
@@ -123,24 +128,30 @@ two keys: `format`, and one key that names the payload. `profiles rename` and `p
 print none today. `install` and `update` answer `run`, or `plan` when nothing was run, and `resume`
 answers `run`, `plan` or `states` according to what it found, so a script looks at which key is
 there. A third key, `unreadable`, names the files of the receipts folder that could not be read, on
-the commands whose answer is about that folder. A receipt, a resume state, a settings record and a
-manifest carry their own `format` inside the envelope: that one is the number of the file, and the
-two move separately. **A known key can hold a value the reader does not know**, and no number says
-so: a script treats it as unknown, which for the outcome of an operation means neither a success nor
-a failure.
+the commands whose answer is about that folder. Each entry holds a `path` and a `cause`, whose
+`kind` is `io`, `json`, `receipt_format`, `resume_format` or `other`. An `io` cause also holds
+`io_kind`: `not_found`, `permission_denied`, `in_use` when another program holds the file,
+`invalid_data` when it is not text, or `other`. A `detail`, where a cause has one, is a message to
+show and not something to branch on. A receipt, a resume state, a settings record and a manifest
+carry their own `format` inside the envelope: that one is the number of the file, and the two move
+separately. **A known key can hold a value the reader does not know**, and no number says so: a
+script treats it as unknown, which for the outcome of an operation means neither a success nor a
+failure.
 
 **A receipt records what the registry showed of an installation.** An uninstall record holds the key
 the registration was read from (`registry_key`), the registry view it is in (`registry_view`), and
-`registration`: `appeared` when the sweep made before the installation did not list it and the sweep
-after it did, `already_there` when it was listed before, `not_known` otherwise, which is also what
-an absent key or an unknown value means. It is what two sweeps saw, never a claim about who made the
-registration. Since 2026-12-22 a removal by product code or by quiet command reads all three: it
-runs only when Windows still lists a registration at that key and in that view which publishes the
-recorded method, and with `--yes` only when `registration` is `appeared`. The one exception is in the
-next paragraph, and it always asks somebody. For a receipt written
-before these keys existed, any registration that publishes the recorded method will do, and `--yes`
-never removes the application. A removal by a package manager reads none of the three. They came
-without raising the number, because a build that does not know them ignores them without harm.
+`registration`: `already_there` when the sweep made before the installation listed it; `appeared`
+when that sweep did not list it, the sweep after it did, and the first one had listed at least one
+registration in every registry place where the second listed one; `not_known` otherwise, which is
+also what an absent key or an unknown value means. It is what two sweeps saw, never a claim about
+who made the registration. Since 2026-12-22 a removal by product code or by quiet command reads all
+three: it runs only when Windows still lists a registration at that key and in that view which
+publishes the recorded method, and with `--yes` only when `registration` is `appeared`. The one
+exception is in the next paragraph, and it always asks somebody. For a receipt written before these
+keys existed, any registration of the recorded scope that publishes the recorded method will do (an
+elevated run accepts those of the computer only), and `--yes` never removes the application. A
+removal by a package manager reads none of the three. They came without raising the number, because
+a build that does not know them ignores them without harm.
 
 **A receipt records the family of a Windows Installer product.** The successive versions of one
 product share an upgrade code, while a major version takes a new product code. When the removal goes
@@ -150,17 +161,19 @@ read. A removal reads it only when the recorded registration is not found. It th
 other product of that family, if Windows lists it and it is alone in the family, to somebody who is
 shown its name and its version. `--yes` never removes it. Without the key nothing is offered, which
 is what every receipt written before it gets. It came without raising the number either: a build
-that does not know it answers that the registration was not found, and removes nothing.
+that does not know it never offers the other product. `v0.1.0-pre.1` removes by the recorded product
+code without looking at the registry first, and reports a failure when the Windows Installer
+refuses.
 
 **A receipt keeps what this build does not know, and a profile does not.** Marking an application
 removed rewrites its receipt. A receipt that holds a key or a value this build does not know is
 rewritten with it, and only the date of the removal changes; the keys then come out in alphabetical
 order. The one exception is a value nested deeper than the parser can hold, or a number it cannot:
-the removal is still written down, and what is unknown is lost. The published pre-release drops all
-of it. A saved profile that is updated or renamed is written
-from what this build knows, so a key added by a later build is lost. That loss is accepted: a key
-that mattered to an older build would have raised the number, and the file would have been refused
-rather than rewritten.
+the removal is still written down, and what is unknown is lost. The first pre-release,
+`v0.1.0-pre.1`, drops all of it. A saved profile that is updated or renamed is written from what
+this build knows, so a key added by a later build is lost. That loss is accepted: a key that
+mattered to an older build would have raised the number, and the file would have been refused rather
+than rewritten.
 
 **A profile names each application, each setting and each parent once.** One that names any of them
 twice is refused, with a sentence that says which: the reader used to keep the last line without a
@@ -190,10 +203,11 @@ hand has to read the folder, not the file name.
 
 The freeze requires fixtures outside the code that pin, for every file this program parses and
 every file it writes: what it writes from a fixed value, the file and directory names it depends
-on, and what its reader does with a file a later build could have written. That is a condition to
-be met, not a description of today: the items still open on the list are the files where it is
-not met yet. Three carve-outs stand even once it is met, each because the plain reading of that
-sentence would promise something this project does not promise.
+on, and what its reader does with a file a later build could have written. That is a condition for
+v1.0. The last items still open on the list were settled on 2026-12-22, some by a repair and the
+others by writing down as a property what the program already did. Three carve-outs stand even once
+that condition is met, each because the plain reading of it would promise something this project
+does not promise.
 
 1. **The JSON files are pinned byte for byte.** Their formatter is settled in shape and neither
    tree holds a float. One case is left out: a receipt from a later build that this one rewrites,
@@ -215,8 +229,8 @@ sentence would promise something this project does not promise.
 
 - **No migration.** Nothing converts a file written by one build into the shape another build
   wants. A refusal names both numbers and stops.
-- **No upgrade path across the pre-release.** The published `v0.1.0-pre.1` promises nothing to
-  the version after it, and says so in its own notes.
+- **No upgrade path across the pre-releases.** A pre-release promises nothing to the version after
+  it. `v0.1.0-pre.1` says so in its own notes.
 - **No self-update.** This program does not check whether a newer version of itself exists. The
   next build is downloaded by hand.
 - **Not the bytes of a TOML file**, for the reason in carve-out 2 above.
@@ -224,9 +238,9 @@ sentence would promise something this project does not promise.
   means: its documented default, which never changes under the same number. Whether the writer
   leaves the key out or writes the default is not.
 - **Not a wider form of the strings.** A plan identifier is made of ASCII letters, digits, `-` and
-  `_`. The identifier of an application, a category or a setting and the name of a catalog profile
-  are at most 64 bytes of lower-case ASCII letters, digits, `-` and `.`, with no separator at either
-  end. A priority goes from 1 to 1000, a digest is SHA-256 and its key says so, and dates and
+  `_`. The identifier of an application, a category or a setting and the name of a profile are at
+  most 64 bytes of lower-case ASCII letters, digits, `-` and `.`, with no separator at either end.
+  A priority goes from 1 to 1000, a digest is SHA-256 and its key says so, and dates and
   timestamps have the form this program writes today. A build that widens one of them raises the
   number of the files that hold it.
 - **Nothing about a file this program did not write.** The tree the previous PowerShell product
@@ -236,5 +250,5 @@ sentence would promise something this project does not promise.
 
 ## Where the reasoning is
 
-Every decision behind the table is dated in `docs/decisions.md`. What is still missing before the
-freeze, item by item, with what each one costs, is in `docs/roadmap.md`.
+Every decision behind the table is dated in `docs/decisions.md`. What had to be settled before the
+freeze, item by item, with how each one was closed, is in `docs/roadmap.md`.
