@@ -7200,7 +7200,9 @@ looked at in 30 such pictures. The real window was not watched.
 
 ---
 
-## 2026-12-22 - An elevated winget is asked for the computer only (Revue, à valider par Julien)
+## 2026-12-22 - An elevated winget is asked for the computer only
+
+**Approved by Julien on 2026-12-23.**
 
 The entry "What a removal may run" left one hole open: `winget uninstall --id` was given no scope, so an
 elevated winget might match an entry of `HKEY_CURRENT_USER`, which any process of the account can write,
