@@ -14,8 +14,8 @@ Status: **a second pre-release, v0.1.0-pre.2, is published on [GitHub Releases](
 pre-version: the file formats (profile, receipts, resume state, configuration) may change in
 a later version with no migration. The binaries are not signed, so Windows SmartScreen warns
 ("Windows protected your PC": More info, then Run anyway). See the
-[release notes](docs/release-notes/v0.1.0-pre.2.md) for its known limits and for what was not
-tried on a real computer, and [docs/format.md](docs/format.md) for what each file on disk is, which numbers each reader
+[release notes](docs/release-notes/v0.1.0-pre.2.md) for its known limits, for what was tried and for
+what was not, and [docs/format.md](docs/format.md) for what each file on disk is, which numbers each reader
 accepts, and what is deliberately not promised.
 
 ## Why another one of these

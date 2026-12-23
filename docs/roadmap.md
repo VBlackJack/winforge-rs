@@ -3824,7 +3824,9 @@ Two are still open: the one on exit code 1641 and the one on the family `squirre
   writing, and the setting schema carries no field about when a value takes effect or who owns it.
   Taken at its word the premise also implies that `settings apply`, which is already shipped, loses
   those settings at the first log off with no install and no restart involved, which this item
-  previously denied without measuring. And the measurement, if it is wanted for its own sake, needs
+  previously denied without measuring. (Added on 2026-12-23: `settings apply` wrote its three values in a
+  virtual machine that day and they were read back within the same minute. Nobody logged off, so this
+  question is still open.) And the measurement, if it is wanted for its own sake, needs
   a log off rather than a virtual machine: apply the two settings with Explorer running, confirm
   them, log off, log back on, read them again. What remains for the owner is whether a test that
   writes to his own machine is acceptable, not whether to obtain one. Two of the three shipped settings live under
@@ -3839,10 +3841,13 @@ Two are still open: the one on exit code 1641 and the one on the family `squirre
   before, and the design's order is exactly backwards.
 
 On hold since 2026-12-10: none of these has been run in full. They wait for new virtual machines.
-`v0.1.0-pre.2` was published on 2026-12-23 without them. Its release notes name four more parts that
-were never tried for real: removing an application installed with the vendor's own installer,
-`winforge settings apply`, a run started from the window, and the compact form of the Applications page.
-Each one starts from a clean snapshot that has winget and is signed in, is run from an
+`v0.1.0-pre.2` was published on 2026-12-23 without them. Its release notes name more parts that were
+never tried for real, among them a run started from the window and the compact form of the
+Applications page. Two of the parts they named at first were tried the same day, after the
+publication, and passed: removing an application installed with the vendor's own installer, and
+`winforge settings apply`. The entry of 2026-12-23 in `docs/decisions.md` says how far that trial went.
+
+Each measurement below starts from a clean snapshot that has winget and is signed in, is run from an
 administrator prompt unless it says otherwise, and has its result recorded in
 `docs/decisions.md`. "Windows 11" means that Windows Server does not answer the question.
 
