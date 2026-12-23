@@ -7313,6 +7313,14 @@ of 2026-12-20 on the version number leaves it to him.
    number asks.
 
 **Local paths in the programs.** Both hold the paths of the libraries they were built from, under
-the user folder of the account that builds, for the messages of a panic. They hold no path of this
-repository. The author's name is there through the licence headers of the catalog. Rewriting these
-paths was refused for this version: it changes the build, and no test covers it.
+the user folder of the account that builds, for the messages of a panic. They hold no absolute path
+of this repository, only names such as `crates/winforge-engine/src/runner.rs`. The author's name is
+there through the licence headers of the catalog. Rewriting these paths was refused for this
+version: it changes the build, and no test covers it.
+
+**Measured after the merge.** The first build made for the publication was not published. The window
+program held the full path of the build folder, which was inside the repository: a generated file of
+the library `glutin_wgl_sys` puts it in the message of a panic. The same commit was built again in a
+new empty folder of the user's temporary folder, and both files were searched for a path of the
+repository before the tag. The next release has to build outside the repository too, and to search for
+the path with both kinds of slash: the first search used one kind only and found nothing.
